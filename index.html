@@ -1853,7 +1853,8 @@ function snapshot() {
     eco: { oil: eco.oil, redOil: eco.redOil, wave: eco.wave, nextWave: eco.nextWave, warned: eco.warned, redBuild: eco.redBuild }, simTime, sighted: [...sightedGroups], explored: explored.slice(),
     units: list.map(u => ({ type: u.type, team: u.team, x: u.pos.x, y: u.pos.y, z: u.pos.z, hp: u.hp, heading: u.heading, built: u.built, queue: [...u.queue], prodT: u.prodT, rally: u.rally ? [u.rally.x, u.rally.y, u.rally.z] : null,
       wave: u.wave, group: u.group, seen: u.seen, anchor: [u.anchor.x, u.anchor.z], state: u.state, homeIdx: u.home && u.home.alive ? idx.get(u.home) ?? -1 : -1, wps: u.wps ? u.wps.map(p => [p.x, p.z]) : null, anchorIdx: u.anchorUnit && u.anchorUnit.alive ? idx.get(u.anchorUnit) ?? -1 : -1, carrierIdx: u.state === 'cargo' && u.carrier && u.carrier.alive ? idx.get(u.carrier) ?? -1 : -1, path: u.path ? u.path.map(p => [p.x, p.y]) : null })),
-    derricks: derricks.map(d => ({ owner: d.owner, prog: d.prog })),
+    derricks: derricks.map(d => ({ owner: d.owner, prog: d.prog, redKnown: d.redKnown ?? null })),
+    intel: { seen: [...intel.seen].filter(([f]) => idx.has(f)).map(([f, m]) => [idx.get(f), m]), exploredAt: Array.from(intel.exploredAt), nextScout: intel.nextScout },
     cam: { x: target.x, z: target.z, zi, yaw: yawTarget }
   };
 }
@@ -1871,7 +1872,8 @@ async function continueGame() {
     return u;
   });
   s.units.forEach((d, i) => { if (d.anchorIdx >= 0) list[i].anchorUnit = list[d.anchorIdx]; if (d.homeIdx >= 0) list[i].home = list[d.homeIdx]; if (d.state === 'cargo') { if (d.carrierIdx >= 0) { list[i].state = 'cargo'; list[i].carrier = list[d.carrierIdx]; list[i].g.visible = false; } } else if (d.state) { list[i].state = d.state === 'takeoff' ? 'fly' : d.state === 'final' || d.state === 'roll' ? 'rtb' : d.state; if (d.state === 'takeoff') list[i].pos.y = 8; } });
-  s.derricks.forEach((d, i) => { const D = derricks[i]; if (!D) return; D.owner = d.owner; D.prog = d.prog; D.flag.material.color.set(d.owner ? TEAM[d.owner].main : '#9aa1a8'); });
+  if (s.intel) { if (s.intel.exploredAt.length === intel.exploredAt.length) intel.exploredAt.set(s.intel.exploredAt); for (const [i, m] of s.intel.seen) if (list[i]) intel.seen.set(list[i], m); intel.nextScout = s.intel.nextScout ?? intel.nextScout; }
+  s.derricks.forEach((d, i) => { const D = derricks[i]; if (!D) return; D.owner = d.owner; D.prog = d.prog; D.redKnown = d.redKnown ?? undefined; D.flag.material.color.set(d.owner ? TEAM[d.owner].main : '#9aa1a8'); });
   resetFog(); explored.set(s.explored.length === explored.length ? s.explored : explored);
   for (let c = 0; c < CN * CN; c++) { const ci = (c % CN) * CS, cj = ((c / CN) | 0) * CS; let seen = false; for (let j = cj; j < cj + CS && !seen; j++) for (let i = ci; i < ci + CS; i++) if (explored[j * N + i]) { seen = true; break; } if (seen) { cloudGone[c] = 1; cloudFade[c] = 0; cloudMatrix(c * 2, 0); cloudMatrix(c * 2 + 1, 0); } }
   clouds.instanceMatrix.needsUpdate = true; sightedGroups = new Set(s.sighted); updateFog(true);
