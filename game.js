@@ -213,12 +213,32 @@ function generateMap(startCount = 0) {
       for (const [di, dj] of N4) { const x = i + di, y = j + dj; if (!inMap(x, y)) continue; const n = y * N + x; if (!walkable(c, n)) continue; const nd = d + (FOREST[n] ? 6 : 1); if (nd < dist[n]) { dist[n] = nd; from[n] = c; hp.push(nd, n); } } }
     for (let c = k; c !== -1; c = from[c]) { FOREST[c] = 0; const i = c % N, j = (c / N) | 0; if (inMap(i + 1, j)) FOREST[c + 1] = 0; }
   }
-  const oilSpots = [];
-  if (startCount) for (const [idx, [x,z]] of all.entries()) {
-    const r = regions.find(r => r.x === x && r.z === z);
-    const distance = Math.min(12, Math.floor(r.rx * 0.7) + Math.abs(r.x - r.cx));
-    oilSpots.push([x, z + 4, idx], [x + r.sign * distance, z, -1]);
-    for (let step = 0; step <= distance; step++) FOREST[tileAt(x + step*r.sign,z)] = 0;
+  const oilSpots = [], usedWells = [];
+  if (startCount) {
+    for (const [idx, [x, z]] of all.entries()) {
+      const r = regions.find(region => region.x === x && region.z === z), own = [x, z + 4, idx];
+      oilSpots.push(own); usedWells.push(own);
+      const maxNear = Math.min(14, Math.max(7, Math.min(r.rx, r.rz) * 0.8)); let nearby = null;
+      for (let attempt = 0; attempt < 80 && !nearby; attempt++) {
+        const a = R() * Math.PI * 2, d = 6 + R() * Math.max(1, maxNear - 6), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, k = tileAt(px, pz);
+        if (k < 0 || TH[k] <= 0 || WALL[k] || FOREST[k] || Math.hypot(px - own[0], pz - own[1]) < 5) continue;
+        if (all.some(([sx, sz], other) => other !== idx && Math.hypot(px - sx, pz - sz) < 9)) continue;
+        nearby = [tc(k % N), tc((k / N) | 0), -1];
+      }
+      if (!nearby) {
+        const p = findTile(x, z, k => TH[k] > 0 && !WALL[k] && !FOREST[k] && Math.hypot(tc(k % N) - own[0], tc((k / N) | 0) - own[1]) >= 5, 16, false);
+        if (p) nearby = [p[0], p[1], -1];
+      }
+      if (nearby) { oilSpots.push(nearby); usedWells.push(nearby); }
+    }
+    const want = W >= 192 ? 10 : W >= 144 ? 6 : W >= 96 ? 3 : W >= 72 ? 2 : 1;
+    for (let attempt = 0; attempt < want * 120 && oilSpots.length < startCount * 2 + want; attempt++) {
+      const px = (R() - 0.5) * HX * 1.7, pz = (R() - 0.5) * HZ * 1.7, k = tileAt(px, pz);
+      if (k < 0 || TH[k] <= 0.5 || WALL[k] || FOREST[k]) continue;
+      const x = tc(k % N), z = tc((k / N) | 0);
+      if (all.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 10) || usedWells.some(([wx, wz]) => Math.hypot(x - wx, z - wz) < 8)) continue;
+      const spot = [x, z, -1]; oilSpots.push(spot); usedWells.push(spot);
+    }
   }
   mapInfo = { blue: all[0], red: sites.red[0] || all[0], sites, type, groundLink: allLinked, allLinked, startCount, oilSpots };
 }
@@ -669,7 +689,7 @@ const seenBy = (u, f) => demo ? !(inCover(f) && hd(u, f) > COVER_SIGHT)
 // ---------- Mission: Bohrtürme, Öl, Nachschub, Wellen ----------
 function freeSpot(x, z, type, maxR = 20, fallback = true) { const u = { type, def: TYPES[type] }, gap = u.def.dom === 'sea' ? 3 : 0.9; return findTile(x, z, k => tileOk(u, k) && !units.some(o => o.def.dom === u.def.dom && Math.hypot(o.pos.x - tc(k % N), o.pos.z - tc((k / N) | 0)) < Math.max(gap, o.def.r + 0.5)), maxR, fallback); }
 // ---------- Gebäude und Produktion ----------
-let placing = null, cmdFor = null;
+let placing = null, rallyPlacing = null, cmdFor = null;
 const nearSea = (x, z) => { for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) { const k = tileAt(x + di, z + dj); if (k >= 0 && TH[k] < 0 && WD[k] >= 2) return true; } return false; };
 function canPlace(team, type, x, z, bases) {
   const k = tileAt(x, z); if (k < 0 || TH[k] <= 0 || WALL[k]) return 'Nur auf festem Boden';
@@ -799,6 +819,7 @@ function renderCmd(force) {
   else {
     $('cmdName').textContent = b.def.name;
     for (const t of PRODUCE[b.type] || []) btns.push(`<button data-q="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · ${TYPES[t].bt} s</small></button>`);
+    if (PRODUCE[b.type]) btns.push(`<button data-rally="1"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 14V2m1 1h8l-2 3 2 3H4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>${rallyPlacing === b ? 'Abbrechen' : 'Sammelpunkt setzen'}<small>${b.rally ? 'aktuellen Sammelpunkt ändern' : 'Fahne auf der Karte platzieren'}</small></button>`);
     if (HANGAR[b.type]) btns.push('<button data-launch="1">Starten<small>Jets aus dem Hangar</small></button>');
     for (const t of BUILD[b.type] || []) btns.push(`<button data-b="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>bauen · ${TYPES[t].cost} Öl</small></button>`);
   }
@@ -815,6 +836,7 @@ function updateCmd() {
 }
 $('cmdBtns').addEventListener('click', e => {
   const btn = e.target.closest('button'); if (!btn) return;
+  if (btn.dataset.rally) { rallyPlacing = rallyPlacing === cmdFor ? null : cmdFor; if (rallyPlacing) toast('Sammelpunkt: Ziel auf der Karte antippen'); renderCmd(true); return; }
   if (btn.dataset.cancel) return cancelPlace();
   if (btn.dataset.only) { for (const u of [...selected]) if (u.type !== btn.dataset.only) setSelected(u, false); uiSfx('select'); updateUi(); return; }
   if (btn.dataset.unload) { for (const t of selected) if (t.type === 'transport') { t.path = null; t.autoUnload = true; } uiSfx('move'); return; }
@@ -1326,6 +1348,13 @@ function groundHit(cx, cy) {
 function drawOverlay() {
   const dpr = renderer.getPixelRatio(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, innerWidth, innerHeight);
   if (menuOpen) {
+    if (mapOpts.type === 'random') {
+      const sheet = document.querySelector('#menu .sheet').getBoundingClientRect(), side = innerWidth >= innerHeight;
+      const w = side ? Math.max(0, sheet.left - 16) : innerWidth, h = side ? innerHeight : Math.max(0, sheet.top - 16);
+      ctx.fillStyle = '#182235'; ctx.fillRect(0, 0, w, h);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `600 ${Math.min(200, Math.max(100, Math.min(w, h) * 0.42))}px "Pixelify Sans", sans-serif`;
+      ctx.lineWidth = 8; ctx.strokeStyle = '#0d1626'; ctx.strokeText('?', w / 2, h / 2); ctx.fillStyle = '#ffe14d'; ctx.fillText('?', w / 2, h / 2); ctx.textAlign = 'start';
+    }
     // Startplätze bleiben intern für den Spielstart reserviert, werden in der Vorschau aber nicht markiert.
     return;
   }
@@ -1431,6 +1460,19 @@ function drawOverlay() {
       ctx.fillStyle = f > 0.6 ? '#7cdc5a' : f > 0.3 ? '#ffd23f' : '#ff5a4a'; ctx.fillRect(x0, y0, Math.max(k, Math.round(bw * f / k) * k), bh);
     }
   }
+  // Geparkte Jets am Flugplatz oder Träger anzeigen, ohne gegnerische Hangars aufzudecken.
+  for (const h of units) {
+    if (!allied(h.team, 'blue') || !HANGAR[h.type]) continue;
+    const count = parkedAt(h).length; if (!count) continue;
+    const [x, y] = toScreen(tmp.copy(h.pos).setY(h.pos.y + h.def.top));
+    if (x < -48 || y < -32 || x > innerWidth + 48 || y > innerHeight + 32) continue;
+    const icon = TYPES.plane.icon, s = 2, ix = Math.round(x + 12), iy = Math.round(y - 17);
+    ctx.fillStyle = '#0d1626'; ctx.fillRect(ix - 3, iy - 3, 34, 17);
+    ctx.fillStyle = TEAM[h.team].main;
+    icon.forEach((row, r) => { for (let c = 0; c < row.length; c++) if (row[c] === '#') ctx.fillRect(ix + c * s, iy + r * s, s, s); });
+    ctx.font = '600 12px "Pixelify Sans", sans-serif'; ctx.textAlign = 'left'; ctx.lineWidth = 3; ctx.strokeStyle = '#0d1626'; ctx.strokeText('×' + count, ix + 13, iy + 5);
+    ctx.fillStyle = '#fff'; ctx.fillText('×' + count, ix + 13, iy + 5); ctx.textAlign = 'start';
+  }
 }
 
 // ---------- Befehle ----------
@@ -1441,15 +1483,21 @@ function pickUnit(cx, cy) {
   for (const u of units) { if (!u.visNow || stowed(u)) continue; const [sx, sy] = toScreen(tmp.copy(u.pos).setY(u.pos.y + (iconMode ? u.def.top : 0.2))); const d = Math.hypot(sx - cx, sy - (iconMode ? cy + 8 : cy)) / (1 + u.def.r * 0.4); if (d < bd) { bd = d; best = u; } }
   return best;
 }
-function clearSel() { for (const u of [...selected]) setSelected(u, false); }
+function clearSel() { rallyPlacing = null; for (const u of [...selected]) setSelected(u, false); }
 // Tippen: eigene Einheit wählt nur diese aus, Leere hebt die Auswahl auf
 function tap(cx, cy, mouse) {
   const grp = pickGroup(cx, cy); if (grp) return selectGroup(grp, false);
   const u = pickUnit(cx, cy);
   if (placing) return placeAt(cx, cy);
+  if (rallyPlacing) {
+    const p = groundHit(cx, cy); if (!p) return;
+    const b = rallyPlacing; if (!b.alive) { rallyPlacing = null; renderCmd(true); return; }
+    b.rally = new THREE.Vector3(p.x, surfAt(p.x, p.z), p.z); rallyPlacing = null; marker(p, '#7cdc5a'); uiSfx('move'); renderCmd(true); updateCmd(); return;
+  }
   if (u && u.team === 'blue' && u.type === 'transport' && [...selected].some(s => s !== u && canBoard(s))) return order(cx, cy);
   if (u && u.team === 'blue') { clearSel(); setSelected(u, true); uiSfx(u.def.building ? 'building' : 'select'); return updateUi(); }
   if (mouse) { clearSel(); return updateUi(); } // Maus: Linksklick ins Leere hebt auf, Befehle per Rechtsklick
+  if (selected.size === 1 && [...selected][0].def.building) { clearSel(); return updateUi(); }
   if (selected.size) order(cx, cy);
 }
 // Befehl (lange drücken / Rechtsklick): Feind angreifen oder Ziel anfahren
