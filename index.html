@@ -238,15 +238,65 @@ function carveLink(a, b) {
     const i = k % N, j = (k / N) | 0; for (const [di, dj] of N4) { const x = i + di, y = j + dj; if (inMap(x, y) && TH[y * N + x] <= 0) TH[y * N + x] = h; }
   }
 }
-function generateMap() {
-  const R = seeded(mapOpts.seed);
+const playerLimit = () => mapOpts.size < 72 ? 2 : mapOpts.size < 96 ? 4 : 6;
+
+// Jede Startinsel benutzt dieselbe Küstenform, gespiegelt je nach Lage auf der Karte.
+function startRegions(count, random) {
+  let rows = 1, best = -Infinity;
+  for (let n = 1; n <= count; n++) {
+    const width = W / Math.ceil(count / n), depth = D / n;
+    const score = Math.min(width, depth) - Math.abs(width - depth) * 0.1;
+    if (score > best) { best = score; rows = n; }
+  }
+  const cellW = W / Math.ceil(count / rows), cellD = D / rows;
+  const rx = Math.floor(cellW * 0.39), rz = Math.floor(cellD * 0.39);
+  const phase = random() * Math.PI * 2, regions = [];
+  for (let row = 0; row < rows; row++) {
+    const cols = Math.floor(count / rows) + (row < count % rows ? 1 : 0);
+    for (let col = 0; col < cols; col++) {
+      const cx = tc(Math.floor((col + 0.5) * W / cols)), cz = tc(Z0 + Math.floor((row + 0.5) * cellD));
+      const sign = cx < 0 ? 1 : -1;
+      // Das HQ liegt nahe genug an der Außenküste für eine erste Werft.
+      const outerShore = 0.91 - 0.05 * Math.sin(phase) - 0.035 * Math.cos(phase);
+      const x = cx - sign * Math.max(0, Math.round(rx * outerShore) - 7);
+      regions.push({cx, cz, x, z: cz, sign, rx, rz, phase});
+    }
+  }
+  return regions;
+}
+
+function shapeStartRegions(regions, islands) {
+  if (islands) for (let j = Z0; j < Z1; j++) {
+    TH.fill(-1, j * N + X0, j * N + X1);
+    WALL.fill(0, j * N + X0, j * N + X1);
+  }
+  for (const {cx, cz, x, z, sign, rx, rz, phase} of regions) {
+    for (let j = ti(cz)-rz; j <= ti(cz)+rz; j++) for (let i = ti(cx)-rx; i <= ti(cx)+rx; i++) {
+      const dx = (tc(i)-cx)*sign/rx, dz = (tc(j)-cz)/rz, angle = Math.atan2(dz, dx);
+      const shore = 0.91 + 0.05*Math.sin(3*angle+phase) + 0.035*Math.cos(5*angle-phase);
+      const depth = shore - Math.hypot(dx,dz);
+      if (depth < 0) continue;
+      const k = j*N+i;
+      if (islands) {
+        TH[k] = 0.5 + 0.5 * Math.min(4, Math.floor(depth * Math.min(rx,rz) / 2));
+        WALL[k] = 0;
+      }
+      // Gleicher ebener Baugrund und befahrbare Wege zu beiden Öltürmen.
+      if (Math.hypot(tc(i)-x, tc(j)-z) <= 7 || (Math.abs(tc(j)-z) <= 2 && (tc(i)-x)*sign >= 0 && (tc(i)-x)*sign <= rx)) {
+        TH[k] = 1; WALL[k] = 0;
+      }
+    }
+  }
+}
+function generateMap(startCount = 0) {
+  const R = seeded(mapOpts.seed + startCount * 104729);
   const type = mapOpts.type === 'random' ? ['continents', 'islands', 'pangaea', 'mountains'][Math.floor(R() * 4)] : mapOpts.type;
   // Breite W (x) ist die lange Seite; Tiefe D so gewählt, dass der Rand auf das 3er-Wolkenraster fällt
   W = mapOpts.size; D = W - 6 * Math.round(W * (1 - 1 / mapOpts.format) / 6); N = W; HALF = N / 2; HX = W / 2; HZ = D / 2;
   X0 = 0; X1 = W; Z0 = (N - D) / 2; Z1 = Z0 + D;
   TH = new Float32Array(N * N).fill(VOID); WD = new Uint8Array(N * N).fill(255); WALL = new Uint8Array(N * N); BLOCK = new Uint8Array(N * N); FOREST = new Uint8Array(N * N);
   const F = 0.054 * Math.sqrt(72 / W), ox = R() * 500, oz = R() * 500, ox2 = R() * 500, oz2 = R() * 500;
-  for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) {
+  if (!startCount || type !== 'islands') for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) {
     const k = j * N + i, x = tc(i), z = tc(j), u = x / HX, v = z / HZ, n = fbm(x * F + ox, z * F + oz);
     const edge = 1 - smooth(0.8, 0.97, Math.max(Math.abs(u), Math.abs(v)));
     let h;
@@ -262,14 +312,22 @@ function generateMap() {
     }
     TH[k] = WALL[k] ? 4.5 : h < 0.25 ? -1 : Math.min(4, Math.round(h * 2) / 2);
   }
-  // Mögliche Basis-Standorte: je Seite 3 flache Plateaus. Welche genutzt werden, entscheidet sich erst beim Spielstart.
+  // Vorschau und Partie verwenden dieselben Standorte.
   const sites = { blue: [], red: [] };
-  for (const [team, s] of [['blue', -1], ['red', 1]]) for (let t = 0; t < 3; t++) {
-    const x = Math.round(s * HX * (0.45 + R() * 0.3)) + 0.5, z = Math.round((t - 1) * HZ * 0.55 + (R() - 0.5) * HZ * 0.2) + 0.5;
-    sites[team].push([x, z]);
+  const regions = startCount ? startRegions(startCount, R) : [];
+  if (startCount) {
+    for (const r of regions) sites[r.cx < 0 ? 'blue' : 'red'].push([r.x,r.z]);
+    shapeStartRegions(regions, type === 'islands');
+  } else {
+    // Frühere Spielstände und das Titelgefecht verwenden die ursprüngliche Standortverteilung.
+    for (const [team, s] of [['blue', -1], ['red', 1]]) for (let t = 0; t < 3; t++) {
+      const x = Math.round(s * HX * (0.45 + R() * 0.3)) + 0.5, z = Math.round((t - 1) * HZ * 0.55 + (R() - 0.5) * HZ * 0.2) + 0.5;
+      sites[team].push([x, z]);
+    }
+    const all = [...sites.blue, ...sites.red];
+    for (const [bx, bz] of all) for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) { const d = Math.hypot(tc(i) - bx, tc(j) - bz), k = j * N + i; if (d <= 4.5) { TH[k] = 1; WALL[k] = 0; } else if (d <= 7 && (WALL[k] || TH[k] <= 0)) { WALL[k] = 0; TH[k] = 0.5; } }
   }
   const all = [...sites.blue, ...sites.red];
-  for (const [bx, bz] of all) for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) { const d = Math.hypot(tc(i) - bx, tc(j) - bz), k = j * N + i; if (d <= 4.5) { TH[k] = 1; WALL[k] = 0; } else if (d <= 7 && (WALL[k] || TH[k] <= 0)) { WALL[k] = 0; TH[k] = 0.5; } }
   // Hänge glätten (Felswände ausgenommen)
   const lim = new Float32Array(N * N); for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) lim[j * N + i] = fbm(i * 0.08 + ox2, j * 0.08 + oz) > 0.62 ? 1 : 0.5;
   for (let changed = true; changed;) { changed = false;
@@ -284,6 +342,12 @@ function generateMap() {
   // Wälder: für Fahrzeuge unpassierbar, Infanterie kommt durch
   for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) {
     const k = j * N + i, h = TH[k], x = tc(i), z = tc(j);
+    if (startCount && type === 'islands') {
+      if (h <= 1) continue;
+      const r = regions.find(r => Math.abs(x-r.cx) <= r.rx && Math.abs(z-r.cz) <= r.rz);
+      if (r && Math.hypot(x-r.x,z-r.z) > 8 && fbm((x-r.cx)*r.sign*0.11 + ox, (z-r.cz)*0.11 + oz) > 0.58) FOREST[k] = 1;
+      continue;
+    }
     if (!WALL[k] && h > 0.5 && h < 3 && fbm(i * 0.11 + ox2 * 0.7, j * 0.11 + oz * 0.7) > 0.58 && all.every(([sx, sz]) => Math.hypot(x - sx, z - sz) > 8)) FOREST[k] = 1;
   }
   // Fahrzeuge müssen alle Standorte erreichen können: nötigenfalls Schneisen schlagen
@@ -294,7 +358,14 @@ function generateMap() {
       for (const [di, dj] of N4) { const x = i + di, y = j + dj; if (!inMap(x, y)) continue; const n = y * N + x; if (!walkable(c, n)) continue; const nd = d + (FOREST[n] ? 6 : 1); if (nd < dist[n]) { dist[n] = nd; from[n] = c; hp.push(nd, n); } } }
     for (let c = k; c !== -1; c = from[c]) { FOREST[c] = 0; const i = c % N, j = (c / N) | 0; if (inMap(i + 1, j)) FOREST[c + 1] = 0; }
   }
-  mapInfo = { blue: sites.blue[0], red: sites.red[0], sites, type, groundLink: allLinked, allLinked };
+  const oilSpots = [];
+  if (startCount) for (const [idx, [x,z]] of all.entries()) {
+    const r = regions.find(r => r.x === x && r.z === z);
+    const distance = Math.min(12, Math.floor(r.rx * 0.7) + Math.abs(r.x - r.cx));
+    oilSpots.push([x, z + 4, idx], [x + r.sign * distance, z, -1]);
+    for (let step = 0; step <= distance; step++) FOREST[tileAt(x + step*r.sign,z)] = 0;
+  }
+  mapInfo = { blue: all[0], red: sites.red[0] || all[0], sites, type, groundLink: allLinked, allLinked, startCount, oilSpots };
 }
 
 const gm = new THREE.DataTexture(new Uint8Array([70, 70, 70, 255, 160, 160, 160, 255, 255, 255, 255, 255]), 3, 1);
@@ -538,23 +609,29 @@ function spawn(type, team, x, z, heading = team === 'blue' ? Math.PI / 2 : -Math
 function clearGame() {
   for (const u of units) scene.remove(u.g);
   for (const o of [...decals, ...shots.map(s => s.m), ...booms.map(b => b.m)]) scene.remove(o);
-  for (const d of derricks) scene.remove(d.g);
+  for (const d of derricks) {
+    scene.remove(d.g);
+    d.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+  }
   units = []; shots = []; booms = []; decals = []; derricks = []; selected.clear(); occupied.clear();
 }
 // Karte erzeugen: Gelände, Bohrtürme (an allen möglichen Standorten + umkämpfte) – noch keine Basen
-function generateWorld() {
-  clearGame(); generateMap(); buildWorld();
+function generateWorld(startCount = 0) {
+  clearGame(); generateMap(startCount); buildWorld();
   const R = seeded(mapOpts.seed + 7), sites = [...mapInfo.sites.blue, ...mapInfo.sites.red];
   for (const [sx, sz] of sites) for (let d = -2; d <= 2; d++) for (let e = -2; e <= 2; e++) occupied.add(tileAt(sx + d, sz + e));
-  const spots = sites.map(([sx, sz], idx) => { const p = findTile(sx - Math.sign(sx) * 5, sz + (R() < 0.5 ? -3 : 3), freeLand); return [p[0], p[1], idx]; });
-  const want = W >= 192 ? 10 : W >= 144 ? 6 : W >= 96 ? 3 : W >= 72 ? 2 : 1;
-  const coastal = k => { const i = k % N, j = (k / N) | 0; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) if (inMap(i + di, j + dj) && TH[(j + dj) * N + i + di] <= 0) return true; return false; };
-  for (let t = 0; t < 1500 && spots.length < sites.length + want; t++) {
-    const x = (R() - 0.5) * HX * 0.9, z = (R() - 0.5) * HZ * 1.6, k = tileAt(x, z);
-    if (k < 0 || TH[k] <= 0.4 || WALL[k] || FOREST[k] || occupied.has(k)) continue;
-    if (!mapInfo.allLinked && !coastal(k)) continue;
-    if (spots.some(([px, pz]) => Math.hypot(px - tc(k % N), pz - tc((k / N) | 0)) < 9) || sites.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 10)) continue;
-    occupied.add(k); spots.push([tc(k % N), tc((k / N) | 0), -1]);
+  let spots = mapInfo.oilSpots;
+  if (!startCount) {
+    spots = sites.map(([sx, sz], idx) => { const p = findTile(sx - Math.sign(sx) * 5, sz + (R() < 0.5 ? -3 : 3), freeLand); return [p[0], p[1], idx]; });
+    const want = W >= 192 ? 10 : W >= 144 ? 6 : W >= 96 ? 3 : W >= 72 ? 2 : 1;
+    const coastal = k => { const i = k % N, j = (k / N) | 0; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) if (inMap(i + di, j + dj) && TH[(j + dj) * N + i + di] <= 0) return true; return false; };
+    for (let t = 0; t < 1500 && spots.length < sites.length + want; t++) {
+      const x = (R() - 0.5) * HX * 0.9, z = (R() - 0.5) * HZ * 1.6, k = tileAt(x, z);
+      if (k < 0 || TH[k] <= 0.4 || WALL[k] || FOREST[k] || occupied.has(k)) continue;
+      if (!mapInfo.allLinked && !coastal(k)) continue;
+      if (spots.some(([px, pz]) => Math.hypot(px - tc(k % N), pz - tc((k / N) | 0)) < 9) || sites.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 10)) continue;
+      occupied.add(k); spots.push([tc(k % N), tc((k / N) | 0), -1]);
+    }
   }
   for (const [x, z, site] of spots) {
     const { g, arm, flag } = MODELS.derrick(); g.position.set(x, surfAt(x, z), z); scene.add(g);
@@ -562,9 +639,9 @@ function generateWorld() {
   }
   Object.assign(eco, { over: false });
 }
-// Spielstart: Standorte auslosen, nur Hauptquartiere, Öl als Startkapital
+// Spielstart an den markierten Standorten mit Hauptquartier und Startkapital
 function startGame() {
-  const slots = chooseStarts(lobby);
+  const slots = previewSlots;
   const roster = lobby.map((p, i) => ({ ...p, site: slots[i] }));
   simTime = 0;
   setupMatch(roster);
@@ -1509,6 +1586,15 @@ function groundHit(cx, cy) {
 // ---------- Overlay: Symbole und Lebensbalken ----------
 function drawOverlay() {
   const dpr = renderer.getPixelRatio(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, innerWidth, innerHeight);
+  if (menuOpen) {
+    const points = sites();
+    previewSlots.forEach((site, i) => {
+      const [x,z] = points[site], [sx,sy] = toScreen(tmp.set(x, surfAt(x,z)+0.5, z));
+      ctx.fillStyle = TEAM[lobby[i].id].main; ctx.strokeStyle = '#101c30'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(sx,sy,5,0,2*Math.PI); ctx.fill(); ctx.stroke();
+    });
+    return;
+  }
   const iconMode = params.icons && ZOOMS[zi] <= ICON_ZOOM, k = Math.max(1, Math.round(params.px));
   // Blasse Symbole markieren den letzten gemeldeten Standort im Nebel.
   if (mode === 'game' && !demo) {
@@ -1925,35 +2011,7 @@ $('again').addEventListener('click', openMenu);
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); makeTargets(); if (menuOpen) fitPreview(); });
 
 // ---------- Kartenmenü mit Live-Vorschau ----------
-let menuOpen = false, siteSets = [];
-function inspectStarts() {
-  const points = sites(), limit = mapOpts.size < 72 ? 2 : mapOpts.size < 96 ? 4 : 6;
-  const connected = points.map(() => []);
-  for (let i = 0; i < points.length; i++) for (let j = 0; j < i; j++) {
-    connected[i][j] = connected[j][i] = mapInfo.allLinked || groundConnected(tileAt(...points[i]), tileAt(...points[j]));
-  }
-  const suitable = points.map(([x,z], i) => {
-    const oil = derricks.find(d => d.site === i), base = [{pos:{x,z}}];
-    if (!oil || !groundConnected(tileAt(x,z), tileAt(oil.pos.x,oil.pos.z))) return null;
-    let port = false, space = false;
-    for (let r = 4; r <= ZONE; r++) for (let a = 0; a < 16; a++) {
-      const px = tc(ti(x + r*Math.cos(a*Math.PI/8))), pz = tc(ti(z + r*Math.sin(a*Math.PI/8)));
-      if (canPlace(null, 'factory', px, pz, base)) continue;
-      space = true; if (nearSea(px,pz)) port = true;
-    }
-    return space ? {port} : null;
-  });
-  siteSets = [];
-  for (let mask = 1; mask < 1 << points.length; mask++) {
-    const slots = points.map((_,i) => i).filter(i => mask & (1 << i));
-    if (slots.length > limit || slots.some(i => !suitable[i])) continue;
-    const compatible = slots.every((i, n) => slots.slice(0, n).every(j => {
-      const distance = Math.hypot(points[i][0] - points[j][0], points[i][1] - points[j][1]);
-      return distance >= 10 && (connected[i][j] || (suitable[i].port && suitable[j].port));
-    }));
-    if (compatible) siteSets.push(slots);
-  }
-}
+let menuOpen = false, previewSlots = [];
 function chooseStarts(roster) {
   const points = sites(); let best = null, bestScore = -Infinity;
   function assign(slots, picked, score) {
@@ -1967,11 +2025,12 @@ function chooseStarts(roster) {
       assign(slots.filter(j => j !== i), [...picked,i], score + gain);
     }
   }
-  for (const slots of siteSets) if (slots.length === roster.length) assign(slots, [], Math.random());
+  if (points.length === roster.length) assign(points.map((_,i) => i), [], 0);
   return best;
 }
 function renderRoster() {
-  const max = Math.max(0, ...siteSets.map(s => s.length));
+  const max = playerLimit();
+  previewSlots = chooseStarts(lobby) || [];
   const sizes = new Map();
   const option = (value, label, current) => `<option value="${value}" ${value === current ? 'selected' : ''}>${label}</option>`;
   $('mRoster').innerHTML = lobby.map(p => {
@@ -1989,7 +2048,7 @@ function renderRoster() {
 $('mAdd').addEventListener('click', () => {
   const id = Object.keys(TEAM).find(id => !lobby.some(p => p.id === id));
   if (id) lobby.push({id, side: [1,2,3,4,5,6].find(n => !lobby.some(p => p.side === n)), level: mapOpts.ai});
-  renderRoster();
+  preview();
 });
 $('mRoster').addEventListener('change', e => {
   const p = lobby.find(p => p.id === e.target.closest('.playerRow')?.dataset.id);
@@ -2000,7 +2059,7 @@ $('mRoster').addEventListener('change', e => {
 });
 $('mRoster').addEventListener('click', e => {
   const row = e.target.closest('button')?.closest('.playerRow'); if (!row) return;
-  lobby = lobby.filter(p => p.id !== row.dataset.id); renderRoster();
+  lobby = lobby.filter(p => p.id !== row.dataset.id); preview();
 });
 function syncMenu() {
   for (const b of document.querySelectorAll('#mSize button')) b.setAttribute('aria-pressed', +b.dataset.v === mapOpts.size);
@@ -2009,7 +2068,7 @@ function syncMenu() {
   for (const b of document.querySelectorAll('#mFormat button')) b.setAttribute('aria-pressed', +b.dataset.v === mapOpts.format);
   $('mSeed').textContent = mapOpts.seed; $('mInfo').textContent = `${MAP_NAMES[mapInfo.type]} · ${W}×${D}` + (mapInfo.allLinked ? '' : ' · teils ohne Landweg');
 }
-function preview() { post.uniforms.uFogOn.value = 0; generateWorld(); inspectStarts(); if (clouds) clouds.visible = fogClouds.visible = false; syncMenu(); fitPreview(); }
+function preview() { post.uniforms.uFogOn.value = 0; generateWorld(Math.min(lobby.length, playerLimit())); if (clouds) clouds.visible = fogClouds.visible = false; syncMenu(); fitPreview(); }
 // Vorschau in den freien Bereich neben bzw. über dem Menü einpassen
 function fitPreview() {
   const r = document.querySelector('#menu .sheet').getBoundingClientRect(), side = innerWidth >= innerHeight;
@@ -2041,7 +2100,7 @@ const store = {
 function snapshot() {
   const list = units.filter(u => u.alive), idx = new Map(list.map((u, i) => [u, i]));
   return {
-    v: 2, roster: Object.values(players), at: Date.now(), opts: { ...mapOpts }, mapName: `${MAP_NAMES[mapInfo.type]} · ${W}×${D}`, blue: mapInfo.blue, red: mapInfo.red, groundLink: mapInfo.groundLink,
+    v: 2, startCount: mapInfo.startCount, roster: Object.values(players), at: Date.now(), opts: { ...mapOpts }, mapName: `${MAP_NAMES[mapInfo.type]} · ${W}×${D}`, blue: mapInfo.blue, red: mapInfo.red, groundLink: mapInfo.groundLink,
     eco: { oil: eco.oil, income: eco.income },
     orders: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id,c.saveOrders(idx)])),
     controllers: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id, {...c.state}])),
@@ -2059,7 +2118,7 @@ function snapshot() {
 function saveGame() { if (mode !== 'game' || demo || eco.over) return; store.put('save', snapshot()); }
 async function continueGame() {
   const s = await store.get('save'); if (!s) return;
-  demo = false; mode = 'game'; Object.assign(mapOpts, s.opts); generateWorld();
+  demo = false; mode = 'game'; Object.assign(mapOpts, s.opts); generateWorld(s.startCount);
   Object.assign(mapInfo, { blue: s.blue, red: s.red, groundLink: s.groundLink });
   Object.assign(eco, s.eco, { over: false }); simTime = s.simTime; placing = null;
   const roster = s.roster || defaultRoster().map(p => ({...p, site: sites().findIndex(([x,z]) => x === s[p.id][0] && z === s[p.id][1])}));
