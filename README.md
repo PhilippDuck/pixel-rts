@@ -13,7 +13,9 @@ Das Spiel läuft direkt im Browser und lässt sich als App installieren (PWA): a
 - **Gebäude:** HQ, Panzerfabrik, Flugplatz, Werft, Außenposten, Bunker und Flak-Stellung.
 - **Einheiten:** Infanterie, Panzer, Flak-Panzer, Jets, Zerstörer, Flugzeugträger und Transportschiffe für Landungen.
 - **Verteidigung:** Eingegrabene Einheiten, Höhenvorteil, Infanterie im Wald und Reparatur nahe der Basis.
-- **Gegner:** Vier Schwierigkeitsstufen. Die KI erkundet, merkt sich deine Verteidigung, sucht Lücken und landet notfalls über das Wasser.
+- Je nach Karte kannst du bis zu fünf KIs hinzufügen. Wähle für jede KI eine Schwierigkeit und ein Team, etwa für ein 2 gegen 2 oder ein 1 gegen 4.
+- Verbündete teilen ihre Sicht, erkundetes Gelände und Feindmeldungen. Ein blasses Symbol im Nebel markiert den letzten bekannten Standort. Jeder Teilnehmer verwaltet sein eigenes Öl.
+- Ein Team scheidet aus, wenn sein letztes Hauptquartier fällt. Das letzte Team mit einem Hauptquartier gewinnt.
 - **Karten:** Zufallsgenerator mit Kontinenten, Inseln, Pangäa und Gebirge in verschiedenen Größen und Formaten.
 
 ## Steuerung
