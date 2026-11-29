@@ -100,12 +100,15 @@ function shapeStartRegions(regions, islands) {
   for (const {cx, cz, x, z, sign, rx, rz, phase} of regions) {
     for (let j = ti(cz)-rz; j <= ti(cz)+rz; j++) for (let i = ti(cx)-rx; i <= ti(cx)+rx; i++) {
       const dx = (tc(i)-cx)*sign/rx, dz = (tc(j)-cz)/rz, angle = Math.atan2(dz, dx);
-      const shore = 0.91 + 0.05*Math.sin(3*angle+phase) + 0.035*Math.cos(5*angle-phase);
+      const coast = fbm(dx * 3.2 + Math.cos(phase) * 8, dz * 3.2 + Math.sin(phase) * 8);
+      const shore = 0.82 + 0.055*Math.sin(3*angle+phase) + 0.04*Math.cos(5*angle-phase) + (coast - 0.5) * 0.24;
       const depth = shore - Math.hypot(dx,dz);
       if (depth < 0) continue;
       const k = j*N+i;
       if (islands) {
-        TH[k] = 0.5 + 0.5 * Math.min(4, Math.floor(depth * Math.min(rx,rz) / 2));
+        const ridge = 1 - Math.abs(2 * fbm(dx * 2.4 + Math.cos(phase) * 5, dz * 2.4 + Math.sin(phase) * 5) - 1);
+        const hill = Math.max(0, ridge - 0.58) * Math.min(3.2, 5 * depth);
+        TH[k] = Math.min(4, Math.round((0.5 + depth * Math.min(rx,rz) * 0.38 + hill) * 2) / 2);
         WALL[k] = 0;
       }
       // Gleicher ebener Baugrund und befahrbare Wege zu beiden Öltürmen.
@@ -113,6 +116,28 @@ function shapeStartRegions(regions, islands) {
         TH[k] = 1; WALL[k] = 0;
       }
     }
+  }
+}
+function addSatelliteIslands(regions, random) {
+  const target = Math.min(24, Math.max(2, Math.round(W * D / 2300)));
+  const islands = [];
+  for (let attempt = 0; attempt < target * 45 && islands.length < target; attempt++) {
+    const cx = (random() * 0.82 - 0.41) * W, cz = (random() * 0.82 - 0.41) * D;
+    const rx = 2.2 + random() * Math.min(3.8, W * 0.035), rz = 1.8 + random() * Math.min(3.2, D * 0.03), phase = random() * Math.PI * 2;
+    if (regions.some(r => Math.hypot((cx - r.cx) / (r.rx + rx + 4), (cz - r.cz) / (r.rz + rz + 4)) < 1.15)) continue;
+    if (islands.some(r => Math.hypot((cx - r.cx) / (r.rx + rx + 5), (cz - r.cz) / (r.rz + rz + 5)) < 1)) continue;
+    let placed = false;
+    for (let j = Math.max(Z0, ti(cz) - Math.ceil(rz) - 1); j <= Math.min(Z1 - 1, ti(cz) + Math.ceil(rz) + 1); j++)
+      for (let i = Math.max(X0, ti(cx) - Math.ceil(rx) - 1); i <= Math.min(X1 - 1, ti(cx) + Math.ceil(rx) + 1); i++) {
+        const dx = (tc(i) - cx) / rx, dz = (tc(j) - cz) / rz, angle = Math.atan2(dz, dx);
+        const coast = fbm(dx * 3 + phase, dz * 3 - phase), shore = 0.78 + Math.sin(angle * 3 + phase) * 0.07 + (coast - 0.5) * 0.24;
+        const depth = shore - Math.hypot(dx, dz), k = j * N + i;
+        if (depth <= 0 || TH[k] > 0) continue;
+        const ridge = 1 - Math.abs(2 * fbm(dx * 2 + phase, dz * 2 - phase) - 1);
+        TH[k] = Math.min(3, Math.max(0.5, Math.round((0.5 + depth * Math.min(rx, rz) * 0.45 + Math.max(0, ridge - 0.62) * 1.8) * 2) / 2));
+        WALL[k] = 0; placed = true;
+      }
+    if (placed) islands.push({ cx, cz, rx, rz });
   }
 }
 function generateMap(startCount = 0) {
@@ -125,9 +150,11 @@ function generateMap(startCount = 0) {
   const F = 0.054 * Math.sqrt(72 / W), ox = R() * 500, oz = R() * 500, ox2 = R() * 500, oz2 = R() * 500;
   if (!startCount || type !== 'islands') for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) {
     const k = j * N + i, x = tc(i), z = tc(j), u = x / HX, v = z / HZ, n = fbm(x * F + ox, z * F + oz);
-    const edge = 1 - smooth(0.8, 0.97, Math.max(Math.abs(u), Math.abs(v)));
+    const wx = (fbm(x * F * 0.55 + ox2, z * F * 0.55 + oz2) - 0.5) * 0.52;
+    const wz = (fbm(x * F * 0.55 + oz2 + 31, z * F * 0.55 + ox2 - 19) - 0.5) * 0.38;
+    const edge = 1 - smooth(0.82, 1.1, Math.max(Math.abs(u + wx), Math.abs(v + wz)));
     let h;
-    if (type === 'continents') { const side = smooth(0.15, 0.4, Math.abs(u)) * edge; h = -2.2 + ((n - 0.36) * 6 + 2.2) * side + Math.max(0, n - 0.6) * 30 * (1 - side) * edge; }
+    if (type === 'continents') { const coastWarp = (fbm(x * F * 0.8 + ox2, z * F * 0.8 + oz2) - 0.5) * 0.5; const side = smooth(0.12, 0.43, Math.abs(u + coastWarp)) * edge; h = -2.2 + ((n - 0.36) * 6 + 2.2) * side + Math.max(0, n - 0.6) * 30 * (1 - side) * edge; }
     else if (type === 'islands') { const n2 = fbm(x * F * 1.5 + ox2, z * F * 1.5 + oz2); h = -2 + ((n2 - 0.52) * 16 + 2) * edge; }
     else {
       h = -2.5 + ((n - 0.3) * 7 + 2.5) * edge;
@@ -145,6 +172,7 @@ function generateMap(startCount = 0) {
   if (startCount) {
     for (const r of regions) sites[r.cx < 0 ? 'blue' : 'red'].push([r.x,r.z]);
     shapeStartRegions(regions, type === 'islands');
+    if (type === 'islands') addSatelliteIslands(regions, R);
   } else {
     // Frühere Spielstände und das Titelgefecht verwenden die ursprüngliche Standortverteilung.
     for (const [team, s] of [['blue', -1], ['red', 1]]) for (let t = 0; t < 3; t++) {
