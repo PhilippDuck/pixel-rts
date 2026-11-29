@@ -1,0 +1,56 @@
+// Flugzustände und Zielwahl für Jets
+export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, toast, seenBy, canHit, stowed }) {
+  return function updateAircraft(u, dt, foes, ownHq, enemyHq, demo) {
+    const d = u.def;
+    if (d.dom !== 'air') return false;
+    if (u.state !== 'fly') {
+      const h = u.home;
+      if (!h || !h.alive) { u.state = 'fly'; u.pos.y = Math.max(u.pos.y, 8); }
+      else if (u.state === 'parked') {
+        const [lx, ly, lz] = landPoint(h); u.pos.set(lx, ly, lz);
+        if (u.hp < d.hp) { u.hp = Math.min(d.hp, u.hp + d.hp * 0.06 * dt); if (u.hp >= d.hp && u.team === 'blue') toast('Jet im Hangar repariert', 'ready'); }
+        return true;
+      } else if (u.state === 'takeoff') {
+        u.tT += dt; const k = Math.min(1, u.tT / 2.5), sp = d.speed * (0.25 + 0.75 * k);
+        u.pos.x += Math.sin(u.heading) * sp * dt; u.pos.z += Math.cos(u.heading) * sp * dt; u.pos.y = u.baseY + (8 - u.baseY) * k * k;
+        u.g.rotation.x = -0.35 * Math.sin(Math.min(1, k * 1.4) * Math.PI); if (k >= 1) { u.state = 'fly'; u.g.rotation.x = 0; }
+        return true;
+      } else if (u.state === 'rtb' || u.state === 'final' || u.state === 'roll') {
+        const rw = runway(h);
+        if (u.state === 'roll') { // auf der Bahn ausrollen, dann in den Hangar
+          u.tT += dt; const sp = d.speed * 0.45 * Math.max(0, 1 - u.tT / 1.2);
+          u.pos.x += rw.dx * sp * dt; u.pos.z += rw.dz * sp * dt; u.pos.y = rw.y; u.heading = Math.atan2(rw.dx, rw.dz); u.g.rotation.x = 0; u.g.rotation.z = 0;
+          if (u.tT >= 1.2) { u.state = 'parked'; u.autoRtb = false; }
+          return true;
+        }
+        // erst zum Anflugpunkt 12 Felder vor der Bahn auf deren Achse, dann gerade hinunter zum Aufsetzpunkt
+        const tx = u.state === 'rtb' ? rw.x - rw.dx * 12 : rw.x, tz = u.state === 'rtb' ? rw.z - rw.dz * 12 : rw.z;
+        const dx = tx - u.pos.x, dz = tz - u.pos.z, dist = Math.hypot(dx, dz);
+        const turn = THREE.MathUtils.clamp(angDiff(u.heading, Math.atan2(dx, dz)), -2.6 * dt, 2.6 * dt); u.heading += turn;
+        const sp = d.speed * (u.state === 'final' ? 0.6 : 1); u.pos.x += Math.sin(u.heading) * sp * dt; u.pos.z += Math.cos(u.heading) * sp * dt;
+        u.g.rotation.z = THREE.MathUtils.clamp(-turn / Math.max(dt, 1e-3) * 0.25, -0.7, 0.7);
+        if (u.state === 'rtb') { u.pos.y += (8 - u.pos.y) * Math.min(1, dt * 2); u.g.rotation.x = 0; if (dist < 2.5) u.state = 'final'; }
+        else { u.pos.y = rw.y + (8 - rw.y) * Math.min(1, dist / 12); u.g.rotation.x = 0.12; if (dist < 0.8) { u.state = 'roll'; u.tT = 0; } else if (dist > 20) u.state = 'rtb'; }
+        return true;
+      }
+    }
+    if (d.dom === 'air' && u.home && u.home.alive && !u.autoRtb && u.hp < d.hp * 0.3) { u.autoRtb = true; returnToBase(u); if (u.team === 'blue') toast('Jet beschädigt – fliegt zur Reparatur'); return true; }
+    if (d.dom === 'air') {
+      if (demo && u.wave) { let best = enemyHq || null, bd = 1e9; for (const f of foes) if (f.alive && f.def.dom !== 'air') { const dd = hd(u, f); if (dd < bd) { bd = dd; best = f; } } u.attack = best; }
+      else if (u.team !== 'blue' && u.wave && !u.retreat) { // nur bekannte, sichtbare Ziele in der Nähe angreifen, sonst über dem Einsatzziel kreisen
+        let best = null, bd = 14; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f); if (dd < bd) { bd = dd; best = f; } } u.attack = best;
+        if (!best && u.op && u.op.phase !== 'gather') u.anchor.set(u.op.target.x, 0, u.op.target.z); }
+      else if (u.team !== 'blue' && ownHq && !u.scouting && !u.retreat) { let best = null, bd = 22; for (const f of foes) if (f.alive && f.def.dom !== 'air' && !stowed(f) && seenBy(u, f)) { const dd = Math.hypot(f.pos.x - ownHq.pos.x, f.pos.z - ownHq.pos.z); if (dd < bd) { bd = dd; best = f; } } u.attack = best; }
+      if (u.wps && u.wps.length && !u.attack && !(u.anchorUnit && u.anchorUnit.alive) && Math.hypot(u.pos.x - u.anchor.x, u.pos.z - u.anchor.z) < 2.5) u.anchor.copy(u.wps.shift());
+      const a = u.attack ? u.attack.pos : u.anchorUnit && u.anchorUnit.alive ? u.anchorUnit.pos : u.anchor;
+      const R = u.wps && u.wps.length && !u.attack ? 0.6 : 4.5; u.ang += dt * d.speed / R * 0.85;
+      const cx = a.x + Math.cos(u.ang) * R, cz = a.z + Math.sin(u.ang) * R;
+      const turn = THREE.MathUtils.clamp(angDiff(u.heading, Math.atan2(cx - u.pos.x, cz - u.pos.z)), -2.4 * dt, 2.4 * dt);
+      u.heading += turn; u.roll += (-turn / Math.max(dt, 1e-3) * 0.3 - u.roll) * Math.min(1, dt * 5);
+      u.pos.x += Math.sin(u.heading) * d.speed * dt; u.pos.z += Math.cos(u.heading) * d.speed * dt;
+      u.g.rotation.z = THREE.MathUtils.clamp(u.roll, -0.8, 0.8);
+      return true;
+    }
+    return false;
+  };
+}

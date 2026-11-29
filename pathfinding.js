@@ -1,0 +1,73 @@
+import { makeHeap } from './math.js';
+
+// A*-Wegfindung für Boden-, See- und Lufteinheiten.
+export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnits, Vector2 }) {
+  function tileOk(u, k) {
+    const { TH, WALL, BLOCK, FOREST } = getMap();
+    if (k < 0) return false;
+    if (u.def.dom === 'ground') return TH[k] > 0 && !WALL[k] && !BLOCK[k] && !(FOREST[k] && u.def.veh);
+    if (u.def.dom === 'sea') return TH[k] < 0 && getMap().WD[k] >= (u.type === 'carrier' ? 3 : 2);
+    return true;
+  }
+  function stepOk(u, a, b) {
+    const { TH } = getMap();
+    return tileOk(u, b) && (u.def.dom !== 'ground' || Math.abs(TH[a] - TH[b]) <= 0.5);
+  }
+  function findPath(u, gx, gz, sx = u.pos.x, sz = u.pos.z, cost = null) {
+    const { N } = getMap();
+    const start = tileAt(sx, sz), goal = tileAt(gx, gz);
+    if (start < 0 || goal < 0) return null;
+    const g = new Float32Array(N * N).fill(Infinity), from = new Int32Array(N * N).fill(-1), closed = new Uint8Array(N * N);
+    const gi = goal % N, gj = (goal / N) | 0;
+    const heuristic = k => { const dx = Math.abs(k % N - gi), dz = Math.abs(((k / N) | 0) - gj); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
+    const heap = makeHeap();
+    const busy = new Set();
+    for (const other of getUnits()) if (other !== u && other.alive && other.def.dom === u.def.dom && !(other.path && other.path.length)) busy.add(tileAt(other.pos.x, other.pos.z));
+    g[start] = 0; heap.push(heuristic(start), start);
+    let best = start, bestHeuristic = heuristic(start);
+    while (heap.h.length) {
+      const [, k] = heap.pop();
+      if (closed[k]) continue;
+      closed[k] = 1;
+      if (k === goal) { best = k; break; }
+      const i = k % N, j = (k / N) | 0;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue;
+        const a = i + di, b = j + dj;
+        if (!inMap(a, b)) continue;
+        const next = b * N + a;
+        if (closed[next] || !stepOk(u, k, next)) continue;
+        if (di && dj && (!stepOk(u, k, j * N + a) || !stepOk(u, k, b * N + i))) continue;
+        const nextCost = g[k] + (di && dj ? 1.414 : 1) + (next !== goal && busy.has(next) ? 3 : 0) + (cost ? cost[next] : 0);
+        if (nextCost < g[next]) {
+          g[next] = nextCost; from[next] = k;
+          const h = heuristic(next);
+          heap.push(nextCost + h, next);
+          if (h < bestHeuristic) { bestHeuristic = h; best = next; }
+        }
+      }
+    }
+    const path = [];
+    for (let k = best; k !== start && k >= 0; k = from[k]) path.push(new Vector2(tc(k % N), tc((k / N) | 0)));
+    return path.reverse();
+  }
+  function goalTiles(list, x, z) {
+    const { N } = getMap(), ci = ti(x), cj = ti(z), taken = new Set(), seaTaken = [], out = new Map();
+    for (const u of list) {
+      search: for (let r = 0; r < 16; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+        if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+        const a = ci + di, b = cj + dj;
+        if (!inMap(a, b)) continue;
+        const k = b * N + a;
+        if (taken.has(k) || !tileOk(u, k)) continue;
+        if (u.def.dom === 'sea' && seaTaken.some(([px, pz]) => Math.max(Math.abs(px - a), Math.abs(pz - b)) < (u.type === 'carrier' ? 5 : 3))) continue;
+        taken.add(k);
+        if (u.def.dom === 'sea') seaTaken.push([a, b]);
+        out.set(u, [tc(a), tc(b)]);
+        break search;
+      }
+    }
+    return out;
+  }
+  return { tileOk, stepOk, findPath, goalTiles };
+}

@@ -1,0 +1,91 @@
+/* VOICE: knackiger Strategie-Prototyp, verspielt
+   IDEA: Kommandotisch eines kleinen Indie-RTS
+   PICTURE: das Kachel-Schlachtfeld füllt den ganzen Schirm
+   COLOUR and TYPE: Meeresblau, Wiesengrün, Team Blau gegen Rot, HUD tintenblau; Pixelify Sans
+   LAYOUT: Vollbild-Canvas, Punktestand oben links, Befehle unten */
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0f1626;font:15px/1.35 "Pixelify Sans",system-ui,sans-serif;color:#f4f7fb}
+body>canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-action:none}
+#ov{pointer-events:none}
+#top{position:fixed;top:0;left:0;right:0;padding:calc(8px + env(safe-area-inset-top)) 10px 0;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none}
+#title{pointer-events:auto;white-space:nowrap;flex:0 1 auto;min-width:0;overflow:hidden;text-align:left;min-height:44px;padding:6px 10px;background:rgba(16,28,48,.85);border:2px solid #2c4468;border-radius:6px;font-size:13px;line-height:1.3;color:#f4f7fb}
+#title:not([aria-expanded=true]) #more{display:none}
+#ctl{display:flex;gap:5px;pointer-events:auto;flex:none;position:relative}
+#ctl .sq{width:44px}
+#bDesel{border-color:#ffe14d}
+/* Maus-Geräte brauchen Modus- und Abwählen-Taste nicht (Rahmen ziehen, Rechtsklick) */
+@media (hover:hover) and (pointer:fine){.touch{display:none!important}}
+#opts{position:absolute;right:0;top:50px;display:grid;gap:6px;background:rgba(16,28,48,.95);border:2px solid #2c4468;border-radius:8px;padding:8px;min-width:250px}
+#opts[hidden]{display:none}
+#ctl button{background:rgba(29,48,80,.92)}
+#ctl button[aria-pressed=true]{background:#7cc04f}
+.bar button{background:rgba(29,48,80,.92)}
+#cmd[hidden],#bDesel[hidden],#hud[hidden]{display:none}
+.uinfo{flex:1 1 100%;font-size:13px;line-height:1.35;color:#c9d4e6;text-align:left;padding:0 2px 4px}
+.cmdh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 2px 6px;font-size:14px}.cmdh span{font-size:13px;color:#ffd166}
+#menu{position:fixed;left:0;right:0;bottom:0;padding:12px 10px calc(12px + env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:none}
+#menu[hidden]{display:none}
+#menu .sheet{pointer-events:auto;background:rgba(16,28,48,.95);border:2px solid #2c4468;border-radius:10px;padding:14px;max-width:560px;width:100%;display:grid;gap:8px;align-content:start;overflow-y:auto;max-height:46vh}
+/* Querformat/Desktop: Menü als Seitenleiste rechts, Karte links daneben */
+@media (min-aspect-ratio:1/1){#menu{top:0;left:auto;width:min(380px,46vw);padding:10px calc(10px + env(safe-area-inset-right)) 10px 0;align-items:stretch}#menu .sheet{max-height:none;height:100%}}
+#top[hidden]{display:none}
+#titleScr{position:fixed;inset:0;display:grid;place-items:center;padding:20px;pointer-events:none;background:radial-gradient(ellipse at center,rgba(8,12,22,.25) 25%,rgba(8,12,22,.7))}
+#titleScr[hidden],.tbox[hidden],#tContinue[hidden]{display:none}
+#tMute{position:fixed;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));pointer-events:auto;display:grid;place-items:center;background:rgba(16,28,48,.86)}
+#tMute[aria-pressed=true]{background:rgba(16,28,48,.86);border-color:#2c4468;color:#f4f7fb}
+#tMute[aria-pressed=false]{color:#ff9585}
+/* Querformat/Desktop: Menü links, Blick frei auf das Gefecht rechts */
+@media (max-height:520px){.logo{font-size:38px}.sub{display:none}.tbox{gap:6px;padding:14px 16px}.tbox button{min-height:44px;font-size:16px}}
+@media (min-aspect-ratio:1/1){#titleScr{place-items:center start;padding-left:max(24px,5vw);background:linear-gradient(90deg,rgba(8,12,22,.75),rgba(8,12,22,.25) 45%,transparent 70%)}}
+.tbox{pointer-events:auto;display:grid;gap:10px;width:min(330px,88vw);text-align:center;background:rgba(13,22,38,.86);border:2px solid #2c4468;border-radius:14px;padding:24px 20px 20px;box-shadow:0 12px 40px rgba(0,0,0,.45);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.logo{margin:0;font-size:clamp(44px,11vw,76px);font-weight:600;line-height:1;color:#ffe14d;text-shadow:0 4px 0 #a8352a,0 8px 0 #0d1626}
+.logo.small{font-size:32px;text-shadow:0 3px 0 #0d1626}
+.sub{margin:8px 0 12px;font-size:15px;color:#dce6f5}
+.tbox button:not(.primary){background:#1d3050;border-color:#3a5683}
+.tbox button{min-height:50px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.tbox button small{font-size:12px;opacity:.85}
+#end div button{min-height:48px}
+#menu .sheet{gap:6px;padding:12px}#menu .seg button{min-height:44px}
+#mRoster{display:grid;gap:4px}.playerRow{display:grid;grid-template-columns:minmax(52px,1fr) auto auto 44px;align-items:center;gap:4px}
+.playerRow select,.playerRow button,#mAdd{min-height:44px}.playerRow select{max-width:100%;color:#fff;background:#1d3050;border:1px solid #496183;border-radius:5px}
+.playerRow button{padding:4px}.mt{font-size:18px}
+.mrow{position:sticky;bottom:0;display:grid;grid-template-columns:auto 1fr;gap:6px;background:rgba(16,28,48,.98);box-shadow:0 -10px 14px rgba(16,28,48,.95)}#mStart{min-height:48px}
+@media (max-aspect-ratio:1/1){#menu .sheet{max-height:52vh}}
+.mt{font-size:20px;font-weight:600}
+.lbl{font-size:13px;color:#c9d4e6}
+.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{flex:1 1 auto;padding:0 10px}
+.seedrow{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.primary{background:#7cc04f;border-color:#a6e07a;color:#10220a;font-weight:600;font-size:17px}
+#title #oil,#title #score,#title #score2{display:block}
+#score{font-size:14px;white-space:normal}
+.blue{color:#8fb4ff}.red{color:#ff9585}
+#hud{position:fixed;left:0;right:0;bottom:0;padding:10px 10px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:center;pointer-events:auto}
+.panel{background:rgba(16,28,48,.86);border-radius:8px;padding:8px;max-width:640px;margin:0 auto;width:100%}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 12px;border:2px solid #2c4468;border-radius:6px;background:#1d3050;color:#f4f7fb;cursor:pointer}
+button[aria-pressed=true]{background:#7cc04f;border-color:#a6e07a;color:#10220a}
+label.pxs{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:2px solid #2c4468;border-radius:6px;background:#1d3050;color:#f4f7fb;font-size:15px;white-space:nowrap}
+label.pxs input{flex:1;min-width:90px;accent-color:#7cc04f;height:28px;margin:0}
+label.pxs span{min-width:4.6em;text-align:right;color:#a6e07a}
+button:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
+.sq{width:48px;padding:0;font-size:20px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+#zl{min-width:3.4em;text-align:center;white-space:nowrap}
+#oil{display:block;font-size:14px;color:#ffd166;white-space:nowrap}
+#paused{position:fixed;top:calc(96px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);font-size:26px;font-weight:600;letter-spacing:.04em;background:rgba(16,28,48,.85);border:2px solid #ffe14d;color:#ffe14d;padding:4px 16px;border-radius:6px;pointer-events:none}
+#paused[hidden],#toast[hidden]{display:none}
+#toast{position:fixed;top:calc(140px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:#16253f;border:2px solid #ff9585;padding:6px 14px;border-radius:6px;font-size:15px;white-space:nowrap;pointer-events:none}
+.big{font-size:22px}
+.buy button{display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.1;padding:2px 8px;min-width:78px}
+.buy .chip{min-width:0;font-size:13px}
+.buy button img{width:36px;height:36px;image-rendering:pixelated;margin:2px 0 1px}
+.cmdbody{display:flex;gap:8px;align-items:flex-start}.cmdbody .row{flex:1;justify-content:flex-start}
+#portrait{position:static;display:block;flex:none;width:76px;height:76px;image-rendering:pixelated;background:radial-gradient(circle at 50% 60%,#2a4266,#14213a 70%);border:2px solid #2c4468;border-radius:8px}
+#portrait[hidden]{display:none}
+.buy small{font-size:12px;color:#ffd166}
+button:disabled{opacity:.45}
+#end{position:fixed;inset:0;display:grid;place-items:center;background:rgba(10,18,32,.55)}
+#end[hidden]{display:none}
+#end div{background:#16253f;border:3px solid #ffe14d;border-radius:10px;padding:22px 28px;text-align:center;display:grid;gap:14px}
+#endT{font-size:34px;font-weight:600}
+#msg{position:fixed;inset:0;display:grid;place-items:center;font-size:18px}

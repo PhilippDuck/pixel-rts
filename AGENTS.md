@@ -19,16 +19,23 @@ Pixel-RTS ist ein Echtzeitstrategiespiel im 3D-Pixel-Look für Handy und PC. Es 
 
 | Datei | Inhalt |
 |---|---|
-| `index.html` | Das komplette Spiel: HTML, CSS und ein `<script type="module">` |
-| `sw.js` | Service Worker, cacht App-Dateien und Three.js vom CDN |
+| `index.html` | Spieloberfläche und HTML-Einstieg |
+| `game.css` | Oberflächenstile und responsive Layouts |
+| `game.js` | Spielinitialisierung, Simulation, Renderer, Welt, KI und Eingabe |
+| `game-data.js` | Statische Einheitendaten, Teams, KI-Profile und Balancewerte |
+| `math.js` | Seeded Zufall, Rauschen, Heap und allgemeine Rechenhilfen |
+| `aircraft.js` | Flugzustände und Flugzeug-Zielwahl |
+| `pathfinding.js` | A*-Wegfindung und Gruppen-Zielkacheln |
+| `storage.js` | IndexedDB und localStorage für Spielstände |
+| `sw.js` | Service Worker, cacht App-Module und Three.js vom CDN |
 | `manifest.json`, `icon-*.png` | PWA-Manifest und Icons |
 | `README.md` | Beschreibung für Spieler mit Link zur Pages-Version |
 
-Es gibt keinen Build-Schritt, keinen Bundler und keine Abhängigkeiten außer Three.js `0.170.0`. Three.js kommt als ES-Modul von jsDelivr.
+Es gibt keinen Build-Schritt und keinen Bundler. Die JavaScript-Dateien verwenden native ES-Module. Die einzige externe Abhängigkeit ist Three.js `0.170.0` als ES-Modul von jsDelivr.
 
 ## Regeln
 
-- **Eine Datei:** Das Spiel bleibt in `index.html`, solange nichts anderes gewünscht ist. Neue Logik kommt in den passenden Abschnitt (siehe unten).
+- **Module:** Oberfläche und unabhängige Spielbereiche liegen in den passenden Dateien. Vermeide neue Abhängigkeiten zwischen Modulen, wenn ein klarer Funktionsaufruf genügt. Der Simulationskern in `game.js` wird schrittweise weiter getrennt.
 - **Sprache:** Oberfläche, Texte, Toasts und Code-Kommentare sind auf Deutsch.
 - **Keine Emojis als Symbole**, auch nicht für Pause oder Play. Symbole sind Inline-SVG.
 - **Mobil zuerst:** Touch-Ziele mindestens 44 px. Am Handy darf nichts überlaufen, besonders oben links die Öl-Anzeige.
@@ -39,50 +46,54 @@ Es gibt keinen Build-Schritt, keinen Bundler und keine Abhängigkeiten außer Th
 - **Spielstände:** Neue Zustände, die ein Laden überleben sollen, in `snapshot()` **und** `continueGame()` ergänzen. Alte Spielstände ohne das neue Feld dürfen nicht abstürzen.
 - **Commits:** Commit-Nachrichten auf Deutsch.
 
-## Aufbau von `index.html`
+## Aufbau des Spiels
+
+`index.html` lädt `game.css` und startet `game.js`. Der Simulationskern enthält noch mehrere eng gekoppelte Abschnitte, die bei künftigen Refactorings einzeln entkoppelt werden.
+
+## Abschnitte in `game.js`
 
 Abschnitte sind mit `// ---------- Name ----------` markiert und stehen in dieser Reihenfolge:
 
-1. **Renderer, Rauschen, Kartengenerator**
+1. **Renderer, Rauschen, Kartengenerator** in `game.js`
    - Kacheln in `TH` (Höhe; Wasser < 0; `VOID = -99` außerhalb der Karte), `WD` (Wassertiefe), `WALL`, `FOREST` und `BLOCK` (Gebäude)
    - Karte ist `N×N`, nutzbar ist das Rechteck `W×D`
    - `mapOpts` hält Größe, Format, Typ, Seed und KI-Stufe; `mapInfo` hält Startplätze und Landverbindung
 2. **Szene:** Voxel-Gelände, Bäume, schwebender Inselsockel
-3. **Wegfindung:**
+3. **Wegfindung** in `pathfinding.js`:
    - A* in `findPath(u, gx, gz, sx, sz, cost)`; das optionale `cost`-Array liefert Zusatzkosten je Kachel
    - Begehbarkeit prüfen `tileOk` und `stepOk`; `goalTiles` verteilt Gruppen auf Zielkacheln
-4. **Einheiten-Modelle und Typen:**
+4. **Einheiten-Modelle und Typen:** Modelle in `game.js`, statische Daten in `game-data.js`
    - `MODELS` baut die Modelle aus Quadern
    - In `TYPES` hat jeder Typ diese Felder: `name`, `info`, `cost`, `bt` (Bauzeit), `dom` (`ground`/`sea`/`air`), `hp`, `speed`, `range`, `dmg`, `cd`, `hits`, `r`, `top`, `icon`
    - `PRODUCE` sagt, was ein Gebäude ausbildet; `BUILD` sagt, was gebaut werden darf
    - `MULT` ist die Schadenstabelle Angreifer → Ziel
    - `SIGHT` legt die Sichtweite fest; `DMG_SCALE` ist der globale Schadensfaktor
-5. **Spielzustand:**
+5. **Spielzustand:** in `game.js`
    - Daten in `units`, `shots`, `derricks` und `eco` (Öl, Wellen)
-   - `spawn`, `kill`, `fire` und `updateUnits(dt)`: Bewegung, Zielwahl, Flugzustände, Laderaum
+   - `spawn`, `kill`, `fire` und `updateUnits(dt)`: Bewegung, Zielwahl und Laderaum; Flugzustände liegen in `aircraft.js`
 6. **Verteidigung:**
    - Eingraben nach `ENTRENCH_TIME` (−30 % Schaden), Höhenvorteil über `heightEdge`/`effRange`
    - Walddeckung (`inCover`: −40 % Schaden, erst aus `COVER_SIGHT` sichtbar), Heilen nahe HQ/Außenposten
 7. **Nebel des Krieges:**
-   - `updateFog` für Blau; Unerforschtes ist schwarz, Gesehenes ohne Sicht abgedunkelt
+   - `updateFog` für das Spielteam; Unerforschtes ist schwarz, Gesehenes ohne Sicht abgedunkelt
    - Im Post-Shader über `fogTex` umgesetzt
 8. **Gebäude und Produktion:**
    - Baubereich `ZONE` um HQ und Außenposten, Außenposten innerhalb `REACH`
    - `canPlace`, `placeBuilding`, `queueUnit`, `produce`, `updateProduction`
-9. **Hangar:**
+9. **Hangar:** Hangarlogik in `game.js`, Flugzustände in `aircraft.js`
    - `HANGAR` = Plätze für Flugplatz und Träger
    - Flugzustände `fly`, `takeoff`, `parked`, `rtb`, `final` und `roll`; Landeanflug in Bahnrichtung
 10. **Transportschiff:**
     - `CARGO = 6` Plätze, `SLOT` = Platzbedarf je Typ
     - Einheiten an Bord haben `state = 'cargo'` und `carrier`; der Helfer `stowed(u)` blendet geparkte und verladene Einheiten aus
     - Funktionen `boardOrder`, `loadUnit`, `unload`
-11. **Rote KI:**
+11. **KI:**
     - `AI_LEVELS` mit den Profilen easy, normal, hard und brutal
     - `intel` ist das Gedächtnis: gesehene Einheiten, Erkundungsraster, Bohrturm-Besitzer; `redSense` sammelt die Sicht
     - `threatMap` bewertet bekannte Abwehr, `pickTarget` wählt Ziele, `findLanding` sucht Seelandungen
     - `launchOp` und `opTick` steuern eine Operation in den Phasen `gather`, `board`, `sail`, `go` und `retreat`
     - `scoutTick` schickt Späher; `wantMix` baut Konter
-    - Rot sieht nur, was `redSense` liefert. Ausnahmen sind „Brutal“ und das Demo-Gefecht.
+    - Jede KI hat eigenes Gedächtnis und eigene Wirtschaft. Verbündete teilen Sicht und Informationen.
 12. **Render-Targets und Post-Shader:** Niedrige Auflösung mit Kantenfilter; Stärke über `params.pixLvl` und `PX_LEVELS`
 13. **Kamera, Overlay, Befehle:** Symbole beim Rauszoomen, Lebensbalken, Wegpunkte; Befehlsleiste `renderCmd`/`updateCmd`
 14. **Ton, Eingabe, Kartenmenü, Spielstand, Bildschirme, Loop:**
@@ -96,9 +107,9 @@ Abschnitte sind mit `// ---------- Name ----------` markiert und stehen in diese
 Bisher wird headless getestet: Chrome mit Playwright und einem Three.js-Mock.
 
 **Vorgehen**
-1. `index.html` kopieren.
-2. Den CDN-Import auf einen Mock umbiegen. Der Mock ist ein Proxy, `Vector2`, `Vector3` und `Clock` sind echte Klassen.
-3. Nach `$('msg').remove();` ein `window.__T = { … }` einfügen, das interne Funktionen freigibt.
+1. `index.html` und alle lokalen Module in ein temporäres Testverzeichnis kopieren.
+2. Den Three.js-CDN-Import in `game.js` auf einen Mock umbiegen. Der Mock ist ein Proxy, `Vector2`, `Vector3` und `Clock` sind echte Klassen.
+3. Nach `$('msg').remove();` in `game.js` ein `window.__T = { … }` einfügen, das interne Funktionen freigibt.
 4. Simulationen direkt aufrufen: `updateMission(dt, t)`, `updateUnits(dt, t, dt)` und `updateFog()`.
 
 **Was geprüft werden sollte**

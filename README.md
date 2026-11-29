@@ -29,7 +29,10 @@ Das Spiel läuft direkt im Browser und lässt sich als App installieren (PWA): a
 
 ## Technik
 
-- Eine einzige `index.html` mit [Three.js](https://threejs.org/), geladen vom CDN
+- Modulare JavaScript-Dateien ohne Build-Schritt, mit [Three.js](https://threejs.org/) vom CDN
+- Oberfläche in `index.html` und `game.css`, Spielstart über `game.js`
+- Spielregeln und Einheitendaten in `game-data.js`, Rechenhilfen in `math.js`
+- Wegfindung in `pathfinding.js`, Flugzustände in `aircraft.js` und Speichern in `storage.js`
 - Pixel-Look über ein niedrig aufgelöstes Render-Target mit Kantenfilter, Stärke einstellbar
 - Alle Sounds werden im Browser erzeugt (WebAudio), es gibt keine Audiodateien
 - Spielstände werden im Browser gespeichert (IndexedDB)
