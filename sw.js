@@ -1,5 +1,5 @@
 // Pixel-RTS Service Worker: App-Dateien und Three.js offline verfügbar machen
-const CACHE = 'pixel-rts-v1';
+const CACHE = 'pixel-rts-v2';
 const CORE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png',
   'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js'];
 self.addEventListener('install', e => {
