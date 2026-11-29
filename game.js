@@ -355,9 +355,12 @@ const MODELS = {
   carrier(t) { const g = new THREE.Group(); part(g, B(1.5, 0.5, 5.6), '#7f8a96', 0, 0.15); part(g, bow(1.5, 0.5, 1.2), '#7f8a96', 0, 0.15, 3.4); part(g, B(1.7, 0.06, 5.9), '#4d535a', 0, 0.43, 0.15); part(g, B(0.06, 0.012, 5), '#e8e0c0', 0, 0.465, 0.15);
     part(g, B(0.3, 0.6, 1.0), '#a7b0ba', 0.65, 0.75, 0.4); part(g, B(0.34, 0.02, 0.34), TEAM[t].main, -0.4, 0.47, -2.3); return { g }; },
   plane(t) { const g = new THREE.Group(); g.rotation.order = 'YXZ'; part(g, B(0.18, 0.15, 1.1), TEAM[t].main); part(g, B(1.2, 0.05, 0.3), TEAM[t].dark, 0, 0, 0.05); part(g, B(0.46, 0.04, 0.18), TEAM[t].dark, 0, 0, -0.45); part(g, B(0.04, 0.2, 0.18), TEAM[t].main, 0, 0.1, -0.45); part(g, B(0.1, 0.07, 0.22), '#cfe8ff', 0, 0.1, 0.22); return { g }; },
-  derrick() { const g = new THREE.Group(); part(g, B(1.3, 0.14, 1.3), '#6b6259', 0, 0.07); const tw = new THREE.ConeGeometry(0.42, 1.5, 4); tw.rotateY(Math.PI / 4); tw.translate(0, 0.85, 0); part(g, tw, '#3a3633');
-    const arm = new THREE.Group(); arm.position.set(0.1, 0.6, 0); g.add(arm); part(arm, B(1.0, 0.09, 0.12), '#2d2a28'); part(arm, B(0.12, 0.25, 0.14), '#2d2a28', 0.5, -0.1);
-    part(g, B(0.05, 0.5, 0.05), '#3a3d42', -0.5, 1.6, -0.5); const flag = part(g, B(0.38, 0.24, 0.03), '#9aa1a8', -0.3, 1.75, -0.5); return { g, arm, flag }; },
+  derrick(water = false) { const g = new THREE.Group(), baseY = water ? 0.48 : 0;
+    if (water) { part(g, B(2, 0.18, 2), '#6b6259', 0, baseY, 0); for (const x of [-0.72, 0.72]) for (const z of [-0.72, 0.72]) part(g, B(0.14, 1.25, 0.14), '#555b5d', x, -0.18, z); }
+    else part(g, B(1.3, 0.14, 1.3), '#6b6259', 0, 0.07);
+    const tw = new THREE.ConeGeometry(0.42, 1.5, 4); tw.rotateY(Math.PI / 4); tw.translate(0, baseY + 0.85, 0); part(g, tw, '#3a3633');
+    const arm = new THREE.Group(); arm.position.set(0.1, baseY + 0.6, 0); g.add(arm); part(arm, B(1.0, 0.09, 0.12), '#2d2a28'); part(arm, B(0.12, 0.25, 0.14), '#2d2a28', 0.5, -0.1);
+    part(g, B(0.05, 0.5, 0.05), '#3a3d42', -0.5, baseY + 1.6, -0.5); const flag = part(g, B(0.38, 0.24, 0.03), '#9aa1a8', -0.3, baseY + 1.75, -0.5); return { g, arm, flag }; },
   bunker(t) { const g = new THREE.Group(); part(g, B(1.3, 0.42, 1.3), '#8a8478', 0, 0.21); part(g, B(1.45, 0.1, 1.45), '#6f6a60', 0, 0.47);
     for (const [x, z] of [[-0.75, 0], [0.75, 0], [0, -0.75]]) part(g, B(x ? 0.2 : 1.5, 0.18, z ? 0.2 : 1.5), '#b8a77e', x, 0.09, z);
     const tur = new THREE.Group(); tur.position.y = 0.52; g.add(tur); part(tur, B(0.5, 0.16, 0.5), TEAM[t].dark, 0, 0.08); part(tur, barrel(0.5, 0.03), '#2d2f33', 0, 0.1, 0.12); part(tur, B(0.34, 0.1, 0.03), '#3a3d42', 0, 0.12, 0.26); return { g, tur }; },
@@ -439,9 +442,16 @@ function generateWorld(startCount = 0, previewOnly = false) {
       occupied.add(k); spots.push([tc(k % N), tc((k / N) | 0), -1]);
     }
   }
-  for (const [x, z, site] of spots) {
-    const { g, arm, flag } = MODELS.derrick(); g.position.set(x, surfAt(x, z), z); g.visible = !(previewOnly && site >= 0); scene.add(g);
-    derricks.push({ pos: new THREE.Vector3(x, surfAt(x, z), z), owner: null, prog: 0, site, g, arm, flag }); setBlock(x, z, 0, 1);
+  const waterCount = W >= 192 ? 4 : W >= 144 ? 3 : W >= 96 ? 2 : 1, waterSpots = [];
+  for (let attempt = 0; attempt < waterCount * 120 && waterSpots.length < waterCount && deepTiles.length; attempt++) {
+    const k = deepTiles[Math.floor(R() * deepTiles.length)], x = tc(k % N), z = tc((k / N) | 0);
+    if (sites.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 10) || spots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 9) || waterSpots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 12)) continue;
+    waterSpots.push([x, z, -1, true]);
+  }
+  spots.push(...waterSpots);
+  for (const [x, z, site, water = false] of spots) {
+    const { g, arm, flag } = MODELS.derrick(water); g.position.set(x, surfAt(x, z), z); g.visible = !(previewOnly && site >= 0); scene.add(g);
+    derricks.push({ pos: new THREE.Vector3(x, surfAt(x, z), z), owner: null, prog: 0, site, water, g, arm, flag }); if (!water) setBlock(x, z, 0, 1);
   }
   Object.assign(eco, { over: false });
 }
@@ -782,8 +792,8 @@ function produce(b, type) {
   const u = spawn(type, b.team, p[0], p[1]); if (!allied(b.team, 'blue')) u.g.visible = false; if (b.team === 'blue') uiSfx('ready');
   if (def.dom === 'air') { if (b.type === 'carrier') u.anchorUnit = b; else u.anchor.set(b.pos.x, 0, b.pos.z); if (HANGAR[b.type]) { u.home = b; startTakeoff(u); } }
   if (b.rally) { if (def.dom === 'air') { u.anchor.copy(b.rally); u.anchorUnit = null; } else u.path = findPath(u, b.rally.x, b.rally.z); }
-  else if (!demo && b.team !== 'blue' && def.dom !== 'air' && type !== 'transport' && rnd() < AI_LEVELS[players[b.team].level].capture) { // Nächsten Bohrturm außerhalb des eigenen Teams anlaufen
-    let best = null, bd = 1e9; for (const d of derricks) if (!allied(b.team, memories[players[b.team].side].towers.get(d))) { const dd = Math.hypot(d.pos.x - u.pos.x, d.pos.z - u.pos.z); if (dd < bd) { bd = dd; best = d; } }
+  else if (!demo && b.team !== 'blue' && def.dom !== 'air' && type !== 'transport' && rnd() < AI_LEVELS[players[b.team].level].capture) { // Nächsten passenden Bohrturm anlaufen
+    let best = null, bd = 1e9; for (const d of derricks) if (!!d.water === (def.dom === 'sea') && !allied(b.team, memories[players[b.team].side].towers.get(d))) { const dd = Math.hypot(d.pos.x - u.pos.x, d.pos.z - u.pos.z); if (dd < bd) { bd = dd; best = d; } }
     if (best) u.path = findPath(u, best.pos.x, best.pos.z);
   }
   return u;
@@ -965,8 +975,9 @@ function createController(player, memory, roster) {
   // Lohnendes Ziel mit der schwächsten bekannten Verteidigung wählen
   function pickTarget(force, from, tm) {
     const cands = [];
+    const navalForce = force.length > 0 && force.every(u => u.def.dom === 'sea');
     for (const [f, m] of memory.seen) if (VALUE[m.type]) cands.push({ x: m.x, z: m.z, ref: f, value: VALUE[m.type], type: m.type });
-    for (const d of derricks) if (memory.towers.get(d) && !allied(id, memory.towers.get(d))) cands.push({ x: d.pos.x, z: d.pos.z, derrick: d, value: 42, type: 'derrick' });
+    for (const d of derricks) if (!!d.water === navalForce && memory.towers.get(d) && !allied(id, memory.towers.get(d))) cands.push({ x: d.pos.x, z: d.pos.z, derrick: d, value: 42, type: 'derrick' });
     if (!cands.some(c => c.type === 'hq')) for (const [x, z] of guesses) { const c = icell(x, z); if (c >= 0 && memory.exploredAt[c] < 0) cands.push({ x, z, value: 70, type: 'guess' }); }
     if (!cands.length) cands.push({ x: guesses[0][0], z: guesses[0][1], value: 60, type: 'guess' });
     const power = forcePower(force), tac = AI.tactics; let best = null, bs = -1e9;
@@ -1231,7 +1242,7 @@ function updateMission(dt, time) {
   if (!dt || mode !== 'game') return;
   const counts = {};
   for (const d of derricks) {
-    const nearby = units.filter(u => u.alive && !u.def.building && u.def.dom !== 'air' && !stowed(u) && !['carrier','transport'].includes(u.type) && hd(u, d) < (u.def.dom === 'sea' ? 3.6 : 2.6));
+    const nearby = units.filter(u => u.alive && !u.def.building && !stowed(u) && (d.water ? u.def.dom === 'sea' : u.def.dom !== 'air' && !['carrier','transport'].includes(u.type)) && hd(u, d) < (d.water ? 4.5 : u.def.dom === 'sea' ? 3.6 : 2.6));
     const present = nearby[0]?.team, before = d.owner;
     if (present && nearby.every(u => allied(present, u.team))) {
       if (d.claim && !allied(d.claim, present)) {
