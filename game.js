@@ -1630,7 +1630,22 @@ function initAudio() {
     { const L = audio.loops.ship, n = ctx.createBufferSource(); n.buffer = b; n.loop = true; n.playbackRate.value = 0.5; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 500; f.Q.value = 0.6; const sw = ctx.createGain(); sw.gain.value = 0.15; lfo('sine', 0.18, 0.12, sw.gain); n.connect(f).connect(sw).connect(L.g); n.start(0, 0.3); }
   } catch (_) { audio.ctx = null; }
 }
-document.addEventListener('pointerdown', initAudio, true); addEventListener('keydown', initAudio, true);
+// iOS (auch als PWA): Ton nur nach echter Berührung (touchend/click), und der Stummschalter dämpft WebAudio,
+// solange keine Medienwiedergabe läuft. Deshalb: audioSession auf 'playback' und ein lautloses <audio>-Element im Loop.
+const SILENT_WAV = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YZABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+let silentEl = null;
+function unlockAudio() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
+  try { if (!silentEl) { silentEl = new Audio(SILENT_WAV); silentEl.loop = true; silentEl.setAttribute('playsinline', ''); silentEl.volume = 0.01; } if (silentEl.paused) silentEl.play().catch(() => {}); } catch (_) {}
+  initAudio();
+  const c = audio.ctx; if (!c) return;
+  if (c.state !== 'running') c.resume().catch(() => {});
+  if (!audio.unlocked) { try { const b = c.createBuffer(1, 1, c.sampleRate), n = c.createBufferSource(); n.buffer = b; n.connect(c.destination); n.start(0); audio.unlocked = true; } catch (_) {} }
+}
+for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, unlockAudio, true);
+// Nach Hintergrund, Sperrbildschirm oder Anruf ist der Kontext oft 'suspended' oder 'interrupted'
+document.addEventListener('visibilitychange', () => { if (!document.hidden && audio.ctx && audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {}); });
+addEventListener('pageshow', () => { if (audio.ctx && audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {}); });
 const zoomGain = () => Math.min(1, 0.12 + ZOOMS[zi] / 14);
 // far: 0 = direkt vor der Kamera, 1 = weit weg -> dumpfer und mehr Hall
 function spatial(pos) {
@@ -1720,6 +1735,7 @@ function uiSfx(kind) {
 }
 function updateAudio() {
   if (!audio.ctx) return;
+  if (audio.ctx.state !== 'running' && audio.on && !document.hidden && (audio.retry = (audio.retry || 0) + 1) % 60 === 0) audio.ctx.resume().catch(() => {});
   const t = audio.ctx.currentTime, run = audio.on && !params.paused && !eco.over;
   for (const [kind, test] of [['tank', u => u.type === 'tank' && u.moving], ['plane', u => u.type === 'plane'], ['ship', u => u.def.dom === 'sea' && u.moving]]) {
     let w = 0, px = 0;
