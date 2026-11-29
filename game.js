@@ -77,27 +77,29 @@ function startRegions(count, random) {
   }
   const cellW = W / Math.ceil(count / rows), cellD = D / rows;
   const rx = Math.floor(cellW * 0.39), rz = Math.floor(cellD * 0.39);
-  const phase = random() * Math.PI * 2, regions = [];
+  const regions = [];
   for (let row = 0; row < rows; row++) {
     const cols = Math.floor(count / rows) + (row < count % rows ? 1 : 0);
     for (let col = 0; col < cols; col++) {
       const cx = tc(Math.floor((col + 0.5) * W / cols)), cz = tc(Z0 + Math.floor((row + 0.5) * cellD));
-      const sign = cx < 0 ? 1 : -1;
+      const sign = cx < 0 ? 1 : -1, phase = random() * Math.PI * 2;
+      const size = 0.88 + random() * 0.24, aspect = 0.9 + random() * 0.2;
+      const islandRx = Math.max(5, Math.round(rx * size * aspect)), islandRz = Math.max(5, Math.round(rz * size / aspect));
       // Das HQ liegt nahe genug an der Außenküste für eine erste Werft.
       const outerShore = 0.91 - 0.05 * Math.sin(phase) - 0.035 * Math.cos(phase);
-      const x = cx - sign * Math.max(0, Math.round(rx * outerShore) - 7);
-      regions.push({cx, cz, x, z: cz, sign, rx, rz, phase});
+      const x = cx - sign * Math.max(0, Math.round(islandRx * outerShore) - 6);
+      regions.push({cx, cz, x, z: cz, sign, rx: islandRx, rz: islandRz, phase, mountains: random() < 0.55});
     }
   }
   return regions;
 }
 
-function shapeStartRegions(regions, islands) {
+function shapeStartRegions(regions, islands, previewOnly = false) {
   if (islands) for (let j = Z0; j < Z1; j++) {
     TH.fill(-1, j * N + X0, j * N + X1);
     WALL.fill(0, j * N + X0, j * N + X1);
   }
-  for (const {cx, cz, x, z, sign, rx, rz, phase} of regions) {
+  for (const {cx, cz, x, z, sign, rx, rz, phase, mountains} of regions) {
     for (let j = ti(cz)-rz; j <= ti(cz)+rz; j++) for (let i = ti(cx)-rx; i <= ti(cx)+rx; i++) {
       const dx = (tc(i)-cx)*sign/rx, dz = (tc(j)-cz)/rz, angle = Math.atan2(dz, dx);
       const coast = fbm(dx * 3.2 + Math.cos(phase) * 8, dz * 3.2 + Math.sin(phase) * 8);
@@ -107,40 +109,49 @@ function shapeStartRegions(regions, islands) {
       const k = j*N+i;
       if (islands) {
         const ridge = 1 - Math.abs(2 * fbm(dx * 2.4 + Math.cos(phase) * 5, dz * 2.4 + Math.sin(phase) * 5) - 1);
-        const hill = Math.max(0, ridge - 0.58) * Math.min(3.2, 5 * depth);
+        const hill = mountains ? Math.max(0, ridge - 0.58) * Math.min(3.2, 5 * depth) : 0;
         TH[k] = Math.min(4, Math.round((0.5 + depth * Math.min(rx,rz) * 0.38 + hill) * 2) / 2);
         WALL[k] = 0;
       }
-      // Gleicher ebener Baugrund und befahrbare Wege zu beiden Öltürmen.
-      if (Math.hypot(tc(i)-x, tc(j)-z) <= 7 || (Math.abs(tc(j)-z) <= 2 && (tc(i)-x)*sign >= 0 && (tc(i)-x)*sign <= rx)) {
+      const homeDist = Math.hypot(tc(i) - x, tc(j) - z);
+      if (previewOnly && !islands && homeDist <= 7 && TH[k] <= 0) {
+        // In der Vorschau bleibt die Startumgebung hügelig statt als flache Bauplatte erkennbar.
+        const relief = fbm(i * 0.17 + phase * 9, j * 0.17 - phase * 7);
+        TH[k] = Math.max(0.5, Math.round((0.5 + relief * 2.5) * 2) / 2); WALL[k] = 0;
+      } else if (!previewOnly && homeDist <= 5) {
+        // Nur den unmittelbaren HQ-Bauplatz ebnen; die alte gerade Landzunge entfällt.
         TH[k] = 1; WALL[k] = 0;
       }
     }
   }
 }
 function addSatelliteIslands(regions, random) {
-  const target = Math.min(24, Math.max(2, Math.round(W * D / 2300)));
+  const target = Math.min(32, Math.max(regions.length + 1, Math.round(W * D / 1800)));
   const islands = [];
-  for (let attempt = 0; attempt < target * 45 && islands.length < target; attempt++) {
+  for (let attempt = 0; attempt < target * 100 && islands.length < target; attempt++) {
     const cx = (random() * 0.82 - 0.41) * W, cz = (random() * 0.82 - 0.41) * D;
-    const rx = 2.2 + random() * Math.min(3.8, W * 0.035), rz = 1.8 + random() * Math.min(3.2, D * 0.03), phase = random() * Math.PI * 2;
+    const kind = random(), base = kind < 0.52 ? 2.2 + random() * 2.2 : kind < 0.86 ? 4.2 + random() * 3.4 : 7 + random() * 4.5;
+    const aspect = 0.55 + random() * 1.4, rx = Math.min(W * 0.11, base * Math.sqrt(aspect)), rz = Math.min(D * 0.11, base / Math.sqrt(aspect));
+    const phase = random() * Math.PI * 2, turn = random() * Math.PI, mountains = random() < 0.52;
     if (regions.some(r => Math.hypot((cx - r.cx) / (r.rx + rx + 4), (cz - r.cz) / (r.rz + rz + 4)) < 1.15)) continue;
     if (islands.some(r => Math.hypot((cx - r.cx) / (r.rx + rx + 5), (cz - r.cz) / (r.rz + rz + 5)) < 1)) continue;
     let placed = false;
-    for (let j = Math.max(Z0, ti(cz) - Math.ceil(rz) - 1); j <= Math.min(Z1 - 1, ti(cz) + Math.ceil(rz) + 1); j++)
-      for (let i = Math.max(X0, ti(cx) - Math.ceil(rx) - 1); i <= Math.min(X1 - 1, ti(cx) + Math.ceil(rx) + 1); i++) {
-        const dx = (tc(i) - cx) / rx, dz = (tc(j) - cz) / rz, angle = Math.atan2(dz, dx);
-        const coast = fbm(dx * 3 + phase, dz * 3 - phase), shore = 0.78 + Math.sin(angle * 3 + phase) * 0.07 + (coast - 0.5) * 0.24;
+    const reach = Math.max(rx, rz) + 1;
+    for (let j = Math.max(Z0, ti(cz) - Math.ceil(reach)); j <= Math.min(Z1 - 1, ti(cz) + Math.ceil(reach)); j++)
+      for (let i = Math.max(X0, ti(cx) - Math.ceil(reach)); i <= Math.min(X1 - 1, ti(cx) + Math.ceil(reach)); i++) {
+        const px = tc(i) - cx, pz = tc(j) - cz, dx = (px * Math.cos(turn) + pz * Math.sin(turn)) / rx, dz = (-px * Math.sin(turn) + pz * Math.cos(turn)) / rz, angle = Math.atan2(dz, dx);
+        const coast = fbm(dx * 3 + phase, dz * 3 - phase), shore = 0.78 + Math.sin(angle * 3 + phase) * 0.07 + Math.sin(angle * 5 - phase) * 0.035 + (coast - 0.5) * 0.28;
         const depth = shore - Math.hypot(dx, dz), k = j * N + i;
         if (depth <= 0 || TH[k] > 0) continue;
         const ridge = 1 - Math.abs(2 * fbm(dx * 2 + phase, dz * 2 - phase) - 1);
-        TH[k] = Math.min(3, Math.max(0.5, Math.round((0.5 + depth * Math.min(rx, rz) * 0.45 + Math.max(0, ridge - 0.62) * 1.8) * 2) / 2));
-        WALL[k] = 0; placed = true;
+        const hill = mountains ? Math.max(0, ridge - 0.55) * 3 : 0;
+        TH[k] = Math.min(4, Math.max(0.5, Math.round((0.5 + depth * Math.min(rx, rz) * 0.42 + hill) * 2) / 2));
+        WALL[k] = mountains && depth > 0.35 && ridge > 0.975 ? 1 : 0; placed = true;
       }
-    if (placed) islands.push({ cx, cz, rx, rz });
+    if (placed) islands.push({ cx, cz, rx, rz, turn, mountains });
   }
 }
-function generateMap(startCount = 0) {
+function generateMap(startCount = 0, previewOnly = false) {
   const R = seeded(mapOpts.seed + startCount * 104729);
   const type = mapOpts.type === 'random' ? ['continents', 'islands', 'pangaea', 'mountains'][Math.floor(R() * 4)] : mapOpts.type;
   // Breite W (x) ist die lange Seite; Tiefe D so gewählt, dass der Rand auf das 3er-Wolkenraster fällt
@@ -171,7 +182,7 @@ function generateMap(startCount = 0) {
   const regions = startCount ? startRegions(startCount, R) : [];
   if (startCount) {
     for (const r of regions) sites[r.cx < 0 ? 'blue' : 'red'].push([r.x,r.z]);
-    shapeStartRegions(regions, type === 'islands');
+    shapeStartRegions(regions, type === 'islands', previewOnly);
     if (type === 'islands') addSatelliteIslands(regions, R);
   } else {
     // Frühere Spielstände und das Titelgefecht verwenden die ursprüngliche Standortverteilung.
@@ -200,10 +211,10 @@ function generateMap(startCount = 0) {
     if (startCount && type === 'islands') {
       if (h <= 1) continue;
       const r = regions.find(r => Math.abs(x-r.cx) <= r.rx && Math.abs(z-r.cz) <= r.rz);
-      if (r && Math.hypot(x-r.x,z-r.z) > 8 && fbm((x-r.cx)*r.sign*0.11 + ox, (z-r.cz)*0.11 + oz) > 0.58) FOREST[k] = 1;
+      if (r && (previewOnly || Math.hypot(x-r.x,z-r.z) > 8) && fbm((x-r.cx)*r.sign*0.11 + ox, (z-r.cz)*0.11 + oz) > 0.58) FOREST[k] = 1;
       continue;
     }
-    if (!WALL[k] && h > 0.5 && h < 3 && fbm(i * 0.11 + ox2 * 0.7, j * 0.11 + oz * 0.7) > 0.58 && all.every(([sx, sz]) => Math.hypot(x - sx, z - sz) > 8)) FOREST[k] = 1;
+    if (!WALL[k] && h > 0.5 && h < 3 && fbm(i * 0.11 + ox2 * 0.7, j * 0.11 + oz * 0.7) > 0.58 && (previewOnly || all.every(([sx, sz]) => Math.hypot(x - sx, z - sz) > 8))) FOREST[k] = 1;
   }
   // Fahrzeuge müssen alle Standorte erreichen können: nötigenfalls Schneisen schlagen
   for (const p of all.slice(1)) {
@@ -411,8 +422,8 @@ function clearGame() {
   units = []; shots = []; booms = []; decals = []; derricks = []; selected.clear(); occupied.clear();
 }
 // Karte erzeugen: Gelände, Bohrtürme (an allen möglichen Standorten + umkämpfte) – noch keine Basen
-function generateWorld(startCount = 0) {
-  clearGame(); generateMap(startCount); buildWorld();
+function generateWorld(startCount = 0, previewOnly = false) {
+  clearGame(); generateMap(startCount, previewOnly); buildWorld();
   const R = seeded(mapOpts.seed + 7), sites = [...mapInfo.sites.blue, ...mapInfo.sites.red];
   for (const [sx, sz] of sites) for (let d = -2; d <= 2; d++) for (let e = -2; e <= 2; e++) occupied.add(tileAt(sx + d, sz + e));
   let spots = mapInfo.oilSpots;
@@ -429,7 +440,7 @@ function generateWorld(startCount = 0) {
     }
   }
   for (const [x, z, site] of spots) {
-    const { g, arm, flag } = MODELS.derrick(); g.position.set(x, surfAt(x, z), z); scene.add(g);
+    const { g, arm, flag } = MODELS.derrick(); g.position.set(x, surfAt(x, z), z); g.visible = !(previewOnly && site >= 0); scene.add(g);
     derricks.push({ pos: new THREE.Vector3(x, surfAt(x, z), z), owner: null, prog: 0, site, g, arm, flag }); setBlock(x, z, 0, 1);
   }
   Object.assign(eco, { over: false });
@@ -799,6 +810,7 @@ function updateProduction(dt) {
 let cmdKey = null;
 function renderCmd(force) {
   const sel = [...selected], one = sel.length === 1 ? sel[0] : null, b = one && (PRODUCE[one.type] || BUILD[one.type]) ? one : null;
+  const rallyButton = $('bRally'); rallyButton.hidden = !(b && PRODUCE[b.type]); rallyButton.setAttribute('aria-pressed', rallyPlacing === b); rallyButton.setAttribute('aria-label', rallyPlacing === b ? 'Sammelpunkt-Platzierung abbrechen' : 'Sammelpunkt setzen');
   const key = placing ? 'place:' + placing : one || (sel.length ? 'multi:' + sel.map(u => u.type).sort().join(',') : null);
   if (!force && key === cmdKey) return updateCmd();
   cmdKey = key; cmdFor = b; const el = $('cmd');
@@ -819,7 +831,6 @@ function renderCmd(force) {
   else {
     $('cmdName').textContent = b.def.name;
     for (const t of PRODUCE[b.type] || []) btns.push(`<button data-q="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · ${TYPES[t].bt} s</small></button>`);
-    if (PRODUCE[b.type]) btns.push(`<button data-rally="1"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 14V2m1 1h8l-2 3 2 3H4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>${rallyPlacing === b ? 'Abbrechen' : 'Sammelpunkt setzen'}<small>${b.rally ? 'aktuellen Sammelpunkt ändern' : 'Fahne auf der Karte platzieren'}</small></button>`);
     if (HANGAR[b.type]) btns.push('<button data-launch="1">Starten<small>Jets aus dem Hangar</small></button>');
     for (const t of BUILD[b.type] || []) btns.push(`<button data-b="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>bauen · ${TYPES[t].cost} Öl</small></button>`);
   }
@@ -836,7 +847,6 @@ function updateCmd() {
 }
 $('cmdBtns').addEventListener('click', e => {
   const btn = e.target.closest('button'); if (!btn) return;
-  if (btn.dataset.rally) { rallyPlacing = rallyPlacing === cmdFor ? null : cmdFor; if (rallyPlacing) toast('Sammelpunkt: Ziel auf der Karte antippen'); renderCmd(true); return; }
   if (btn.dataset.cancel) return cancelPlace();
   if (btn.dataset.only) { for (const u of [...selected]) if (u.type !== btn.dataset.only) setSelected(u, false); uiSfx('select'); updateUi(); return; }
   if (btn.dataset.unload) { for (const t of selected) if (t.type === 'transport') { t.path = null; t.autoUnload = true; } uiSfx('move'); return; }
@@ -850,6 +860,8 @@ $('cmdBtns').addEventListener('click', e => {
   if (btn.dataset.b) startPlace(btn.dataset.b);
   updateCmd();
 });
+$('bRally').addEventListener('click', () => { rallyPlacing = rallyPlacing === cmdFor ? null : cmdFor; if (rallyPlacing) toast('Sammelpunkt: Ziel auf der Karte antippen'); renderCmd(true); });
+$('bCmdClose').addEventListener('click', () => { if (placing) { placing = null; refreshPlaceTiles(); } clearSel(); updateUi(); renderCmd(true); });
 // ---------- Miniaturen: Einheiten/Gebäude im Pixel-Look klein rendern ----------
 const MINI = 56, miniRT = new THREE.WebGLRenderTarget(MINI, MINI, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
 const GAMMA = new Uint8Array(256).map((_, i) => Math.round(255 * Math.pow(i / 255, 1 / 2.2))); // Render-Target ist linear -> für die Anzeige umrechnen
@@ -1848,7 +1860,7 @@ function syncMenu() {
   for (const b of document.querySelectorAll('#mFormat button')) b.setAttribute('aria-pressed', +b.dataset.v === mapOpts.format);
   $('mSeed').textContent = mapOpts.seed; $('mInfo').textContent = `${MAP_NAMES[mapInfo.type]} · ${W}×${D}` + (mapInfo.allLinked ? '' : ' · teils ohne Landweg');
 }
-function preview() { post.uniforms.uFogOn.value = 0; generateWorld(Math.min(lobby.length, playerLimit())); if (clouds) clouds.visible = fogClouds.visible = false; syncMenu(); fitPreview(); }
+function preview() { post.uniforms.uFogOn.value = 0; generateWorld(Math.min(lobby.length, playerLimit()), true); if (clouds) clouds.visible = fogClouds.visible = false; syncMenu(); fitPreview(); }
 // Vorschau in den freien Bereich neben bzw. über dem Menü einpassen
 function fitPreview() {
   const r = document.querySelector('#menu .sheet').getBoundingClientRect(), side = innerWidth >= innerHeight;
@@ -1858,7 +1870,7 @@ function fitPreview() {
   if (side) pan(-(innerWidth / 2 - (8 + aw / 2)), 0); else pan(0, -(innerHeight / 2 - (8 + ah / 2)));
 }
 function openMenu() { demo = false; mode = 'map'; $('titleScr').hidden = true; menuOpen = true; $('menu').hidden = false; $('hud').hidden = true; $('top').hidden = true; $('end').hidden = true; clearSel(); preview(); }
-function closeMenu() { menuOpen = false; mode = 'game'; startGame(); saveGame(); if (clouds) clouds.visible = fogClouds.visible = true; $('menu').hidden = true; $('hud').hidden = false; $('top').hidden = false; setZoom(Z_DEFAULT); target.set(mapInfo.blue[0] + 4, 0, mapInfo.blue[1]); toast(`${MAP_NAMES[mapInfo.type]} · ${W}×${D} · ${lobby.length} Teilnehmer`); }
+function closeMenu() { generateWorld(Math.min(lobby.length, playerLimit())); menuOpen = false; mode = 'game'; startGame(); saveGame(); if (clouds) clouds.visible = fogClouds.visible = true; $('menu').hidden = true; $('hud').hidden = false; $('top').hidden = false; setZoom(Z_DEFAULT); target.set(mapInfo.blue[0] + 4, 0, mapInfo.blue[1]); toast(`${MAP_NAMES[mapInfo.type]} · ${W}×${D} · ${lobby.length} Teilnehmer`); }
 for (const b of document.querySelectorAll('#mSize button')) b.addEventListener('click', () => { mapOpts.size = +b.dataset.v; preview(); });
 for (const b of document.querySelectorAll('#mType button')) b.addEventListener('click', () => { mapOpts.type = b.dataset.v; preview(); });
 for (const b of document.querySelectorAll('#mFormat button')) b.addEventListener('click', () => { mapOpts.format = +b.dataset.v; preview(); });
