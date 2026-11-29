@@ -1,6 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { store } from './storage.js';
-import { TEAM, colorNames, TYPES, PRODUCE, BUILD, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
+import { VERSION, TEAM, colorNames, TYPES, PRODUCE, BUILD, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
 import { hash, vnoise, fbm, smooth, seeded, makeHeap, N4 } from './math.js';
 import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
@@ -1885,7 +1885,7 @@ function demoCam(dt) {
 // Einstellungen (dauerhaft in localStorage)
 function loadSettings() { try { const s = JSON.parse(localStorage.getItem('pixelrts-settings') || '{}'); if (s.sound === false) audio.on = false; if (s.autoPause === true) params.autoPause = true; if (s.pixel === false) params.pixLvl = 0; if (AI_LEVELS[s.ai]) mapOpts.ai = s.ai; if (Number.isInteger(s.pixLvl) && s.pixLvl >= 0 && s.pixLvl < PX_LEVELS.length) params.pixLvl = s.pixLvl; } catch (_) {} syncSettings(); }
 function saveSettings() { try { localStorage.setItem('pixelrts-settings', JSON.stringify({ sound: audio.on, autoPause: params.autoPause, pixLvl: params.pixLvl, ai: mapOpts.ai })); } catch (_) {} syncSettings(); }
-function syncSettings() { for (const id of ['sSound', 'tSound', 'tMute']) $(id).setAttribute('aria-pressed', audio.on);
+function syncSettings() { document.querySelectorAll('[data-version]').forEach(el => { el.textContent = VERSION; }); for (const id of ['sSound', 'tSound', 'tMute']) $(id).setAttribute('aria-pressed', audio.on);
   $('tMute').innerHTML = `<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M2 6 H5 L9 2.5 V13.5 L5 10 H2 Z" fill="currentColor"/>${audio.on ? '<path d="M11 5.5 Q13 8 11 10.5 M12.5 3.5 Q16 8 12.5 12.5" stroke="currentColor" stroke-width="1.5" fill="none"/>' : '<path d="M11 5.5 L15 10.5 M15 5.5 L11 10.5" stroke="currentColor" stroke-width="1.6"/>'}</svg>`; $('tMute').setAttribute('aria-label', audio.on ? 'Ton ausschalten' : 'Ton einschalten'); for (const id of ['sAuto', 'tAuto']) $(id).setAttribute('aria-pressed', params.autoPause); for (const id of ['sPixel', 'tPixel']) { const el = $(id); el.value = params.pixLvl; el.setAttribute('aria-valuetext', PX_NAMES[params.pixLvl]); el.nextElementSibling.textContent = PX_NAMES[params.pixLvl]; } }
 $('tNew').addEventListener('click', () => { $('titleScr').hidden = true; demo = false; mode = 'map'; openMenu(); });
 $('tContinue').addEventListener('click', continueGame);
