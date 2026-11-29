@@ -764,6 +764,7 @@ function buildFog() {
 }
 let sightedGroups = new Set(), fogTex = null, fogData = new Uint8Array(4), visTile = new Uint8Array(1);
 function resetFog() { buildFog(); sightedGroups = new Set(); }
+function knownHQ(u) { return u.team === 'red' && u.type === 'hq' && u.seen; }
 function updateFog(instant) {
   if (demo || mode !== 'game') { post.uniforms.uFogOn.value = 0; for (const u of units) { u.visNow = true; u.g.visible = true; } return; }
   post.uniforms.uFogOn.value = 1;
@@ -791,7 +792,7 @@ function updateFog(instant) {
   for (const u of units) {
     if (u.team !== 'red') continue;
     const cov = inCover(u), vis = viewers.some(([x, z, r]) => Math.hypot(u.pos.x - x, u.pos.z - z) <= (cov ? Math.min(r, COVER_SIGHT) : r));
-    u.visNow = vis; u.g.visible = vis;
+    u.visNow = vis; u.g.visible = vis || knownHQ(u);
     if (vis && !u.seen) { u.seen = true; if (!sightedGroups.has(u.group)) { sightedGroups.add(u.group); newContact = true; } }
   }
   if (newContact && !instant) autoPause('Feind gesichtet!', 'alarm');
@@ -1479,7 +1480,7 @@ function drawOverlay() {
   // Gruppen gleicher, nah beieinander stehender Einheiten zusammenfassen (nur in der Symbolansicht)
   const groups = [];
   for (const u of units) {
-    if (!u.visNow || stowed(u)) continue;
+    if ((!u.visNow && !knownHQ(u)) || stowed(u)) continue;
     const [x, y] = toScreen(tmp.copy(u.pos).setY(u.pos.y + u.def.top)); if (x < -40 || y < -40 || x > innerWidth + 40 || y > innerHeight + 40) continue;
     const g = iconMode ? groups.find(c => c.team === u.team && c.type === u.type && Math.hypot(c.x - x, c.y - y) < 24) : null;
     if (g) { g.us.push(u); g.sx += x; g.sy += y; g.x = g.sx / g.us.length; g.y = g.sy / g.us.length; }
@@ -1495,12 +1496,12 @@ function drawOverlay() {
       const ic = g.def.icon, w = ic[0].length, h = ic.length, s = 2, x0 = Math.round(x - w * s / 2), y0 = Math.round(y - h * s - 4);
       ctx.fillStyle = sel ? '#ffe14d' : '#0d1626';
       for (let r = 0; r < h; r++) for (let q = 0; q < w; q++) if (ic[r][q] === '#') ctx.fillRect(x0 + q * s - s, y0 + r * s - s, s * 3, s * 3);
-      ctx.fillStyle = TEAM[g.team].main;
+      ctx.fillStyle = us.some(u => u.visNow) ? TEAM[g.team].main : '#956868';
       for (let r = 0; r < h; r++) for (let q = 0; q < w; q++) if (ic[r][q] === '#') ctx.fillRect(x0 + q * s, y0 + r * s, s, s);
       if (n > 1) { const tx = x0 + w * s + 4, ty = y0 + h * s / 2; ctx.lineWidth = 3; ctx.strokeStyle = '#0d1626'; ctx.strokeText('×' + n, tx, ty); ctx.fillStyle = '#ffffff'; ctx.fillText('×' + n, tx, ty); }
       top = y0 - s;
     }
-    if (sel || hp < max || n > 1) {
+    if (us.some(u => u.visNow) && (sel || hp < max || n > 1)) {
       const bw = 10 * k, bh = k, x0 = Math.round(x - bw / 2), y0 = Math.round(top - bh - 4 - (iconMode ? 0 : k)), f = hp / max;
       ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - k, y0 - k, bw + 2 * k, bh + 2 * k);
       ctx.fillStyle = f > 0.6 ? '#7cdc5a' : f > 0.3 ? '#ffd23f' : '#ff5a4a'; ctx.fillRect(x0, y0, Math.max(k, Math.round(bw * f / k) * k), bh);
@@ -1956,7 +1957,7 @@ renderer.setAnimationLoop(() => {
   if (placing && (placeT += dt) > 0.5) { placeT = 0; refreshPlaceTiles(); }
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').hidden = true;
   if (!$('cmd').hidden) updatePortrait(dt);
-  { const hideModels = params.icons && ZOOMS[zi] <= ICON_ZOOM && !demo; for (const u of units) u.g.visible = !stowed(u) && (u.team === 'blue' || u.visNow || demo) && !(hideModels && !u.def.building); }
+  { const hideModels = params.icons && ZOOMS[zi] <= ICON_ZOOM && !demo; for (const u of units) u.g.visible = !stowed(u) && (u.team === 'blue' || u.visNow || knownHQ(u) || demo) && !(hideModels && !u.def.building); }
   if (T !== Tt) { T = Math.exp(Math.log(T) + (Math.log(Tt) - Math.log(T)) * Math.min(1, dt * 14)); if (Math.abs(T / Tt - 1) < 0.004) T = Tt; }
   updateCamera();
   renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
