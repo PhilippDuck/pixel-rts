@@ -215,16 +215,20 @@ function buildIslands(regions, R, previewOnly, ox, oz) {
     circles.push({ x: hm.cx, z: hm.cz, r: br });
   }
   // Neutrale Inseln: deutlich mehr als Spieler, kleine, mittlere und große
-  const wanted = Math.min(44, Math.max(regions.length + 3, Math.round(W * D / 650)));
-  for (let attempt = 0; attempt < wanted * 120 && neutral.length < wanted; attempt++) {
-    const kind = R(), rEff = kind < 0.4 ? 2.4 + R() * 2.4 : kind < 0.78 ? 5 + R() * 3.5 : 8.5 + R() * 5.5, capR = Math.min(W, D) * 0.17, rr = Math.min(rEff, capR);
+  // Größte zuerst, damit sie Platz finden; mehr mittlere als kleine
+  const wanted = Math.min(40, Math.max(regions.length + 3, Math.round(W * D / 750)));
+  const nL = Math.max(1, Math.round(wanted * 0.18)), nM = Math.round(wanted * 0.5), plan = [];
+  for (let n = 0; n < wanted; n++) plan.push(n < nL ? 8.5 + R() * 5 : n < nL + nM ? 5 + R() * 3.5 : 2.6 + R() * 2);
+  for (let pi = 0, attempt = 0; pi < plan.length; attempt++) {
+    if (attempt >= 300) { pi++; attempt = 0; continue; } // kein Platz: nächste Insel
+    const capR = Math.min(W, D) * 0.17, rr = Math.min(plan[pi] * (1 - Math.floor(attempt / 100) * 0.12), capR);
     const elong = 0.55 + R() * 1.0, turn = R() * Math.PI, ph = R() * 50, warp = 0.9 + R() * 0.7;
     const rx = rr * Math.sqrt(elong), rz = rr / Math.sqrt(elong), bound = Math.max(rx, rz) * 1.15;
     const cx = (R() - 0.5) * (W - 2 * (bound + 4)), cz = (R() - 0.5) * (D - 2 * (bound + 4));
     if (circles.some(c => Math.hypot(c.x - cx, c.z - cz) < c.r * 0.85 + bound * 0.8 + GAP)) continue;
     const tiles = rasterIsland(cx, cz, rx, rz, turn, ph, warp);
     if (tiles.length < 6 || tiles.some(t => near[t[0]])) continue;
-    markLand(tiles);
+    pi++; attempt = -1; markLand(tiles);
     const mountain = tiles.length > 90 && R() < 0.5, amp = 0.55 + R() * 0.9; heights(tiles, ph, mountain, tiles.length < 40 ? Math.min(amp, 0.8) : amp, null);
     let br = 0, sx = 0, sz = 0; for (const [, , i, j] of tiles) { br = Math.max(br, Math.hypot(tc(i) - cx, tc(j) - cz)); sx += tc(i); sz += tc(j); }
     circles.push({ x: cx, z: cz, r: br });
@@ -421,6 +425,12 @@ function generateMap(startCount = 0, previewOnly = false) {
       if (c > 0 && oilSpots.length % P === 0) { scored.sort((a, b) => a[1] - b[1]); const hit = scored.find(([k]) => free(k)); if (hit) put(hit[0]); }
     }
   }
+  // Felswände ragen auf: höher als das angrenzende Gelände, innen höher als am Rand
+  { const dep = new Int8Array(N * N), q = []; for (let k = 0; k < N * N; k++) if (WALL[k] && TH[k] > 0) { const i = k % N, j = (k / N) | 0; if (N4.some(([di, dj]) => inMap(i + di, j + dj) && !WALL[(j + dj) * N + i + di])) { dep[k] = 1; q.push(k); } }
+    for (let h = 0; h < q.length; h++) { const k = q[h], i = k % N, j = (k / N) | 0; for (const [di, dj] of N4) { if (!inMap(i + di, j + dj)) continue; const n = k + dj * N + di; if (WALL[n] && TH[n] > 0 && !dep[n]) { dep[n] = dep[k] + 1; q.push(n); } } }
+    for (const k of q) { const i = k % N, j = (k / N) | 0; let edge = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!inMap(i + di, j + dj)) continue; const n = k + dj * N + di; if (!WALL[n] && TH[n] > 0) edge = Math.max(edge, TH[n]); }
+      if (dep[k] > 1) { for (const [di, dj] of N4) { if (!inMap(i + di, j + dj)) continue; const n = k + dj * N + di; if (dep[n] && dep[n] < dep[k]) edge = Math.max(edge, TH[n]); } TH[k] = Math.max(TH[k], Math.min(6, edge + 0.3 + hash(i, j) * 0.4)); }
+      else TH[k] = Math.max(TH[k], Math.max(edge, 2) + 0.75 + hash(i, j) * 0.5); } }
   buildVH();
   mapInfo = { blue: all[0], red: sites.red[0] || all[0], sites, type, groundLink: allLinked, allLinked, startCount, oilSpots };
 }
