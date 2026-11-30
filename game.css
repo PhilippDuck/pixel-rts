@@ -125,3 +125,5 @@ button:disabled{opacity:.45}
 #wait img{width:100%;height:100%;image-rendering:pixelated;display:block;pointer-events:none}
 @media (hover:hover) and (pointer:fine) and (min-width:760px){#wait{bottom:10px}#wait button{width:52px;height:52px}}
 @media (hover:hover) and (pointer:fine) and (min-width:760px) and (max-width:1120px){#wait{bottom:150px}}
+
+#oil b{font-weight:600;font-size:12px;margin-left:4px}#oil b.pos{color:#a6e07a}#oil b.neg{color:#ff8a7a}.uinfo b.bad{color:#ff8a7a}

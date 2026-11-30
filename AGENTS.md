@@ -91,6 +91,12 @@ Abschnitte sind mit `// ---------- Name ----------` markiert und stehen in diese
     - `CARGO = 6` Plätze, `SLOT` = Platzbedarf je Typ
     - Einheiten an Bord haben `state = 'cargo'` und `carrier`; der Helfer `stowed(u)` blendet geparkte und verladene Einheiten aus
     - Funktionen `boardOrder`, `loadUnit`, `unload`
+10b. **Wirtschaft und Unterhalt:**
+    - `UPKEEP` (Öl/s je Typ) und `STARVE` (Stilllege-Reihenfolge) in game-data.js; `AI_LEVELS[*].refund` = Erstattungsanteil beim Entlassen/Abreißen (für den Spieler gilt die härteste KI)
+    - `updateEconomy` (aus `updateMission`) rechnet je Team Einnahmen (`econ[team].income`) minus aktiven Unterhalt (`need`) auf die Kasse (`wallet(team)`: Spieler `eco`, KI `controllers[id].state`); Kasse bleibt ≥ 0
+    - Mangel (Kasse 0 und Bilanz negativ): Einheiten werden nach `STARVE` mit `u.starved` stillgelegt (kein Unterhalt, 30 % Tempo, halbe Feuerrate, Jets landen, Gebäude produzieren und reparieren nicht), Produktion aller Gebäude pausiert (`econ.short`); Infanterie, HQ und Außenposten nie
+    - `u.off`: vom Spieler abgeschaltetes Gebäude (kein Unterhalt, keine Produktion, kein Feuer, keine Reparatur); `kill(u, true)` entfernt ohne Wrack (Entlassen/Abreißen, `refundOf`)
+    - KI kauft nur, was `canKeep` erlaubt (Puffer je Schwierigkeit) und schickt bei knapper Bilanz alle neuen Einheiten zu Bohrtürmen
 11. **KI:**
     - `AI_LEVELS` mit den Profilen easy, normal, hard und brutal
     - Warteliste des Spielers: `waitList`, `enqueueOrWait`, `updateWaitList`, `renderWait` (`#wait` links unten); unbezahlte Aufträge rücken der Reihe nach in die Gebäude-Warteschlange, sobald Öl und Platz da sind; im Spielstand als `wait`

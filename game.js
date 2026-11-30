@@ -1,6 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { store } from './storage.js';
-import { VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, AI_CHARS, SIGHT, MAP_NAMES } from './game-data.js';
+import { VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, AI_CHARS, SIGHT, MAP_NAMES } from './game-data.js';
 import { hash, vnoise, fbm, smooth, seeded, makeHeap, N4 } from './math.js';
 import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
@@ -748,11 +748,11 @@ function updateWrecks(dt) {
     puff(u.pos, '#55585c', 0.22, 0.9, 0.2, 1); if (low) puff(u.pos, '#ff7a2a', 0.13, 0.3, 0.2, 0.3);
   }
 }
-function kill(u) {
+function kill(u, quiet = false) {
   if (!u.alive) return;
-  const observed = allied(u.team, 'blue') || visibleAt(u.pos);
-  u.alive = false; setSelected(u, false); scene.remove(u.g); spawnWreck(u);
-  if (!u.def.building) { if (controllers[u.team]) controllers[u.team].state.lost++; for (const [cid, c] of Object.entries(controllers)) if (cid !== u.team && !allied(cid, u.team)) c.state.kills++; } if (u.def.building) setBlock(u.pos.x, u.pos.z, footprint(u.type), -1); if (observed) { boom(u.pos.clone().setY(u.pos.y + 0.3), u.def.r * 1.3 + 0.4, u.def.dom === 'ground'); sfxBoom(u.pos, u.def.r * 1.3 + 0.4); }
+  const observed = !quiet && (allied(u.team, 'blue') || visibleAt(u.pos));
+  u.alive = false; setSelected(u, false); scene.remove(u.g); if (!quiet) spawnWreck(u);
+  if (!u.def.building && !quiet) { if (controllers[u.team]) controllers[u.team].state.lost++; for (const [cid, c] of Object.entries(controllers)) if (cid !== u.team && !allied(cid, u.team)) c.state.kills++; } if (u.def.building) setBlock(u.pos.x, u.pos.z, footprint(u.type), -1); if (observed) { boom(u.pos.clone().setY(u.pos.y + 0.3), u.def.r * 1.3 + 0.4, u.def.dom === 'ground'); sfxBoom(u.pos, u.def.r * 1.3 + 0.4); }
   if (u.type === 'transport') { const lost = cargoOf(u); for (const c of lost) { c.alive = false; setSelected(c, false); scene.remove(c.g); } if (lost.length && u.team === 'blue') { autoPause(`Transportschiff mit ${lost.length} Einheiten versenkt`, 'lost'); return; } }
   if (HANGAR[u.type]) for (const p of units) if (p.alive && p.home === u) {
     if (p.state === 'parked') kill(p);
@@ -803,7 +803,7 @@ function fire(u, t) {
     const off = n ? new THREE.Vector3((Math.random() - 0.5) * 2 * sp.spread, (Math.random() - 0.5) * sp.spread, (Math.random() - 0.5) * 2 * sp.spread) : new THREE.Vector3();
     shots.push({ m, from: from.clone(), dir, team: u.team, t: 0, delay: n * (sp.stagger || 0), started: false, vis, dur: Math.max(0.15, dist / sp.speed), arc: sp.arc * Math.min(1, dist / 6), off, sp, target: t, dmg: n ? 0 : dmg, trailT: 0 });
   }
-  u.cd = u.def.cd * (0.8 + rnd() * 0.4);
+  u.cd = u.def.cd * (0.8 + rnd() * 0.4) * (u.starved ? 2 : 1); // ohne Treibstoff halbe Feuerrate
 }
 
 function updateUnits(dt, time, realDt) {
@@ -836,7 +836,7 @@ function updateUnits(dt, time, realDt) {
     let tgt = u.attack && canHit(u, u.attack) && seenBy(u, u.attack) && hd(u, u.attack) <= effRange(u, u.attack) ? u.attack : null;
     if (!tgt && d.range > 0) { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f); if (dd <= effRange(u, f) && dd < bd) { bd = dd; tgt = f; } } }
     if (u.attack && stowed(u.attack)) u.attack = null;
-    if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo) fire(u, tgt);
+    if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo && !u.off) fire(u, tgt);
     if (u.tur) { const want = tgt ? Math.atan2(tgt.pos.x - u.pos.x, tgt.pos.z - u.pos.z) - u.heading : 0; u.tur.rotation.y += angDiff(u.tur.rotation.y, want) * Math.min(1, dt * 6); }
     if (updateAircraft(u, dt, foes, ownHq, enemyHq, demo)) continue;
     if (!d.speed) continue;
@@ -848,7 +848,7 @@ function updateUnits(dt, time, realDt) {
     if (u.path && u.path.length) {
       const wp = u.path[0], dx = wp.x - u.pos.x, dz = wp.y - u.pos.z, dist = Math.hypot(dx, dz);
       if (dist < (u.path.length === 1 ? 0.15 : 0.45)) u.path.shift();
-      else { const step = Math.min(dist, d.speed * dt); u.pos.x += dx / dist * step; u.pos.z += dz / dist * step; u.moving = true;
+      else { const step = Math.min(dist, d.speed * dt * (u.starved ? 0.3 : 1)); u.pos.x += dx / dist * step; u.pos.z += dz / dist * step; u.moving = true;
         u.heading += angDiff(u.heading, Math.atan2(dx, dz)) * Math.min(1, dt * (d.dom === 'sea' ? 2.5 : 9)); }
       // Feststecken: kaum Fortschritt -> neu planen, nahe am Ziel -> als angekommen werten
       if (dt > 0 && (u.stuckT = (u.stuckT || 0) + dt) > 1.2) {
@@ -1077,7 +1077,7 @@ function refreshPlaceTiles() {
 }
 // ---------- Baumenü ----------
 const BUILD_LIST = BUILD.hq; // später nach Kategorien unterteilbar
-function renderBuild() { $('buildBtns').innerHTML = BUILD_LIST.map(t => `<button data-b="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · ${TYPES[t].bt} s</small></button>`).join(''); updateBuild(); }
+function renderBuild() { $('buildBtns').innerHTML = BUILD_LIST.map(t => `<button data-b="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`).join(''); updateBuild(); }
 function updateBuild() { if ($('build').hidden) return; for (const btn of $('buildBtns').querySelectorAll('button')) btn.disabled = eco.oil < TYPES[btn.dataset.b].cost; }
 function toggleBuild(open = $('build').hidden) { $('build').hidden = !open; $('bBuild').setAttribute('aria-expanded', open); if (open) { if (placing) cancelPlace(); clearSel(); updateUi(); renderCmd(true); renderBuild(); } }
 $('bBuild').addEventListener('click', () => toggleBuild());
@@ -1103,6 +1103,7 @@ function runway(h) {
   return { x: h.pos.x - 1.25, y: surfAt(h.pos.x, h.pos.z) + 0.15, z: h.pos.z + 0.45, dx: 1, dz: 0 };
 }
 function startTakeoff(u) {
+  if (u.starved && u.state === 'parked') return;
   const h = u.home; if (!h || !h.alive) { u.state = 'fly'; return; }
   if (h.type === 'carrier') { u.heading = h.heading; u.pos.set(h.pos.x - Math.sin(h.heading) * 2, 0.6, h.pos.z - Math.cos(h.heading) * 2); }
   else { u.heading = Math.PI / 2; u.pos.set(h.pos.x - 1.1, surfAt(h.pos.x, h.pos.z) + 0.15, h.pos.z + 0.45); }
@@ -1115,7 +1116,7 @@ function queueUnit(b, type) {
   if (b.built < 1) return b.team === 'blue' ? toast('Gebäude ist noch im Bau', 'error') : null;
   if (b.queue.length >= 5) return b.team === 'blue' ? toast('Warteschlange voll', 'error') : null;
   const cost = TYPES[type].cost;
-  if (b.team === 'blue') { if (eco.oil < cost) return toast('Nicht genug Öl', 'error'); eco.oil -= cost; uiSfx('queue'); } else { const wallet = controllers[b.team].state; if (wallet.oil < cost) return; wallet.oil -= cost; }
+  if (b.team === 'blue') { if (eco.oil < cost) return toast('Nicht genug Öl', 'error'); eco.oil -= cost; uiSfx('queue'); } else { const wallet = controllers[b.team].state; if (wallet.oil < cost || !canKeep(b.team, type)) return; wallet.oil -= cost; }
   b.queue.push(type); if (b.team === 'blue') updateUi();
 }
 // Warteliste: Aufträge, die noch nicht bezahlt sind. Sie rücken nach, sobald Öl und Platz in der Warteschlange da sind
@@ -1160,16 +1161,16 @@ function produce(b, type) {
   const u = spawn(type, b.team, p[0], p[1]); if (!allied(b.team, 'blue')) u.g.visible = false; if (b.team === 'blue') uiSfx('ready');
   if (def.dom === 'air') { if (b.type === 'carrier') u.anchorUnit = b; else u.anchor.set(b.pos.x, 0, b.pos.z); if (HANGAR[b.type]) { u.home = b; startTakeoff(u); } }
   if (b.rally) { if (def.dom === 'air') { u.anchor.copy(b.rally); u.anchorUnit = null; } else u.path = findPath(u, b.rally.x, b.rally.z); }
-  else if (!demo && b.team !== 'blue' && def.dom !== 'air' && type !== 'transport' && rnd() < AI_LEVELS[players[b.team].level].capture) { // Nächsten passenden Bohrturm anlaufen
+  else if (!demo && b.team !== 'blue' && def.dom !== 'air' && type !== 'transport' && rnd() < (econ[b.team] && econ[b.team].income - econ[b.team].need < 1.5 ? 1 : AI_LEVELS[players[b.team].level].capture)) { // Nächsten passenden Bohrturm anlaufen
     let best = null, bd = 1e9; for (const d of derricks) if (!!d.water === (def.dom === 'sea') && !allied(b.team, memories[players[b.team].side].towers.get(d))) { const dd = Math.hypot(d.pos.x - u.pos.x, d.pos.z - u.pos.z); if (dd < bd) { bd = dd; best = d; } }
     if (best) u.path = findPath(u, best.pos.x, best.pos.z);
   }
   return u;
 }
 function updateHealing(dt) {
-  const anchors = units.filter(a => a.alive && (a.type === 'hq' || (a.type === 'outpost' && a.built >= 1)));
+  const anchors = units.filter(a => a.alive && !inactive(a) && (a.type === 'hq' || (a.type === 'outpost' && a.built >= 1)));
   for (const u of units) {
-    if (!u.alive || u.hp >= u.def.hp || u.built < 1 || simTime - (u.hitAt ?? -99) < 4) continue;
+    if (!u.alive || (u.def.building && inactive(u)) || u.hp >= u.def.hp || u.built < 1 || simTime - (u.hitAt ?? -99) < 4) continue;
     if (!anchors.some(a => a.team === u.team && Math.hypot(a.pos.x - u.pos.x, a.pos.z - u.pos.z) <= HEAL_RANGE)) continue;
     u.hp = Math.min(u.def.hp, u.hp + u.def.hp * 0.015 * dt); updateMembers(u); u.healing = simTime;
   }
@@ -1179,6 +1180,7 @@ function updateProduction(dt) {
   for (const b of units) {
     if (!b.alive) continue;
     if (b.built < 1) { b.built = Math.min(1, b.built + dt / b.def.bt); b.g.scale.y = 0.15 + 0.85 * b.built; if (b.built >= 1 && b.team === 'blue') toast(`${b.def.name} fertig`, 'built'); continue; }
+    if (inactive(b) || econ[b.team]?.short) continue; // stillgelegt oder Ölmangel: keine Produktion, kein Ausbau
     if (b.upTo) { b.upT += dt; if (b.upT >= TYPES[b.upTo].bt) morph(b, b.upTo); else b.g.scale.y = 0.4 + 0.6 * b.upT / TYPES[b.upTo].bt; }
     if (!b.queue.length) continue;
     b.prodT += dt; const type = b.queue[0];
@@ -1199,6 +1201,12 @@ function morph(b, to) {
   if (b.team === 'blue') { toast(`${def.name} fertig`, 'built'); uiSfx('ready'); }
   if (wasSel) { setSelected(b, true); renderCmd(true); }
 }
+// Gebäude: abschalten (kein Unterhalt, keine Produktion, kein Feuer, keine Reparatur) und abreißen (Teil-Erstattung)
+function bldMgmt(b) {
+  if (b.type === 'hq') return [];
+  return [`<button data-toggle="1" aria-pressed="${!!b.off}">${b.off ? 'Einschalten' : 'Abschalten'}<small>${b.off ? 'kostet ' + UPKEEP[b.type] + ' Öl/s' : 'spart ' + UPKEEP[b.type] + ' Öl/s'}</small></button>`,
+    `<button data-demolish="1">Abreißen<small>+${refundOf(b)} Öl</small></button>`];
+}
 // Befehlsleiste für das ausgewählte Gebäude
 let cmdKey = null;
 function renderCmd(force) {
@@ -1213,7 +1221,7 @@ function renderCmd(force) {
   if (placing) { $('cmdName').textContent = `${TYPES[placing].name} platzieren`; btns.push('<button data-cancel="1">Abbrechen</button>'); }
   else if (!b) {
     // Einheiten: Infos, Befehle, Platz für spätere Upgrades
-    if (one) { const d = one.def; $('cmdName').textContent = d.name; btns.push(`<div class="uinfo">${d.info}<br>Schaden ${d.dmg} · Reichweite ${d.range}${d.building ? (one.built < 1 ? ` · im Bau ${Math.floor(one.built * 100)} %` : '') : ` · Tempo ${d.speed}`} · Sicht ${SIGHT[one.type] || 6}${d.veh ? ' · kommt nicht durch Wald' : ''}${one.type === 'soldier' ? ' · im Wald getarnt, 40 % weniger Schaden' : ''}</div>`); }
+    if (one) { const d = one.def; $('cmdName').textContent = d.name; btns.push(`<div class="uinfo">${d.info}<br>Schaden ${d.dmg} · Reichweite ${d.range}${d.building ? (one.built < 1 ? ` · im Bau ${Math.floor(one.built * 100)} %` : '') : ` · Tempo ${d.speed}`} · Sicht ${SIGHT[one.type] || 6} · Unterhalt ${UPKEEP[one.type] || 0} Öl/s${one.starved ? ' · <b class="bad">ohne Treibstoff</b>' : ''}${one.off ? ' · <b class="bad">abgeschaltet</b>' : ''}${d.veh ? ' · kommt nicht durch Wald' : ''}${one.type === 'soldier' ? ' · im Wald getarnt, 40 % weniger Schaden' : ''}</div>`); }
     else { const c = {}; for (const u of sel) c[u.type] = (c[u.type] || 0) + 1; $('cmdName').textContent = `${sel.length} Einheiten`;
       for (const [t, n] of Object.entries(c)) btns.push(`<button class="chip" data-only="${t}" aria-label="Nur ${TYPES[t].name} auswählen"><img src="${thumb(t)}" alt="">${n}× ${TYPES[t].name}</button>`); }
     if (!(one && one.def.building)) btns.push('<button data-stop="1">Stopp<small>Befehl abbrechen</small></button>');
@@ -1221,12 +1229,15 @@ function renderCmd(force) {
     if (sel.some(u => canBoard(u)) && units.some(t => t.alive && t.team === 'blue' && t.type === 'transport')) btns.push('<button data-board="1">Einsteigen<small>nächstes Transportschiff</small></button>');
     if (sel.some(u => u.def.dom === 'air' && u.home && u.home.alive)) btns.push('<button data-rtb="1">Landen<small>reparieren im Hangar</small></button>');
     if (!(one && one.def.building)) btns.push('<button disabled>Upgrades<small>bald</small></button>');
-    if (one && one.team === 'blue' && UPGRADE[one.type]) for (const t of UPGRADE[one.type]) btns.push(`<button data-up="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>Ausbau · ${TYPES[t].cost} Öl · ${TYPES[t].bt} s</small></button>`);
+    if (sel.every(u => u.team === 'blue' && !u.def.building)) { const r = sel.reduce((a, u) => a + refundOf(u), 0); btns.push(`<button data-dismiss="1">Entlassen<small>+${r} Öl · spart ${Math.round(sel.reduce((a, u) => a + (UPKEEP[u.type] || 0), 0) * 10) / 10}/s</small></button>`); }
+    if (one && one.def.building && one.team === 'blue') btns.push(...bldMgmt(one));
+    if (one && one.team === 'blue' && UPGRADE[one.type]) for (const t of UPGRADE[one.type]) btns.push(`<button data-up="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>Ausbau · ${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`);
   }
   else {
     $('cmdName').textContent = b.def.name;
-    for (const t of PRODUCE[b.type] || []) btns.push(`<button data-q="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · ${TYPES[t].bt} s</small></button>`);
+    for (const t of PRODUCE[b.type] || []) btns.push(`<button data-q="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`);
     if (HANGAR[b.type]) btns.push('<button data-launch="1">Starten<small>Jets aus dem Hangar</small></button>');
+    if (b.team === 'blue') btns.push(...bldMgmt(b));
   }
   $('cmdBtns').innerHTML = btns.join(''); updateCmd();
 }
@@ -1251,6 +1262,9 @@ $('cmdBtns').addEventListener('click', e => {
   if (btn.dataset.rtb) { for (const u of selected) if (u.def.dom === 'air') returnToBase(u); uiSfx('move'); clearSel(); updateUi(); return; }
   if (btn.dataset.launch && cmdFor) { for (const p of parkedAt(cmdFor)) startTakeoff(p); uiSfx('ready'); updateCmd(); return; }
   if (btn.dataset.up) { const u = [...selected][0], t = btn.dataset.up; if (u && eco.oil >= TYPES[t].cost && startUpgrade(u, t)) { eco.oil -= TYPES[t].cost; uiSfx('ready'); } updateCmd(); return; }
+  if (btn.dataset.dismiss) { let r = 0, n = 0; for (const u of [...selected]) { if (u.team !== 'blue' || u.def.building) continue; if (u.type === 'transport' && cargoOf(u).length) { toast('Erst entladen', 'error'); continue; } r += refundOf(u); kill(u, true); n++; } eco.oil += r; if (n) { uiSfx('select'); toast(`${n} Einheiten entlassen, +${r} Öl`); } clearSel(); updateUi(); renderCmd(true); return; }
+  if (btn.dataset.toggle) { const b = cmdFor || [...selected][0]; if (b) { b.off = !b.off; if (b.off) b.starved = false; toast(`${b.def.name} ${b.off ? 'abgeschaltet' : 'eingeschaltet'}`); uiSfx('select'); } renderCmd(true); return; }
+  if (btn.dataset.demolish) { const b = cmdFor || [...selected][0]; if (b && b.type !== 'hq') { const r = refundOf(b); eco.oil += r; kill(b, true); toast(`${b.def.name} abgerissen, +${r} Öl`); uiSfx('place'); } clearSel(); updateUi(); renderCmd(true); return; }
   if (btn.dataset.stop) { for (const u of selected) { u.path = null; u.attack = null; u.wps = []; if (u.def.dom === 'air') { u.anchor.set(u.pos.x, 0, u.pos.z); u.anchorUnit = null; } } uiSfx('move'); return; }
   if (btn.dataset.q && cmdFor) enqueueOrWait(cmdFor, btn.dataset.q);
   if (btn.dataset.b) startPlace(btn.dataset.b);
@@ -1324,7 +1338,7 @@ function senseTeam(side, memory, eyes = teamEyes(side)) {
   for (const d of derricks) if (sees(d.pos)) memory.towers.set(d, d.owner);
 }
 function setupMatch(roster) {
-  players = Object.fromEntries(roster.map(p => [p.id, p])); memories = {}; controllers = {};
+  players = Object.fromEntries(roster.map(p => [p.id, p])); memories = {}; controllers = {}; for (const k in econ) delete econ[k];
   for (const p of roster) {
     const RC = Math.ceil(N / IC);
     const memory = memories[p.side] ??= { RC, exploredAt: new Float32Array(RC*RC).fill(-1), seen: new Map(), visible: new Set(), towers: new Map(), senseT: 0 };
@@ -1354,7 +1368,7 @@ function createController(player, memory, roster) {
     if (cx === undefined) { cx = hq.pos.x; cz = hq.pos.z; }
     for (let r = ['outpost', 'bunker', 'cannon', 'flak'].includes(type) ? 0 : 4; r <= maxR; r++) for (let a = 0; a < 16; a++) {
       const ang = a / 16 * Math.PI * 2, x = tc(ti(cx + Math.cos(ang) * r)), z = tc(ti(cz + Math.sin(ang) * r));
-      if (!canPlace(id, type, x, z)) { state.oil -= TYPES[type].cost; placeBuilding(id, type, x, z); return true; }
+      if (!canPlace(id, type, x, z)) { if (!canKeep(id, type) && type !== 'factory') return false; state.oil -= TYPES[type].cost; placeBuilding(id, type, x, z); return true; }
     }
     return false;
   }
@@ -1575,7 +1589,7 @@ function createController(player, memory, roster) {
     if (plain) {
       const needFlak = known.plane >= 2 && myFlak < Math.min(3, known.plane / 2 + 1) * AI.defense, needCan = (known.tank >= 2 || state.char === 'defense' || state.char === 'armor') && myCannon < Math.max(1, myBunk / 2);
       const to = needFlak ? 'flak' : needCan ? 'cannon' : null;
-      if (to && state.oil >= TYPES[to].cost + sReserve && startUpgrade(plain, to)) state.oil -= TYPES[to].cost;
+      if (to && state.oil >= TYPES[to].cost + sReserve && canKeep(id, to) && startUpgrade(plain, to)) state.oil -= TYPES[to].cost;
     }
     if (fac && simTime > (P.bunkT || 90) && myBunk < (2 + outs.length) * AI.defense && state.oil >= (P.bunkOil || 300)) { const o = [hq, ...outs][Math.floor(rnd() * (outs.length + 1))]; const dx = goal.x - o.pos.x, dz = goal.z - o.pos.z, d = Math.hypot(dx, dz) || 1; aiPlace('bunker', o.pos.x + dx / d * 5, o.pos.z + dz / d * 5, 4); }
     // Produktion nach Bedarf
@@ -1628,7 +1642,6 @@ function createController(player, memory, roster) {
     return false;
   }
   function tick(dt, towers) {
-    state.oil += (1.2 + 2 * towers) * dt * AI.income;
     state.buildT -= dt; if ((state.reviewT -= dt) <= 0) { state.reviewT = 40; reviewStrategy(); }
     if (state.buildT <= 0) { state.buildT = AI.think; manageBase(); opTick(); }
     state.decisionT = (state.decisionT ?? state.nextWave ?? AI.firstWave) - dt;
@@ -1665,6 +1678,48 @@ function demoTick(dt) {
     }
   }
 }
+// ---------- Unterhalt: jede Einheit kostet laufend Öl; bei leerem Vorrat und negativer Bilanz wird stillgelegt ----------
+const econ = {}; // je Team: income, need (aktiver Unterhalt), short (Mangel), warnT
+const wallet = team => team === 'blue' ? eco : controllers[team]?.state;
+const upkeepOf = u => u.alive && u.built >= 1 && !u.off && !u.starved ? UPKEEP[u.type] || 0 : 0;
+const inactive = u => !!(u.off || u.starved);
+function refundRate() { const lv = Object.values(players).filter(p => p.level).map(p => AI_LEVELS[p.level].refund); return lv.length ? Math.min(...lv) : 0.5; }
+const refundOf = u => Math.floor(TYPES[u.type].cost * refundRate() * Math.max(0, u.hp) / u.def.hp);
+// Kann sich das Team diesen Typ dauerhaft leisten? (KI: Puffer je Schwierigkeit, brutal fährt knapp)
+function canKeep(team, type) {
+  const e = econ[team]; if (!e) return true;
+  const lv = players[team]?.level, margin = { easy: 0.8, normal: 0.3, hard: 0, brutal: -0.4 }[lv] ?? 0;
+  return e.income - e.need - (UPKEEP[type] || 0) >= margin || (wallet(team)?.oil ?? 0) > 400;
+}
+function updateEconomy(dt, counts) {
+  for (const id of Object.keys(players)) {
+    const w = wallet(id); if (!w) continue;
+    const e = econ[id] ??= { income: 0, need: 0, short: false, warnT: 0, tick: 0 };
+    e.income = id === 'blue' ? 1 + 2 * (counts.blue || 0) : (1.2 + 2 * (counts[id] || 0)) * AI_LEVELS[players[id].level].income;
+    const mine = units.filter(u => u.alive && u.team === id);
+    e.need = mine.reduce((a, u) => a + upkeepOf(u), 0);
+    w.oil = Math.max(0, w.oil + (e.income - e.need) * dt);
+    if (id === 'blue') eco.income = Math.round(e.income * 10) / 10;
+    if ((e.tick -= dt) > 0) continue; e.tick = 1;
+    const starved = mine.filter(u => u.starved);
+    if (w.oil <= 0.5 && e.income < e.need) {
+      // stilllegen nach Stufe, innerhalb der Stufe teure zuerst, bis die Bilanz wieder trägt
+      const cand = mine.filter(u => upkeepOf(u) > 0 && STARVE[u.type] !== undefined).sort((a, b) => STARVE[a.type] - STARVE[b.type] || UPKEEP[b.type] - UPKEEP[a.type]);
+      let n = 0; for (const u of cand) { if (e.income >= e.need) break; u.starved = true; e.need -= UPKEEP[u.type]; n++; if (u.def.dom === 'air' && u.state !== 'parked') returnToBase(u); }
+      if (n && id === 'blue' && !e.short) autoPause('Ölmangel: Einheiten und Gebäude stillgelegt', 'lost');
+      e.short = true;
+    } else if (starved.length) {
+      // wieder anfahren in umgekehrter Reihenfolge, solange die Bilanz es trägt (oder der Vorrat groß ist)
+      starved.sort((a, b) => STARVE[b.type] - STARVE[a.type] || UPKEEP[a.type] - UPKEEP[b.type]);
+      let one = w.oil > 150;
+      for (const u of starved) { const up = UPKEEP[u.type]; if (e.income - e.need - up >= 0 || one) { u.starved = false; e.need += up; one = false; } else break; }
+      e.short = mine.some(u => u.starved);
+      if (!e.short && id === 'blue') toast('Versorgung wiederhergestellt', 'built');
+    } else e.short = false;
+    // Vorwarnung für den Spieler
+    if (id === 'blue') { const left = e.need > e.income ? w.oil / (e.need - e.income) : Infinity; if (left < 30 && left > 0 && simTime > e.warnT) { e.warnT = simTime + 60; toast(`Öl reicht noch ${Math.ceil(left)} s – Bilanz negativ`, 'error'); } }
+  }
+}
 function updateMission(dt, time) {
   if (demo) { demoTick(dt); for (const d of derricks) if (d.owner) d.arm.rotation.z = Math.sin(time * 2 + d.pos.x) * 0.25; return; }
   if (eco.over) return;
@@ -1685,7 +1740,7 @@ function updateMission(dt, time) {
     if (d.owner !== before) { if (d.owner === 'blue') toast('Bohrturm erobert', 'capture'); else if (before === 'blue') autoPause('Bohrturm verloren', 'lost'); }
     if (d.owner) { counts[d.owner] = (counts[d.owner] || 0) + 1; d.arm.rotation.z = Math.sin(time * 2 + d.pos.x) * 0.25; }
   }
-  eco.income = 1 + 2 * (counts.blue || 0); eco.oil += eco.income * dt;
+  updateEconomy(dt, counts);
   for (const [side, memory] of Object.entries(memories)) if (+side !== players.blue.side && (memory.senseT -= dt) <= 0) {
     senseTeam(+side, memory); memory.senseT = 0.2;
   }
@@ -1912,6 +1967,13 @@ function drawOverlay() {
       ctx.fillStyle = f > 0.6 ? '#7cdc5a' : f > 0.3 ? '#ffd23f' : '#ff5a4a'; ctx.fillRect(x0, y0, Math.max(k, Math.round(bw * f / k) * k), bh);
     }
   }
+  // Stillgelegt (Ölmangel: rotes Kanister-Symbol) oder abgeschaltet (grauer Schalter)
+  { const CAN = [' ### ', '#####', '## ##', '#####', '#####'], PWR = ['  #  ', '# # #', '#   #', '#   #', ' ### '];
+    for (const u of units) { if (!u.alive || !inactive(u) || !(u.team === 'blue' || u.visNow) || stowed(u)) continue;
+      const [x, y] = toScreen(tmp.copy(u.pos).setY(u.pos.y + u.def.top)); if (x < -20 || y < -20 || x > innerWidth + 20 || y > innerHeight + 20) continue;
+      const ic = u.off ? PWR : CAN, s = 2, x0 = Math.round(x + 8), y0 = Math.round(y - 22);
+      ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - 2, y0 - 2, 14, 14); ctx.fillStyle = u.off ? '#a0a5ad' : '#ff6b5a';
+      ic.forEach((row, r) => { for (let c = 0; c < 5; c++) if (row[c] === '#') ctx.fillRect(x0 + c * s, y0 + r * s, s, s); }); } }
   // Geparkte Jets am Flugplatz oder Träger anzeigen, ohne gegnerische Hangars aufzudecken.
   for (const h of units) {
     if (!allied(h.team, 'blue') || !HANGAR[h.type]) continue;
@@ -2012,7 +2074,8 @@ function boxSelect(b, add = false) {
   if (selected.size) uiSfx('select'); updateUi();
 }
 function updateUi() {
-  $('oil').textContent = `Öl ${Math.floor(eco.oil)} ${$('title').getAttribute('aria-expanded') === 'true' ? '▴' : '▾'}`;
+  const eb = econ.blue, bal = eb ? Math.round((eb.income - eb.need) * 10) / 10 : eco.income, left = eb && bal < 0 ? Math.floor(eco.oil / -bal) : -1;
+  $('oil').innerHTML = `Öl ${Math.floor(eco.oil)} <b class="${bal < 0 || eb?.short ? 'neg' : 'pos'}">${bal >= 0 ? '+' : '−'}${Math.abs(bal).toLocaleString('de-DE')}/s${eb?.short ? ' · Mangel' : left >= 0 && left < 600 ? ` · leer in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}</b> ${$('title').getAttribute('aria-expanded') === 'true' ? '▴' : '▾'}`;
   if ($('title').getAttribute('aria-expanded') === 'true') {
     const memory = memories[players.blue?.side];
     const contacts = memory ? [...memory.seen.values()] : [];
@@ -2020,7 +2083,7 @@ function updateUi() {
       const count = allied('blue', p.id) ? units.filter(u => u.alive && u.team === p.id).length : contacts.filter(m => m.team === p.id).length;
       return `${colorNames[p.id]} (T${p.side}): ${count}`;
     }).join(' · ');
-    $('score2').textContent = `+${eco.income ?? 1} Öl/s`;
+    $('score2').textContent = `Einnahmen +${(eb?.income ?? 1).toLocaleString('de-DE')} · Unterhalt −${(Math.round((eb?.need ?? 0) * 10) / 10).toLocaleString('de-DE')} Öl/s`;
   }
   $('bDesel').hidden = !selected.size;
   renderCmd(false);
@@ -2349,7 +2412,7 @@ function snapshot() {
     controllers: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id, {...c.state}])),
     wait: waitList.filter(w => idx.has(w.b)).map(w => ({ b: idx.get(w.b), type: w.type })),
     simTime, sighted: [...sightedGroups], explored: explored.slice(),
-    units: list.map(u => ({ type: u.type, team: u.team, x: u.pos.x, y: u.pos.y, z: u.pos.z, hp: u.hp, heading: u.heading, built: u.built, upTo: u.upTo || null, upT: u.upT || 0, queue: [...u.queue], prodT: u.prodT, rally: u.rally ? [u.rally.x, u.rally.y, u.rally.z] : null,
+    units: list.map(u => ({ type: u.type, team: u.team, x: u.pos.x, y: u.pos.y, z: u.pos.z, hp: u.hp, heading: u.heading, built: u.built, off: !!u.off, starved: !!u.starved, upTo: u.upTo || null, upT: u.upT || 0, queue: [...u.queue], prodT: u.prodT, rally: u.rally ? [u.rally.x, u.rally.y, u.rally.z] : null,
       wave: u.wave, retreat: u.retreat, scoutWps: u.scoutWps, autoUnload: u.autoUnload, board: idx.get(u.board), group: u.group, seen: u.seen, anchor: [u.anchor.x, u.anchor.z], state: u.state, homeIdx: u.home && u.home.alive ? idx.get(u.home) ?? -1 : -1, wps: u.wps ? u.wps.map(p => [p.x, p.z]) : null, anchorIdx: u.anchorUnit && u.anchorUnit.alive ? idx.get(u.anchorUnit) ?? -1 : -1, carrierIdx: u.state === 'cargo' && u.carrier && u.carrier.alive ? idx.get(u.carrier) ?? -1 : -1, path: u.path ? u.path.map(p => [p.x, p.y]) : null })),
     derricks: derricks.map(d => ({ owner: d.owner, claim: d.claim, prog: d.prog })),
     memories: Object.fromEntries(Object.entries(memories).map(([side,m]) => [side, {
@@ -2375,7 +2438,7 @@ async function continueGame() {
   for (const c of Object.values(controllers)) c.applyChar();
   const list = s.units.map(d => {
     const u = spawn(d.type, d.team, d.x, d.z, d.heading);
-    Object.assign(u, { hp: d.hp, built: d.built, upTo: d.upTo || null, upT: d.upT || 0, queue: d.queue, prodT: d.prodT, wave: d.wave && (s.v >= 2 || d.team === 'blue'), retreat: d.retreat, scoutWps: d.scoutWps, autoUnload: d.autoUnload, group: d.group, seen: d.seen }); updateMembers(u); u.pos.y = d.y; u.g.position.copy(u.pos);
+    Object.assign(u, { hp: d.hp, built: d.built, off: !!d.off, starved: !!d.starved, upTo: d.upTo || null, upT: d.upT || 0, queue: d.queue, prodT: d.prodT, wave: d.wave && (s.v >= 2 || d.team === 'blue'), retreat: d.retreat, scoutWps: d.scoutWps, autoUnload: d.autoUnload, group: d.group, seen: d.seen }); updateMembers(u); u.pos.y = d.y; u.g.position.copy(u.pos);
     u.anchor.set(d.anchor[0], 0, d.anchor[1]); if (d.wps) u.wps = d.wps.map(p => new THREE.Vector3(p[0], 0, p[1])); if (d.rally) u.rally = new THREE.Vector3(...d.rally); if (d.path) u.path = d.path.map(p => new THREE.Vector2(p[0], p[1]));
     if (u.def.building) u.g.scale.y = 0.15 + 0.85 * u.built; if (!allied(u.team, 'blue')) { u.g.visible = false; u.visNow = false; }
     return u;

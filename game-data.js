@@ -1,12 +1,12 @@
 // Spielregeln und statische Daten
-export const VERSION = '44';
+export const VERSION = '45';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, transport: 7 };
 
 export const AI_LEVELS = {
-  easy: { name: 'Leicht', income: 0.8, firstWave: 240, waveGap: 110, waveMin: 3, think: 5, sight: false, counter: 0.2, capture: 0.5, defense: 0.5, retreat: 0, tactics: 0.2, naval: 0.25, scout: 0.4 },
-  normal: { name: 'Normal', income: 1.0, firstWave: 180, waveGap: 85, waveMin: 4, think: 3, sight: false, counter: 0.6, capture: 1, defense: 1, retreat: 0.35, tactics: 0.7, naval: 0.6, scout: 1 },
-  hard: { name: 'Schwer', income: 1.25, firstWave: 140, waveGap: 70, waveMin: 5, think: 2, sight: false, counter: 0.9, capture: 1, defense: 1.3, retreat: 0.45, tactics: 1, naval: 0.9, scout: 1.5 },
-  brutal: { name: 'Brutal', income: 1.5, firstWave: 110, waveGap: 60, waveMin: 6, think: 1.5, sight: true, counter: 1, capture: 1, defense: 1.5, retreat: 0.45, tactics: 1, naval: 1, scout: 1.5 }
+  easy: { name: 'Leicht', refund: 0.75, income: 0.8, firstWave: 240, waveGap: 110, waveMin: 3, think: 5, sight: false, counter: 0.2, capture: 0.5, defense: 0.5, retreat: 0, tactics: 0.2, naval: 0.25, scout: 0.4 },
+  normal: { name: 'Normal', refund: 0.5, income: 1.0, firstWave: 180, waveGap: 85, waveMin: 4, think: 3, sight: false, counter: 0.6, capture: 1, defense: 1, retreat: 0.35, tactics: 0.7, naval: 0.6, scout: 1 },
+  hard: { name: 'Schwer', refund: 0.35, income: 1.25, firstWave: 140, waveGap: 70, waveMin: 5, think: 2, sight: false, counter: 0.9, capture: 1, defense: 1.3, retreat: 0.45, tactics: 1, naval: 0.9, scout: 1.5 },
+  brutal: { name: 'Brutal', refund: 0.2, income: 1.5, firstWave: 110, waveGap: 60, waveMin: 6, think: 1.5, sight: true, counter: 1, capture: 1, defense: 1.5, retreat: 0.45, tactics: 1, naval: 1, scout: 1.5 }
 };
 
 export const HANGAR = { airfield: 4, carrier: 6 };
@@ -38,6 +38,11 @@ export const PRODUCE = { hq: ['soldier'], outpost: ['soldier'], factory: ['tank'
 export const BUILD = { hq: ['factory', 'airfield', 'yard', 'outpost', 'bunker'], outpost: ['factory', 'airfield', 'yard', 'outpost', 'bunker'] };
 // Ausbau: Bunker -> Kanonen- oder Flak-Stellung (Kosten und Zeit stehen beim Zieltyp)
 export const UPGRADE = { bunker: ['cannon', 'flak'] };
+
+// Unterhalt in Öl pro Sekunde (fertige, aktive Einheiten und Gebäude)
+export const UPKEEP = { soldier: 0.1, tank: 0.3, aa: 0.3, plane: 0.5, transport: 0.3, destroyer: 0.6, carrier: 1.0, hq: 0, outpost: 0.2, factory: 0.4, airfield: 0.4, yard: 0.5, bunker: 0.15, cannon: 0.3, flak: 0.3 };
+// Reihenfolge beim Ölmangel: kleinere Stufe wird zuerst stillgelegt; nicht aufgeführte Typen (Infanterie, HQ, Außenposten) nie
+export const STARVE = { yard: 0, airfield: 0, factory: 0, carrier: 1, destroyer: 1, transport: 1, plane: 2, tank: 3, aa: 3, cannon: 4, flak: 4, bunker: 4 };
 
 export const CARGO = 6, SLOT = { soldier: 1, tank: 2, aa: 2 };
 
