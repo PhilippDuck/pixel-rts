@@ -1710,7 +1710,7 @@ function updateCmd() {
     if (selected.size === 1) { const u = [...selected][0]; if (u.upTo) $('cmdState').textContent = `Ausbau ${Math.floor(u.upT / TYPES[u.upTo].bt * 100)} %`; for (const btn of $('cmdBtns').querySelectorAll('button[data-up]')) btn.disabled = !!u.upTo || u.built < 1 || eco.oil < TYPES[btn.dataset.up].cost; }
     const ub = $('cmdBtns').querySelector('[data-unload]'); if (ub) ub.disabled = ![...selected].some(t => t.type === 'transport' && cargoOf(t).length); return; }
   if (placing || !b) { $('cmdState').textContent = placing ? 'Bauplatz antippen' : ''; return; }
-  $('cmdState').textContent = b.built < 1 ? `im Bau ${Math.floor(b.built * 100)} %` : b.queue.length ? `${TYPES[b.queue[0]].name} ${Math.floor(b.prodT / TYPES[b.queue[0]].bt * 100)} % · ${b.queue.length} in Auftrag` : (b.rally ? 'Sammelpunkt gesetzt' : 'Gelände antippen: Sammelpunkt');
+  $('cmdState').textContent = b.built < 1 ? `im Bau ${Math.floor(b.built * 100)} %` : b.queue.length ? `${TYPES[b.queue[0]].name} ${Math.floor(b.prodT / TYPES[b.queue[0]].bt * 100)} % · ${b.queue.length} in Auftrag` : (b.rally ? 'Sammelpunkt gesetzt' : '');
   for (const btn of $('cmdBtns').querySelectorAll('button[data-q],button[data-b]')) { const t = btn.dataset.q || btn.dataset.b; btn.disabled = (btn.dataset.b && eco.oil < TYPES[t].cost) || b.built < 1 || (t === 'plane' && HANGAR[b.type] && hangarUse(b) >= HANGAR[b.type]); }
   if (HANGAR[b.type] && b.built >= 1) { const ps = hangarPlanes(b); if (ps.map(p => p.uid).join(',') !== planeSig) return renderCmd(true);
     for (const p of ps) { const t = $('cmdBtns').querySelector(`[data-launch1="${p.uid}"]`); if (!t) continue; const low = p.state === 'parked' && p.fuel < p.def.fuel * 0.5, st = p.state === 'parked' ? (p.starved ? 'kein Sprit' : low ? 'tankt' : 'bereit') : (p.state === 'rtb' || p.state === 'final' || p.state === 'roll' ? 'landet' : 'Einsatz'), hp = Math.round(p.hp / p.def.hp * 100), fu = Math.round((p.fuel ?? 0) / p.def.fuel * 100);
@@ -2850,7 +2850,6 @@ function order(cx, cy, queue = false) {
     if (queue && !u.attack) (u.wps ||= []).push(new THREE.Vector3(p.x, 0, p.z));
     else { u.wps = []; u.anchor.set(p.x, 0, p.z); u.anchorUnit = null; u.attack = null; }
   }
-  for (const u of selected) if (PRODUCE[u.type]) u.rally = new THREE.Vector3(p.x, surfAt(p.x, p.z), p.z);
   marker(p, '#ffe14d'); uiSfx('move'); updateCmd(); return true;
 }
 // Doppeltippen schaltet den Modus, einfaches Tippen wird kurz verzögert ausgeführt

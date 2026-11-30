@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '85';
+export const VERSION = '86';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7 };
 
 export const AI_LEVELS = {
