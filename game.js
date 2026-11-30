@@ -1659,8 +1659,9 @@ function updatePioneers(dt) {
   for (const u of units) {
     if (!u.alive || !u.def.pion || u.state === 'cargo' || u.built < 1) continue;
     // Reparatur: steht der Pionier, heilt er das am stärksten beschädigte eigene Fahrzeug oder Gebäude in der Nähe
+    // Das Bergungsschiff repariert Schiffe lautlos (kein Reparaturgeräusch für Schiffe)
     if (!u.moving && !u.off) { let best = null, bf = 1; for (const o of units) if (o.alive && o !== u && allied(o.team, u.team) && (o.def.veh || o.def.building || o.def.dom === 'sea') && o.built >= 1 && o.hp < o.def.hp && Math.hypot(o.pos.x - u.pos.x, o.pos.z - u.pos.z) <= PION.repairR + o.def.r) { const f = o.hp / o.def.hp; if (f < bf) { bf = f; best = o; } }
-      if (best) { best.hp = Math.min(best.def.hp, best.hp + best.def.hp * PION.repair * dt * (u.starved ? 0.5 : 1)); best.healing = simTime; u.repairing = best; if ((u.rsn = (u.rsn || 0) - dt) <= 0) { u.rsn = WORK_SND.repair; if (allied(u.team, 'blue') || u.visNow) sfxWork('repair', best.pos); } if (Math.random() < dt * 3 && (allied(u.team, 'blue') || visibleAt(best.pos))) puff(tmp.copy(best.pos).setY(best.pos.y + 0.5), '#ffe066', 0.06, 0.25, 0.8); } else u.repairing = null; }
+      if (best) { best.hp = Math.min(best.def.hp, best.hp + best.def.hp * PION.repair * dt * (u.starved ? 0.5 : 1)); best.healing = simTime; u.repairing = best; if ((u.rsn = (u.rsn || 0) - dt) <= 0) { u.rsn = WORK_SND.repair; if (u.def.dom !== 'sea' && (allied(u.team, 'blue') || u.visNow)) sfxWork('repair', best.pos); } if (Math.random() < dt * 3 && (allied(u.team, 'blue') || visibleAt(best.pos))) puff(tmp.copy(best.pos).setY(best.pos.y + 0.5), '#ffe066', 0.06, 0.25, 0.8); } else u.repairing = null; }
     const job = u.jobs && u.jobs[0]; if (!job) { u.work = null; continue; }
     if (u.work && u.work.job !== job) u.work = null;
     if (!u.work) {
@@ -2153,9 +2154,10 @@ function createController(player, memory, roster) {
   }
   // Bekannte gegnerische Einheiten zählen und das Gegenstück bauen (Schere-Stein-Papier)
   function wantMix() {
-    const k = { soldier: 0, tank: 0, aa: 0, plane: 0, destroyer: 0 }; for (const [, m] of memory.seen) if (k[m.type] !== undefined) k[m.type]++;
-    const base = { ...(AI_CHARS[state.char] || AI_CHARS.balanced).mix }, tot = k.soldier + k.tank + k.aa + k.plane + k.destroyer;
-    const ctr = { tank: k.soldier + k.aa * 0.6, plane: k.tank + k.destroyer, aa: k.plane * 1.4, soldier: k.aa + k.tank * 0.15 }, cs = ctr.tank + ctr.plane + ctr.aa + ctr.soldier || 1;
+    const k = { soldier: 0, tank: 0, aa: 0, plane: 0, destroyer: 0, cruiser: 0, speedboat: 0 }; for (const [, m] of memory.seen) if (k[m.type] !== undefined) k[m.type]++;
+    const base = { ...(AI_CHARS[state.char] || AI_CHARS.balanced).mix }, tot = k.soldier + k.tank + k.aa + k.plane + k.destroyer + k.cruiser;
+    const ctr = { tank: k.soldier + k.aa * 0.6, plane: k.tank + k.destroyer * 0.5 + k.cruiser * 0.5, // Zerstörer haben Flak: Jets allein sind kein gutes Mittel gegen Verbände
+       aa: k.plane * 1.4, soldier: k.aa + k.tank * 0.15 }, cs = ctr.tank + ctr.plane + ctr.aa + ctr.soldier || 1;
     const c = Math.min(0.7, AI.counter * Math.min(1, tot / 4)), mix = {};
     // Charakter bleibt erkennbar, passt sich aber an den sichtbaren Gegner an
     for (const t in base) mix[t] = base[t] * (1 - c) + ctr[t] / cs * c;
@@ -2174,6 +2176,7 @@ function createController(player, memory, roster) {
     for (const t of mine) if (t.type === 'transport' && t.alive && !t.op && !(t.path && t.path.length) && cargoOf(t).length) unload(t);
     const fac = has('factory'), yard = has('yard'), car = has('carrier'), air = has('airfield');
     const { def, known } = wantMix(), P = AI_CHARS[state.char] || AI_CHARS.balanced;
+    const navFoe = known.destroyer + 2 * known.cruiser + 0.5 * known.speedboat, navAlarm = !!state.shellSea && simTime - (state.hqShelledT ?? -999) < 150, nDesAll = mine.filter(u => u.type === 'destroyer' && u.alive).length, navWar = (navFoe >= 2 || navAlarm) && nDesAll < 2; // Feindflotte vor der Tür, aber kaum eigene Kriegsschiffe
     // Charaktere mit frühen Bauten (Außenposten, Bunker) sparen dafür Öl, statt alles in Truppen zu stecken
     const outs0 = mine.filter(u => u.type === 'outpost'), bunk0 = mine.filter(u => u.type === 'bunker' || u.type === 'cannon' || u.type === 'flak').length;
     // Sparen nur begrenzt: findet sich 70 s lang kein Platz, wird die Reserve freigegeben
@@ -2267,16 +2270,18 @@ function createController(player, memory, roster) {
     if (fac && fac.built >= 1 && !fac.queue.length) { const myArty = mine.filter(u => u.type === 'arty' && u.alive).length, nTank = mine.filter(u => u.type === 'tank' && u.alive).length, fortK = (enemyProfile().bunker || 0) + (enemyProfile().cannon || 0) * 1.5 + (enemyProfile().flak || 0);
       if (AI.arty > 0 && myArty < AI.arty && simTime > 150 && nTank >= 3 + myArty * 3 && (fortK >= 2 || fails() >= 1 || state.char === 'armor' || state.char === 'defense') && rnd() < 0.5 && canKeep(id, 'arty') && state.oil >= TYPES.arty.cost + sReserve) queueUnit(fac, 'arty'); }
     if (fac && fac.built >= 1 && !fac.queue.length) { const myAa = mine.filter(u => u.type === 'aa' && u.alive).length, t = def.aa > def.tank && myAa < Math.max(2, Math.ceil(known.plane * 1.2) + 1) ? 'aa' : 'tank'; if (state.oil >= TYPES[t].cost + sReserve + planeFirst + (!air && simTime > 50 && simTime < 160 && !P.noReserve ? 220 : 0)) queueUnit(fac, t); }
-    const idleJets = mine.filter(u => u.type === 'plane' && u.alive && !u.op && u.state === 'parked').length, jetCap = (P.airFirst ? 4 : 2) + (simTime - (state.lastLaunchT ?? 0) < 120 ? 2 : 0); // Jets, die nie eingesetzt werden, fressen nur Unterhalt
+    const idleJets = mine.filter(u => u.type === 'plane' && u.alive && !u.op && u.state === 'parked').length, jetCap = (P.airFirst ? 4 : 2) + (simTime - (state.lastLaunchT ?? 0) < 120 ? 2 : 0) + (state.hqShelledT !== undefined && simTime - state.hqShelledT < 150 ? 2 : 0); // Jets, die nie eingesetzt werden, fressen nur Unterhalt
     if (air && air.built >= 1 && !air.queue.length && !mine.some(u => u.type === 'plane' && u.alive) && derricks.length - memory.towers.size >= 2 && state.oil >= 120 + boatRes) queueUnit(air, 'plane'); // Aufklärer
-    else if (air && air.built >= 1 && !air.queue.length && idleJets < jetCap && state.oil >= 120 + sReserve + boatRes + (wantYard && !P.airFirst ? 250 : 0) && (def.plane > -0.05 || state.oil > 400)) queueUnit(air, 'plane');
+    else if (air && air.built >= 1 && !air.queue.length && !navWar && idleJets < jetCap && state.oil >= 120 + sReserve + boatRes + (wantYard && !P.airFirst ? 250 : 0) && (def.plane > -0.05 || state.oil > 400)) queueUnit(air, 'plane');
     if (yard && yard.built >= 1 && !yard.queue.length) {
       const nTr = mine.filter(u => u.type === 'transport' && u.alive).length;
       const nDes = mine.filter(u => u.type === 'destroyer' && u.alive).length;
       const nSalv = mine.filter(u => u.type === 'salvage' && u.alive).length, nCru = mine.filter(u => u.type === 'cruiser' && u.alive).length;
       const wantSalv = nSalv === 0 && nDes >= 2 && wrecks.some(w => w.kind === 'ship' && clearable(w) && Math.hypot(w.pos.x - hq.pos.x, w.pos.z - hq.pos.z) < 45), wantCru = AI.naval > 0 && nDes >= 3 && nCru < 1 + (nf >= 2 ? 1 : 0) && canKeep(id, 'cruiser');
       const freeRig = derricks.some(d => d.water && memory.towers.has(d) && !allied(id, memory.towers.get(d)));
-      const t = needBoat ? 'transport' : freeRig && nDes === 0 ? 'destroyer' : nTr < (GL() ? 1 + (nf >= 2 ? 1 : 0) : 2) && rnd() < AI.naval + (GL() ? 0 : 0.5) + (nf >= 2 ? 0.5 : 0) ? 'transport' : !car && state.oil >= 300 && rnd() < (Math.hypot(goal.x - hq.pos.x, goal.z - hq.pos.z) > 45 ? 0.7 : 0.4) ? 'carrier' : nDes < 2 + Math.round(3 * AI.naval) + known.destroyer + (nf >= 2 ? 2 : 0) ? 'destroyer' : wantSalv ? 'salvage' : wantCru ? 'cruiser' : null;
+      const wantDes = 2 + Math.round(3 * AI.naval) + Math.ceil(navFoe) + (navAlarm ? 2 : 0) + (nf >= 2 ? 2 : 0);
+      // Feindliche Flotte oder Beschuss vom Meer: zuerst eigene Kriegsschiffe (Zerstörer mit Flak und Kanone), ab drei Zerstörern ein Kreuzer
+      const t = (navFoe >= 2 || navAlarm) && nDes < wantDes ? 'destroyer' : needBoat ? 'transport' : (navFoe >= 3 || navAlarm) && nDes >= 3 && nCru < 2 && canKeep(id, 'cruiser') ? 'cruiser' : freeRig && nDes === 0 ? 'destroyer' : nTr < (GL() ? 1 + (nf >= 2 ? 1 : 0) : 2) && rnd() < AI.naval + (GL() ? 0 : 0.5) + (nf >= 2 ? 0.5 : 0) ? 'transport' : !car && state.oil >= 300 && rnd() < (Math.hypot(goal.x - hq.pos.x, goal.z - hq.pos.z) > 45 ? 0.7 : 0.4) ? 'carrier' : nDes < wantDes ? 'destroyer' : wantSalv ? 'salvage' : wantCru ? 'cruiser' : null;
       if (t && state.oil >= TYPES[t].cost + (t === 'cruiser' ? 150 : 0)) queueUnit(yard, t);
     }
     // Bergungsschiff: räumt Wracks in Küstennähe der Basis, sonst repariert es beschädigte Schiffe
@@ -2394,6 +2399,7 @@ function createController(player, memory, roster) {
     }
     if (AI.react < 0.6 || !hq) return;
     const est = artyEstimate(hq), foe = knownArty[0];
+    if (est) { const ek = tileAt(est.x, est.z); state.shellSea = ek >= 0 && TH[ek] <= 0; } // kommt der Beschuss vom Wasser?
     // 2) Aufspüren: ein Jet überfliegt das vermutete Gebiet
     if (spotter && (!spotter.alive || simTime > spotUntil)) { if (spotter.alive) { spotter.scouting = false; if (spotter.home && spotter.home.alive) returnToBase(spotter); } spotter = null; }
     if (est && !foe && !spotter) {
@@ -2412,8 +2418,9 @@ function createController(player, memory, roster) {
       const airs = free.filter(u => u.def.dom === 'air' && u.hp > u.def.hp * 0.6 && (u.fuel ?? 99) > u.def.fuel * 0.5), tanks = free.filter(u => u.type === 'tank'), seas = free.filter(u => u.def.dom === 'sea' && u.def.range > 0 && !u.resupply);
       let did = false;
       // Jets zuerst: Artillerie und Schiffsgeschütze haben keine Flugabwehr
-      if (airs.length >= 2 && launchOp(airs.slice(0, 4), { plan: 'strike', target: tgt, fast: true })) did = true;
-      if (wet) { if (seas.length >= 2 && launchOp(seas.slice(0, 5), { plan: 'strike', target: tgt })) did = true; } // Schütze auf dem Wasser: Kriegsschiffe sammeln sich und fahren geschlossen
+      const foeShips = [...memory.seen.values()].filter(m => (m.type === 'destroyer' || m.type === 'cruiser') && !allied(m.team, id) && Math.hypot(m.x - tgt.x, m.z - tgt.z) < 14 && simTime - m.t < 90).length, needAir = 2 + Math.min(4, foeShips * 2); // Schiffsverband mit Flak: nicht mit zwei Jets hineinfliegen
+      if (airs.length >= needAir && launchOp(airs.slice(0, Math.max(4, needAir)), { plan: 'strike', target: tgt, fast: true })) did = true;
+      if (wet) { if (seas.length >= Math.max(2, Math.ceil(foeShips * 0.75)) && launchOp(seas.slice(0, 6), { plan: 'strike', target: tgt })) did = true; } // Schütze auf dem Wasser: Kriegsschiffe sammeln sich und fahren geschlossen
       else if (tanks.length >= (alarm ? 3 : 4)) {
         // Zangenangriff: Hauptgruppe geradeaus, Flankengruppe von der Seite mit weniger Abwehr; beide sammeln sich vorher (kein Einzelschicken)
         const hq0 = units.find(u => u.team === id && u.type === 'hq' && u.alive), nMain = Math.ceil(tanks.length * 0.6), main = tanks.slice(0, nMain), flank = tanks.slice(nMain);
