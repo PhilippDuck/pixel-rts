@@ -97,9 +97,8 @@ button:disabled{opacity:.45}
 #msg{position:fixed;inset:0;display:grid;place-items:center;font-size:18px}
 
 /* Baumenü: jederzeit über den Knopf "Bauen" erreichbar */
-#brow{display:flex;justify-content:flex-end;pointer-events:none}
+#brow{display:flex;justify-content:center;pointer-events:none}
 #bBuild{pointer-events:auto;min-height:44px;padding:0 16px;font-size:15px;touch-action:manipulation}
-#bBuild[aria-expanded="true"]{outline:2px solid #ffd166}
 #build{pointer-events:auto;touch-action:manipulation}
 #build[hidden]{display:none}
 #buildBtns{justify-content:stretch;flex-wrap:wrap}
@@ -110,3 +109,7 @@ button:disabled{opacity:.45}
 #build .cmdh{padding-right:0}
 /* Desktop: alle Gebäude in einer Reihe am unteren Rand */
 @media (hover:hover) and (pointer:fine) and (min-width:760px){#build{max-width:980px}#buildBtns{flex-wrap:nowrap}#buildBtns button{flex:1 1 0;min-width:0}}
+#bBuild[aria-expanded="true"]{display:none}
+#build{position:relative}
+.buildClose{position:absolute;top:2px;right:4px;z-index:2;width:44px;min-height:44px;padding:0;display:flex;align-items:center;justify-content:center}
+#build .cmdh{padding-right:50px}

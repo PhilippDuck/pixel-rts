@@ -971,6 +971,7 @@ function renderBuild() { $('buildBtns').innerHTML = BUILD_LIST.map(t => `<button
 function updateBuild() { if ($('build').hidden) return; for (const btn of $('buildBtns').querySelectorAll('button')) btn.disabled = eco.oil < TYPES[btn.dataset.b].cost; }
 function toggleBuild(open = $('build').hidden) { $('build').hidden = !open; $('bBuild').setAttribute('aria-expanded', open); if (open) { if (placing) cancelPlace(); clearSel(); updateUi(); renderCmd(true); renderBuild(); } }
 $('bBuild').addEventListener('click', () => toggleBuild());
+$('bBuildClose').addEventListener('click', () => toggleBuild(false));
 $('buildBtns').addEventListener('click', e => { const btn = e.target.closest('button[data-b]'); if (btn && !btn.disabled) startPlace(btn.dataset.b); });
 function startPlace(type) { if (eco.oil < TYPES[type].cost) return toast('Nicht genug Öl', 'error'); toggleBuild(false); placing = type; toast(`${TYPES[type].name}: blaues Feld antippen`); renderCmd(true); refreshPlaceTiles(); }
 function cancelPlace() { placing = null; dropGhost(); renderCmd(true); refreshPlaceTiles(); }
@@ -1777,6 +1778,7 @@ function selectType(u, add) {
   if (selected.size) uiSfx('select'); updateUi();
 }
 function handleTap(x, y, mouse, shift) {
+  if (!$('build').hidden) toggleBuild(false); // Tippen ins Spielfeld schließt das Baumenü
   const now = performance.now();
   if (mouse) {
     const grp = pickGroup(x, y); if (grp) { lastClick = null; return selectGroup(grp, shift); }
