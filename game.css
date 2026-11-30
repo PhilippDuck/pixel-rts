@@ -85,7 +85,7 @@ button:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
 .buy .chip{min-width:0;font-size:13px}
 .buy button img{width:36px;height:36px;image-rendering:pixelated;margin:2px 0 1px}
 .cmdbody{display:flex;gap:8px;align-items:flex-start}.cmdbody .row{flex:1;justify-content:flex-start}
-.portraitBox{display:flex;flex:none;flex-direction:column;gap:4px;align-items:stretch}.portraitBox #portrait{width:56px;height:56px}.portraitBox #bRally{display:flex;width:56px;min-height:44px;padding:0;align-items:center;justify-content:center}.portraitBox #bRally[hidden]{display:none}.portraitBox #bRally[aria-pressed=true]{border-color:#ffe14d;color:#ffe14d}
+.portraitBox{display:flex;flex:none;flex-direction:column;gap:4px;align-items:stretch}.portraitBox #portrait{width:56px;height:56px}.cmdTools #bRally[aria-pressed=true]{border-color:#ffe14d;color:#ffe14d}
 #portrait{position:static;display:block;flex:none;width:76px;height:76px;image-rendering:pixelated;background:radial-gradient(circle at 50% 60%,#2a4266,#14213a 70%);border:2px solid #2c4468;border-radius:8px}
 #portrait[hidden]{display:none}
 .buy small{font-size:12px;color:#ffd166}
@@ -159,7 +159,12 @@ button:disabled{opacity:.45}
 @media (hover:hover) and (pointer:fine) and (min-width:760px){#toast{top:calc(64px + env(safe-area-inset-top))}}
 
 
-.portraitBox #bToggle,.portraitBox #bDemo{display:flex;width:56px;min-height:44px;padding:0;align-items:center;justify-content:center}.portraitBox #bToggle[hidden],.portraitBox #bDemo[hidden]{display:none}
+
 #bToggle.off{color:#ff8a7a;border-color:#ff8a7a}#bDemo.armed{background:#7a2a2a;border-color:#ff8a7a;color:#fff}
 .ptiles{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px}.ptile{position:relative;width:64px;min-height:64px;padding:4px 4px 3px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px}.ptile img{width:30px;height:30px;image-rendering:pixelated}.ptile:disabled{opacity:.65}.ptile small{font-size:10px;color:#c9d4e6}
 .ptile .bar{display:block;width:100%;height:4px;background:#0c1626;border-radius:2px;overflow:hidden}.ptile .bar u{display:block;height:100%;width:0;background:#6bd36b}.ptile .bar.fu u{background:#ffb347}
+
+.cmdh{align-items:center}.cmdh span{flex:1;text-align:right}
+.cmdTools{display:flex;gap:4px;flex:none}.cmdTools button{display:flex;width:38px;min-height:32px;padding:0;align-items:center;justify-content:center}.cmdTools button[hidden]{display:none}
+.cmdh b{flex:none}.cmdh span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ptiles{display:contents}.ptile{min-height:0;align-self:stretch}
