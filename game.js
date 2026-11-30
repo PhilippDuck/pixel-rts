@@ -2208,14 +2208,19 @@ function createController(player, memory, roster) {
   }
   // Aufklärung: Jet (bevorzugt) oder Trupp erkundet unbekannte oder lange nicht gesehene Gegenden nahe den möglichen Startplätzen
   function scoutTick() {
-    if (orders.scout && orders.scout.alive && orders.scout.scouting) {
-      const s = orders.scout;
-      if (s.def.dom === 'air') { if (!(s.wps && s.wps.length) && Math.hypot(s.pos.x - s.anchor.x, s.pos.z - s.anchor.z) < 3) { s.scouting = false; if (s.home && s.home.alive) returnToBase(s); orders.scout = null; } }
-      else if (!(s.path && s.path.length)) { if (s.scoutWps && s.scoutWps.length) { const w = s.scoutWps.shift(); s.path = findPath(s, w[0], w[1]); } else { s.scouting = false; orders.scout = null; } }
-      return;
-    }
+    // Späher: Platz 1 immer, Platz 2 zusätzlich solange mindestens 3 Bohrtürme unbekannt sind (andere Richtung)
+    const follow = slot => { const s = orders[slot]; if (!(s && s.alive && s.scouting)) { if (s) orders[slot] = null; return false; }
+      if (s.def.dom === 'air') { if (!(s.wps && s.wps.length) && Math.hypot(s.pos.x - s.anchor.x, s.pos.z - s.anchor.z) < 3) { s.scouting = false; if (s.home && s.home.alive) returnToBase(s); orders[slot] = null; return false; } }
+      else { // streift der Späher einen Bohrturm, den er gerade einnimmt, bleibt er und wird zum Eroberer
+        const dc = derricks.find(d => !d.water && d.claim && allied(id, d.claim) && !allied(id, d.owner) && hd(s, { pos: d.pos }) < 2.6);
+        if (dc) { s.capt = dc; s.scouting = false; s.path = null; s.scoutWps = []; orders[slot] = null; return false; }
+        if (!(s.path && s.path.length)) { if (s.scoutWps && s.scoutWps.length) { const w = s.scoutWps.shift(); s.path = findPath(s, w[0], w[1]); } else { s.scouting = false; orders[slot] = null; return false; } } }
+      return true; };
+    const a1 = follow('scout'), a2 = follow('scout2'), wantTwo = derricks.length - memory.towers.size >= 3 && simTime < 420 && AI.scout >= 1;
+    if ((a1 && (a2 || !wantTwo))) return;
+    const slot = a1 ? 'scout2' : 'scout';
     if (simTime < state.nextScout || AI.scout <= 0) return;
-    const free = units.filter(u => u.team === id && u.alive && !u.op && (u.type === 'plane' || (u.type === 'soldier' && !u.capt)) && u.state !== 'cargo' && !(u.def.dom === 'air' && u.state !== 'fly' && u.state !== 'parked'));
+    const free = units.filter(u => u.team === id && u.alive && !u.op && !u.scouting && (u.type === 'plane' || (u.type === 'soldier' && !u.capt)) && u.state !== 'cargo' && !(u.def.dom === 'air' && u.state !== 'fly' && u.state !== 'parked'));
     const s = free.find(u => u.type === 'plane' && u.hp > u.def.hp * 0.7) || free.find(u => u.type === 'soldier'); if (!s) return;
     // Lagebild: Anzahl der Bohrtürme ist bekannt; solange welche unentdeckt sind, wird abwechselnd das Umland (Expansion) und der Gegner erkundet.
     // Bekannte Bohrtürme, deren Besitzer lange nicht geprüft wurde, werden bevorzugt wieder angeschaut.
@@ -2226,12 +2231,12 @@ function createController(player, memory, roster) {
       const age = memory.exploredAt[c] < 0 ? 400 : simTime - memory.exploredAt[c]; if (age < 45) continue;
       if (s.def.dom === 'ground' && !groundConnected(sk, k)) continue;
       const near = Math.min(...guesses.map(([gx, gz]) => Math.hypot(gx - x, gz - z))), own = Math.hypot(x - hqS.pos.x, z - hqS.pos.z);
-      cells.push({ x, z, score: age + (dcell.has(c) && age > 100 ? 150 : 0) - (home ? own * 1.6 : near * 2.2) + rnd() * 20 }); }
+      const o1 = orders.scout && orders.scout.alive && slot === 'scout2' ? orders.scout : null; cells.push({ x, z, score: age + (dcell.has(c) && age > 100 ? 150 : 0) - (home ? own * 1.6 : near * 2.2) - (o1 ? Math.max(0, 45 - Math.hypot(x - o1.pos.x, z - o1.pos.z)) * 4 : 0) + rnd() * 20 }); }
     if (!cells.length) { state.nextScout = simTime + 30; return; }
     cells.sort((a, b) => b.score - a.score); const pick = cells.slice(0, s.def.dom === 'air' ? 4 : 2);
     // Reihenfolge: jeweils nächstgelegenen Punkt anfliegen
     const route = []; let px = s.pos.x, pz = s.pos.z; while (pick.length) { let bi = 0, bd = 1e9; pick.forEach((c, i) => { const d = Math.hypot(c.x - px, c.z - pz); if (d < bd) { bd = d; bi = i; } }); const c = pick.splice(bi, 1)[0]; route.push([c.x, c.z]); px = c.x; pz = c.z; }
-    s.scouting = true; orders.scout = s; state.nextScout = simTime + (missing > 0 ? 28 : 70) / Math.max(0.2, AI.scout);
+    s.scouting = true; orders[slot] = s; state.nextScout = simTime + (wantTwo && slot === 'scout' ? 4 : missing > 0 ? 28 : 70) / Math.max(0.2, AI.scout);
     if (s.def.dom === 'air') { if (s.state === 'parked') startTakeoff(s); s.attack = null; s.anchorUnit = null; s.anchor.set(route[0][0], 0, route[0][1]); s.wps = route.slice(1).map(([x, z]) => new THREE.Vector3(x, 0, z)); }
     else { s.scoutWps = route.slice(1); s.path = findPath(s, route[0][0], route[0][1]); s.attack = null; }
   }
@@ -2621,7 +2626,7 @@ function createController(player, memory, roster) {
     if (state.decisionT <= 0) { chooseStrategy(); state.decisionT = Math.max(12, AI.waveGap * (0.65 + rnd() * 0.55)); }
   }
   function saveOrders(idx) {
-    return { scout: idx.get(orders.scout), opId: orders.opId, ops: orders.ops.map(op => ({
+    return { scout: idx.get(orders.scout), scout2: idx.get(orders.scout2), opId: orders.opId, ops: orders.ops.map(op => ({
       id: op.id, phase: op.phase, rally: op.rally, t0: op.t0, start: op.start, landing: op.landing,
       plan: op.plan, pref: op.pref, taken: op.taken, born: op.born, lastProg: op.lastProg, fixed: op.fixed, siegeT: op.siegeT, idle: op.idle, sorties: op.sorties, fleet: op.fleet, fleetOf: op.fleetOf ? op.fleetOf.id : null, failed: op.failed,
       siege: op.siege ? { stage: op.siege.stage, ref: idx.get(op.siege.ref) ?? -1 } : null,
@@ -2632,6 +2637,7 @@ function createController(player, memory, roster) {
   function restoreOrders(saved, list) {
     orders.opId = saved.opId; orders.scout = list[saved.scout];
     if (orders.scout) orders.scout.scouting = true;
+    orders.scout2 = list[saved.scout2]; if (orders.scout2) orders.scout2.scouting = true;
     for (const data of saved.ops) {
       const op = { ...data, target: { ...data.target, ref: list[data.target.ref], derrick: derricks[data.target.derrick] },
         tm: threatMap(), units: data.units.map(i => list[i]), transports: data.transports.map(i => list[i]) };
