@@ -946,7 +946,7 @@ function updateUnits(dt, time, realDt) {
       }
     }
     let tgt = u.attack && canHit(u, u.attack) && seenBy(u, u.attack) && hd(u, u.attack) <= effRange(u, u.attack) ? u.attack : null;
-    if (!tgt && d.range > 0) { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f); if (dd <= effRange(u, f) && dd < bd) { bd = dd; tgt = f; } } }
+    if (!tgt && d.range > 0) { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f), sc = dd - (f.def.arty ? 4 : 0); if (dd <= effRange(u, f) && sc < bd) { bd = sc; tgt = f; } } }
     if (u.attack && stowed(u.attack)) u.attack = null;
     if (d.arty) artyStep(u, foes); else if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo && !u.off) fire(u, tgt);
     if (d.aux && u.built >= 1 && !u.off && (u.cd2 = (u.cd2 ?? 0) - dt) <= 0) { // Zweitwaffe (Flak am Hauptquartier)
@@ -1015,7 +1015,8 @@ function updateUnits(dt, time, realDt) {
       if (s.splash && !demo) { const ff = s.splash.ff; for (const v of units) if (v.alive && v !== (s.dmg ? s.target : null) && (ff || !v.def.building) && v.def.dom !== 'air' && v.state !== 'cargo' && !stowed(v) && (ff || !allied(v.team, s.team))) {
         const dd = Math.hypot(v.pos.x - to.x, v.pos.z - to.z); if (dd >= s.splash.r + (ff && v.def.building ? v.def.r : 0)) continue;
         v.lastBy = s.team; v.hp -= s.splash.per * (MULT[s.splash.key]?.[v.type] ?? 1) * (ff ? Math.max(0.25, 1 - dd / s.splash.r * 0.75) : 0.5); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); }
-        if (ff && s.m.visible) { boom(to, s.sp.boom, false); sfxHit(to, true); } }
+        if (ff && s.m.visible) { boom(to, s.sp.boom, false); sfxHit(to, true); }
+        if (ff) for (const [cid, c] of Object.entries(controllers)) if (!allied(cid, s.team)) c.noteShell(to.x, to.z); }
       if (!s.dmg) { if (s.m.visible && s.target.alive) impactFx(s.sp, to, onWater); continue; }
       if (s.target.alive) { if (!(demo && s.target.def.building)) { s.target.lastBy = s.team; s.target.hp -= s.dmg; s.target.hitAt = simTime; updateMembers(s.target); } if (visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
   }
@@ -1624,7 +1625,7 @@ function createController(player, memory, roster) {
   const pathThreat = (tm, path) => { let mx = 0; if (path) for (const p of path) mx = Math.max(mx, threatAt(tm, p.x, p.y)); return mx; };
   const forcePower = list => list.reduce((s, u) => s + POWER(u.type) * Math.max(0.1, u.hp / u.def.hp), 0);
   const HQ_THREAT = TYPES.hq.dmg / TYPES.hq.cd * Math.sqrt(TYPES.hq.hp / 100) * MULT.hq.tank;
-  const VALUE = { hq: 100, factory: 60, airfield: 55, yard: 50, outpost: 45, flak: 18, cannon: 22, bunker: 14 };
+  const VALUE = { arty: 60, hq: 100, factory: 60, airfield: 55, yard: 50, outpost: 45, flak: 18, cannon: 22, bunker: 14 };
   // Lohnendes Ziel mit der schwächsten bekannten Verteidigung wählen
   function pickTarget(force, from, tm) {
     const cands = [];
@@ -1672,7 +1673,7 @@ function createController(player, memory, roster) {
     const front = anchors.reduce((a, o) => Math.hypot(o.pos.x - target.x, o.pos.z - target.z) < Math.hypot(a.pos.x - target.x, a.pos.z - target.z) ? o : a, hq);
     const dx = target.x - front.pos.x, dz = target.z - front.pos.z, d = Math.hypot(dx, dz) || 1;
     const probe = { type: 'soldier', def: TYPES.soldier }, rp = findTile(front.pos.x + dx / d * 4, front.pos.z + dz / d * 4, k => tileOk(probe, k), 8);
-    const op = { id: ++orders.opId, dom, plan: opts.plan || 'land', pref: opts.pref, siege: opts.siege, taken: 0, born: simTime, units: force, target, phase: 'gather', rally: { x: rp[0], z: rp[1] }, t0: simTime - (force.length <= 4 ? 35 : 0), start: forcePower(force), tm, transports: [] };
+    const op = { id: ++orders.opId, dom, plan: opts.plan || 'land', pref: opts.pref, siege: opts.siege, taken: 0, born: simTime, units: force, target, phase: 'gather', rally: { x: rp[0], z: rp[1] }, t0: simTime - (force.length <= 4 || opts.fast ? 35 : 0), fixed: !!opts.target && !opts.siege, start: forcePower(force), tm, transports: [] };
     for (const u of force) { if (u.state === 'parked') startTakeoff(u); u.wave = true; u.group = id + op.id; u.op = op; u.attack = null; u.retreat = false; u.board = null;
       if (u.def.dom === 'air') { u.anchor.set(op.rally.x, 0, op.rally.z); u.anchorUnit = null; u.wps = []; } else if (u.def.dom === 'ground') u.path = findPath(u, op.rally.x, op.rally.z); }
     orders.ops.push(op); state.wave++; return true;
@@ -1732,7 +1733,7 @@ function createController(player, memory, roster) {
         if (near >= ground.length * 0.8 || simTime - op.t0 > 35) {
           if (op.siege) { op.phase = 'siegeMove'; op.t0 = simTime; const gt = goalTiles(ground, op.siege.stage.x, op.siege.stage.z); for (const u of ground) { const g = gt.get(u); if (g) u.path = findPath(u, g[0], g[1]); } }
           else {
-          op.tm = threatMap(domOf(op.units)); const t = pickTarget(op.units, op.rally, op.tm); if (t) op.target = t;
+          op.tm = threatMap(domOf(op.units)); const t = op.fixed ? null : pickTarget(op.units, op.rally, op.tm); if (t) op.target = t;
           op.phase = planRoute(op); op.t0 = simTime; }
           for (const u of air) { u.anchor.set(op.target.x, 0, op.target.z); u.wps = []; }
         }
@@ -1765,7 +1766,8 @@ function createController(player, memory, roster) {
           for (const u of op.units) if (u.def.dom === 'ground' && u.state !== 'cargo') u.path = tactPath(u, op.target.x, op.target.z, undefined, undefined, op.tm);
         }
       } else if (op.phase === 'go') {
-        if (targetDone(op.target)) { op.taken = (op.taken || 0) + 1; op.lastProg = simTime; nextTarget(op); } else if (op.target.type === 'guess' && op.units.some(u => Math.hypot(u.pos.x - op.target.x, u.pos.z - op.target.z) < 4)) nextTarget(op);
+        if (op.plan === 'strike' && (simTime - op.born > 120 || targetDone(op.target) || (!op.target.ref && op.units.some(u => Math.hypot(u.pos.x - op.target.x, u.pos.z - op.target.z) < 5)))) { if (targetDone(op.target)) op.taken++; op.done = true; }
+        else if (targetDone(op.target)) { op.taken = (op.taken || 0) + 1; op.lastProg = simTime; nextTarget(op); } else if (op.target.type === 'guess' && op.units.some(u => Math.hypot(u.pos.x - op.target.x, u.pos.z - op.target.z) < 4)) nextTarget(op);
         for (const u of ground) if (!u.attack && !(u.path && u.path.length) && u.state !== 'cargo') { if (Math.hypot(u.pos.x - op.target.x, u.pos.z - op.target.z) > 3) u.path = findPath(u, op.target.x, op.target.z); else if (memory.visible.has(op.target.ref)) { u.attack = op.target.ref; u.repath = 0; } }
       } else if (op.phase === 'retreat') {
         if (simTime - op.t0 > 40 || !hq || op.units.every(u => u.def.dom === 'air' || Math.hypot(u.pos.x - hq.pos.x, u.pos.z - hq.pos.z) < 10)) op.done = true;
@@ -1806,6 +1808,7 @@ function createController(player, memory, roster) {
     const c = Math.min(0.7, AI.counter * Math.min(1, tot / 4)), mix = {};
     // Charakter bleibt erkennbar, passt sich aber an den sichtbaren Gegner an
     for (const t in base) mix[t] = base[t] * (1 - c) + ctr[t] / cs * c;
+    if (simTime - (state.shelledT ?? -999) < 150) mix.plane = (mix.plane || 0) + 0.2; // unter Artilleriebeschuss: Jets zum Aufspüren
     const mine = units.filter(u => u.team === id && u.alive && base[u.type] !== undefined), n = mine.length || 1, def = {};
     for (const t in base) def[t] = mix[t] - mine.filter(u => u.type === t).length / n;
     return { def, known: k };
@@ -1815,7 +1818,7 @@ function createController(player, memory, roster) {
   function manageBase() {
     const mine = units.filter(u => u.team === id), has = t => mine.find(u => u.type === t && u.alive);
     const hq = has('hq'); if (!hq) return;
-    scoutTick();
+    scoutTick(); artyReact(hq);
     for (const t of mine) if (t.type === 'transport' && t.alive && !t.op && !(t.path && t.path.length) && cargoOf(t).length) unload(t);
     const fac = has('factory'), yard = has('yard'), car = has('carrier'), air = has('airfield');
     const { def, known } = wantMix(), P = AI_CHARS[state.char] || AI_CHARS.balanced;
@@ -1948,6 +1951,50 @@ function createController(player, memory, roster) {
     for (const p of order) if (p.run()) { state.lastPlan = p.n; return true; }
     return false;
   }
+  // ---- Abwehr gegnerischer Artillerie: Einschläge erkennen, ausweichen, aufklären, zurückschlagen ----
+  const shells = []; let spotter = null, spotUntil = 0, strikeAt = -99;
+  function noteShell(x, z) {
+    if (!units.some(u => u.team === id && u.alive && Math.hypot(u.pos.x - x, u.pos.z - z) < 10)) return;
+    shells.push({ x, z, t: simTime }); if (shells.length > 12) shells.shift(); state.shelledT = simTime;
+  }
+  function artyEstimate(hq) {
+    const rec = shells.filter(sh => simTime - sh.t < 30); if (rec.length < 2) return null;
+    const c = rec.reduce((a, sh) => (a.x += sh.x / rec.length, a.z += sh.z / rec.length, a), { x: 0, z: 0 });
+    const g = [...memory.seen.values()].find(m => m.type === 'hq' && !allied(m.team, id)) || { x: guesses[0][0], z: guesses[0][1] };
+    const dx = g.x - c.x, dz = g.z - c.z, d = Math.hypot(dx, dz) || 1, r = Math.min(TYPES.arty.range * 0.75, d * 0.6);
+    return { x: c.x + dx / d * r, z: c.z + dz / d * r };
+  }
+  function artyReact(hq) {
+    if (AI.react <= 0) return;
+    const recent = shells.filter(sh => simTime - sh.t < 12), knownArty = [...memory.seen].filter(([, m]) => m.type === 'arty' && simTime - m.t < 60);
+    // 1) Ausweichen: Truppen im Einschlagbereich verlassen ihn, statt stehen zu bleiben
+    for (const u of units) if (u.team === id && u.alive && !u.def.building && u.def.dom === 'ground' && u.state !== 'cargo' && !u.board && simTime > (u.dodgeT || 0)) {
+      const sh = recent.find(q => Math.hypot(u.pos.x - q.x, u.pos.z - q.z) < 4.5); if (!sh) continue;
+      const dx = u.pos.x - sh.x, dz = u.pos.z - sh.z, d = Math.hypot(dx, dz) || 1, p = findTile(sh.x + dx / d * 9, sh.z + dz / d * 9, k => tileOk(u, k), 5, false);
+      if (p) { u.path = findPath(u, p[0], p[1]); u.dodgeT = simTime + 6; if (u.attack && u.attack.type !== 'hq') u.attack = null; }
+    }
+    if (AI.react < 0.6 || !hq) return;
+    const est = artyEstimate(hq), foe = knownArty[0];
+    // 2) Aufspüren: ein Jet überfliegt das vermutete Gebiet
+    if (spotter && (!spotter.alive || simTime > spotUntil)) { if (spotter.alive) { spotter.scouting = false; if (spotter.home && spotter.home.alive) returnToBase(spotter); } spotter = null; }
+    if (est && !foe && !spotter) {
+      const j = units.find(u => u.team === id && u.alive && u.type === 'plane' && !u.op && !u.scouting && u.hp > u.def.hp * 0.6 && (u.fuel ?? 99) > u.def.fuel * 0.6 && (u.state === 'parked' || u.state === 'fly'));
+      if (j) { if (j.state === 'parked') startTakeoff(j); j.scouting = true; j.attack = null; j.anchorUnit = null; j.wps = []; j.anchor.set(est.x, 0, est.z); spotter = j; spotUntil = simTime + 40; }
+    }
+    // 3) Gegenschlag: gegen sichtbare Artillerie, sonst gegen das vermutete Gebiet (nur Schwer und höher)
+    const tgt = foe ? { x: foe[1].x, z: foe[1].z, ref: foe[0], value: 90, type: 'arty' } : (est && AI.react >= 1 && memory.seen.size ? { x: est.x, z: est.z, value: 60, type: 'guess' } : null);
+    if (tgt && simTime - strikeAt > 60 && !orders.ops.some(o => o.plan === 'strike')) {
+      const free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !u.def.arty && u.state !== 'cargo' && !['carrier', 'transport'].includes(u.type) && !(u.type === 'soldier'));
+      const airs = free.filter(u => u.def.dom === 'air' && u.hp > u.def.hp * 0.6 && (u.fuel ?? 99) > u.def.fuel * 0.5), land = free.filter(u => u.type === 'tank').slice(0, 4), force = [...airs.slice(0, 3), ...land];
+      if (force.length >= 2 && launchOp(force, { plan: 'strike', target: tgt, fast: true })) strikeAt = simTime;
+    }
+    // 4) Gegenfeuer: eigene freie Artillerie beschießt den vermuteten Standort
+    for (const a of units) if (a.team === id && a.alive && a.def.arty && !a.op && AI.react >= 1) {
+      if (a.bomb && a.bomb.until && simTime > a.bomb.until) a.bomb = null;
+      const at = foe ? foe[1] : est; if (!at || a.bomb) continue; const d = Math.hypot(at.x - a.pos.x, at.z - a.pos.z);
+      if (d >= TYPES.arty.minRange + 1 && d <= TYPES.arty.range - 1) { a.bomb = { x: at.x, z: at.z, until: simTime + 30 }; a.attack = null; }
+    }
+  }
   // ---- Belagerung: Artillerie bezieht Stellung außerhalb der Reichweite, Begleiter schützen sie, dann werden bekannte Stellungen beschossen ----
   const SIEGE_PRI = { arty: 4, cannon: 3.5, bunker: 2.5, flak: 2.2, hq: 2, outpost: 1.6, factory: 1.2, airfield: 1.2, yard: 1.2 };
   function siegeLaunch(arty, ground) {
@@ -2023,7 +2070,7 @@ function createController(player, memory, roster) {
       orders.ops.push(op);
     }
   }
-  return { state, tick, saveOrders, restoreOrders, applyChar, orders, noteLoss };
+  return { state, tick, saveOrders, restoreOrders, applyChar, orders, noteLoss, noteShell };
 }
 let demoT = 0;
 function demoTick(dt) {
