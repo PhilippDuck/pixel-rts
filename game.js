@@ -1514,21 +1514,38 @@ function planBridge(a, b) {
   if (water.length > PION.bridgeMax) return { err: `Zu weit (höchstens ${PION.bridgeMax} Felder Wasser)` };
   return { a, b: end, water, dir: [di, dj] };
 }
-function bridgeYs(plan) { const L = plan.water.length, peak = bridgePeak(L), ya = Math.max(0.18, surfAt(...tileXZ(plan.a))), yb = Math.max(0.18, surfAt(...tileXZ(plan.b)));
-  return plan.water.map((k, n) => { const t = (n + 1) / (L + 1); return ya + (yb - ya) * t + (peak - Math.max(ya, yb) * 0.5) * Math.sin(Math.PI * t); }); }
+// Bogen über die ganze Strecke: s = 0 Mitte Startufer … L+1 Mitte Zielufer; Scheitel über dem Wasser = bridgePeak(L)
+function bridgeCurve(plan) {
+  const L = plan.water.length, yA = Math.max(0.1, surfAt(...tileXZ(plan.a))), yB = Math.max(0.1, surfAt(...tileXZ(plan.b))), bump = Math.max(0.15, bridgePeak(L) - (yA + yB) / 2);
+  return s => yA + (yB - yA) * s / (L + 1) + bump * Math.sin(Math.PI * s / (L + 1));
+}
+function bridgeYs(plan) { const f = bridgeCurve(plan); return plan.water.map((k, n) => f(n + 1)); }
 function makeBridge(team, plan) {
-  const ya = Math.max(0.18, surfAt(...tileXZ(plan.a))), yb = Math.max(0.18, surfAt(...tileXZ(plan.b))), ys = bridgeYs(plan);
+  const ys = bridgeYs(plan), ya = Math.max(0.1, surfAt(...tileXZ(plan.a))), yb = Math.max(0.1, surfAt(...tileXZ(plan.b)));
   const b = { id: ++bridgeSeq, team, a: plan.a, b: plan.b, tiles: plan.water, dir: plan.dir, ys, ya, yb, built: 0, prog: 0, hp: PION.bridgeHp, g: new THREE.Group(), parts: [] };
   scene.add(b.g); bridges.push(b); return b;
 }
+// Fahrbahnstück zwischen s0 und s1 entlang der Brücke (geneigt, schließt nahtlos an die Nachbarn an)
+function bridgeSeg(b, f, s0, s1, g) {
+  const [ax, az] = tileXZ(b.a), [dx, dz] = b.dir, y0 = f(s0), y1 = f(s1), len = Math.hypot(s1 - s0, y1 - y0), ang = Math.atan2(y1 - y0, s1 - s0), sm = (s0 + s1) / 2;
+  const x = ax + dx * sm, z = az + dz * sm, y = (y0 + y1) / 2;
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(dx ? len : 0.86, 0.1, dx ? 0.86 : len), toon('#8a6a48'));
+  if (dx) deck.rotation.z = ang * dx; else deck.rotation.x = -ang * dz; deck.position.set(x, y, z); g.add(deck);
+  for (const sd of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(dx ? len : 0.06, 0.12, dx ? 0.06 : len), toon('#5b4636')); r.rotation.copy(deck.rotation); r.position.set(x + (dx ? 0 : sd * 0.43), y + 0.1, z + (dx ? sd * 0.43 : 0)); g.add(r); }
+}
+function bridgePost(b, f, s, h0, g, w = 0.12) {
+  const [ax, az] = tileXZ(b.a), [dx, dz] = b.dir, y = f(s), h = y - h0;
+  for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), toon('#6d6f72')); p.position.set(ax + dx * s + (dx ? 0 : sd * 0.36), h0 + h / 2, az + dz * s + (dx ? sd * 0.36 : 0)); g.add(p); }
+}
 // Brückenfeld fertigstellen: begehbar, Höhe für Wegfindung = Mittel der Ufer, Schiffe nur bei genug Durchfahrtshöhe
 function finishBridgeTile(b, n) {
-  const k = b.tiles[n]; BRIDGE[k] = b.ys[n] >= PION.clearance ? 1 : 2; BY[k] = b.ys[n]; BH[k] = Math.max(0.5, (TH[b.a] + TH[b.b]) / 2);
-  const [x, z] = tileXZ(k), [dx, dz] = b.dir, prev = n ? b.ys[n - 1] : b.ya, next = n < b.ys.length - 1 ? b.ys[n + 1] : b.yb, g = new THREE.Group();
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(dx ? 1.02 : 0.9, 0.1, dx ? 0.9 : 1.02), toon('#8a6a48')); deck.rotation[dx ? 'z' : 'x'] = (dx ? 1 : -1) * Math.atan2(next - prev, 2) * (dx || dz); g.add(deck);
-  for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(dx ? 1.02 : 0.06, 0.14, dx ? 0.06 : 1.02), toon('#5b4636')); r.position.set(dx ? 0 : s * 0.45, 0.1, dx ? s * 0.45 : 0); r.rotation.copy(deck.rotation); g.add(r); }
-  if (b.ys[n] < PION.clearance || n % 2 === 0) for (const s of [-1, 1]) { const h = b.ys[n] + 0.6, p = new THREE.Mesh(new THREE.BoxGeometry(0.12, h, 0.12), toon('#6d6f72')); p.position.set(dx ? 0 : s * 0.4, -h / 2, dx ? s * 0.4 : 0); if (b.ys[n] >= PION.clearance) p.position[dx ? 'z' : 'x'] = s * 0.42; g.add(p); }
-  g.position.set(x, b.ys[n], z); b.g.add(g); b.parts.push(g); b.built = n + 1;
+  const k = b.tiles[n], L = b.tiles.length; BRIDGE[k] = b.ys[n] >= PION.clearance ? 1 : 2; BY[k] = b.ys[n]; BH[k] = Math.max(0.5, (TH[b.a] + TH[b.b]) / 2);
+  const f = bridgeCurve({ a: b.a, b: b.b, water: b.tiles }), g = new THREE.Group();
+  bridgeSeg(b, f, n + 0.5, n + 1.5, g);
+  if (n === 0) { bridgeSeg(b, f, 0, 0.5, g); bridgePost(b, f, 0.5, -0.6, g, 0.2); } // Auffahrt am Startufer mit Widerlager
+  if (n === L - 1) { bridgeSeg(b, f, L + 0.5, L + 1, g); bridgePost(b, f, L + 0.5, -0.6, g, 0.2); } // Auffahrt am Zielufer
+  if (b.ys[n] < PION.clearance) bridgePost(b, f, n + 1, -0.6, g); /* hohe Felder ohne Pfeiler, damit Schiffe frei durchfahren */
+  b.g.add(g); b.parts.push(g); b.built = n + 1;
 }
 function destroyBridge(b) {
   if (b.dead) return; b.dead = true; scene.remove(b.g); bridges = bridges.filter(o => o !== b);
