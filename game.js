@@ -1618,11 +1618,11 @@ function updatePioneers(dt) {
     if (!u.alive || !u.def.pion || u.state === 'cargo' || u.built < 1) continue;
     // Reparatur: steht der Pionier, heilt er das am stärksten beschädigte eigene Fahrzeug oder Gebäude in der Nähe
     if (!u.moving && !u.off) { let best = null, bf = 1; for (const o of units) if (o.alive && o !== u && allied(o.team, u.team) && (o.def.veh || o.def.building || o.def.dom === 'sea') && o.built >= 1 && o.hp < o.def.hp && Math.hypot(o.pos.x - u.pos.x, o.pos.z - u.pos.z) <= PION.repairR + o.def.r) { const f = o.hp / o.def.hp; if (f < bf) { bf = f; best = o; } }
-      if (best) { best.hp = Math.min(best.def.hp, best.hp + best.def.hp * PION.repair * dt * (u.starved ? 0.5 : 1)); best.healing = simTime; u.repairing = best; if (Math.random() < dt * 3 && (allied(u.team, 'blue') || visibleAt(best.pos))) puff(tmp.copy(best.pos).setY(best.pos.y + 0.5), '#ffe066', 0.06, 0.25, 0.8); } else u.repairing = null; }
+      if (best) { best.hp = Math.min(best.def.hp, best.hp + best.def.hp * PION.repair * dt * (u.starved ? 0.5 : 1)); best.healing = simTime; u.repairing = best; if ((u.rsn = (u.rsn || 0) - dt) <= 0) { u.rsn = WORK_SND.repair; if (allied(u.team, 'blue') || u.visNow) sfxWork('repair', best.pos); } if (Math.random() < dt * 3 && (allied(u.team, 'blue') || visibleAt(best.pos))) puff(tmp.copy(best.pos).setY(best.pos.y + 0.5), '#ffe066', 0.06, 0.25, 0.8); } else u.repairing = null; }
     const job = u.jobs && u.jobs[0]; if (!job) { u.work = null; continue; }
     if (u.work && u.work.job !== job) u.work = null;
     if (!u.work) {
-      const w = nextWork(u, job); if (!w) { u.jobs.shift(); if (u.team === 'blue' && !u.jobs.length) toast(`Pionier: Auftrag erledigt`); continue; }
+      const w = nextWork(u, job); if (!w) { u.jobs.shift(); if (u.team === 'blue' && !u.jobs.length) toast(`Pionier: Auftrag erledigt`, 'ready'); continue; }
       const [x, z] = w.w ? [w.w.pos.x, w.w.pos.z] : w.mine && job.kind === 'mine' ? [job.x, job.z] : tileXZ(w.k);
       let stand = job.kind === 'mine' ? 0.8 : job.kind === 'bridge' ? 1.2 : job.kind === 'canal' ? 3.3 + 2 * (job.half || 0) : 1.6, px = x, pz = z, path = null;
       if (job.kind === 'canal' && TH[w.k] <= 0) stand = 8; // Ausbaggern geht auch vom Ufer aus etwas weiter draußen
@@ -1639,7 +1639,9 @@ function updatePioneers(dt) {
     wk.t += dt * (u.starved ? 0.5 : 1); const T = workTime(job, wk.w);
     if (job.kind === 'trap') { const t = traps.find(t => t.k === job.k && !t.dead); if (t) t.g.scale.y = 0.15 + 0.85 * Math.min(1, wk.t / T); }
     if ((allied(u.team, 'blue') || u.visNow) && Math.random() < dt * 4) puff(tmp.set(wk.x + (Math.random() - 0.5) * 0.6, surfAt(wk.x, wk.z) + 0.2, wk.z + (Math.random() - 0.5) * 0.6), job.kind === 'cut' ? '#6b4a2f' : job.kind === 'canal' ? '#9a8a6a' : '#c9c2b0', 0.08, 0.4, 0.6);
-    if (wk.t >= T) { finishWork(u, job, wk.w); u.work = null; }
+    const snd = job.kind === 'clear' || job.kind === 'dismantle' ? (wk.w.mine ? 'dig' : wk.w.trap ? 'weld' : 'scrap') : job.kind === 'mine' ? 'dig' : job.kind === 'trap' ? 'weld' : job.kind, vis = allied(u.team, 'blue') || u.visNow;
+    if (vis && (wk.sn = (wk.sn ?? 0) - dt) <= 0) { wk.sn = WORK_SND[snd] || 0.6; sfxWork(snd, tmp.set(wk.x, surfAt(wk.x, wk.z) + 0.3, wk.z)); }
+    if (wk.t >= T) { if (vis) sfxWork(snd, tmp.set(wk.x, surfAt(wk.x, wk.z) + 0.3, wk.z), true); finishWork(u, job, wk.w); u.work = null; }
   }
   updateMines();
 }
@@ -2978,6 +2980,10 @@ function initAudio() {
     audio.loops.plane = loop('bandpass', 950, 0.9, 'triangle', 210, 0.06);
     { const L = audio.loops.plane, o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 2350; lfo('sine', 0.35, 30, o.frequency); const og = ctx.createGain(); og.gain.value = 0.035; o.connect(og).connect(L.g); o.start();
       const n = ctx.createBufferSource(); n.buffer = b; n.loop = true; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 320; const ng = ctx.createGain(); ng.gain.value = 0.6; n.connect(f).connect(ng).connect(L.g); n.start(0, 1.1); }
+    // Pionier: kleiner, hochdrehender Jeepmotor mit leisem Rattern
+    audio.loops.pion = loop('lowpass', 300, 0.9, 'sawtooth', 74, 0.3);
+    { const L = audio.loops.pion, o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = 148; lfo('sine', 0.9, 6, o.frequency); const og = ctx.createGain(); og.gain.value = 0.05; const of = ctx.createBiquadFilter(); of.type = 'lowpass'; of.frequency.value = 520; o.connect(of).connect(og).connect(L.g); o.start();
+      const n = ctx.createBufferSource(); n.buffer = b; n.loop = true; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 800; f.Q.value = 1.8; const gate = ctx.createGain(); gate.gain.value = 0.5; lfo('square', 17, 0.5, gate.gain); const lvl = ctx.createGain(); lvl.gain.value = 0.16; n.connect(f).connect(gate).connect(lvl).connect(L.g); n.start(0, 0.4); }
     audio.loops.ship = loop('lowpass', 110, 0.7, 'sine', 52, 0.5);
     { const L = audio.loops.ship, n = ctx.createBufferSource(); n.buffer = b; n.loop = true; n.playbackRate.value = 0.5; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 500; f.Q.value = 0.6; const sw = ctx.createGain(); sw.gain.value = 0.15; lfo('sine', 0.18, 0.12, sw.gain); n.connect(f).connect(sw).connect(L.g); n.start(0, 0.3); }
   } catch (_) { audio.ctx = null; }
@@ -3055,6 +3061,35 @@ function sfxBoom(pos, size) {
   noiseBurst(sp, 0.3 * v, 'lowpass', 220, 45, dur * 2.2, 0.04); // Nachgrollen
   for (let i = 0; i < 6 + size * 4; i++) noiseBurst(sp, (0.04 + Math.random() * 0.05) * v, 'highpass', 2500 + Math.random() * 3000, 1500, 0.02 + Math.random() * 0.03, 0.12 + Math.random() * dur * 0.9, 1); // Trümmer
 }
+// Metallklang mit unharmonischen Obertönen (Hammer auf Blech, Schraubenschlüssel)
+function clang(sp, vol, f, delay = 0, dur = 0.22) { for (const [m, v] of [[1, 1], [2.76, 0.55], [5.4, 0.3]]) thump(sp, vol * v, f * m * (0.97 + Math.random() * 0.06), f * m * 0.96, dur / (1 + (m - 1) * 0.25), 'sine', delay); }
+// Pionier-Arbeit: Takt der Schläge je Art und Abschlussklang
+const WORK_SND = { scrap: 0.55, cut: 0.62, canal: 0.75, bridge: 0.42, dig: 0.7, weld: 0.3, repair: 0.5 };
+function sfxWork(kind, pos, final) {
+  if (!audio.ctx || !audio.on || !canPlay('w-' + kind + (final ? 'f' : ''), 0.06)) return; const sp = spatial(pos); if (!sp) return; const v = sp.vol;
+  switch (kind) {
+    case 'scrap': // Wrack zerlegen: Kratzen und dumpfe Blechschläge
+      if (final) { noiseBurst(sp, 0.5 * v, 'lowpass', 1800, 150, 0.7); thump(sp, 0.6 * v, 110, 40, 0.35); clang(sp, 0.12 * v, 260, 0.02, 0.4); break; }
+      noiseBurst(sp, 0.17 * v, 'bandpass', 1400, 500, 0.2, 0, 2.2); clang(sp, 0.1 * v, 330 + Math.random() * 120, 0.12); break;
+    case 'cut': // Axthieb: Knacken im Holz; am Ende fällt der Baum
+      if (final) { noiseBurst(sp, 0.35 * v, 'bandpass', 900, 180, 0.9, 0, 0.6); noiseBurst(sp, 0.3 * v, 'highpass', 3200, 1400, 0.6, 0.05); thump(sp, 0.65 * v, 90, 28, 0.5, 'sine', 0.35); noiseBurst(sp, 0.25 * v, 'lowpass', 700, 90, 0.5, 0.35); break; }
+      crack(sp, 0.12 * v); thump(sp, 0.5 * v, 210, 80, 0.09, 'triangle'); noiseBurst(sp, 0.2 * v, 'bandpass', 1100, 400, 0.1, 0, 1.4); break;
+    case 'canal': // Spaten und Bagger: Erde schaufeln; am Ende Wasser, das nachläuft
+      if (final) { noiseBurst(sp, 0.3 * v, 'bandpass', 1500, 500, 0.7, 0, 0.8); noiseBurst(sp, 0.22 * v, 'highpass', 2600, 1200, 0.4, 0.1); thump(sp, 0.4 * v, 140, 45, 0.3); break; }
+      noiseBurst(sp, 0.26 * v, 'lowpass', 900, 160, 0.3, 0, 0.9); thump(sp, 0.25 * v, 100, 50, 0.12, 'sine', 0.18); noiseBurst(sp, 0.1 * v, 'highpass', 2400, 1400, 0.1, 0.22); break;
+    case 'bridge': // Nieten und Hämmern auf Stahl, am Ende ein satter Schlag
+      if (final) { clang(sp, 0.3 * v, 300, 0, 0.45); thump(sp, 0.5 * v, 120, 40, 0.25); break; }
+      clang(sp, 0.2 * v, 520 + Math.random() * 90); noiseBurst(sp, 0.08 * v, 'highpass', 3000, 2000, 0.02); clang(sp, 0.13 * v, 430 + Math.random() * 60, 0.17); break;
+    case 'dig': // Mine vergraben: Scharren, am Ende zweimal scharf piepen (Zünder scharf)
+      if (final) { thump(sp, 0.3 * v, 1500, 1500, 0.07, 'square'); thump(sp, 0.3 * v, 1500, 1500, 0.07, 'square', 0.16); thump(sp, 0.2 * v, 120, 60, 0.12); break; }
+      noiseBurst(sp, 0.2 * v, 'bandpass', 800, 300, 0.22, 0, 1); noiseBurst(sp, 0.12 * v, 'lowpass', 500, 150, 0.12, 0.25); break;
+    case 'weld': // Panzersperre: Funkenschweißen und schwere Schläge
+      if (final) { clang(sp, 0.35 * v, 180, 0, 0.5); thump(sp, 0.7 * v, 80, 26, 0.4); noiseBurst(sp, 0.2 * v, 'highpass', 3500, 1800, 0.25); break; }
+      noiseBurst(sp, 0.16 * v, 'highpass', 3500, 2600, 0.14, 0, 0.8); noiseBurst(sp, 0.1 * v, 'highpass', 4200, 3000, 0.07, 0.1); clang(sp, 0.09 * v, 230 + Math.random() * 70, 0.15); break;
+    case 'repair': // Schraubenschlüssel: leises Ratschen und ein Ping
+      noiseBurst(sp, 0.07 * v, 'bandpass', 3000, 2400, 0.03, 0, 3); noiseBurst(sp, 0.07 * v, 'bandpass', 3000, 2400, 0.03, 0.07, 3); clang(sp, 0.07 * v, 700 + Math.random() * 200, 0.16, 0.14); break;
+  }
+}
 function sfxHit(pos, metal) {
   if (!audio.ctx || !audio.on || !canPlay('hit', 0.05)) return; const sp = spatial(pos); if (!sp) return;
   noiseBurst(sp, 0.13 * sp.vol, 'bandpass', 1800, 600, 0.09, 0, 1.2);
@@ -3089,10 +3124,10 @@ function updateAudio() {
   if (!audio.ctx) return;
   if (audio.ctx.state !== 'running' && audio.on && !document.hidden && (audio.retry = (audio.retry || 0) + 1) % 60 === 0) audio.ctx.resume().catch(() => {});
   const t = audio.ctx.currentTime, run = audio.on && !params.paused && !eco.over;
-  for (const [kind, test] of [['tank', u => u.type === 'tank' && u.moving], ['plane', u => u.type === 'plane'], ['ship', u => u.def.dom === 'sea' && u.moving]]) {
+  for (const [kind, test] of [['tank', u => u.type === 'tank' && u.moving], ['plane', u => u.type === 'plane'], ['ship', u => u.def.dom === 'sea' && u.moving], ['pion', u => u.def.pion && u.moving]]) {
     let w = 0, px = 0;
     if (run) for (const u of units) { if (!u.visNow || !test(u)) continue; const sp = spatial(u.pos); if (!sp) continue; w += sp.vol; px += sp.pan * sp.vol; }
-    const L = audio.loops[kind], vol = w ? Math.min(1, Math.sqrt(w) * 0.3) * (kind === 'plane' ? 0.14 : kind === 'ship' ? 0.6 : 0.7) : 0;
+    const L = audio.loops[kind], vol = w ? Math.min(1, Math.sqrt(w) * 0.3) * (kind === 'plane' ? 0.14 : kind === 'ship' ? 0.6 : kind === 'pion' ? 0.5 : 0.7) : 0;
     L.g.gain.setTargetAtTime(vol, t, 0.15); L.pan.pan.setTargetAtTime(w ? THREE.MathUtils.clamp(px / w, -1, 1) : 0, t, 0.15);
   }
 }
