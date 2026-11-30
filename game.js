@@ -47,6 +47,7 @@ const terrainEdits = new Map(), terrainFlat = []; let terrainDirty = false; // P
 const RELIEF = 1.7; // Höhenüberhöhung nur in der Darstellung: Rampen und Felswände wirken plastischer
 let VH = null;
 function buildVH() {
+  landVer++;
   VH = new Float32Array((N + 1) * (N + 1));
   for (let b = 0; b <= N; b++) for (let a = 0; a <= N; a++) {
     let sum = 0, cnt = 0, wet = false;
@@ -1136,6 +1137,15 @@ function freeSpot(x, z, type, maxR = 20, fallback = true) { const u = { type, de
 // ---------- Gebäude und Produktion ----------
 let placing = null, rallyPlacing = null, bombPlacing = false, cmdFor = null;
 const nearSea = (x, z) => { for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) { const k = tileAt(x + di, z + dj); if (k >= 0 && TH[k] < 0 && WD[k] >= 2) return true; } return false; };
+// Landzusammenhang (Bodentruppen, inkl. Brücken), neu berechnet nach jeder Geländeänderung
+let landComp = null, landVer = 0, landCompVer = -1;
+function compOf(k) {
+  if (landCompVer !== landVer || !landComp || landComp.length !== N * N) { landCompVer = landVer; landComp = new Int32Array(N * N).fill(-1); let id = 0;
+    for (let s = 0; s < N * N; s++) { if (landComp[s] >= 0 || !(TH[s] > 0 || BRIDGE[s]) || WALL[s]) continue; const q = [s]; landComp[s] = id;
+      for (let h = 0; h < q.length; h++) { const c = q[h], i = c % N, j = (c / N) | 0; for (const [di, dj] of N4) { if (!inMap(i + di, j + dj)) continue; const n = c + dj * N + di; if (landComp[n] < 0 && walkable(c, n)) { landComp[n] = id; q.push(n); } } }
+      id++; } }
+  return k >= 0 ? landComp[k] : -1;
+}
 function canPlace(team, type, x, z, bases) {
   const k = tileAt(x, z); if (k < 0 || TH[k] <= 0 || WALL[k]) return 'Nur auf festem Boden';
   for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const n = tileAt(x + di, z + dj); if (n >= 0 && FOREST[n]) return 'Im Wald kann nicht gebaut werden'; }
@@ -1144,7 +1154,7 @@ function canPlace(team, type, x, z, bases) {
   if (type === 'outpost') {
     const ships = units.filter(u => u.team === team && u.alive && u.type === 'transport');
     const reachable = [...anchors, ...ships];
-    if (!reachable.some(a => Math.hypot(a.pos.x - x, a.pos.z - z) <= REACH && (a.type !== 'transport' || nearSea(x, z)))) return 'Außenposten nur in Reichweite eines Stützpunkts oder Transportschiffs an der Küste';
+    if (!reachable.some(a => Math.hypot(a.pos.x - x, a.pos.z - z) <= REACH && (a.type === 'transport' ? nearSea(x, z) : compOf(tileAt(a.pos.x, a.pos.z)) === compOf(k)))) return 'Außenposten nur auf Land, das vom Stützpunkt aus erreichbar ist – oder per Transportschiff an der Küste';
     if (anchors.some(a => Math.hypot(a.pos.x - x, a.pos.z - z) < 6)) return 'Zu nah an einem anderen Stützpunkt';
   } else if (!anchors.some(a => Math.hypot(a.pos.x - x, a.pos.z - z) <= ZONE)) return 'Außerhalb des Baubereichs';
   const small = t => t === 'bunker' || t === 'cannon' || t === 'flak';
@@ -1539,7 +1549,7 @@ function bridgePost(b, f, s, h0, g, w = 0.12) {
 }
 // Brückenfeld fertigstellen: begehbar, Höhe für Wegfindung = Mittel der Ufer, Schiffe nur bei genug Durchfahrtshöhe
 function finishBridgeTile(b, n) {
-  const k = b.tiles[n], L = b.tiles.length; BRIDGE[k] = b.ys[n] >= PION.clearance ? 1 : 2; BY[k] = b.ys[n]; BH[k] = Math.max(0.5, (TH[b.a] + TH[b.b]) / 2);
+  landVer++; const k = b.tiles[n], L = b.tiles.length; BRIDGE[k] = b.ys[n] >= PION.clearance ? 1 : 2; BY[k] = b.ys[n]; BH[k] = Math.max(0.5, (TH[b.a] + TH[b.b]) / 2);
   const f = bridgeCurve({ a: b.a, b: b.b, water: b.tiles }), g = new THREE.Group();
   bridgeSeg(b, f, n + 0.5, n + 1.5, g);
   if (n === 0) { bridgeSeg(b, f, 0, 0.5, g); bridgePost(b, f, 0.5, -0.6, g, 0.2); } // Auffahrt am Startufer mit Widerlager
@@ -1548,7 +1558,7 @@ function finishBridgeTile(b, n) {
   b.g.add(g); b.parts.push(g); b.built = n + 1;
 }
 function destroyBridge(b) {
-  if (b.dead) return; b.dead = true; scene.remove(b.g); bridges = bridges.filter(o => o !== b);
+  if (b.dead) return; landVer++; b.dead = true; scene.remove(b.g); bridges = bridges.filter(o => o !== b);
   for (let n = 0; n < b.built; n++) { const k = b.tiles[n]; BRIDGE[k] = 0; BY[k] = 0; BH[k] = 0; const [x, z] = tileXZ(k); if (visibleAt({ x, z })) boom(new THREE.Vector3(x, 0.3, z), 0.6, false);
     for (const u of units) if (u.alive && u.def.dom === 'ground' && !u.def.building && u.state !== 'cargo' && tileAt(u.pos.x, u.pos.z) === k) kill(u); }
   if (b.team === 'blue') toast('Brücke zerstört', 'lost');
