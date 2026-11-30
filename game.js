@@ -832,7 +832,7 @@ function updateUnits(dt, time, realDt) {
     let tgt = u.attack && canHit(u, u.attack) && seenBy(u, u.attack) && hd(u, u.attack) <= effRange(u, u.attack) ? u.attack : null;
     if (!tgt && d.range > 0) { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f); if (dd <= effRange(u, f) && dd < bd) { bd = dd; tgt = f; } } }
     if (u.attack && stowed(u.attack)) u.attack = null;
-    if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1) fire(u, tgt);
+    if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo) fire(u, tgt);
     if (u.tur) { const want = tgt ? Math.atan2(tgt.pos.x - u.pos.x, tgt.pos.z - u.pos.z) - u.heading : 0; u.tur.rotation.y += angDiff(u.tur.rotation.y, want) * Math.min(1, dt * 6); }
     if (updateAircraft(u, dt, foes, ownHq, enemyHq, demo)) continue;
     if (!d.speed) continue;
@@ -1140,7 +1140,7 @@ function updateProduction(dt) {
   for (const b of units) {
     if (!b.alive) continue;
     if (b.built < 1) { b.built = Math.min(1, b.built + dt / b.def.bt); b.g.scale.y = 0.15 + 0.85 * b.built; if (b.built >= 1 && b.team === 'blue') toast(`${b.def.name} fertig`, 'built'); continue; }
-    if (b.upTo) { b.upT += dt; if (b.upT >= TYPES[b.upTo].bt) morph(b, b.upTo); }
+    if (b.upTo) { b.upT += dt; if (b.upT >= TYPES[b.upTo].bt) morph(b, b.upTo); else b.g.scale.y = 0.4 + 0.6 * b.upT / TYPES[b.upTo].bt; }
     if (!b.queue.length) continue;
     b.prodT += dt; const type = b.queue[0];
     if (b.prodT >= TYPES[type].bt) { if (produce(b, type)) { b.queue.shift(); b.prodT = 0; } else b.prodT = TYPES[type].bt; }
@@ -1826,9 +1826,9 @@ function drawOverlay() {
   }
   ctx.setLineDash([]);
   for (const u of units) {
-    if (!u.visNow || !(u.built < 1 || u.queue.length)) continue;
+    if (!u.visNow || !(u.built < 1 || u.queue.length || u.upTo)) continue;
     const [x, y] = toScreen(tmp.copy(u.pos).setY(u.pos.y + u.def.top * (u.built < 1 ? u.built : 1))), bw = 12 * Math.max(2, k), x0 = Math.round(x - bw / 2), y0 = Math.round(y + 6);
-    const f = u.built < 1 ? u.built : u.prodT / TYPES[u.queue[0]].bt;
+    const f = u.built < 1 ? u.built : u.upTo ? u.upT / TYPES[u.upTo].bt : u.prodT / TYPES[u.queue[0]].bt;
     ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - 2, y0 - 2, bw + 4, 6); ctx.fillStyle = '#ffd166'; ctx.fillRect(x0, y0, Math.round(bw * f), 2);
   }
   if (box) { const x = Math.min(box.x0, box.x1), y = Math.min(box.y0, box.y1), w = Math.abs(box.x1 - box.x0), h = Math.abs(box.y1 - box.y0); ctx.fillStyle = 'rgba(255,225,77,.12)'; ctx.fillRect(x, y, w, h); ctx.strokeStyle = '#ffe14d'; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h); }
