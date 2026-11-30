@@ -2729,6 +2729,7 @@ function drawOverlay() {
   }
   iconGroups = groups.filter(c => c.ic);
   ctx.font = '600 12px "Silkscreen", "Pixelify Sans", sans-serif'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  const kb = PX_LEVELS[params.pixLvl] ? k : PX_LEVELS[1]; // Lebens- und Nachschubbalken: ohne Pixel-Look so groß wie bei „Fein“
   for (const g of groups) {
     const { x, y, us } = g, n = us.length, sel = us.some(u => u.ring), iconMode = g.ic;
     const hp = us.reduce((a, u) => a + Math.max(0, u.hp), 0), max = n * g.def.hp;
@@ -2743,15 +2744,15 @@ function drawOverlay() {
       top = y0 - s;
     }
     if (us.some(u => u.visNow) && (sel || hp < max || n > 1)) {
-      const bw = 10 * k, bh = k, x0 = Math.round(x - bw / 2), y0 = Math.round(top - bh - 4 - (iconMode ? 0 : k)), f = hp / max;
-      ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - k, y0 - k, bw + 2 * k, bh + 2 * k);
-      ctx.fillStyle = f > 0.6 ? '#7cdc5a' : f > 0.3 ? '#ffd23f' : '#ff5a4a'; ctx.fillRect(x0, y0, Math.max(k, Math.round(bw * f / k) * k), bh);
+      const bw = 10 * kb, bh = kb, x0 = Math.round(x - bw / 2), y0 = Math.round(top - bh - 4 - (iconMode ? 0 : kb)), f = hp / max;
+      ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - kb, y0 - kb, bw + 2 * kb, bh + 2 * kb);
+      ctx.fillStyle = f > 0.6 ? '#7cdc5a' : f > 0.3 ? '#ffd23f' : '#ff5a4a'; ctx.fillRect(x0, y0, Math.max(kb, Math.round(bw * f / kb) * kb), bh);
     }
     // Tank- bzw. Nachschubanzeige für eigene Jets, Panzer und Schiffe (unter dem Symbol bzw. Modell)
     const cap = g.def.fuel || SUPPLY[g.type]?.sup;
     if (cap && allied(g.team, 'blue')) { const fu = us.reduce((a, u) => a + (g.def.fuel ? u.fuel : u.sup), 0) / (n * cap); if (sel || fu < 0.999) {
-      const bw = 10 * k, x0 = Math.round(x - bw / 2), y0 = Math.round(iconMode ? y + 2 : y + 6); ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - k, y0 - k, bw + 2 * k, 3 * k);
-      ctx.fillStyle = fu > 0.35 ? '#5cc8ff' : '#ff8a3d'; ctx.fillRect(x0, y0, Math.max(k, Math.round(bw * fu / k) * k), k); } }
+      const bw = 10 * kb, x0 = Math.round(x - bw / 2), y0 = Math.round(iconMode ? y + 2 : y + 6); ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - kb, y0 - kb, bw + 2 * kb, 3 * kb);
+      ctx.fillStyle = fu > 0.35 ? '#5cc8ff' : '#ff8a3d'; ctx.fillRect(x0, y0, Math.max(kb, Math.round(bw * fu / kb) * kb), kb); } }
   }
   // Stillgelegt (Ölmangel: rotes Kanister-Symbol) oder abgeschaltet (grauer Schalter)
   { const CAN = [' ### ', '#####', '## ##', '#####', '#####'], PWR = ['  #  ', '# # #', '#   #', '#   #', ' ### '];
