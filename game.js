@@ -3035,7 +3035,7 @@ for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) a
 // Nach Hintergrund, Sperrbildschirm oder Anruf ist der Kontext oft 'suspended' oder 'interrupted'
 document.addEventListener('visibilitychange', () => { if (!document.hidden && audio.ctx && audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {}); });
 addEventListener('pageshow', () => { if (audio.ctx && audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {}); });
-const zoomGain = () => Math.min(1, 0.12 + ZOOMS[zi] / 14);
+const zoomGain = () => Math.min(1, Math.pow(ZOOMS[zi] / 12, 1.5)); // weit herausgezoomt deutlich leiser (Zoom 8: gut die Hälfte, Zoom 2: kaum noch hörbar)
 // far: 0 = direkt vor der Kamera, 1 = weit weg -> dumpfer und mehr Hall
 function spatial(pos) {
   if (!pos.isVector3) return { vol: 1, pan: pos.pan || 0, far: 0 };
@@ -3159,7 +3159,7 @@ function updateAudio() {
   if (!audio.ctx) return;
   if (audio.ctx.state !== 'running' && audio.on && !document.hidden && (audio.retry = (audio.retry || 0) + 1) % 60 === 0) audio.ctx.resume().catch(() => {});
   const t = audio.ctx.currentTime, run = audio.on && !params.paused && !eco.over;
-  for (const [kind, test] of [['tank', u => u.type === 'tank' && u.moving], ['plane', u => u.type === 'plane'], ['ship', u => u.def.dom === 'sea' && u.moving], ['pion', u => u.def.pion && u.moving]]) {
+  for (const [kind, test] of [['tank', u => u.type === 'tank' && u.moving], ['plane', u => u.type === 'plane' && u.state !== 'parked' && u.state !== 'cargo'], ['ship', u => u.def.dom === 'sea' && u.moving], ['pion', u => u.def.pion && u.moving]]) {
     let w = 0, px = 0;
     if (run) for (const u of units) { if (!u.visNow || !test(u)) continue; const sp = spatial(u.pos); if (!sp) continue; w += sp.vol; px += sp.pan * sp.vol; }
     const L = audio.loops[kind], vol = w ? Math.min(1, Math.sqrt(w) * 0.3) * (kind === 'plane' ? 0.14 : kind === 'ship' ? 0.6 : kind === 'pion' ? 0.5 : 0.7) : 0;
