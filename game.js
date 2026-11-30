@@ -877,7 +877,7 @@ function impactFx(sp, pos, onWater) {
 }
 function updateMembers(u) { if (!u.members) return; const n = Math.max(1, Math.ceil(u.hp / u.def.hp * u.members.length)); u.members.forEach((m, i) => m.visible = i < n); }
 // Verteidigungsvorteile: Höhe, Verschanzen, Heilung nahe eigener Stützpunkte
-const ENTRENCH_TIME = 5, HEAL_RANGE = 10;
+const ENTRENCH_TIME = 5, HEAL_RANGE = 10, HEAL_FAST_RANGE = 8, HEAL_AT = { tank: ['factory'], aa: ['factory'], arty: ['factory'], pioneer: ['factory'], plane: ['airfield', 'carrier'] };
 const groundH = u => u.def.dom === 'ground' ? surfAt(u.pos.x, u.pos.z) : u.def.dom === 'sea' ? 0 : null;
 function heightEdge(u, t) { const a = groundH(u), b = groundH(t); if (a === null || b === null) return 0; return a - b >= 0.5 ? 1 : b - a >= 0.5 ? -1 : 0; }
 const effRange = (u, t) => u.def.range * (heightEdge(u, t) > 0 ? 1.25 : 1);
@@ -1467,8 +1467,10 @@ function updateHealing(dt) {
   const anchors = units.filter(a => a.alive && !inactive(a) && (a.type === 'hq' || (a.type === 'outpost' && a.built >= 1)));
   for (const u of units) {
     if (!u.alive || (u.def.building && inactive(u)) || u.hp >= u.def.hp || u.built < 1 || simTime - (u.hitAt ?? -99) < 4) continue;
-    if (!anchors.some(a => a.team === u.team && Math.hypot(a.pos.x - u.pos.x, a.pos.z - u.pos.z) <= HEAL_RANGE)) continue;
-    u.hp = Math.min(u.def.hp, u.hp + u.def.hp * 0.015 * dt); updateMembers(u); u.healing = simTime;
+    // Heilung: in Reichweite von HQ/Außenposten langsam (1,5 %/s), am passenden Gebäude dreimal so schnell: Fahrzeuge in der Fabrik, Schiffe in der Werft, Jets am Flugplatz oder Träger
+    const home = HEAL_AT[u.type] || (u.def.dom === 'sea' ? ['yard'] : null), fast = home && !u.def.building && units.some(a => a.alive && a.team === u.team && home.includes(a.type) && a.built >= 1 && !inactive(a) && Math.hypot(a.pos.x - u.pos.x, a.pos.z - u.pos.z) <= HEAL_FAST_RANGE);
+    if (!fast && !anchors.some(a => a.team === u.team && Math.hypot(a.pos.x - u.pos.x, a.pos.z - u.pos.z) <= HEAL_RANGE)) continue;
+    u.hp = Math.min(u.def.hp, u.hp + u.def.hp * (fast ? 0.045 : 0.015) * dt); updateMembers(u); u.healing = simTime;
   }
 }
 // ---------- Pionier: Reparatur, Räumen, Abholzen, Minen, Panzersperren, Brücken, Kanäle ----------
