@@ -1285,7 +1285,7 @@ function placeAt(cx, cy) {
 // ---------- Hangar: Kapazität, Start, Landung ----------
 const hangarUse = b => units.filter(p => p.alive && p.home === b).length + b.queue.filter(t => t === 'plane').length;
 const parkedAt = b => units.filter(p => p.alive && p.home === b && p.state === 'parked');
-let planeSig = '', uidSeq = 0;
+let planeSig = '', uidSeq = 0, demoArm = null;
 const hangarPlanes = b => units.filter(p => p.alive && p.home === b && p.def.dom === 'air').map(p => (p.uid ??= ++uidSeq, p));
 const PLANE_STATE = { parked: 'im Hangar', takeoff: 'startet', rtb: 'fliegt zurück', final: 'im Landeanflug', roll: 'landet', fly: 'im Einsatz' };
 function landPoint(h) { return h.type === 'carrier' ? [h.pos.x, 0.6, h.pos.z] : [h.pos.x - 1.0, surfAt(h.pos.x, h.pos.z) + 0.15, h.pos.z + 0.45]; }
@@ -1421,17 +1421,15 @@ function morph(b, to) {
   if (wasSel) { setSelected(b, true); renderCmd(true); }
 }
 // Gebäude: abschalten (kein Unterhalt, keine Produktion, kein Feuer, keine Reparatur) und abreißen (Teil-Erstattung)
-function bldMgmt(b) {
-  if (b.type === 'hq') return [];
-  return [`<button data-toggle="1" aria-pressed="${!!b.off}">${b.off ? 'Einschalten' : 'Abschalten'}<small>${b.off ? 'kostet ' + UPKEEP[b.type] + ' Öl/s' : 'spart ' + UPKEEP[b.type] + ' Öl/s'}</small></button>`,
-    `<button data-demolish="1">Abreißen<small>+${refundOf(b)} Öl</small></button>`];
-}
 // Befehlsleiste für das ausgewählte Gebäude
 let cmdKey = null;
 function renderCmd(force) {
   if (selected.size && !$('build').hidden) toggleBuild(false); // Auswahl schließt das Baumenü, damit sich nichts stapelt
   const sel = [...selected], one = sel.length === 1 ? sel[0] : null, b = one && (PRODUCE[one.type] || BUILD[one.type]) ? one : null;
   const rallyButton = $('bRally'); rallyButton.hidden = !(b && PRODUCE[b.type]); rallyButton.setAttribute('aria-pressed', rallyPlacing === b); rallyButton.setAttribute('aria-label', rallyPlacing === b ? 'Sammelpunkt-Platzierung abbrechen' : 'Sammelpunkt setzen');
+  const mg = !placing && one && one.def.building && one.team === 'blue' && one.type !== 'hq' ? one : null, tg = $('bToggle'), dm = $('bDemo');
+  tg.hidden = dm.hidden = !mg;
+  if (mg) { tg.setAttribute('aria-pressed', !!mg.off); tg.classList.toggle('off', !!mg.off); tg.title = tg.ariaLabel = mg.off ? `Einschalten (kostet ${UPKEEP[mg.type]} Öl/s)` : `Abschalten (spart ${UPKEEP[mg.type]} Öl/s)`; dm.title = dm.ariaLabel = `Abreißen (+${refundOf(mg)} Öl)`; }
   const key = placing ? 'place:' + placing : one || (sel.length ? 'multi:' + sel.map(u => u.type).sort().join(',') : null);
   if (!force && key === cmdKey) return updateCmd();
   cmdKey = key; cmdFor = b; const el = $('cmd');
@@ -1450,14 +1448,12 @@ function renderCmd(force) {
     if (sel.some(u => u.def.dom === 'air' && u.home && u.home.alive)) btns.push('<button data-rtb="1">Landen<small>reparieren im Hangar</small></button>');
     if (!(one && one.def.building)) btns.push('<button disabled>Upgrades<small>bald</small></button>');
     if (sel.every(u => u.team === 'blue' && !u.def.building)) { const r = sel.reduce((a, u) => a + refundOf(u), 0); btns.push(`<button data-dismiss="1">Entlassen<small>+${r} Öl · spart ${Math.round(sel.reduce((a, u) => a + (UPKEEP[u.type] || 0), 0) * 10) / 10}/s</small></button>`); }
-    if (one && one.def.building && one.team === 'blue') btns.push(...bldMgmt(one));
     if (one && one.team === 'blue' && UPGRADE[one.type]) for (const t of UPGRADE[one.type]) btns.push(`<button data-up="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>Ausbau · ${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`);
   }
   else {
     $('cmdName').textContent = b.def.name;
     for (const t of PRODUCE[b.type] || []) btns.push(`<button data-q="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`);
-    if (HANGAR[b.type]) { btns.push('<button data-launch="1">Alle starten<small>Jets aus dem Hangar</small></button>'); const ps = hangarPlanes(b); planeSig = ps.map(p => p.uid).join(','); ps.forEach((p, i) => btns.push(`<div class="prow" data-pid="${p.uid}"><img src="${thumb('plane')}" alt=""><b>Jet ${i + 1}</b><span class="pst"></span><button data-launch1="${p.uid}">Starten</button></div>`)); }
-    if (b.team === 'blue') btns.push(...bldMgmt(b));
+    if (HANGAR[b.type]) { const ps = hangarPlanes(b); planeSig = ps.map(p => p.uid).join(','); btns.push(`<div class="ptiles">${ps.map((p, i) => `<button class="ptile" data-launch1="${p.uid}" aria-label="Jet ${i + 1} starten"><img src="${thumb('plane')}" alt=""><i class="bar hp"><u></u></i><i class="bar fu"><u></u></i><small></small></button>`).join('')}</div>`); }
   }
   $('cmdBtns').innerHTML = btns.join(''); updateCmd();
 }
@@ -1470,11 +1466,11 @@ function updateCmd() {
   $('cmdState').textContent = b.built < 1 ? `im Bau ${Math.floor(b.built * 100)} %` : b.queue.length ? `${TYPES[b.queue[0]].name} ${Math.floor(b.prodT / TYPES[b.queue[0]].bt * 100)} % · ${b.queue.length} in Auftrag` : (b.rally ? 'Sammelpunkt gesetzt' : 'Gelände antippen: Sammelpunkt');
   for (const btn of $('cmdBtns').querySelectorAll('button[data-q],button[data-b]')) { const t = btn.dataset.q || btn.dataset.b; btn.disabled = (btn.dataset.b && eco.oil < TYPES[t].cost) || b.built < 1 || (t === 'plane' && HANGAR[b.type] && hangarUse(b) >= HANGAR[b.type]); }
   if (HANGAR[b.type] && b.built >= 1) { const ps = hangarPlanes(b); if (ps.map(p => p.uid).join(',') !== planeSig) return renderCmd(true);
-    for (const p of ps) { const row = $('cmdBtns').querySelector(`[data-pid="${p.uid}"]`); if (!row) continue; const low = p.state === 'parked' && p.fuel < p.def.fuel * 0.5, st = p.state === 'parked' ? (p.starved ? 'ohne Treibstoff' : low ? 'tankt' : 'startklar') : (PLANE_STATE[p.state] || p.state);
-      row.querySelector('.pst').innerHTML = `${st} · LP ${Math.round(p.hp / p.def.hp * 100)} % · Tank ${Math.round((p.fuel ?? 0) / p.def.fuel * 100)} %`; const lb1 = row.querySelector('button'); lb1.disabled = p.state !== 'parked' || low || !!p.starved; lb1.hidden = p.state !== 'parked'; } }
+    for (const p of ps) { const t = $('cmdBtns').querySelector(`[data-launch1="${p.uid}"]`); if (!t) continue; const low = p.state === 'parked' && p.fuel < p.def.fuel * 0.5, st = p.state === 'parked' ? (p.starved ? 'kein Sprit' : low ? 'tankt' : 'bereit') : (p.state === 'rtb' || p.state === 'final' || p.state === 'roll' ? 'landet' : 'Einsatz'), hp = Math.round(p.hp / p.def.hp * 100), fu = Math.round((p.fuel ?? 0) / p.def.fuel * 100);
+      t.querySelector('.hp u').style.width = hp + '%'; t.querySelector('.fu u').style.width = fu + '%'; t.querySelector('small').textContent = st; t.disabled = p.state !== 'parked' || low || !!p.starved; t.title = `${PLANE_STATE[p.state] || p.state} · LP ${hp} % · Tank ${fu} %`; } }
   if (HANGAR[b.type] && b.built >= 1) { const n = parkedAt(b).length; $('cmdState').textContent += ` · Hangar ${hangarUse(b)}/${HANGAR[b.type]}`; const lb = $('cmdBtns').querySelector('[data-launch]'); if (lb) { lb.disabled = !n; lb.firstChild.textContent = `Starten (${n})`; } }
 }
-$('cmdBtns').addEventListener('click', e => {
+const cmdClick = e => {
   const btn = e.target.closest('button'); if (!btn) return;
   if (btn.dataset.cancel) return cancelPlace();
   if (btn.dataset.only) { for (const u of [...selected]) if (u.type !== btn.dataset.only) setSelected(u, false); uiSfx('select'); updateUi(); return; }
@@ -1488,13 +1484,16 @@ $('cmdBtns').addEventListener('click', e => {
   if (btn.dataset.up) { const u = [...selected][0], t = btn.dataset.up; if (u && eco.oil >= TYPES[t].cost && startUpgrade(u, t)) { eco.oil -= TYPES[t].cost; uiSfx('ready'); } updateCmd(); return; }
   if (btn.dataset.dismiss) { let r = 0, n = 0; for (const u of [...selected]) { if (u.team !== 'blue' || u.def.building) continue; if (u.type === 'transport' && cargoOf(u).length) { toast('Erst entladen', 'error'); continue; } r += refundOf(u); kill(u, true); n++; } eco.oil += r; if (n) { uiSfx('select'); toast(`${n} Einheiten entlassen, +${r} Öl`); } clearSel(); updateUi(); renderCmd(true); return; }
   if (btn.dataset.toggle) { const b = cmdFor || [...selected][0]; if (b) { b.off = !b.off; if (b.off) b.starved = false; toast(`${b.def.name} ${b.off ? 'abgeschaltet' : 'eingeschaltet'}`); uiSfx('select'); } renderCmd(true); return; }
-  if (btn.dataset.demolish) { const b = cmdFor || [...selected][0]; if (b && b.type !== 'hq') { const r = refundOf(b); eco.oil += r; kill(b, true); toast(`${b.def.name} abgerissen, +${r} Öl`); uiSfx('place'); } clearSel(); updateUi(); renderCmd(true); return; }
+  if (btn.dataset.demolish) { const b = cmdFor || [...selected][0];
+    if (b && b.type !== 'hq' && !(demoArm && demoArm.b === b && performance.now() - demoArm.t < 3500)) { demoArm = { b, t: performance.now() }; btn.classList.add('armed'); toast(`Nochmal tippen: ${b.def.name} abreißen (+${refundOf(b)} Öl)`); setTimeout(() => btn.classList.remove('armed'), 3500); return; }
+    demoArm = null; btn.classList.remove('armed'); if (b && b.type !== 'hq') { const r = refundOf(b); eco.oil += r; kill(b, true); toast(`${b.def.name} abgerissen, +${r} Öl`); uiSfx('place'); } clearSel(); updateUi(); renderCmd(true); return; }
   if (btn.dataset.bomb) { bombPlacing = !bombPlacing; if (bombPlacing) toast('Bombardierung: Ziel auf der erkundeten Karte antippen – Splitter treffen auch eigene Truppen'); renderCmd(true); return; }
   if (btn.dataset.stop) { for (const u of selected) { u.path = null; u.attack = null; u.bomb = null; u.wps = []; if (u.def.dom === 'air') { u.anchor.set(u.pos.x, 0, u.pos.z); u.anchorUnit = null; } } uiSfx('move'); return; }
   if (btn.dataset.q && cmdFor) enqueueOrWait(cmdFor, btn.dataset.q);
   if (btn.dataset.b) startPlace(btn.dataset.b);
   updateCmd();
-});
+};
+$('cmdBtns').addEventListener('click', cmdClick); $('bToggle').addEventListener('click', cmdClick); $('bDemo').addEventListener('click', cmdClick);
 $('wait').addEventListener('click', e => { const bt = e.target.closest('button[data-k]'); if (!bt) return; const w = waitEntries[+bt.dataset.k]; if (!w) return;
   if (w.kind === 'w') waitList.splice(w.i, 1);
   else { w.b.queue.splice(w.i, 1); eco.oil += TYPES[w.type].cost; if (w.i === 0) w.b.prodT = 0; toast(`${TYPES[w.type].name} abgebrochen, Öl erstattet`); }
