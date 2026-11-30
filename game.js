@@ -1723,7 +1723,7 @@ function updatePioneers(dt) {
   updateBuoys(dt);
 }
 function updateProduction(dt) {
-  updatePioneers(dt); updateFuel(dt); updateHealing(dt); if (waitList.length) updateWaitList(); renderWait();
+  updatePioneers(dt); updateFuel(dt); updatePatrol(); updateHealing(dt); if (waitList.length) updateWaitList(); renderWait();
   for (const b of units) {
     if (!b.alive) continue;
     if (b.built < 1) { b.built = Math.min(1, b.built + dt / b.def.bt); b.g.scale.y = 0.15 + 0.85 * b.built; if (b.built >= 1 && b.team === 'blue') toast(`${b.def.name} fertig`, 'built'); continue; }
@@ -1735,6 +1735,41 @@ function updateProduction(dt) {
   }
 }
 // Ausbau: Gebäude behält Platz und Lebensanteil, bekommt Typ, Werte und Modell der Stufe
+// ---- Patrouille: Jets und Kriegsschiffe fahren eine Route im Kreis; bei wenig Treibstoff/Nachschub zum Tanken, danach weiter ----
+let patrolMode = null;
+const patrolOk = u => u.team === 'blue' && !u.def.building && u.def.range > 0 && ((u.def.dom === 'air' && !!u.def.fuel) || (u.def.dom === 'sea' && u.type !== 'carrier' && u.type !== 'transport' && !u.def.pion));
+function patrolTap(cx, cy) {
+  const p = groundHit(cx, cy); if (!p) return; const k = tileAt(p.x, p.z); if (k < 0) return;
+  if ([...selected].some(u => u.def.dom === 'sea') && !(TH[k] < 0 && WD[k] >= 2)) return toast('Schiffe patrouillieren nur auf Wasser', 'error');
+  if (patrolMode.pts.length >= 12) return toast('Höchstens 12 Punkte', 'error');
+  patrolMode.pts.push({ x: p.x, z: p.z }); marker(p, '#6fe3ff'); uiSfx('move'); renderCmd(true);
+}
+function patrolStart() {
+  const pts = patrolMode.pts; if (pts.length < 2) return toast('Mindestens 2 Punkte antippen', 'error');
+  for (const u of selected) if (patrolOk(u)) { u.patrol = pts.map(p => ({ x: p.x, z: p.z })); u.patI = 0; u.patGo = false; u.patReturn = false; u.attack = null; u.bomb = null; u.path = null; u.wps = []; if (u.def.dom === 'air') u.anchorUnit = null; }
+  patrolMode = null; toast('Patrouille gestartet'); uiSfx('queue'); renderCmd(true);
+}
+function updatePatrol() {
+  for (const u of units) {
+    const P = u.patrol; if (!P) continue; if (!u.alive) { u.patrol = null; continue; } if (u.state === 'cargo') continue;
+    const n = P.length; u.patI = (u.patI || 0) % n;
+    if (u.def.dom === 'air') {
+      if (u.state === 'parked') { if (!u.starved && u.fuel >= u.def.fuel * 0.95 && startTakeoff(u)) { u.bingo = false; u.attack = null; u.anchorUnit = null; u.wps = []; u.anchor.set(P[u.patI].x, 0, P[u.patI].z); } continue; }
+      if (u.state !== 'fly' || u.bingo || u.attack) continue;
+      if (Math.hypot(u.pos.x - P[u.patI].x, u.pos.z - P[u.patI].z) < 2.5) u.patI = (u.patI + 1) % n;
+      const q = P[u.patI]; if (Math.hypot(u.anchor.x - q.x, u.anchor.z - q.z) > 0.01 || u.anchorUnit) { u.anchorUnit = null; u.wps = []; u.anchor.set(q.x, 0, q.z); }
+      continue;
+    }
+    const sp = SUPPLY[u.type];
+    if (u.patReturn) { if (!sp || u.sup >= sp.sup * 0.95) { u.patReturn = false; u.patGo = false; u.path = null; } else { if (!(u.path && u.path.length) && !u.attack && simTime > (u.patT || 0)) { u.patT = simTime + 5; const yd = units.filter(b => b.alive && b.type === 'yard' && b.built >= 1 && allied(b.team, u.team)).sort((a, b) => hd(u, a) - hd(u, b))[0]; const t = yd && hd(u, yd) > 7 ? findTile(yd.pos.x, yd.pos.z, k => tileOk(u, k), 7, false) : null; if (t) u.path = findPath(u, t[0], t[1]); } continue; } }
+    else if (sp && u.sup <= sp.sup * 0.3) {
+      const yd = units.filter(b => b.alive && b.type === 'yard' && b.built >= 1 && allied(b.team, u.team)).sort((a, b) => hd(u, a) - hd(u, b))[0], t = yd && findTile(yd.pos.x, yd.pos.z, k => tileOk(u, k), 7, false);
+      if (t) { u.patReturn = true; u.attack = null; u.path = findPath(u, t[0], t[1]); if (u.team === 'blue') toast(`${u.def.name} fährt zum Nachschub`); continue; }
+    }
+    if (u.attack) continue;
+    if (!(u.path && u.path.length)) { if (u.patGo) { u.patI = (u.patI + 1) % n; } const q = P[u.patI]; u.patGo = true; u.path = findPath(u, q.x, q.z); if (!(u.path && u.path.length)) { u.patI = (u.patI + 1) % n; u.patGo = false; } }
+  }
+}
 function startUpgrade(b, to) {
   if (!b.alive || b.built < 1 || b.upTo || !(UPGRADE[b.type] || []).includes(to)) return false;
   b.upTo = to; b.upT = 0; return true;
@@ -1783,6 +1818,9 @@ function renderCmd(force) {
       btns.push(`<div class="ptools">${PION_TOOLS.filter(t => !onlySea || ['clear', 'mine', 'buoy', 'dismantle'].includes(t[0])).map(([m, t, ic]) => `<button class="ptool" data-pion="${m}" aria-pressed="${pm === m}" aria-label="${t}" title="${t} – ${pionCost(m)}"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="${ic}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`).join('')}</div>`);
       if (pionMode && pionMode.pending) { const pd = pionMode.pending; btns.push(`<div class="uinfo">${pd.text} · ${pd.cost} ${OIL} – bestätigen oder abbrechen direkt auf der Karte</div>`); }
       else if (pm) btns.push(`<div class="uinfo"><b>${PION_TOOLS.find(t => t[0] === pm)[1]}</b> · ${PION_HINT[pm]} · ${pionCost(pm)}</div>`); }
+    if (patrolMode && !(sel.length && sel.every(patrolOk))) patrolMode = null;
+    if (patrolMode) btns.push(`<button data-patgo="1">Start<small>${patrolMode.pts.length} Punkte – weitere Punkte antippen</small></button><button data-patcancel="1">Abbrechen</button>`);
+    else if (sel.length && sel.every(patrolOk)) { if (sel.some(u => u.patrol)) btns.push('<button data-patstop="1">Patrouille beenden<small>Einheiten bleiben stehen</small></button>'); btns.push('<button data-patrol="1">Patrouille<small>Route antippen, tankt automatisch</small></button>'); }
     if (sel.some(u => u.def.arty || u.def.shell)) btns.push(bombPlacing ? '<button data-bomb="1" aria-pressed="true">Abbrechen<small>Ziel antippen oder hier tippen</small></button>' : '<button data-bomb="1">Bombardieren<small>Ziel auf erkundeter Karte markieren</small></button>');
     if (one && one.type === 'transport') btns.push('<button data-unload="1">Entladen<small>an der nächsten Küste</small></button>');
     if (sel.some(u => canBoard(u)) && units.some(t => t.alive && t.team === 'blue' && t.type === 'transport')) btns.push('<button data-board="1">Einsteigen<small>nächstes Transportschiff</small></button>');
@@ -1835,7 +1873,11 @@ const cmdClick = e => {
     demoArm = null; btn.classList.remove('armed'); if (b && b.type !== 'hq') { const r = refundOf(b); eco.oil += r; kill(b, true); toast(`${b.def.name} abgerissen, +${r} Öl`); uiSfx('place'); } clearSel(); updateUi(); renderCmd(true); return; }
   if (btn.dataset.pion) { const m = btn.dataset.pion; pionClearPreview(); pionMode = pionMode && pionMode.m === m ? null : { m }; renderCmd(true); return; }
   if (btn.dataset.bomb) { bombPlacing = !bombPlacing; if (bombPlacing) toast('Bombardierung: Ziel auf der erkundeten Karte antippen – Splitter treffen auch eigene Truppen'); renderCmd(true); return; }
-  if (btn.dataset.stop) { for (const u of selected) { u.path = null; u.attack = null; u.bomb = null; u.jobs = []; u.work = null; u.wps = []; if (u.def.dom === 'air') { u.anchor.set(u.pos.x, 0, u.pos.z); u.anchorUnit = null; } } uiSfx('move'); return; }
+  if (btn.dataset.patrol) { patrolMode = { pts: [] }; pionMode = null; bombPlacing = false; toast('Patrouille: Punkte nacheinander antippen, dann „Start“'); renderCmd(true); return; }
+  if (btn.dataset.patgo) { patrolStart(); return; }
+  if (btn.dataset.patcancel) { patrolMode = null; renderCmd(true); return; }
+  if (btn.dataset.patstop) { for (const u of selected) if (u.patrol) { u.patrol = null; u.path = null; u.patReturn = false; if (u.def.dom === 'air') { u.anchor.set(u.pos.x, 0, u.pos.z); u.anchorUnit = null; } } uiSfx('move'); renderCmd(true); return; }
+  if (btn.dataset.stop) { for (const u of selected) { u.patrol = null; u.path = null; u.attack = null; u.bomb = null; u.jobs = []; u.work = null; u.wps = []; if (u.def.dom === 'air') { u.anchor.set(u.pos.x, 0, u.pos.z); u.anchorUnit = null; } } uiSfx('move'); return; }
   if (btn.dataset.q && cmdFor) enqueueOrWait(cmdFor, btn.dataset.q);
   if (btn.dataset.b) startPlace(btn.dataset.b);
   updateCmd();
@@ -2849,6 +2891,10 @@ function drawOverlay() {
     else if (u.path && u.path.length) { ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.moveTo(x0, y0); for (const p of u.path) { const [x1, y1] = toScreen(tmp.set(p.x, u.def.dom === 'ground' ? surfAt(p.x, p.y) : 0, p.y)); ctx.lineTo(x1, y1); } ctx.stroke(); }
   }
   for (const u of units) if (u.team === 'blue' && u.ring && u.rally && PRODUCE[u.type]) { const [x0, y0] = toScreen(tmp.copy(u.pos)), [x1, y1] = toScreen(tmp.copy(u.rally)); ctx.strokeStyle = 'rgba(124,220,90,.9)'; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
+  { ctx.setLineDash([6, 5]); ctx.strokeStyle = 'rgba(111,227,255,.9)'; ctx.fillStyle = 'rgba(111,227,255,.95)'; ctx.lineWidth = Math.max(1, k * 0.75);
+    const drawLoop = (pts, close) => { ctx.beginPath(); pts.forEach((p, i) => { const [x1, y1] = toScreen(tmp.set(p.x, surfAt(p.x, p.z), p.z)); i ? ctx.lineTo(x1, y1) : ctx.moveTo(x1, y1); }); if (close) { const [x1, y1] = toScreen(tmp.set(pts[0].x, surfAt(pts[0].x, pts[0].z), pts[0].z)); ctx.lineTo(x1, y1); } ctx.stroke(); pts.forEach(p => { const [x1, y1] = toScreen(tmp.set(p.x, surfAt(p.x, p.z), p.z)); ctx.fillRect(x1 - 3, y1 - 3, 6, 6); }); };
+    const seenP = new Set(); for (const u of units) if (u.patrol && u.team === 'blue' && (params.paused || u.ring) && !seenP.has(u.patrol)) { seenP.add(u.patrol); drawLoop(u.patrol, true); }
+    if (patrolMode && patrolMode.pts.length) drawLoop(patrolMode.pts, false); ctx.setLineDash([]); }
   if (placing) {
     const R = placing === 'outpost' ? REACH : ZONE; ctx.strokeStyle = 'rgba(255,225,77,.85)'; ctx.lineWidth = 2;
     for (const a of units) { if (a.team !== 'blue' || !(a.type === 'hq' || (a.type === 'outpost' && a.built >= 1) || (placing === 'outpost' && a.type === 'transport' && a.alive))) continue;
@@ -2953,7 +2999,7 @@ function pickDerrick(cx, cy) {
   for (const d of derricks) { const k = tileAt(d.pos.x, d.pos.z); if (!d.g.visible || (k >= 0 && !explored[k] && !revealAll)) continue; const [sx, sy] = toScreen(tmp.copy(d.pos).setY(d.pos.y + 0.6)); const dd = Math.hypot(sx - cx, sy - cy); if (dd < bd) { bd = dd; best = d; } }
   return best;
 }
-function clearSel() { setInspect(null); rallyPlacing = null; bombPlacing = false; pionMode = null; pionClearPreview(); $('pconf').hidden = true; for (const u of [...selected]) setSelected(u, false); }
+function clearSel() { setInspect(null); patrolMode = null; rallyPlacing = null; bombPlacing = false; pionMode = null; pionClearPreview(); $('pconf').hidden = true; for (const u of [...selected]) setSelected(u, false); }
 // Tippen: eigene Einheit wählt nur diese aus, Leere hebt die Auswahl auf
 let pionMode = null, pionMark = null;
 const PION_HINT = { clear: 'Bereich aufziehen oder Stelle antippen', cut: 'Bereich aufziehen oder Wald antippen', bridge: 'erst Ufer, dann gegenüberliegendes Ufer antippen', canal: 'Anfang und Ende antippen', mine: 'Stellen antippen, bleibt aktiv (Wasser: Seemine durch das Bergungsschiff)', trap: 'Felder antippen, bleibt aktiv', buoy: 'im Wasser antippen, deckt U-Boote in der Nähe auf', dismantle: 'eigene Minen und Sperren: Bereich aufziehen oder antippen' };
@@ -3053,6 +3099,7 @@ function rallyAt(cx, cy) {
   b.rally = new THREE.Vector3(p.x, surfAt(p.x, p.z), p.z); rallyPlacing = null; marker(p, '#7cdc5a'); uiSfx('move'); renderCmd(true); updateCmd();
 }
 function tap(cx, cy, mouse, shift = false) {
+  if (patrolMode) return patrolTap(cx, cy);
   if (pionMode) return pionTap(cx, cy, shift);
   if (bombPlacing) return bombAt(cx, cy);
   if (rallyPlacing) return rallyAt(cx, cy);
@@ -3071,6 +3118,7 @@ function tap(cx, cy, mouse, shift = false) {
 // Befehl (lange drücken / Rechtsklick): Feind angreifen oder Ziel anfahren
 function order(cx, cy, queue = false) {
   if (!selected.size) return false;
+  for (const u of selected) if (u.patrol) { u.patrol = null; u.patReturn = false; }
   const best = pickUnit(cx, cy);
   if (best && best.team === 'blue' && best.type === 'transport') { const n = boardOrder([...selected].filter(u => u !== best), best); if (n) { marker(best.pos, '#7cdc5a'); uiSfx('move'); toast(`${n} Einheiten steigen ein`); return true; } }
   if (best && !allied(best.team, 'blue')) { for (const s of selected) if (s.def.range > 0 && canHit(s, best)) { s.attack = best; s.bomb = null; s.path = null; s.repath = 0; } marker(best.pos, '#ff5a4a'); uiSfx('attack'); return true; }
@@ -3106,6 +3154,7 @@ function handleTap(x, y, mouse, shift) {
     const grp = pickGroup(x, y); if (grp) { lastClick = null; return selectGroup(grp, shift); }
     const u = pickUnit(x, y);
     if (placing) return placeAt(x, y);
+    if (patrolMode) return patrolTap(x, y);
     if (bombPlacing) return bombAt(x, y);
     if (pionMode) return pionTap(x, y, shift);
     if (u && u.team === 'blue' && !u.def.building && lastClick && lastClick.u && lastClick.u.type === u.type && now - lastClick.t < 400) {
@@ -3530,7 +3579,7 @@ function snapshot() {
     wait: waitList.filter(w => idx.has(w.b)).map(w => ({ b: idx.get(w.b), type: w.type })),
     stats, simTime, sighted: [...sightedGroups], explored: explored.slice(),
     units: list.map(u => ({ type: u.type, team: u.team, x: u.pos.x, y: u.pos.y, z: u.pos.z, hp: u.hp, heading: u.heading, built: u.built, fuel: u.fuel, sup: u.sup, off: !!u.off, starved: !!u.starved, upTo: u.upTo || null, upT: u.upT || 0, queue: [...u.queue], prodT: u.prodT, rally: u.rally ? [u.rally.x, u.rally.y, u.rally.z] : null,
-      wave: u.wave, retreat: u.retreat, scoutWps: u.scoutWps, autoUnload: u.autoUnload, board: idx.get(u.board), group: u.group, seen: u.seen, anchor: [u.anchor.x, u.anchor.z], state: u.state, homeIdx: u.home && u.home.alive ? idx.get(u.home) ?? -1 : -1, wps: u.wps ? u.wps.map(p => [p.x, p.z]) : null, anchorIdx: u.anchorUnit && u.anchorUnit.alive ? idx.get(u.anchorUnit) ?? -1 : -1, carrierIdx: u.state === 'cargo' && u.carrier && u.carrier.alive ? idx.get(u.carrier) ?? -1 : -1, uid: u.uid, scouting: !!u.scouting, resupply: !!u.resupply, capt: u.capt ? derricks.indexOf(u.capt) : -1, bomb: u.bomb ? { x: u.bomb.x, z: u.bomb.z, unit: u.bomb.unit, until: u.bomb.until, ref: u.bomb.ref ? idx.get(u.bomb.ref) ?? -1 : -1 } : null, bombSince: u.bombSince, jobs: u.jobs && u.jobs.length ? u.jobs.map(j => ({ ...j, bad: undefined, b: j.b ? j.b.id : undefined })) : null, path: u.path ? u.path.map(p => [p.x, p.y]) : null })),
+      patrol: u.patrol ? u.patrol.map(p => [p.x, p.z]) : undefined, patI: u.patI, wave: u.wave, retreat: u.retreat, scoutWps: u.scoutWps, autoUnload: u.autoUnload, board: idx.get(u.board), group: u.group, seen: u.seen, anchor: [u.anchor.x, u.anchor.z], state: u.state, homeIdx: u.home && u.home.alive ? idx.get(u.home) ?? -1 : -1, wps: u.wps ? u.wps.map(p => [p.x, p.z]) : null, anchorIdx: u.anchorUnit && u.anchorUnit.alive ? idx.get(u.anchorUnit) ?? -1 : -1, carrierIdx: u.state === 'cargo' && u.carrier && u.carrier.alive ? idx.get(u.carrier) ?? -1 : -1, uid: u.uid, scouting: !!u.scouting, resupply: !!u.resupply, capt: u.capt ? derricks.indexOf(u.capt) : -1, bomb: u.bomb ? { x: u.bomb.x, z: u.bomb.z, unit: u.bomb.unit, until: u.bomb.until, ref: u.bomb.ref ? idx.get(u.bomb.ref) ?? -1 : -1 } : null, bombSince: u.bombSince, jobs: u.jobs && u.jobs.length ? u.jobs.map(j => ({ ...j, bad: undefined, b: j.b ? j.b.id : undefined })) : null, path: u.path ? u.path.map(p => [p.x, p.y]) : null })),
     derricks: derricks.map(d => ({ owner: d.owner, claim: d.claim, prog: d.prog, x: d.pos.x, z: d.pos.z, site: d.site, water: d.water })),
     memories: Object.fromEntries(Object.entries(memories).map(([side,m]) => [side, {
       seen: [...m.seen].map(([f,v]) => [idx.get(f) ?? -1, v]), exploredAt: Array.from(m.exploredAt),
@@ -3560,7 +3609,7 @@ async function continueGame() {
   const list = s.units.map(d => {
     const u = spawn(d.type, d.team, d.x, d.z, d.heading);
     Object.assign(u, { hp: d.hp, built: d.built, ...(d.fuel !== undefined ? { fuel: d.fuel } : {}), ...(d.sup !== undefined ? { sup: d.sup } : {}), off: !!d.off, starved: !!d.starved, upTo: d.upTo || null, upT: d.upT || 0, queue: d.queue, prodT: d.prodT, wave: d.wave && (s.v >= 2 || d.team === 'blue'), retreat: d.retreat, scoutWps: d.scoutWps, autoUnload: d.autoUnload, group: d.group, seen: d.seen }); updateMembers(u); u.pos.y = d.y; u.g.position.copy(u.pos);
-    u.anchor.set(d.anchor[0], 0, d.anchor[1]); if (d.wps) u.wps = d.wps.map(p => new THREE.Vector3(p[0], 0, p[1])); if (d.rally) u.rally = new THREE.Vector3(...d.rally); if (d.path) u.path = d.path.map(p => new THREE.Vector2(p[0], p[1]));
+    u.anchor.set(d.anchor[0], 0, d.anchor[1]); if (d.patrol) { u.patrol = d.patrol.map(p => ({ x: p[0], z: p[1] })); u.patI = d.patI || 0; } if (d.wps) u.wps = d.wps.map(p => new THREE.Vector3(p[0], 0, p[1])); if (d.rally) u.rally = new THREE.Vector3(...d.rally); if (d.path) u.path = d.path.map(p => new THREE.Vector2(p[0], p[1]));
     if (u.def.building) u.g.scale.y = 0.15 + 0.85 * u.built; if (!allied(u.team, 'blue')) { u.g.visible = false; u.visNow = false; }
     return u;
   });
