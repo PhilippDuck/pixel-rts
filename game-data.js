@@ -1,6 +1,6 @@
 // Spielregeln und statische Daten
 export const VERSION = '63';
-export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, transport: 7 };
+export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, transport: 7 };
 
 export const AI_LEVELS = {
   easy: { name: 'Leicht', refund: 0.75, income: 0.8, firstWave: 240, waveGap: 110, waveMin: 3, think: 5, sight: false, counter: 0.2, capture: 0.5, defense: 0.5, retreat: 0, tactics: 0.2, naval: 0.25, scout: 0.4 },
@@ -20,6 +20,7 @@ export const TYPES = {
   soldier: { name: 'Infanterie', info: 'Trupp aus 3 Soldaten; stark gegen Flak-Panzer, schwach gegen Panzer', cost: 90, bt: 10, dom: 'ground', hp: 180, speed: 1.0, range: 5, dmg: 15, cd: 0.8, hits: ['ground'], r: 0.42, top: 0.5, icon: ['###', '###', '###'] },
   tank: { name: 'Panzer', veh: true, info: 'stark gegen Infanterie, schwach gegen Jets', cost: 120, bt: 14, dom: 'ground', hp: 190, speed: 1.6, range: 7, dmg: 40, cd: 2.8, hits: ['ground', 'sea'], r: 0.55, top: 0.6, icon: [' ### ', '#####', '#####', '#####'] },
   aa: { name: 'Flak-Panzer', veh: true, info: 'stark gegen Jets, schwach gegen Infanterie', cost: 100, bt: 12, dom: 'ground', hp: 120, speed: 1.5, range: 8, dmg: 12, cd: 1.0, hits: ['air', 'ground'], r: 0.55, top: 0.6, icon: ['# # #', ' ### ', '#####', '#####'] },
+  arty: { name: 'Artillerie', veh: true, arty: true, info: 'extrem langsam, sehr große Reichweite, sehr hoher Flächenschaden, kaum Leben; feuert nicht auf nahe Ziele. Bombardierungsziel auf erkundeter Karte markieren – Splitter treffen auch eigene Truppen', cost: 260, bt: 24, dom: 'ground', hp: 80, speed: 0.5, range: 24, minRange: 7, dmg: 300, cd: 9, hits: ['ground', 'sea'], r: 0.6, top: 0.7, icon: ['  #  ', ' ####', '#####', '#####'] },
   destroyer: { name: 'Zerstörer', info: 'Allrounder auf dem Wasser, schwach gegen Jets', cost: 160, bt: 20, dom: 'sea', hp: 300, speed: 1.4, range: 10, dmg: 29, cd: 2.4, hits: ['ground', 'sea', 'air'], r: 1.4, top: 0.8, icon: [' ##### ', '#######', ' ##### '] },
   carrier: { name: 'Flugzeugträger', info: 'baut und startet Jets, selbst wehrlos', cost: 300, bt: 35, dom: 'sea', hp: 500, speed: 0.85, range: 0, dmg: 0, cd: 1, hits: [], r: 2.8, top: 1.1, icon: ['#########', '#########', '#########'] },
   transport: { name: 'Transportschiff', info: 'bringt Truppen und Fahrzeuge übers Wasser: 6 Plätze (Trupp 1, Fahrzeug 2), selbst wehrlos', cost: 140, bt: 16, dom: 'sea', hp: 260, speed: 1.5, range: 0, dmg: 0, cd: 1, hits: [], r: 1.2, top: 0.7, icon: ['  ###  ', '#######', ' ##### '] },
@@ -34,7 +35,7 @@ export const TYPES = {
   yard: { name: 'Werft', info: 'an der Küste, baut Zerstörer und Flugzeugträger', cost: 250, bt: 25, building: true, dom: 'ground', hp: 450, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.3, top: 1.9, icon: ['   #   ', '  ###  ', '#######', ' ##### '] }
 };
 
-export const PRODUCE = { hq: ['soldier'], outpost: ['soldier'], factory: ['tank', 'aa'], airfield: ['plane'], yard: ['destroyer', 'transport', 'carrier'], carrier: ['plane'] };
+export const PRODUCE = { hq: ['soldier'], outpost: ['soldier'], factory: ['tank', 'aa', 'arty'], airfield: ['plane'], yard: ['destroyer', 'transport', 'carrier'], carrier: ['plane'] };
 export const BUILD = { hq: ['factory', 'airfield', 'yard', 'outpost', 'bunker'], outpost: ['factory', 'airfield', 'yard', 'outpost', 'bunker'] };
 // Ausbau: Bunker -> Kanonen- oder Flak-Stellung (Kosten und Zeit stehen beim Zieltyp)
 export const UPGRADE = { bunker: ['cannon', 'flak'] };
@@ -42,13 +43,13 @@ export const UPGRADE = { bunker: ['cannon', 'flak'] };
 // Unterhalt in Öl pro Sekunde (fertige, aktive Einheiten und Gebäude)
 // Nachschub: sup = Vorrat, move = Verbrauch pro Sekunde Fahrt, shot = Verbrauch pro Schuss; leer = langsam und seltenes Feuer
 // Grund-Trefferchance je Schütze; Zu-/Abschläge (Entfernung, Bewegung, Größe, Höhe, Deckung) in game.js (hitChance)
-export const ACC = { hq: 0.75, hqflak: 0.72, tank: 0.75, cannon: 0.75, destroyer: 0.7, soldier: 0.85, bunker: 0.85, plane: 0.85, aa: 0.72, flak: 0.7 };
-export const SUPPLY = { tank: { sup: 100, move: 0.6, shot: 5 }, aa: { sup: 100, move: 0.6, shot: 2 }, destroyer: { sup: 300, move: 1, shot: 3 }, carrier: { sup: 300, move: 1, shot: 0 }, transport: { sup: 300, move: 1, shot: 0 } };
-export const UPKEEP = { soldier: 0.1, tank: 0.3, aa: 0.3, plane: 0.5, transport: 0.3, destroyer: 0.6, carrier: 1.0, hq: 0, outpost: 0.2, factory: 0.4, airfield: 0.4, yard: 0.5, bunker: 0.15, cannon: 0.3, flak: 0.3 };
+export const ACC = { arty: 0.6, hq: 0.75, hqflak: 0.72, tank: 0.75, cannon: 0.75, destroyer: 0.7, soldier: 0.85, bunker: 0.85, plane: 0.85, aa: 0.72, flak: 0.7 };
+export const SUPPLY = { arty: { sup: 60, move: 0.4, shot: 4 }, tank: { sup: 100, move: 0.6, shot: 5 }, aa: { sup: 100, move: 0.6, shot: 2 }, destroyer: { sup: 300, move: 1, shot: 3 }, carrier: { sup: 300, move: 1, shot: 0 }, transport: { sup: 300, move: 1, shot: 0 } };
+export const UPKEEP = { arty: 0.5, soldier: 0.1, tank: 0.3, aa: 0.3, plane: 0.5, transport: 0.3, destroyer: 0.6, carrier: 1.0, hq: 0, outpost: 0.2, factory: 0.4, airfield: 0.4, yard: 0.5, bunker: 0.15, cannon: 0.3, flak: 0.3 };
 // Reihenfolge beim Ölmangel: kleinere Stufe wird zuerst stillgelegt; nicht aufgeführte Typen (Infanterie, HQ, Außenposten) nie
-export const STARVE = { yard: 0, airfield: 0, factory: 0, carrier: 1, destroyer: 1, transport: 1, plane: 2, tank: 3, aa: 3, cannon: 4, flak: 4, bunker: 4 };
+export const STARVE = { arty: 3, yard: 0, airfield: 0, factory: 0, carrier: 1, destroyer: 1, transport: 1, plane: 2, tank: 3, aa: 3, cannon: 4, flak: 4, bunker: 4 };
 
-export const CARGO = 6, SLOT = { soldier: 1, tank: 2, aa: 2 };
+export const CARGO = 6, SLOT = { soldier: 1, tank: 2, aa: 2, arty: 2 };
 
 export const ZONE = 10, REACH = 16;
 
@@ -62,6 +63,7 @@ export const MULT = {
   destroyer: { plane: 1.1, tank: 1.1, soldier: 1.1, aa: 1.1, destroyer: 1, carrier: 1, hq: 1, factory: 1, yard: 1, airfield: 1 },
   bunker: { soldier: 1.8, aa: 1.2, tank: 0.45, destroyer: 0.4, carrier: 0.4 },
   cannon: { tank: 1.8, soldier: 0.7, aa: 1.4, destroyer: 1.2, carrier: 1.2, transport: 1.4 },
+  arty: { soldier: 1.7, tank: 1.1, aa: 1.3, destroyer: 0.9, carrier: 0.9, transport: 1.2, hq: 1.0, factory: 1.3, yard: 1.3, airfield: 1.3, bunker: 1.0, cannon: 1.0, flak: 1.2, outpost: 1.3 },
   hq: { tank: 1.5, soldier: 1.4, aa: 1.4, destroyer: 1.3, carrier: 1.3, transport: 1.5 },
   flak: { plane: 2.2 },
   hqflak: { plane: 2.4 }
@@ -77,6 +79,7 @@ export const SHOT = {
   aa: { size: 0.07, len: 0.36, color: '#ffa94d', speed: 30, arc: 0, count: 4, stagger: 0.11, spread: 0.22, flash: 0.28, trail: 'streak', impact: 'air', boom: 0.22 },
   flak: { size: 0.07, len: 0.36, color: '#ffa94d', speed: 30, arc: 0, count: 4, stagger: 0.11, spread: 0.22, flash: 0.3, trail: 'streak', impact: 'air', boom: 0.22 },
   hq: { size: 0.19, len: 0.42, color: '#ffd28a', speed: 20, arc: 0.4, count: 1, flash: 0.75, trail: 'smoke', impact: 'blast', boom: 0.45, splash: 1.6 },
+  arty: { size: 0.2, len: 0.4, color: '#ffd28a', speed: 13, arc: 7, count: 1, flash: 0.9, trail: 'smoke', impact: 'blast', boom: 0.8, splash: 2.4 },
   cannon: { size: 0.15, len: 0.36, color: '#ffd28a', speed: 22, arc: 0, count: 1, flash: 0.6, trail: 'streak', impact: 'dust', boom: 0.34, splash: 1.2 },
   hqflak: { size: 0.08, len: 0.4, color: '#ffa94d', speed: 32, arc: 0, count: 4, stagger: 0.1, spread: 0.22, flash: 0.32, trail: 'streak', impact: 'air', boom: 0.26 },
   bunker: { size: 0.05, len: 0.3, color: '#ffe566', speed: 36, arc: 0, count: 6, stagger: 0.075, spread: 0.25, flash: 0.2, impact: 'spark', boom: 0.12 },

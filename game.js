@@ -556,6 +556,8 @@ const MODELS = {
     for (const [x, z] of [[0, 0.2], [-0.2, -0.13], [0.2, -0.13]]) { const s = new THREE.Group(); s.position.set(x, 0, z); g.add(s); members.push(s);
       part(s, new THREE.CylinderGeometry(0.08, 0.09, 0.24, 6), TEAM[t].main, 0, 0.12); part(s, new THREE.SphereGeometry(0.075, 6, 4), '#f0c8a0', 0, 0.31); part(s, B(0.035, 0.035, 0.26), '#2d2f33', 0.09, 0.18, 0.06); }
     return { g, members }; },
+  arty(t) { const g = new THREE.Group(); part(g, B(0.66, 0.22, 1.05), TEAM[t].dark, 0, 0.16); for (const s of [-1, 1]) part(g, B(0.17, 0.2, 1.1), '#2d2f33', s * 0.36, 0.1);
+    const tur = new THREE.Group(); tur.position.y = 0.3; g.add(tur); part(tur, B(0.46, 0.2, 0.5), TEAM[t].main, 0, 0.1); const b = part(tur, barrel(1.15, 0.065), '#3a3d42', 0, 0.2, 0.05); b.rotation.x = -0.75; part(tur, B(0.18, 0.12, 0.22), '#5b5049', 0, 0.12, -0.3); return { g, tur }; },
   aa(t) { const g = new THREE.Group(); part(g, B(0.6, 0.24, 0.95), TEAM[t].dark, 0, 0.17); for (const s of [-1, 1]) part(g, B(0.15, 0.2, 1.0), '#2d2f33', s * 0.32, 0.1);
     const tur = new THREE.Group(); tur.position.y = 0.29; g.add(tur); part(tur, B(0.38, 0.18, 0.38), TEAM[t].main, 0, 0.09); for (const s of [-1, 1]) { const b = part(tur, barrel(0.55, 0.035), '#3a3d42', s * 0.1, 0.16, 0.05); b.rotation.x = -0.65; } return { g, tur }; },
   factory(t) { const g = new THREE.Group(); part(g, B(2.1, 0.7, 1.7), '#9aa0a8', 0, 0.35); for (const i of [-1, 0, 1]) { const r = part(g, B(0.66, 0.22, 1.7), i ? TEAM[t].dark : '#7d848c', i * 0.7, 0.81); r.rotation.z = 0.35; }
@@ -879,6 +881,32 @@ function fire(u, t, w = null) {
   u.cd = u.def.cd * (0.8 + rnd() * 0.4) * (u.starved ? 2 : 1) * (su && u.sup <= 0 ? 2.5 : 1); // ohne Treibstoff/Nachschub seltener
 }
 
+// Artillerie: Granate auf einen Punkt; Splitter treffen jede Einheit und jedes Gebäude im Umkreis, auch eigene
+function fireArty(u, x, z) {
+  const sp = SHOT.arty, from = u.pos.clone().setY(u.pos.y + 0.5), dist = Math.hypot(x - u.pos.x, z - u.pos.z), sc = 0.35 + dist * 0.045, a = rnd() * 6.283, r = Math.sqrt(rnd()) * sc;
+  const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, pt = { pos: new THREE.Vector3(px, surfAt(px, pz), pz), alive: true, def: { dom: 'ground', r: 0.1 } };
+  if (allied(u.team, 'blue') || u.visNow || demo) sfxShot(u); u.firedAt = performance.now(); u.shotT = simTime;
+  const dx = px - u.pos.x, dz = pz - u.pos.z, l = Math.hypot(dx, dz) || 1, dir = new THREE.Vector3(dx / l, 0, dz / l), vis = allied(u.team, 'blue') || visibleAt(from);
+  const m = new THREE.Mesh(shotGeo('arty'), shotMat(sp.color)); m.position.copy(from); m.visible = false; scene.add(m);
+  shots.push({ m, from, dir, team: u.team, t: 0, delay: 0, started: false, vis, dur: Math.max(0.8, dist / sp.speed), arc: sp.arc * Math.min(1, 0.4 + dist / 24), off: new THREE.Vector3(), sp, target: pt, dmg: 0, trailT: 0, splash: { key: 'arty', per: u.def.dmg * DMG_SCALE, r: sp.splash, ff: true } });
+  const su = SUPPLY.arty; if (!demo) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot); }
+  u.cd = u.def.cd * (0.9 + rnd() * 0.2) * (u.starved ? 2 : 1) * (u.sup <= 0 ? 2.5 : 1);
+}
+// Artillerie-Zielwahl: Bombardierungspunkt > befohlenes Ziel > nächster sichtbarer Feind (nie nahe eigener Truppen)
+function artyStep(u, foes) {
+  const d = u.def; u.artyAim = null; if (u.built < 1 || u.off || u.upTo) return;
+  let tx = null, tz = null, auto = false;
+  if (u.bomb) { tx = u.bomb.x; tz = u.bomb.z; }
+  else if (u.attack && u.attack.alive && seenBy(u, u.attack)) { tx = u.attack.pos.x; tz = u.attack.pos.z; }
+  else { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f); if (dd >= d.minRange && dd <= d.range && dd < bd) { bd = dd; tx = f.pos.x; tz = f.pos.z; } } auto = tx !== null; }
+  if (tx === null) return;
+  const dist = Math.hypot(tx - u.pos.x, tz - u.pos.z); u.artyAim = { x: tx, z: tz };
+  if (u.moving || dist > d.range || dist < d.minRange || u.cd > 0) return;
+  if (auto && units.some(o => o.alive && o !== u && allied(o.team, u.team) && o.def.dom !== 'air' && o.state !== 'cargo' && Math.hypot(o.pos.x - tx, o.pos.z - tz) < SHOT.arty.splash + o.def.r + 0.5)) return;
+  fireArty(u, tx, tz);
+  if (u.bomb && u.team === 'blue') marker({ x: tx, z: tz }, '#ff5a4a');
+}
+
 function updateUnits(dt, time, realDt) {
   const factions = new Set(units.map(u => u.team));
   const enemies = new Map([...factions].map(id => [id, units.filter(u => !allied(id, u.team))]));
@@ -909,14 +937,18 @@ function updateUnits(dt, time, realDt) {
     let tgt = u.attack && canHit(u, u.attack) && seenBy(u, u.attack) && hd(u, u.attack) <= effRange(u, u.attack) ? u.attack : null;
     if (!tgt && d.range > 0) { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f); if (dd <= effRange(u, f) && dd < bd) { bd = dd; tgt = f; } } }
     if (u.attack && stowed(u.attack)) u.attack = null;
-    if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo && !u.off) fire(u, tgt);
+    if (d.arty) artyStep(u, foes); else if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo && !u.off) fire(u, tgt);
     if (d.aux && u.built >= 1 && !u.off && (u.cd2 = (u.cd2 ?? 0) - dt) <= 0) { // Zweitwaffe (Flak am Hauptquartier)
       let best = null, bd = d.aux.range + 1e-3; for (const f of foes) if (f.alive && !stowed(f) && d.aux.hits.includes(f.def.dom) && seenBy(u, f)) { const dd = hd(u, f); if (dd < bd) { bd = dd; best = f; } }
       u.auxTgt = best; if (best) fire(u, best, d.aux); }
     if (u.tur2) { const t2 = u.auxTgt && u.auxTgt.alive ? u.auxTgt : null, want = t2 ? Math.atan2(t2.pos.x - u.pos.x, t2.pos.z - u.pos.z) - u.heading : u.tur2.rotation.y + dt * 0.4; u.tur2.rotation.y += angDiff(u.tur2.rotation.y, want) * Math.min(1, dt * 8); }
-    if (u.tur) { const want = tgt ? Math.atan2(tgt.pos.x - u.pos.x, tgt.pos.z - u.pos.z) - u.heading : 0; u.tur.rotation.y += angDiff(u.tur.rotation.y, want) * Math.min(1, dt * 6); }
+    if (u.tur) { const ap = d.arty ? u.artyAim : tgt && tgt.pos, want = ap ? Math.atan2(ap.x - u.pos.x, ap.z - u.pos.z) - u.heading : 0; u.tur.rotation.y += angDiff(u.tur.rotation.y, want) * Math.min(1, dt * 6); }
     if (updateAircraft(u, dt, foes, ownHq, enemyHq, demo)) continue;
     if (!d.speed) continue;
+    if (d.arty && u.bomb) {
+      if (Math.hypot(u.bomb.x - u.pos.x, u.bomb.z - u.pos.z) <= d.range * 0.95) { if (u.bomb.go) { u.path = null; u.bomb.go = false; } }
+      else if (u.repath <= 0 && !(u.path && u.path.length)) { u.path = findPath(u, u.bomb.x, u.bomb.z); u.repath = 3; u.bomb.go = true; }
+    }
     if (u.attack) {
       if (hd(u, u.attack) <= d.range * 0.85) u.path = null;
       else if (u.repath <= 0) { u.path = findPath(u, u.attack.pos.x, u.attack.pos.z); u.repath = 1.2; }
@@ -969,8 +1001,10 @@ function updateUnits(dt, time, realDt) {
     if (s.t >= 1) { scene.remove(s.m); s.done = true;
       const onWater = s.target.def.dom === 'sea';
       // Sprenggranate: Splitter treffen alle Gegner im Umkreis des Einschlags (halber Schaden), auch bei Fehlschuss
-      if (s.splash && !demo) { for (const v of units) if (v.alive && v !== (s.dmg ? s.target : null) && !v.def.building && v.def.dom !== 'air' && !stowed(v) && !allied(v.team, s.team) && Math.hypot(v.pos.x - to.x, v.pos.z - to.z) < s.splash.r) {
-        v.lastBy = s.team; v.hp -= s.splash.per * (MULT[s.splash.key]?.[v.type] ?? 1) * 0.5; v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
+      if (s.splash && !demo) { const ff = s.splash.ff; for (const v of units) if (v.alive && v !== (s.dmg ? s.target : null) && (ff || !v.def.building) && v.def.dom !== 'air' && v.state !== 'cargo' && !stowed(v) && (ff || !allied(v.team, s.team))) {
+        const dd = Math.hypot(v.pos.x - to.x, v.pos.z - to.z); if (dd >= s.splash.r + (ff && v.def.building ? v.def.r : 0)) continue;
+        v.lastBy = s.team; v.hp -= s.splash.per * (MULT[s.splash.key]?.[v.type] ?? 1) * (ff ? Math.max(0.25, 1 - dd / s.splash.r * 0.75) : 0.5); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); }
+        if (ff && s.m.visible) { boom(to, s.sp.boom, false); sfxHit(to, true); } }
       if (!s.dmg) { if (s.m.visible && s.target.alive) impactFx(s.sp, to, onWater); continue; }
       if (s.target.alive) { if (!(demo && s.target.def.building)) { s.target.lastBy = s.team; s.target.hp -= s.dmg; s.target.hitAt = simTime; updateMembers(s.target); } if (visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
   }
@@ -1083,7 +1117,7 @@ const seenBy = (u, f) => demo ? !(inCover(f) && hd(u, f) > COVER_SIGHT)
 // ---------- Mission: Bohrtürme, Öl, Nachschub, Wellen ----------
 function freeSpot(x, z, type, maxR = 20, fallback = true) { const u = { type, def: TYPES[type] }, gap = u.def.dom === 'sea' ? 3 : 0.9; return findTile(x, z, k => tileOk(u, k) && !units.some(o => o.def.dom === u.def.dom && Math.hypot(o.pos.x - tc(k % N), o.pos.z - tc((k / N) | 0)) < Math.max(gap, o.def.r + 0.5)), maxR, fallback); }
 // ---------- Gebäude und Produktion ----------
-let placing = null, rallyPlacing = null, cmdFor = null;
+let placing = null, rallyPlacing = null, bombPlacing = false, cmdFor = null;
 const nearSea = (x, z) => { for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) { const k = tileAt(x + di, z + dj); if (k >= 0 && TH[k] < 0 && WD[k] >= 2) return true; } return false; };
 function canPlace(team, type, x, z, bases) {
   const k = tileAt(x, z); if (k < 0 || TH[k] <= 0 || WALL[k]) return 'Nur auf festem Boden';
@@ -1395,6 +1429,7 @@ function renderCmd(force) {
     if (one) { const d = one.def; $('cmdName').textContent = d.name; btns.push(`<div class="uinfo">${d.info}<br>Schaden ${d.dmg} · Reichweite ${d.range}${d.building ? (one.built < 1 ? ` · im Bau ${Math.floor(one.built * 100)} %` : '') : ` · Tempo ${d.speed}`} · Sicht ${SIGHT[one.type] || 6} ${one.def.fuel ? ` · Tank ${Math.ceil(one.fuel)} / ${one.def.fuel} s` : ''}${SUPPLY[one.type] ? ` · Nachschub ${Math.round(one.sup / SUPPLY[one.type].sup * 100)} %` : ''} · Unterhalt ${UPKEEP[one.type] || 0} Öl/s${one.starved ? ' · <b class="bad">ohne Treibstoff</b>' : ''}${one.off ? ' · <b class="bad">abgeschaltet</b>' : ''}${d.veh ? ' · kommt nicht durch Wald' : ''}${one.type === 'soldier' ? ' · im Wald getarnt, schwerer zu treffen' : ''}</div>`); }
     else { const c = {}; for (const u of sel) c[u.type] = (c[u.type] || 0) + 1; $('cmdName').textContent = `${sel.length} Einheiten`;
       for (const [t, n] of Object.entries(c)) btns.push(`<button class="chip" data-only="${t}" aria-label="Nur ${TYPES[t].name} auswählen"><img src="${thumb(t)}" alt="">${n}× ${TYPES[t].name}</button>`); }
+    if (sel.some(u => u.def.arty)) btns.push(bombPlacing ? '<button data-bomb="1" aria-pressed="true">Abbrechen<small>Ziel antippen oder hier tippen</small></button>' : '<button data-bomb="1">Bombardieren<small>Ziel auf erkundeter Karte markieren</small></button>');
     if (!(one && one.def.building)) btns.push('<button data-stop="1">Stopp<small>Befehl abbrechen</small></button>');
     if (one && one.type === 'transport') btns.push('<button data-unload="1">Entladen<small>an der nächsten Küste</small></button>');
     if (sel.some(u => canBoard(u)) && units.some(t => t.alive && t.team === 'blue' && t.type === 'transport')) btns.push('<button data-board="1">Einsteigen<small>nächstes Transportschiff</small></button>');
@@ -1414,7 +1449,7 @@ function renderCmd(force) {
 }
 function updateCmd() {
   const b = cmdFor;
-  if (!placing && !b && selected.size) { let hp = 0, max = 0; for (const u of selected) { hp += Math.max(0, u.hp); max += u.def.hp; } $('cmdState').textContent = selected.size === 1 ? `${Math.ceil(hp)} / ${max} LP${entrenched([...selected][0]) ? ' · verschanzt' : ''}${simTime - ([...selected][0].healing ?? -99) < 0.5 ? ' · heilt' : ''}${[...selected][0].type === 'transport' ? ` · Ladung ${cargoUse([...selected][0])}/${CARGO}` : ''}${[...selected][0].board ? ' · steigt ein' : ''}` : `${Math.round(hp / max * 100)} % LP`;
+  if (!placing && !b && selected.size) { let hp = 0, max = 0; for (const u of selected) { hp += Math.max(0, u.hp); max += u.def.hp; } $('cmdState').textContent = selected.size === 1 ? `${Math.ceil(hp)} / ${max} LP${entrenched([...selected][0]) ? ' · verschanzt' : ''}${simTime - ([...selected][0].healing ?? -99) < 0.5 ? ' · heilt' : ''}${[...selected][0].type === 'transport' ? ` · Ladung ${cargoUse([...selected][0])}/${CARGO}` : ''}${[...selected][0].board ? ' · steigt ein' : ''}${[...selected][0].bomb ? ' · bombardiert' : ''}` : `${Math.round(hp / max * 100)} % LP`;
     if (selected.size === 1) { const u = [...selected][0]; if (u.upTo) $('cmdState').textContent = `Ausbau ${Math.floor(u.upT / TYPES[u.upTo].bt * 100)} %`; for (const btn of $('cmdBtns').querySelectorAll('button[data-up]')) btn.disabled = !!u.upTo || u.built < 1 || eco.oil < TYPES[btn.dataset.up].cost; }
     const ub = $('cmdBtns').querySelector('[data-unload]'); if (ub) ub.disabled = ![...selected].some(t => t.type === 'transport' && cargoOf(t).length); return; }
   if (placing || !b) { $('cmdState').textContent = placing ? 'Bauplatz antippen' : ''; return; }
@@ -1436,7 +1471,8 @@ $('cmdBtns').addEventListener('click', e => {
   if (btn.dataset.dismiss) { let r = 0, n = 0; for (const u of [...selected]) { if (u.team !== 'blue' || u.def.building) continue; if (u.type === 'transport' && cargoOf(u).length) { toast('Erst entladen', 'error'); continue; } r += refundOf(u); kill(u, true); n++; } eco.oil += r; if (n) { uiSfx('select'); toast(`${n} Einheiten entlassen, +${r} Öl`); } clearSel(); updateUi(); renderCmd(true); return; }
   if (btn.dataset.toggle) { const b = cmdFor || [...selected][0]; if (b) { b.off = !b.off; if (b.off) b.starved = false; toast(`${b.def.name} ${b.off ? 'abgeschaltet' : 'eingeschaltet'}`); uiSfx('select'); } renderCmd(true); return; }
   if (btn.dataset.demolish) { const b = cmdFor || [...selected][0]; if (b && b.type !== 'hq') { const r = refundOf(b); eco.oil += r; kill(b, true); toast(`${b.def.name} abgerissen, +${r} Öl`); uiSfx('place'); } clearSel(); updateUi(); renderCmd(true); return; }
-  if (btn.dataset.stop) { for (const u of selected) { u.path = null; u.attack = null; u.wps = []; if (u.def.dom === 'air') { u.anchor.set(u.pos.x, 0, u.pos.z); u.anchorUnit = null; } } uiSfx('move'); return; }
+  if (btn.dataset.bomb) { bombPlacing = !bombPlacing; if (bombPlacing) toast('Bombardierung: Ziel auf der erkundeten Karte antippen – Splitter treffen auch eigene Truppen'); renderCmd(true); return; }
+  if (btn.dataset.stop) { for (const u of selected) { u.path = null; u.attack = null; u.bomb = null; u.wps = []; if (u.def.dom === 'air') { u.anchor.set(u.pos.x, 0, u.pos.z); u.anchorUnit = null; } } uiSfx('move'); return; }
   if (btn.dataset.q && cmdFor) enqueueOrWait(cmdFor, btn.dataset.q);
   if (btn.dataset.b) startPlace(btn.dataset.b);
   updateCmd();
@@ -2189,9 +2225,17 @@ function pickUnit(cx, cy) {
   for (const u of units) { if (!u.visNow || stowed(u)) continue; const iconMode = iconFor(u); const [sx, sy] = toScreen(tmp.copy(u.pos).setY(u.pos.y + (iconMode ? u.def.top : 0.2))); const d = Math.hypot(sx - cx, sy - (iconMode ? cy + 8 : cy)) / (1 + u.def.r * 0.4); if (d < bd) { bd = d; best = u; } }
   return best;
 }
-function clearSel() { rallyPlacing = null; for (const u of [...selected]) setSelected(u, false); }
+function clearSel() { rallyPlacing = null; bombPlacing = false; for (const u of [...selected]) setSelected(u, false); }
 // Tippen: eigene Einheit wählt nur diese aus, Leere hebt die Auswahl auf
+function bombAt(cx, cy) {
+  const p = groundHit(cx, cy); if (!p) return;
+  const k = tileAt(p.x, p.z); if (k < 0 || !explored[k]) return toast('Dieses Gelände ist noch nicht erkundet', 'error');
+  const list = [...selected].filter(u => u.def.arty && u.team === 'blue'); bombPlacing = false;
+  for (const u of list) { u.bomb = { x: p.x, z: p.z }; u.attack = null; u.board = null; u.path = null; u.repath = 0; }
+  marker(p, '#ff5a4a'); uiSfx('attack'); renderCmd(true); updateCmd();
+}
 function tap(cx, cy, mouse) {
+  if (bombPlacing) return bombAt(cx, cy);
   const grp = pickGroup(cx, cy); if (grp) return selectGroup(grp, false);
   const u = pickUnit(cx, cy);
   if (placing) return placeAt(cx, cy);
@@ -2211,10 +2255,10 @@ function order(cx, cy, queue = false) {
   if (!selected.size) return false;
   const best = pickUnit(cx, cy);
   if (best && best.team === 'blue' && best.type === 'transport') { const n = boardOrder([...selected].filter(u => u !== best), best); if (n) { marker(best.pos, '#7cdc5a'); uiSfx('move'); toast(`${n} Einheiten steigen ein`); return true; } }
-  if (best && !allied(best.team, 'blue')) { for (const s of selected) if (s.def.range > 0 && canHit(s, best)) { s.attack = best; s.path = null; s.repath = 0; } marker(best.pos, '#ff5a4a'); uiSfx('attack'); return true; }
+  if (best && !allied(best.team, 'blue')) { for (const s of selected) if (s.def.range > 0 && canHit(s, best)) { s.attack = best; s.bomb = null; s.path = null; s.repath = 0; } marker(best.pos, '#ff5a4a'); uiSfx('attack'); return true; }
   const p = groundHit(cx, cy); if (!p) return false;
   const list = [...selected].filter(u => u.def.dom !== 'air' && u.def.speed), goals = goalTiles(list, p.x, p.z), oid = ++orderSeq;
-  for (const u of list) u.orderId = oid;
+  for (const u of list) { u.orderId = oid; u.bomb = null; }
   for (const u of list) {
     const gt = goals.get(u); if (!gt) continue;
     if (queue && !u.attack && u.path && u.path.length) { const last = u.path[u.path.length - 1]; u.path = u.path.concat(findPath(u, gt[0], gt[1], last.x, last.y) || []); }
@@ -2244,6 +2288,7 @@ function handleTap(x, y, mouse, shift) {
     const grp = pickGroup(x, y); if (grp) { lastClick = null; return selectGroup(grp, shift); }
     const u = pickUnit(x, y);
     if (placing) return placeAt(x, y);
+    if (bombPlacing) return bombAt(x, y);
     if (u && u.team === 'blue' && !u.def.building && lastClick && lastClick.u && lastClick.u.type === u.type && now - lastClick.t < 400) {
       lastClick = null; return selectType(u, shift);
     }
@@ -2367,7 +2412,7 @@ function sfxShot(u) {
   if (!audio.ctx || !audio.on) return; const sp0 = spatial(u.pos); if (!sp0) return;
   const v = sp0.vol, sp = sp0, j = () => Math.random() * 0.012;
   switch (u.type) {
-    case 'tank': case 'cannon': case 'hq': if (!canPlay(u.type, 0.06)) return; // Kanone: Knall, Druckwelle, tiefer Wumms, Nachgrollen
+    case 'tank': case 'cannon': case 'hq': case 'arty': if (!canPlay(u.type, u.type === 'arty' ? 0.3 : 0.06)) return; // Kanone: Knall, Druckwelle, tiefer Wumms, Nachgrollen
       crack(sp, 0.45 * v); noiseBurst(sp, 0.6 * v, 'lowpass', 3200, 180, 0.55); thump(sp, 0.85 * v, 88, 30, 0.4); noiseBurst(sp, 0.14 * v, 'lowpass', 420, 70, 1.3, 0.05); break;
     case 'soldier': if (!canPlay('soldier', 0.05)) return; // Gewehre des Trupps, leicht versetzt
       for (const dl of [0, 0.07 + Math.random() * 0.05, 0.17 + Math.random() * 0.08]) { crack(sp, 0.2 * v, dl); noiseBurst(sp, 0.16 * v, 'bandpass', 2000, 650, 0.09, dl, 1.2); thump(sp, 0.12 * v, 180, 70, 0.05, 'sine', dl); } break;
