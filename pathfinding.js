@@ -6,7 +6,7 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
     const { TH, WALL, BLOCK, FOREST, WRECK } = getMap();
     if (k < 0) return false;
     if (u.def.dom === 'ground') return TH[k] > 0 && !WALL[k] && !BLOCK[k] && !(FOREST[k] && u.def.veh) && !(WRECK && WRECK[k] && u.def.veh); // Fahrzeugwracks versperren Fahrzeugen den Weg
-    if (u.def.dom === 'sea') return TH[k] < 0 && getMap().WD[k] >= (u.type === 'carrier' ? 3 : 2);
+    if (u.def.dom === 'sea') return TH[k] < 0 && getMap().WD[k] >= (u.type === 'carrier' ? 3 : 2) && !(WRECK && WRECK[k]); // Schiffswracks im Flachen sperren Schiffe
     return true;
   }
   function stepOk(u, a, b) {

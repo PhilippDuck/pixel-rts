@@ -682,16 +682,22 @@ function spawnWreck(u) {
   const g = u.g; g.position.copy(u.pos); scene.add(g); if (u.sandbags) u.sandbags.visible = false;
   const dark = d.dom === 'sea' ? 0.45 : d.dom === 'air' ? 0.25 : u.type === 'soldier' ? 1 : 0.3;
   if (dark !== 1) g.traverse(o => { if (o.isMesh && o.material && o.material.color) o.material.color.multiplyScalar(dark); });
-  const k = tileAt(u.pos.x, u.pos.z), w = { g, type: u.type, t: 0, k, pos: u.pos.clone(), kind: 'tank', fx: 0 };
+  const k = tileAt(u.pos.x, u.pos.z), w = { g, type: u.type, team: u.team, tur: u.tur, t: 0, k, pos: u.pos.clone(), kind: 'tank', fx: 0 };
   if (u.type === 'soldier') {
     w.kind = 'man'; const pool = new THREE.Mesh(poolGeo, new THREE.MeshBasicMaterial({ color: '#6e1010', transparent: true, opacity: 0.85, depthWrite: false })); pool.rotation.x = -Math.PI / 2; pool.position.set(u.pos.x, surfAt(u.pos.x, u.pos.z) + 0.03, u.pos.z); pool.scale.setScalar(0.01); scene.add(pool); w.pool = pool;
-  } else if (d.dom === 'sea') { w.kind = 'ship'; w.shallow = k >= 0 && WD[k] <= 2; w.roll = (Math.random() < 0.5 ? -1 : 1) * (0.3 + Math.random() * 0.3); }
+  } else if (d.dom === 'sea') { w.kind = 'ship'; w.shallow = k >= 0 && WD[k] <= 2; if (w.shallow) { WRECK[k]++; w.blocks = true; } w.roll = (Math.random() < 0.5 ? -1 : 1) * (0.3 + Math.random() * 0.3); }
   else if (d.dom === 'air') {
     if (u.pos.y > surfAt(u.pos.x, u.pos.z) + 0.6 && u.state !== 'parked') { w.kind = 'crash'; const sp = (d.speed || 6) * 0.7; w.vx = Math.sin(u.heading) * sp; w.vz = Math.cos(u.heading) * sp; w.vy = 0; w.spin = (Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * 2); }
     else w.kind = 'burn';
   } else { if (d.veh && k >= 0) { WRECK[k]++; w.blocks = true; } g.rotation.z += (Math.random() - 0.5) * 0.12; if (u.tur) u.tur.rotation.y += (Math.random() - 0.5) * 1.2; }
   wrecks.push(w);
   const tw = wrecks.filter(x => x.blocks); if (tw.length > WRECK_CAP) removeWreck(tw[0]);
+}
+function restoreWreck(d) { // Wrack aus dem Spielstand wieder aufstellen
+  if (!MODELS[d.type] || !TYPES[d.type]) return; const model = MODELS[d.type](d.team), def = TYPES[d.type], gy = surfAt(d.x, d.z);
+  model.g.rotation.y = d.h; const fake = { type: d.type, team: d.team, def, g: model.g, tur: model.tur, pos: new THREE.Vector3(d.x, def.dom === 'air' ? gy : def.dom === 'ground' ? gy : 0, d.z), heading: d.h, state: 'parked', sandbags: null };
+  spawnWreck(fake); const w = wrecks[wrecks.length - 1]; if (!w) return; w.t = d.t || 0; if (d.roll != null) w.roll = d.roll; if (w.tur) w.tur.rotation.y = d.tur || 0;
+  w.g.rotation.set(d.rot[0], d.rot[1], d.rot[2]); w.g.position.y = d.y; w.hidden = false;
 }
 function removeWreck(w) { scene.remove(w.g); if (w.pool) { scene.remove(w.pool); w.pool.material.dispose(); } if (w.blocks && w.k >= 0) WRECK[w.k] = Math.max(0, WRECK[w.k] - 1); w.done = true; }
 const jit = () => (Math.random() - 0.5) * 0.3, fp = new THREE.Vector3();
@@ -2235,6 +2241,7 @@ function snapshot() {
   return {
     v: 2, startCount: mapInfo.startCount, roster: Object.values(players), at: Date.now(), opts: { ...mapOpts }, mapName: `${MAP_NAMES[mapInfo.type]} · ${W}×${D}`, blue: mapInfo.blue, red: mapInfo.red, groundLink: mapInfo.groundLink,
     eco: { oil: eco.oil, income: eco.income }, terrain: [...terrainEdits], flat: terrainFlat.slice(),
+    wrecks: wrecks.filter(w => w.kind === 'tank' || w.kind === 'burn' || (w.kind === 'ship' && w.shallow)).map(w => ({ type: w.type, team: w.team, kind: w.kind, x: w.pos.x, z: w.pos.z, y: w.g.position.y, h: w.g.rotation.y, rot: [w.g.rotation.x, w.g.rotation.y, w.g.rotation.z], tur: w.tur ? w.tur.rotation.y : 0, t: w.t, roll: w.roll })),
     orders: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id,c.saveOrders(idx)])),
     controllers: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id, {...c.state}])),
     simTime, sighted: [...sightedGroups], explored: explored.slice(),
@@ -2253,6 +2260,7 @@ async function continueGame() {
   const s = await store.get('save'); if (!s) return;
   demo = false; mode = 'game'; Object.assign(mapOpts, s.opts); generateWorld(s.startCount);
   if (s.terrain && s.terrain.length || s.flat && s.flat.length) { for (const [k, h] of s.terrain || []) { TH[k] = h; terrainEdits.set(k, h); } terrainFlat.push(...(s.flat || [])); buildVH(); buildWorld(); }
+  for (const d of s.wrecks || []) restoreWreck(d);
   Object.assign(mapInfo, { blue: s.blue, red: s.red, groundLink: s.groundLink });
   Object.assign(eco, s.eco, { over: false }); simTime = s.simTime; placing = null;
   const roster = s.roster || defaultRoster().map(p => ({...p, site: sites().findIndex(([x,z]) => x === s[p.id][0] && z === s[p.id][1])}));
