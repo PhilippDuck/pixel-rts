@@ -1446,8 +1446,8 @@ function produce(b, type) {
   if (b.rally) { if (def.dom === 'air') { u.anchor.copy(b.rally); u.anchorUnit = null; } else u.path = findPath(u, b.rally.x, b.rally.z); }
   else if (!demo && b.team !== 'blue' && def.dom !== 'air' && type !== 'transport' && !def.pion && rnd() < (econ[b.team] && econ[b.team].income - econ[b.team].need < 1.5 ? 1 : AI_LEVELS[players[b.team].level].capture)) { // Nächsten passenden Bohrturm anlaufen
     const mem = memories[players[b.team].side], bases = [...mem.seen.values()].filter(m => m.type === 'hq' && !allied(m.team, b.team));
-    let best = null, bd = 1e9; for (const d of derricks) if (!!d.water === (def.dom === 'sea') && !allied(b.team, mem.towers.get(d)) && !(d.site >= 0 && d.owner && !allied(d.owner, b.team)) && !bases.some(m => Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 13)) { /* nicht allein unter die Kanone einer Basis */ const dd = Math.hypot(d.pos.x - u.pos.x, d.pos.z - u.pos.z); if (dd < bd) { bd = dd; best = d; } }
-    if (best) u.path = findPath(u, best.pos.x, best.pos.z);
+    let best = null, bd = 1e9; for (const d of derricks) if (mem.towers.has(d) && !!d.water === (def.dom === 'sea') && !allied(b.team, mem.towers.get(d)) && !(d.site >= 0 && mem.towers.get(d)) && !bases.some(m => Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 13)) { /* nicht allein unter die Kanone einer Basis */ const dd = Math.hypot(d.pos.x - u.pos.x, d.pos.z - u.pos.z); if (dd < bd) { bd = dd; best = d; } }
+    if (best) { u.path = findPath(u, best.pos.x, best.pos.z); u.capt = best; }
   }
   return u;
 }
@@ -2215,7 +2215,7 @@ function createController(player, memory, roster) {
       return;
     }
     if (simTime < state.nextScout || AI.scout <= 0) return;
-    const free = units.filter(u => u.team === id && u.alive && !u.op && (u.type === 'plane' || u.type === 'soldier') && u.state !== 'cargo' && !(u.def.dom === 'air' && u.state !== 'fly' && u.state !== 'parked'));
+    const free = units.filter(u => u.team === id && u.alive && !u.op && (u.type === 'plane' || (u.type === 'soldier' && !u.capt)) && u.state !== 'cargo' && !(u.def.dom === 'air' && u.state !== 'fly' && u.state !== 'parked'));
     const s = free.find(u => u.type === 'plane' && u.hp > u.def.hp * 0.7) || free.find(u => u.type === 'soldier'); if (!s) return;
     // Lagebild: Anzahl der Bohrtürme ist bekannt; solange welche unentdeckt sind, wird abwechselnd das Umland (Expansion) und der Gegner erkundet.
     // Bekannte Bohrtürme, deren Besitzer lange nicht geprüft wurde, werden bevorzugt wieder angeschaut.
@@ -2314,11 +2314,15 @@ function createController(player, memory, roster) {
           const sc = age - Math.hypot(x - u.pos.x, z - u.pos.z) * 2 - (enemyHqs.some(m => Math.hypot(m.x - x, m.z - z) < 14) ? 300 : 0) + rnd() * 20; if (sc > bsc) { bsc = sc; bc = [x, z]; } }
         if (bc) { const pth = findPath(u, bc[0], bc[1]); if (reached(pth, bc[0], bc[1], 4)) u.path = pth; } } }
     // Ausbreiten: bekannte freie Bohrtürme an Land besetzen – zu Fuß, sonst mit dem Transportschiff
-    for (const u of mine) if (u.capt && u.def.dom === 'ground' && (!u.capt || allied(id, u.capt.owner))) u.capt = null;
+    for (const u of mine) if (u.capt && u.def.dom === 'ground') {
+      if (allied(id, u.capt.owner)) { u.capt = null; u.captTry = 0; continue; }
+      // Angekommen, aber zu weit weg (Weg endet vor dem Turm, z. B. im Wald): näher ranlaufen, nach 2 Versuchen aufgeben und den Turm 90 s meiden
+      if (!(u.path && u.path.length) && !u.board && u.state !== 'cargo') { if (hd(u, { pos: u.capt.pos }) <= 2.5) u.captTry = 0; else if ((u.captTry = (u.captTry || 0) + 1) <= 2) u.path = findPath(u, u.capt.pos.x, u.capt.pos.z); else { (state.badRig ||= new Map()).set(u.capt, simTime + 90); u.capt = null; u.captTry = 0; } }
+    }
     if (simTime > 25 && simTime > (state.expandT || 0)) { state.expandT = simTime + 15;
       const eh = [...memory.seen.values()].filter(m => m.type === 'hq' && !allied(m.team, id));
       const tmX = threatMap('ground'), foeRig = d => !!memory.towers.get(d) && !allied(id, memory.towers.get(d)), thr = d => threatAt(tmX, d.pos.x, d.pos.z);
-      const free = derricks.filter(d => !d.water && memory.towers.has(d) && (!memory.towers.get(d) || (foeRig(d) && thr(d) < 1)) && !(d.site >= 0 && d.owner && !allied(d.owner, id) && memory.towers.has(d)) && !mine.some(u => u.alive && u.capt === d) && !orders.ops.some(o => o.target.derrick === d) && !eh.some(m => Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 13) && !(memory.towers.get(d) === undefined && guesses.some(([x, z]) => Math.hypot(x - d.pos.x, z - d.pos.z) < 15))).sort((a, b) => (foeRig(a) ? 1 : 0) + thr(a) * 2 + hd({ pos: a.pos }, hq) / 60 - ((foeRig(b) ? 1 : 0) + thr(b) * 2 + hd({ pos: b.pos }, hq) / 60)); // erst freie, dann die am schwächsten verteidigten gegnerischen Bohrtürme
+      const free = derricks.filter(d => !d.water && (state.badRig?.get(d) ?? 0) < simTime && memory.towers.has(d) && (!memory.towers.get(d) || (foeRig(d) && thr(d) < 1)) && !(d.site >= 0 && d.owner && !allied(d.owner, id) && memory.towers.has(d)) && !mine.some(u => u.alive && u.capt === d) && !orders.ops.some(o => o.target.derrick === d) && !eh.some(m => Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 13) && !(memory.towers.get(d) === undefined && guesses.some(([x, z]) => Math.hypot(x - d.pos.x, z - d.pos.z) < 15))).sort((a, b) => (foeRig(a) ? 1 : 0) + thr(a) * 2 + hd({ pos: a.pos }, hq) / 60 - ((foeRig(b) ? 1 : 0) + thr(b) * 2 + hd({ pos: b.pos }, hq) / 60)); // erst freie, dann die am schwächsten verteidigten gegnerischen Bohrtürme
       for (const d of free) {
         const idle = mine.filter(u => u.alive && u.type === 'soldier' && !u.op && !u.scouting && !u.capt && !u.board && u.state !== 'cargo' && !(u.path && u.path.length));
         if (idle.length < 2) break; idle.sort((a, b) => hd(a, { pos: d.pos }) - hd(b, { pos: d.pos }));
@@ -2439,7 +2443,7 @@ function createController(player, memory, roster) {
   const hqSeen = () => { for (const [f, m] of memory.seen) if (m.type === 'hq' && !allied(m.team, id)) return { x: m.x, z: m.z, ref: f }; return null; };
   function chooseStrategy() {
     if (state.hqShelledT !== undefined && simTime - state.hqShelledT < 30 && AI.react >= 0.6) return false; // Hauptquartier unter Beschuss: Kräfte zuerst für die Abwehr behalten
-    const free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !u.def.pion && !['carrier', 'transport'].includes(u.type) && u.state !== 'cargo');
+    const free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !u.capt && !u.def.pion && !['carrier', 'transport'].includes(u.type) && u.state !== 'cargo');
     const keep = free.filter(u => u.type === 'soldier').slice(0, Math.ceil(1 + AI.defense));
     const ships = GL() || units.some(t => t.team === id && t.alive && t.type === 'transport' && !t.op);
     const candidates = free.filter(u => !keep.includes(u) && !u.def.arty && (ships || u.def.dom !== 'ground'));
@@ -2514,7 +2518,7 @@ function createController(player, memory, roster) {
       if (fac && !fac.queue.length && myArty < Math.max(1, AI.arty) && state.oil >= TYPES.arty.cost + 40 && canKeep(id, 'arty')) queueUnit(fac, 'arty'); }
     if (tgt && simTime - strikeAt > (alarm ? 25 : 60) && !orders.ops.some(o => o.plan === 'strike')) {
       const tk = tileAt(tgt.x, tgt.z), wet = tk >= 0 && TH[tk] <= 0;
-      const free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !u.def.arty && !u.def.pion && u.state !== 'cargo' && !['carrier', 'transport'].includes(u.type) && !(u.type === 'soldier'));
+      const free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !u.capt && !u.def.arty && !u.def.pion && u.state !== 'cargo' && !['carrier', 'transport'].includes(u.type) && !(u.type === 'soldier'));
       const airs = free.filter(u => u.def.dom === 'air' && u.hp > u.def.hp * 0.6 && (u.fuel ?? 99) > u.def.fuel * 0.5), tanks = free.filter(u => u.type === 'tank'), seas = free.filter(u => u.def.dom === 'sea' && u.def.range > 0 && !u.resupply);
       let did = false;
       // Jets zuerst: Artillerie und Schiffsgeschütze haben keine Flugabwehr
