@@ -1523,18 +1523,34 @@ function repathThrough(ks) {
   for (const u of units) if (u.alive && u.def.dom === 'ground' && !u.def.building && u.path && u.path.length && u.path.some(p => set.has(tileAt(p.x, p.y)))) { const g = u.path[u.path.length - 1]; u.path = findPath(u, g.x, g.y); }
 }
 function digCanal(k, depth = 2) {
-  if (TH[k] <= 0) { WD[k] = Math.max(WD[k], depth); canalTiles.push([k, depth]); terrainDirty = true; return; }
+  if (TH[k] <= 0) { WD[k] = Math.max(WD[k], depth); canalTiles.push([k, depth]); terrainDirty = true; landVer++; return; }
   TH[k] = -0.5; WD[k] = depth; FOREST[k] = 0; terrainEdits.set(k, TH[k]); canalTiles.push([k, depth]); WRECK[k] = 0;
   for (const u of units) if (u.alive && u.def.dom === 'ground' && !u.def.building && tileAt(u.pos.x, u.pos.z) === k) { const p = findTile(u.pos.x, u.pos.z, n => tileOk(u, n), 4, false); if (p) { u.pos.x = p[0]; u.pos.z = p[1]; u.path = null; } else kill(u); }
   buildVH(); terrainDirty = true; repathThrough([k]);
 }
 // Kanal planen: Mittellinie zwischen zwei Wasserflächen, Breite 1 (Tiefe 2: Zerstörer, Transporter) oder 3 (Tiefe 3: auch Flugzeugträger).
 // Flaches Land wird ausgehoben, zu seichtes Wasser an den Enden ausgebaggert.
+// Offenes Meer für Schiffe: zusammenhängende Wasserfläche mit Tiefe ≥ need und genug Größe (kein Tümpel); neu berechnet nach Geländeänderung
+const seaComps = {};
+function bigSea(k, need) {
+  let c = seaComps[need];
+  if (!c || c.ver !== landVer || c.comp.length !== N * N) { const comp = new Int32Array(N * N).fill(-1), size = []; let id = 0;
+    for (let s0 = 0; s0 < N * N; s0++) { if (comp[s0] >= 0 || TH[s0] > 0 || WD[s0] < need) continue; const q = [s0]; comp[s0] = id;
+      for (let h = 0; h < q.length; h++) { const cc = q[h], i = cc % N, j = (cc / N) | 0; for (const [di, dj] of N4) { if (!inMap(i + di, j + dj)) continue; const n = cc + dj * N + di; if (comp[n] < 0 && TH[n] <= 0 && WD[n] >= need) { comp[n] = id; q.push(n); } } }
+      size.push(q.length); id++; }
+    c = seaComps[need] = { ver: landVer, comp, size }; }
+  return c.comp[k] >= 0 && c.size[c.comp[k]] >= 30;
+}
 function planCanal(a, b, w = 1) {
   const ai = a % N, aj = (a / N) | 0, bi = b % N, bj = (b / N) | 0, n = Math.max(Math.abs(bi - ai), Math.abs(bj - aj)), line = [];
   for (let s = 0; s <= n; s++) { const k = Math.round(aj + (bj - aj) * s / (n || 1)) * N + Math.round(ai + (bi - ai) * s / (n || 1)); if (!line.includes(k)) line.push(k); }
   const land = line.filter(k => TH[k] > 0);
-  if (!land.length) return { err: 'Hier ist schon Wasser' };
+  if (!land.length) { // nur Wasser: zu flache Stellen ausbaggern (z. B. die Enden eines vorhandenen Kanals)
+    const need0 = w >= 3 ? 3 : 2, half0 = (w - 1) / 2, horiz0 = Math.abs(bi - ai) >= Math.abs(bj - aj), perp0 = horiz0 ? [0, 1] : [1, 0], out0 = new Map();
+    for (const k of line) for (let o = -half0; o <= half0; o++) { const i = k % N + perp0[0] * o, j = ((k / N) | 0) + perp0[1] * o; if (!inMap(i, j)) continue; const t = j * N + i; if (TH[t] <= 0 && WD[t] < need0) out0.set(t, o); }
+    if (!out0.size) return { err: 'Hier ist das Wasser schon tief genug' };
+    return { tiles: [...out0.keys()], lanes: out0, land: 0, w, need: need0, half: half0, perp: perp0, mid: tileXZ(line[Math.floor(line.length / 2)]) };
+  }
   if (land.length > PION.canalMax) return { err: `Kanal zu lang (höchstens ${PION.canalMax} Felder Land)` };
   const need = w >= 3 ? 3 : 2, half = (w - 1) / 2, horiz = Math.abs(bi - ai) >= Math.abs(bj - aj), perp = horiz ? [0, 1] : [1, 0], si = Math.sign(bi - ai), sj = Math.sign(bj - aj);
   const out = new Map(); // Feld → Spur (Versatz zur Mittellinie)
@@ -1544,7 +1560,7 @@ function planCanal(a, b, w = 1) {
   // an beiden Enden jede Spur bis zu ausreichend tiefem Wasser verlängern
   for (const [k0, di, dj] of [[land[0], -si, -sj], [land[land.length - 1], si, sj]]) for (let o = -half; o <= half; o++) {
     let i = k0 % N + perp[0] * o, j = ((k0 / N) | 0) + perp[1] * o, ok = false;
-    for (let t = 0; t < 5; t++) { i += di; j += dj; if (!inMap(i, j)) break; const k = j * N + i; if (TH[k] <= 0 && WD[k] >= need) { ok = true; break; } if (TH[k] > 0 && !canalOk(k)) break; out.set(k, o); }
+    for (let t = 0; t < 12; t++) { i += di; j += dj; if (!inMap(i, j)) break; const k = j * N + i; if (TH[k] <= 0 && WD[k] >= need && bigSea(k, need)) { ok = true; break; } if (TH[k] > 0 && !canalOk(k)) break; out.set(k, o); }
     if (!ok) return { err: w >= 3 ? 'Zu wenig tiefes Wasser für einen breiten Kanal' : 'Ein Kanal muss zwei Wasserflächen verbinden' }; }
   const tiles = [...out.keys()], landN = tiles.filter(k => TH[k] > 0).length, mid = line[Math.floor((first + last) / 2)];
   return { tiles, lanes: out, land: landN, w, need, half, perp, mid: tileXZ(mid) };
@@ -2842,7 +2858,7 @@ let pionPrev = null;
 function canalPending() {
   const pd = pionMode.pending, pl = planCanal(pd.a, pd.b, pd.w);
   if (pl.err) { toast(pl.err, 'error'); if (pd.w > 1) { pd.w = 1; return canalPending(); } return false; }
-  Object.assign(pd, { plan: pl, cost: pl.tiles.length * PION.canalCost, mid: pl.mid, midY: 0.2, text: `Kanal, Breite ${pl.w}: ${pl.land} Felder Land${pl.tiles.length > pl.land ? `, ${pl.tiles.length - pl.land} ausbaggern` : ''} · ${pl.w >= 3 ? 'auch für Flugzeugträger' : 'für Zerstörer und Transporter'}` });
+  Object.assign(pd, { plan: pl, cost: pl.tiles.length * PION.canalCost, mid: pl.mid, midY: 0.2, text: `${pl.land ? 'Kanal' : 'Flachwasser ausbaggern'}, Breite ${pl.w}: ${pl.land ? `${pl.land} Felder Land` : `${pl.tiles.length} Felder`}${pl.land && pl.tiles.length > pl.land ? `, ${pl.tiles.length - pl.land} ausbaggern` : ''} · ${pl.w >= 3 ? 'auch für Flugzeugträger' : 'für Zerstörer und Transporter'}` });
   pionPreview('canal', pl.tiles, null, true);
   const d = pd.side * (pl.half + 1.4), mk = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 4), new THREE.MeshBasicMaterial({ color: '#ffe14d' })), mx = pl.mid[0] + pl.perp[0] * d, mz = pl.mid[1] + pl.perp[1] * d;
   mk.position.set(mx, surfAt(mx, mz) + 0.5, mz); mk.rotation.x = Math.PI; pionPrev.add(mk); return true;
