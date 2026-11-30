@@ -1040,7 +1040,7 @@ function updateUnits(dt, time, realDt) {
         const dd = Math.hypot(v.pos.x - to.x, v.pos.z - to.z); if (dd >= s.splash.r + (ff && v.def.building ? v.def.r : 0)) continue;
         v.lastBy = s.team; v.hp -= s.splash.per * (MULT[s.splash.key]?.[v.type] ?? 1) * (ff ? Math.max(0.25, 1 - dd / s.splash.r * 0.75) : 0.5); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); }
         if (ff && s.m.visible) { boom(to, s.sp.boom, false); sfxHit(to, true); }
-        if (ff) for (const [cid, c] of Object.entries(controllers)) if (!allied(cid, s.team)) c.noteShell(to.x, to.z);
+        if (ff) for (const [cid, c] of Object.entries(controllers)) if (!allied(cid, s.team)) c.noteShell(to.x, to.z, s.dir.x, s.dir.z);
         if (!demo) damageBridges(to.x, to.z, s.splash.r, s.splash.per * (ff ? 1 : 0.5)); }
       if (!s.dmg) { if (s.m.visible && s.target.alive) impactFx(s.sp, to, onWater); continue; }
       if (s.target.alive) { if (!(demo && s.target.def.building)) { s.target.lastBy = s.team; s.target.hp -= s.dmg; s.target.hitAt = simTime; updateMembers(s.target); } if (visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
@@ -2333,6 +2333,7 @@ function createController(player, memory, roster) {
   }
   const hqSeen = () => { for (const [f, m] of memory.seen) if (m.type === 'hq' && !allied(m.team, id)) return { x: m.x, z: m.z, ref: f }; return null; };
   function chooseStrategy() {
+    if (state.hqShelledT !== undefined && simTime - state.hqShelledT < 30 && AI.react >= 0.6) return false; // Hauptquartier unter Beschuss: Kräfte zuerst für die Abwehr behalten
     const free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !u.def.pion && !['carrier', 'transport'].includes(u.type) && u.state !== 'cargo');
     const keep = free.filter(u => u.type === 'soldier').slice(0, Math.ceil(1 + AI.defense));
     const ships = GL() || units.some(t => t.team === id && t.alive && t.type === 'transport' && !t.op);
@@ -2368,20 +2369,23 @@ function createController(player, memory, roster) {
   }
   // ---- Abwehr gegnerischer Artillerie: Einschläge erkennen, ausweichen, aufklären, zurückschlagen ----
   const shells = []; let spotter = null, spotUntil = 0, strikeAt = -99;
-  function noteShell(x, z) {
+  function noteShell(x, z, dx = 0, dz = 0) { // dx, dz: Flugrichtung der Granate – daraus schließt die KI auf die Richtung des Schützen (nicht auf seinen Ort)
     if (!units.some(u => u.team === id && u.alive && Math.hypot(u.pos.x - x, u.pos.z - z) < 10)) return;
-    shells.push({ x, z, t: simTime }); if (shells.length > 12) shells.shift(); state.shelledT = simTime;
+    const hq = units.find(u => u.team === id && u.type === 'hq' && u.alive); if (hq && Math.hypot(hq.pos.x - x, hq.pos.z - z) < 14) state.hqShelledT = simTime; // Alarm: das Hauptquartier wird beschossen
+    shells.push({ x, z, dx, dz, t: simTime }); if (shells.length > 12) shells.shift(); state.shelledT = simTime;
   }
   function artyEstimate(hq) {
     const rec = shells.filter(sh => simTime - sh.t < 30); if (rec.length < 2) return null;
     const c = rec.reduce((a, sh) => (a.x += sh.x / rec.length, a.z += sh.z / rec.length, a), { x: 0, z: 0 });
     const g = [...memory.seen.values()].find(m => m.type === 'hq' && !allied(m.team, id)) || { x: guesses[0][0], z: guesses[0][1] };
+    const mx = rec.reduce((a, sh) => a + (sh.dx || 0), 0), mz = rec.reduce((a, sh) => a + (sh.dz || 0), 0), ml = Math.hypot(mx, mz);
+    if (ml > rec.length * 0.6) { const r = 17; return { x: c.x - mx / ml * r, z: c.z - mz / ml * r }; } // gleichmäßige Flugrichtung: Schütze liegt entgegen, etwa 17 Felder entfernt
     const dx = g.x - c.x, dz = g.z - c.z, d = Math.hypot(dx, dz) || 1, r = Math.min(TYPES.arty.range * 0.75, d * 0.6);
     return { x: c.x + dx / d * r, z: c.z + dz / d * r };
   }
   function artyReact(hq) {
     if (AI.react <= 0) return;
-    const recent = shells.filter(sh => simTime - sh.t < 12), knownArty = [...memory.seen].filter(([, m]) => m.type === 'arty' && simTime - m.t < 60);
+    const recent = shells.filter(sh => simTime - sh.t < 12), knownArty = [...memory.seen].filter(([, m]) => (m.type === 'arty' || m.type === 'cruiser') && simTime - m.t < 60);
     // 1) Ausweichen: Truppen im Einschlagbereich verlassen ihn, statt stehen zu bleiben
     for (const u of units) if (u.team === id && u.alive && !u.def.building && u.def.dom === 'ground' && u.state !== 'cargo' && !u.board && simTime > (u.dodgeT || 0)) {
       const sh = recent.find(q => Math.hypot(u.pos.x - q.x, u.pos.z - q.z) < 4.5); if (!sh) continue;
@@ -2396,12 +2400,31 @@ function createController(player, memory, roster) {
       const j = units.find(u => u.team === id && u.alive && u.type === 'plane' && !u.op && !u.scouting && u.hp > u.def.hp * 0.6 && (u.fuel ?? 99) > u.def.fuel * 0.6 && (u.state === 'parked' || u.state === 'fly'));
       if (j) { if (j.state === 'parked') startTakeoff(j); j.scouting = true; j.attack = null; j.anchorUnit = null; j.wps = []; j.anchor.set(est.x, 0, est.z); spotter = j; spotUntil = simTime + 40; }
     }
+    const alarm = state.hqShelledT !== undefined && simTime - state.hqShelledT < 45;
     // 3) Gegenschlag: gegen sichtbare Artillerie, sonst gegen das vermutete Gebiet (nur Schwer und höher)
-    const tgt = foe ? { x: foe[1].x, z: foe[1].z, ref: foe[0], value: 90, type: 'arty' } : (est && AI.react >= 1 && memory.seen.size ? { x: est.x, z: est.z, value: 60, type: 'guess' } : null);
-    if (tgt && simTime - strikeAt > 60 && !orders.ops.some(o => o.plan === 'strike')) {
+    const tgt = foe ? { x: foe[1].x, z: foe[1].z, ref: foe[0], value: 90, type: foe[1].type } : (est && AI.react >= 1 && (memory.seen.size || alarm) ? { x: est.x, z: est.z, value: 60, type: 'guess' } : null);
+    // Alarm (Hauptquartier beschossen): Gegenschlag früher, Artillerie als Gegenbatterie nachbauen, keine Fernangriffe, solange die Kräfte gebraucht werden
+    if (alarm) { const fac = units.find(u => u.team === id && u.type === 'factory' && u.alive && u.built >= 1), myArty = units.filter(u => u.team === id && u.alive && u.def.arty).length;
+      if (fac && !fac.queue.length && myArty < Math.max(1, AI.arty) && state.oil >= TYPES.arty.cost + 40 && canKeep(id, 'arty')) queueUnit(fac, 'arty'); }
+    if (tgt && simTime - strikeAt > (alarm ? 25 : 60) && !orders.ops.some(o => o.plan === 'strike')) {
+      const tk = tileAt(tgt.x, tgt.z), wet = tk >= 0 && TH[tk] <= 0;
       const free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !u.def.arty && !u.def.pion && u.state !== 'cargo' && !['carrier', 'transport'].includes(u.type) && !(u.type === 'soldier'));
-      const airs = free.filter(u => u.def.dom === 'air' && u.hp > u.def.hp * 0.6 && (u.fuel ?? 99) > u.def.fuel * 0.5), land = free.filter(u => u.type === 'tank').slice(0, 4), force = [...airs.slice(0, 3), ...land];
-      if (force.length >= 2 && launchOp(force, { plan: 'strike', target: tgt, fast: true })) strikeAt = simTime;
+      const airs = free.filter(u => u.def.dom === 'air' && u.hp > u.def.hp * 0.6 && (u.fuel ?? 99) > u.def.fuel * 0.5), tanks = free.filter(u => u.type === 'tank'), seas = free.filter(u => u.def.dom === 'sea' && u.def.range > 0 && !u.resupply);
+      let did = false;
+      // Jets zuerst: Artillerie und Schiffsgeschütze haben keine Flugabwehr
+      if (airs.length >= 2 && launchOp(airs.slice(0, 4), { plan: 'strike', target: tgt, fast: true })) did = true;
+      if (wet) { if (seas.length >= 2 && launchOp(seas.slice(0, 5), { plan: 'strike', target: tgt })) did = true; } // Schütze auf dem Wasser: Kriegsschiffe sammeln sich und fahren geschlossen
+      else if (tanks.length >= (alarm ? 3 : 4)) {
+        // Zangenangriff: Hauptgruppe geradeaus, Flankengruppe von der Seite mit weniger Abwehr; beide sammeln sich vorher (kein Einzelschicken)
+        const hq0 = units.find(u => u.team === id && u.type === 'hq' && u.alive), nMain = Math.ceil(tanks.length * 0.6), main = tanks.slice(0, nMain), flank = tanks.slice(nMain);
+        did = launchOp(main, { plan: 'strike', target: tgt }) || did;
+        if (flank.length >= 2 && hq0) {
+          const hx = hq0.pos.x - tgt.x, hz = hq0.pos.z - tgt.z, hl = Math.hypot(hx, hz) || 1, px = -hz / hl, pz = hx / hl, tmG = threatMap('ground'); let best = null, bt = 1e9;
+          for (const sg of [1, -1]) { const f = findTile(tgt.x + px * sg * 14, tgt.z + pz * sg * 14, k => tileOk(flank[0], k), 5, false); if (f) { const th = threatAt(tmG, f[0], f[1]); if (th < bt) { bt = th; best = f; } } }
+          if (best) launchOp(flank, { plan: 'strike', target: { x: best[0], z: best[1], value: 60, type: 'guess' } });
+        }
+      }
+      if (did) strikeAt = simTime;
     }
     // 4) Gegenfeuer: eigene freie Artillerie beschießt den vermuteten Standort
     for (const a of units) if (a.team === id && a.alive && a.def.arty && !a.op && AI.react >= 1) {
