@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '55';
+export const VERSION = '56';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, transport: 7 };
 
 export const AI_LEVELS = {
@@ -18,12 +18,12 @@ export const colorNames = { blue: 'Blau', red: 'Rot', green: 'Grün', gold: 'Gol
 
 export const TYPES = {
   soldier: { name: 'Infanterie', info: 'Trupp aus 3 Soldaten; stark gegen Flak-Panzer, schwach gegen Panzer', cost: 90, bt: 10, dom: 'ground', hp: 180, speed: 1.0, range: 5, dmg: 15, cd: 0.8, hits: ['ground'], r: 0.42, top: 0.5, icon: ['###', '###', '###'] },
-  tank: { name: 'Panzer', veh: true, info: 'stark gegen Infanterie, schwach gegen Jets', cost: 120, bt: 14, dom: 'ground', hp: 190, speed: 1.6, range: 7, dmg: 35, cd: 2.8, hits: ['ground', 'sea'], r: 0.55, top: 0.6, icon: [' ### ', '#####', '#####', '#####'] },
+  tank: { name: 'Panzer', veh: true, info: 'stark gegen Infanterie, schwach gegen Jets', cost: 120, bt: 14, dom: 'ground', hp: 190, speed: 1.6, range: 7, dmg: 40, cd: 2.8, hits: ['ground', 'sea'], r: 0.55, top: 0.6, icon: [' ### ', '#####', '#####', '#####'] },
   aa: { name: 'Flak-Panzer', veh: true, info: 'stark gegen Jets, schwach gegen Infanterie', cost: 100, bt: 12, dom: 'ground', hp: 120, speed: 1.5, range: 8, dmg: 12, cd: 1.0, hits: ['air', 'ground'], r: 0.55, top: 0.6, icon: ['# # #', ' ### ', '#####', '#####'] },
   destroyer: { name: 'Zerstörer', info: 'Allrounder auf dem Wasser, schwach gegen Jets', cost: 160, bt: 20, dom: 'sea', hp: 300, speed: 1.4, range: 10, dmg: 29, cd: 2.4, hits: ['ground', 'sea', 'air'], r: 1.4, top: 0.8, icon: [' ##### ', '#######', ' ##### '] },
   carrier: { name: 'Flugzeugträger', info: 'baut und startet Jets, selbst wehrlos', cost: 300, bt: 35, dom: 'sea', hp: 500, speed: 0.85, range: 0, dmg: 0, cd: 1, hits: [], r: 2.8, top: 1.1, icon: ['#########', '#########', '#########'] },
   transport: { name: 'Transportschiff', info: 'bringt Truppen und Fahrzeuge übers Wasser: 6 Plätze (Trupp 1, Fahrzeug 2), selbst wehrlos', cost: 140, bt: 16, dom: 'sea', hp: 260, speed: 1.5, range: 0, dmg: 0, cd: 1, hits: [], r: 1.2, top: 0.7, icon: ['  ###  ', '#######', ' ##### '] },
-  plane: { name: 'Jet', info: 'stark gegen Panzer und Schiffe, schwach gegen Flak-Panzer; Tank für etwa 60 s Flug, tankt im Hangar', fuel: 60, cost: 120, bt: 12, dom: 'air', hp: 120, speed: 4.2, range: 6, dmg: 13, cd: 1.0, hits: ['ground', 'sea'], r: 0.6, top: 0.3, icon: ['  #  ', ' ### ', '#####', '  #  '] },
+  plane: { name: 'Jet', info: 'stark gegen Panzer und Schiffe, schwach gegen Flak-Panzer; Tank für etwa 60 s Flug, tankt im Hangar', fuel: 60, cost: 120, bt: 12, dom: 'air', hp: 120, speed: 4.2, range: 6, dmg: 15, cd: 1.0, hits: ['ground', 'sea'], r: 0.6, top: 0.3, icon: ['  #  ', ' ### ', '#####', '  #  '] },
   hq: { name: 'Hauptquartier', info: 'bildet Infanterie aus, baut Gebäude', cost: 0, bt: 1, building: true, dom: 'ground', hp: 600, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.4, top: 2, icon: ['#######', '#     #', '# ### #', '# ### #', '# ### #', '#     #', '#######'] },
   factory: { name: 'Panzerfabrik', info: 'baut Panzer und Flak-Panzer', cost: 200, bt: 20, building: true, dom: 'ground', hp: 450, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.3, top: 1.4, icon: ['#######', '## # ##', '#######', '#######'] },
   outpost: { name: 'Außenposten', info: 'erweitert den Baubereich, bildet Infanterie aus; an fremden Küsten in Reichweite eines eigenen Transportschiffs baubar', cost: 150, bt: 15, building: true, dom: 'ground', hp: 300, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.0, top: 1.6, icon: ['  #  ', ' ### ', '#####', '#####'] },
@@ -56,9 +56,9 @@ export const DMG_SCALE = 0.4;
 
 export const MULT = {
   soldier: { aa: 1.7, soldier: 1, tank: 0.35, destroyer: 0.4, carrier: 0.4, hq: 0.6, factory: 0.6, yard: 0.6, airfield: 0.6, bunker: 0.3, flak: 1.0, outpost: 0.6 },
-  tank: { soldier: 1.8, aa: 1.3, tank: 1, destroyer: 0.8, carrier: 0.8, transport: 0.9, hq: 1.5, factory: 1.5, yard: 1.5, airfield: 1.5, bunker: 1.2, flak: 1.5, outpost: 1.5 },
+  tank: { soldier: 2.4, aa: 1.5, tank: 1, destroyer: 0.8, carrier: 0.8, transport: 0.9, hq: 1.5, factory: 1.5, yard: 1.5, airfield: 1.5, bunker: 1.2, flak: 1.5, outpost: 1.5 },
   aa: { plane: 2.0, soldier: 0.4, tank: 0.4, aa: 0.5, destroyer: 0.3, carrier: 0.3, hq: 0.3, factory: 0.3, yard: 0.3, airfield: 0.3, bunker: 0.2, flak: 0.3, outpost: 0.3 },
-  plane: { tank: 1.8, aa: 0.6, destroyer: 1.7, carrier: 1.6, transport: 1.6, soldier: 0.6, hq: 1.2, factory: 1.2, yard: 1.2, airfield: 1.2, bunker: 1.3, flak: 0.5, outpost: 1.2 },
+  plane: { tank: 2.4, aa: 0.6, destroyer: 2.0, carrier: 1.8, transport: 1.8, soldier: 0.6, hq: 1.2, factory: 1.2, yard: 1.2, airfield: 1.2, bunker: 1.3, flak: 0.5, outpost: 1.2 },
   destroyer: { plane: 1.1, tank: 1.1, soldier: 1.1, aa: 1.1, destroyer: 1, carrier: 1, hq: 1, factory: 1, yard: 1, airfield: 1 },
   bunker: { soldier: 1.8, aa: 1.2, tank: 0.45, destroyer: 0.4, carrier: 0.4 },
   cannon: { tank: 1.8, soldier: 0.7, aa: 1.4, destroyer: 1.2, carrier: 1.2, transport: 1.4 },
