@@ -505,6 +505,15 @@ function buildWorld() {
 
 // ---------- Einheiten-Modelle ----------
 const defaultRoster = () => [{ id: 'blue', side: 1 }, { id: 'red', side: 2, level: mapOpts.ai }];
+// Spielstatistik je Team (für das Ende-Board): Werte in Öl, Verläufe alle 10 s
+let stats = { teams: {}, samples: [], nextT: 0 };
+const stT = id => stats.teams[id] ??= { builtN: 0, builtV: 0, bldN: 0, lostN: 0, lostV: 0, killN: 0, killB: 0, killV: 0, oilIn: 0, upkeep: 0, peak: 0 };
+function sampleStats() {
+  const row = { t: Math.round(simTime) };
+  for (const id of Object.keys(players)) { const mine = units.filter(u => u.alive && u.team === id), army = mine.filter(u => !u.def.building).reduce((a, u) => a + TYPES[u.type].cost, 0);
+    row[id] = { army, inc: Math.round((econ[id]?.income || 0) * 10) / 10, n: mine.filter(u => !u.def.building).length, tw: derricks.filter(d => d.owner === id).length }; stT(id).peak = Math.max(stT(id).peak, army); }
+  stats.samples.push(row);
+}
 let lobby = defaultRoster(), players = {}, memories = {}, controllers = {};
 const allied = (a, b) => !!a && !!b && (a === b || (!demo && players[a] && players[a].side === players[b]?.side));
 const sites = () => [...mapInfo.sites.blue, ...mapInfo.sites.red];
@@ -753,6 +762,7 @@ function kill(u, quiet = false) {
   if (!u.alive) return;
   const observed = !quiet && (allied(u.team, 'blue') || visibleAt(u.pos));
   u.alive = false; setSelected(u, false); scene.remove(u.g); if (!quiet) spawnWreck(u);
+  if (!quiet && !demo && players[u.team]) { const v = TYPES[u.type].cost, l = stT(u.team); l.lostN++; l.lostV += v; if (u.lastBy && players[u.lastBy] && !allied(u.lastBy, u.team)) { const k = stT(u.lastBy); k.killV += v; if (u.def.building) k.killB++; else k.killN++; } }
   if (!u.def.building && !quiet) { if (controllers[u.team]) controllers[u.team].state.lost++; for (const [cid, c] of Object.entries(controllers)) if (cid !== u.team && !allied(cid, u.team)) c.state.kills++; } if (u.def.building) setBlock(u.pos.x, u.pos.z, footprint(u.type), -1); if (observed) { boom(u.pos.clone().setY(u.pos.y + 0.3), u.def.r * 1.3 + 0.4, u.def.dom === 'ground'); sfxBoom(u.pos, u.def.r * 1.3 + 0.4); }
   if (u.type === 'transport') { const lost = cargoOf(u); for (const c of lost) { c.alive = false; setSelected(c, false); scene.remove(c.g); } if (lost.length && u.team === 'blue') { autoPause(`Transportschiff mit ${lost.length} Einheiten versenkt`, 'lost'); return; } }
   if (HANGAR[u.type]) for (const p of units) if (p.alive && p.home === u) {
@@ -770,7 +780,7 @@ function kill(u, quiet = false) {
   }
   else if (u.team === 'blue') autoPause(`${u.def.name} verloren`, 'lost');
 }
-function endGame(win) { if (eco.over || demo) return; eco.over = true; $('endT').textContent = win ? 'Sieg!' : 'Niederlage'; $('end').hidden = false; store.del('save'); }
+function endGame(win) { if (eco.over || demo) return; eco.over = true; sampleStats(); stats.win = win; $('endT').textContent = win ? 'Sieg!' : 'Niederlage'; renderEnd(); $('end').hidden = false; store.del('save'); }
 const shotGeos = {}, shotMats = {}, puffGeo = new THREE.IcosahedronGeometry(1, 0), puffMats = {};
 const shotGeo = t => shotGeos[t] ||= B(SHOT[t].size, SHOT[t].size, SHOT[t].len), shotMat = c => shotMats[c] ||= new THREE.MeshBasicMaterial({ color: c });
 const farZoom = () => params.icons && ZOOMS[zi] <= ICON_ZOOM && !demo;
@@ -893,7 +903,7 @@ function updateUnits(dt, time, realDt) {
     if (s.t >= 1) { scene.remove(s.m); s.done = true;
       const onWater = s.target.def.dom === 'sea';
       if (!s.dmg) { if (s.m.visible && s.target.alive) impactFx(s.sp, to, onWater); continue; }
-      if (s.target.alive) { if (!(demo && s.target.def.building)) { s.target.hp -= s.dmg * (entrenched(s.target) ? 0.7 : 1) * (inCover(s.target) ? 0.6 : 1); s.target.hitAt = simTime; updateMembers(s.target); } if (visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
+      if (s.target.alive) { if (!(demo && s.target.def.building)) { s.target.lastBy = s.team; s.target.hp -= s.dmg * (entrenched(s.target) ? 0.7 : 1) * (inCover(s.target) ? 0.6 : 1); s.target.hitAt = simTime; updateMembers(s.target); } if (visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
   }
   shots = shots.filter(s => !s.done);
   for (const b of booms) {
@@ -1035,7 +1045,7 @@ function levelTerrain(x, z) {
   let changed = false; for (const [k, was] of old) if (TH[k] !== was) { terrainEdits.set(k, TH[k]); changed = true; }
   terrainFlat.push([ci - 1, cj - 1]); buildVH(); terrainDirty = true;
 }
-function placeBuilding(team, type, x, z) { levelTerrain(x, z); const b = spawn(type, team, x, z, 0); b.built = 0; b.g.scale.y = 0.15; if (!allied(team, 'blue')) b.g.visible = false; return b; }
+function placeBuilding(team, type, x, z) { if (!demo) { const s = stT(team); s.bldN++; s.builtV += TYPES[type].cost; } levelTerrain(x, z); const b = spawn(type, team, x, z, 0); b.built = 0; b.g.scale.y = 0.15; if (!allied(team, 'blue')) b.g.visible = false; return b; }
 // Bebaubare Felder beim Platzieren blau umrandet markieren (eigene Ebene, ohne Kantenerkennung)
 const placeGeo = new THREE.PlaneGeometry(0.9, 0.9); placeGeo.rotateX(-Math.PI / 2);
 // Kachelrahmen mit hellem Rand und blauer Füllung: hebt sich von Gras, Sand und Fels ab
@@ -1221,7 +1231,7 @@ function produce(b, type) {
   const def = TYPES[type];
   const p = def.dom === 'air' ? [b.pos.x, b.pos.z] : freeSpot(b.pos.x, b.pos.z + (def.dom === 'ground' ? 2 : 0), type, def.dom === 'sea' ? 12 : 8, false);
   if (!p) return null;
-  const u = spawn(type, b.team, p[0], p[1]); if (!allied(b.team, 'blue')) u.g.visible = false; if (b.team === 'blue') uiSfx('ready');
+  const u = spawn(type, b.team, p[0], p[1]); if (!demo) { const s = stT(b.team); s.builtN++; s.builtV += def.cost; } if (!allied(b.team, 'blue')) u.g.visible = false; if (b.team === 'blue') uiSfx('ready');
   if (def.dom === 'air') { if (b.type === 'carrier') u.anchorUnit = b; else u.anchor.set(b.pos.x, 0, b.pos.z); if (HANGAR[b.type]) { u.home = b; startTakeoff(u); } }
   if (b.rally) { if (def.dom === 'air') { u.anchor.copy(b.rally); u.anchorUnit = null; } else u.path = findPath(u, b.rally.x, b.rally.z); }
   else if (!demo && b.team !== 'blue' && def.dom !== 'air' && type !== 'transport' && rnd() < (econ[b.team] && econ[b.team].income - econ[b.team].need < 1.5 ? 1 : AI_LEVELS[players[b.team].level].capture)) { // Nächsten passenden Bohrturm anlaufen
@@ -1401,7 +1411,7 @@ function senseTeam(side, memory, eyes = teamEyes(side)) {
   for (const d of derricks) if (sees(d.pos)) memory.towers.set(d, d.owner);
 }
 function setupMatch(roster) {
-  players = Object.fromEntries(roster.map(p => [p.id, p])); memories = {}; controllers = {}; for (const k in econ) delete econ[k];
+  players = Object.fromEntries(roster.map(p => [p.id, p])); memories = {}; controllers = {}; for (const k in econ) delete econ[k]; stats = { teams: {}, samples: [], nextT: 0 };
   for (const p of roster) {
     const RC = Math.ceil(N / IC);
     const memory = memories[p.side] ??= { RC, exploredAt: new Float32Array(RC*RC).fill(-1), seen: new Map(), visible: new Set(), towers: new Map(), senseT: 0 };
@@ -1411,7 +1421,9 @@ function setupMatch(roster) {
 }
 function createController(player, memory, roster) {
   const id = player.id, keys = Object.keys(AI_CHARS);
-  const state = { oil: 300, wave: 0, buildT: 3, warned: false, char: keys[Math.floor(Math.random() * keys.length)], charSince: 0, lost: 0, kills: 0, reviewT: 60 };
+  const pick = seeded(mapOpts.seed * 17 + [...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)); // Charakter aus dem Seed: gleiche Karte = gleiche Gegner
+  const c0 = keys[Math.floor(pick() * keys.length)];
+  const state = { oil: 300, wave: 0, buildT: 3, warned: false, char: c0, char0: c0, charSince: 0, lost: 0, kills: 0, reviewT: 60 };
   // Wirksames Profil = Schwierigkeitsstufe, verändert durch den aktuellen Charakter
   let AI = AI_LEVELS[player.level];
   function applyChar() {
@@ -1761,7 +1773,7 @@ function updateEconomy(dt, counts) {
     e.income = id === 'blue' ? 1 + 2 * (counts.blue || 0) : (1.2 + 2 * (counts[id] || 0)) * AI_LEVELS[players[id].level].income;
     const mine = units.filter(u => u.alive && u.team === id);
     e.need = mine.reduce((a, u) => a + upkeepOf(u), 0);
-    w.oil = Math.max(0, w.oil + (e.income - e.need) * dt);
+    w.oil = Math.max(0, w.oil + (e.income - e.need) * dt); { const s = stT(id); s.oilIn += e.income * dt; s.upkeep += e.need * dt; }
     if (id === 'blue') eco.income = Math.round(e.income * 10) / 10;
     if ((e.tick -= dt) > 0) continue; e.tick = 1;
     const starved = mine.filter(u => u.starved);
@@ -1803,7 +1815,7 @@ function updateMission(dt, time) {
     if (d.owner !== before) { if (d.owner === 'blue') toast('Bohrturm erobert', 'capture'); else if (before === 'blue') autoPause('Bohrturm verloren', 'lost'); }
     if (d.owner) { counts[d.owner] = (counts[d.owner] || 0) + 1; d.arm.rotation.z = Math.sin(time * 2 + d.pos.x) * 0.25; }
   }
-  updateEconomy(dt, counts);
+  updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); }
   for (const [side, memory] of Object.entries(memories)) if (+side !== players.blue.side && (memory.senseT -= dt) <= 0) {
     senseTeam(+side, memory); memory.senseT = 0.2;
   }
@@ -2475,7 +2487,7 @@ function snapshot() {
     orders: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id,c.saveOrders(idx)])),
     controllers: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id, {...c.state}])),
     wait: waitList.filter(w => idx.has(w.b)).map(w => ({ b: idx.get(w.b), type: w.type })),
-    simTime, sighted: [...sightedGroups], explored: explored.slice(),
+    stats, simTime, sighted: [...sightedGroups], explored: explored.slice(),
     units: list.map(u => ({ type: u.type, team: u.team, x: u.pos.x, y: u.pos.y, z: u.pos.z, hp: u.hp, heading: u.heading, built: u.built, off: !!u.off, starved: !!u.starved, upTo: u.upTo || null, upT: u.upT || 0, queue: [...u.queue], prodT: u.prodT, rally: u.rally ? [u.rally.x, u.rally.y, u.rally.z] : null,
       wave: u.wave, retreat: u.retreat, scoutWps: u.scoutWps, autoUnload: u.autoUnload, board: idx.get(u.board), group: u.group, seen: u.seen, anchor: [u.anchor.x, u.anchor.z], state: u.state, homeIdx: u.home && u.home.alive ? idx.get(u.home) ?? -1 : -1, wps: u.wps ? u.wps.map(p => [p.x, p.z]) : null, anchorIdx: u.anchorUnit && u.anchorUnit.alive ? idx.get(u.anchorUnit) ?? -1 : -1, carrierIdx: u.state === 'cargo' && u.carrier && u.carrier.alive ? idx.get(u.carrier) ?? -1 : -1, path: u.path ? u.path.map(p => [p.x, p.y]) : null })),
     derricks: derricks.map(d => ({ owner: d.owner, claim: d.claim, prog: d.prog })),
@@ -2500,6 +2512,7 @@ async function continueGame() {
     oil: s.eco.redOil, nextWave: s.eco.nextWave, wave: s.eco.wave, buildT: s.eco.redBuild, nextScout: s.intel?.nextScout ?? 35
   });
   for (const c of Object.values(controllers)) c.applyChar();
+  if (s.stats) stats = s.stats;
   const list = s.units.map(d => {
     const u = spawn(d.type, d.team, d.x, d.z, d.heading);
     Object.assign(u, { hp: d.hp, built: d.built, off: !!d.off, starved: !!d.starved, upTo: d.upTo || null, upT: d.upT || 0, queue: d.queue, prodT: d.prodT, wave: d.wave && (s.v >= 2 || d.team === 'blue'), retreat: d.retreat, scoutWps: d.scoutWps, autoUnload: d.autoUnload, group: d.group, seen: d.seen }); updateMembers(u); u.pos.y = d.y; u.g.position.copy(u.pos);
@@ -2577,11 +2590,80 @@ $('sAuto').addEventListener('click', () => { params.autoPause = !params.autoPaus
 $('mBack').addEventListener('click', startDemo);
 $('bMain').addEventListener('click', () => { $('opts').hidden = true; $('bOpts').setAttribute('aria-expanded', 'false'); saveGame(); startDemo(); });
 $('endMenu').addEventListener('click', startDemo);
+// ---------- Ende-Board: Punkte, Tabelle, Verlaufsgraph, Teilen und Nachspielen ----------
+let endGraphKey = 'army';
+const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function scoreOf(id) { const s = stT(id), win = stats.win ? allied(id, 'blue') : !allied(id, 'blue'); return Math.max(0, Math.round(s.killV + 0.5 * s.builtV + 0.3 * s.oilIn - 0.25 * s.lostV + (win ? 1500 : 0))); }
+function teamLabel(id) {
+  const p = players[id]; if (id === 'blue') return 'Du';
+  const c = controllers[id]?.state, ch = c ? AI_CHARS[c.char0 || c.char]?.name + (c.char0 && c.char !== c.char0 ? ' → ' + AI_CHARS[c.char].name : '') : '';
+  return `${colorNames[id]} · ${p?.level ? AI_LEVELS[p.level].name : ''}${ch ? ' · ' + ch : ''}`;
+}
+function replayUrl() {
+  const q = new URLSearchParams({ seed: mapOpts.seed, type: mapOpts.type, size: mapOpts.size, format: mapOpts.format, p: Object.values(players).map(p => `${p.id}:${p.side}:${p.level || ''}`).join(',') });
+  return location.origin + location.pathname + '?' + q;
+}
+const endRows = () => Object.keys(players).sort((a, b) => scoreOf(b) - scoreOf(a));
+function renderEnd() {
+  $('endSub').textContent = `${MAP_NAMES[mapInfo.type]} · ${W}×${D} · Seed ${mapOpts.seed} · Dauer ${fmtT(simTime)}`;
+  const f = v => Math.round(v).toLocaleString('de-DE');
+  $('endTable').innerHTML = `<thead><tr><th>Spieler</th><th>Punkte</th><th>Gebaut</th><th>Verloren</th><th>Zerstört</th><th>Gebäude zerst.</th><th>Öl gefördert</th><th>Max. Armee</th></tr></thead><tbody>${endRows().map(id => { const s = stT(id);
+    return `<tr><td><span class="dot" style="background:${TEAM[id].main}"></span>${teamLabel(id)}</td><td class="pts">${f(scoreOf(id))}</td><td>${s.builtN + s.bldN}</td><td>${s.lostN}</td><td>${s.killN}</td><td>${s.killB}</td><td>${f(s.oilIn)}</td><td>${f(s.peak)}</td></tr>`; }).join('')}</tbody>`;
+  for (const b of document.querySelectorAll('.etabs button')) b.setAttribute('aria-pressed', b.dataset.g === endGraphKey);
+  const cv = $('endGraph'), cw = Math.max(300, Math.min(720, Math.round(innerWidth - 60))); cv.width = cw; cv.height = cw < 500 ? 200 : 220;
+  drawGraph(cv.getContext('2d'), 0, 0, cv.width, cv.height, endGraphKey);
+}
+function drawGraph(c, X, Y, Wd, Ht, key) {
+  const S = stats.samples, ids = Object.keys(players), L = 44, B = 22, T = 12, R = 10;
+  c.fillStyle = '#0d1626'; c.fillRect(X, Y, Wd, Ht);
+  if (S.length < 2) { c.fillStyle = '#a0a5ad'; c.font = '14px "Pixelify Sans", sans-serif'; c.fillText('Zu kurz für einen Verlauf', X + 16, Y + Ht / 2); return; }
+  const tMax = S[S.length - 1].t || 1, vMax = Math.max(1, ...S.flatMap(r => ids.map(id => r[id]?.[key] || 0))) * 1.08;
+  const px = t => X + L + (Wd - L - R) * t / tMax, py = v => Y + Ht - B - (Ht - B - T) * v / vMax;
+  c.font = '11px "Pixelify Sans", sans-serif'; c.textBaseline = 'middle';
+  for (let i = 0; i <= 4; i++) { const v = vMax / 1.08 * i / 4, y = Math.round(py(v)) + 0.5; c.strokeStyle = 'rgba(44,68,104,.6)'; c.beginPath(); c.moveTo(X + L, y); c.lineTo(X + Wd - R, y); c.stroke(); c.fillStyle = '#a0a5ad'; c.textAlign = 'right'; c.fillText(v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(Math.round(v * 10) / 10), X + L - 6, y); }
+  c.textAlign = 'center'; for (let i = 0; i <= 4; i++) { const t = tMax * i / 4; c.fillText(fmtT(t), px(t), Y + Ht - B / 2); }
+  for (const id of ids) { c.strokeStyle = TEAM[id].main; c.lineWidth = id === 'blue' ? 3 : 2; c.beginPath(); S.forEach((r, i) => { const x = px(r.t), y = py(r[id]?.[key] || 0); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke(); }
+  c.lineWidth = 1; c.textAlign = 'start';
+}
+// Teilbild: Titel, Karte, Tabelle in Kurzform, Graph
+function shareImage() {
+  const cv = document.createElement('canvas'), ids = endRows(); cv.width = 1080; cv.height = 300 + ids.length * 44 + 330; const c = cv.getContext('2d');
+  c.fillStyle = '#16253f'; c.fillRect(0, 0, cv.width, cv.height); c.strokeStyle = '#ffe14d'; c.lineWidth = 8; c.strokeRect(4, 4, cv.width - 8, cv.height - 8);
+  c.fillStyle = '#ffe14d'; c.font = '600 64px "Pixelify Sans", sans-serif'; c.textAlign = 'center'; c.fillText(stats.win ? 'Sieg!' : 'Niederlage', cv.width / 2, 100);
+  c.fillStyle = '#f4f7fb'; c.font = '28px "Pixelify Sans", sans-serif'; c.fillText(`Pixel-RTS · ${MAP_NAMES[mapInfo.type]} ${W}×${D} · Seed ${mapOpts.seed}`, cv.width / 2, 160);
+  c.fillStyle = '#c9d3e0'; c.font = '24px "Pixelify Sans", sans-serif'; c.fillText(`Dauer ${fmtT(simTime)}`, cv.width / 2, 200);
+  c.textAlign = 'left'; c.font = '26px "Pixelify Sans", sans-serif'; let y = 260;
+  for (const id of ids) { const s = stT(id); c.fillStyle = TEAM[id].main; c.fillRect(60, y - 14, 20, 20); c.fillStyle = '#f4f7fb'; c.fillText(teamLabel(id), 96, y + 2);
+    c.textAlign = 'right'; c.fillStyle = '#ffe14d'; c.fillText(`${scoreOf(id).toLocaleString('de-DE')} P`, 1020, y + 2); c.fillStyle = '#c9d3e0'; c.fillText(`${s.killN + s.killB} zerstört · ${s.lostN} verloren`, 840, y + 2); c.textAlign = 'left'; y += 44; }
+  drawGraph(c, 40, y + 10, 1000, 300, endGraphKey);
+  return cv;
+}
+$('end').addEventListener('click', e => { const b = e.target.closest('.etabs button'); if (b) { endGraphKey = b.dataset.g; renderEnd(); } });
+$('endShare').addEventListener('click', async () => {
+  const text = `Pixel-RTS: ${stats.win ? 'Sieg' : 'Niederlage'} nach ${fmtT(simTime)} mit ${scoreOf('blue').toLocaleString('de-DE')} Punkten (${MAP_NAMES[mapInfo.type]} ${W}×${D}, Seed ${mapOpts.seed}). Gleiche Karte nachspielen:`, url = replayUrl();
+  const blob = await new Promise(r => shareImage().toBlob(r, 'image/png')), file = blob && new File([blob], 'pixel-rts-ergebnis.png', { type: 'image/png' });
+  try {
+    if (file && navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file], title: 'Pixel-RTS', text: `${text} ${url}` });
+    if (navigator.share) return await navigator.share({ title: 'Pixel-RTS', text, url });
+  } catch (err) { if (err?.name === 'AbortError') return; }
+  if (blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'pixel-rts-ergebnis.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Bild gespeichert, Text mit Link kopiert'); } catch (_) { toast('Bild gespeichert'); }
+});
+$('endReplay').addEventListener('click', () => { $('end').hidden = true; lobby = Object.values(players).map(({ site, ...p }) => p); closeMenu(); });
+// Nachspiel-Link: ?seed=…&type=…&size=…&format=…&p=blue:1:,red:2:normal öffnet die Kartenwahl mit diesen Einstellungen
+function readReplayLink() {
+  const q = new URLSearchParams(location.search); if (!q.has('seed')) return false;
+  Object.assign(mapOpts, { seed: +q.get('seed') | 0, type: q.get('type') || mapOpts.type, size: +q.get('size') || mapOpts.size, format: +q.get('format') || mapOpts.format });
+  const ps = (q.get('p') || '').split(',').map(s => s.split(':')).filter(([id]) => TEAM[id]).map(([id, side, level]) => ({ id, side: +side || 1, ...(level && AI_LEVELS[level] ? { level } : {}) }));
+  if (ps.some(p => p.id === 'blue') && ps.length >= 2) lobby = ps;
+  history.replaceState(null, '', location.pathname); openMenu(); toast('Karte aus Link geladen – Start drücken'); return true;
+}
+
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
 
 // ---------- Loop ----------
 const clock = new THREE.Clock(); let time = 0, uiT = 0, simTime = 0, fogT = 0, placeT = 0, saveT = 0, terrT = 0;
-makeTargets(); setZoom(zi, true); loadSettings(); lobby = defaultRoster(); startDemo();
+makeTargets(); setZoom(zi, true); loadSettings(); lobby = defaultRoster(); startDemo(); readReplayLink();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05); time += dt;
   if (demo) demoCam(dt);

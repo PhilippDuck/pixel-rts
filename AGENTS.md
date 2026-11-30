@@ -92,6 +92,8 @@ Abschnitte sind mit `// ---------- Name ----------` markiert und stehen in diese
     - Einheiten an Bord haben `state = 'cargo'` und `carrier`; der Helfer `stowed(u)` blendet geparkte und verladene Einheiten aus
     - Funktionen `boardOrder`, `loadUnit`, `unload`
 10b. **Wirtschaft und Unterhalt:**
+    - KI-Charakter kommt aus dem Seed (`state.char0`), gleiche Karte = gleiche Gegner
+    - Statistik: `stats` (Team-Zähler über `stT`, Verläufe `sampleStats` alle 10 s, Abschuss-Zuordnung über `u.lastBy`), im Spielstand; Ende-Board `renderEnd`/`drawGraph`/`scoreOf`, Teilen per `navigator.share` (Bild + Text) mit Fallback Download + Zwischenablage; Nachspiel-Link `replayUrl`/`readReplayLink` (`?seed&type&size&format&p=id:team:level,…`), Revanche startet dieselbe Karte
     - Übersicht-Modal `#army` (Taste U, Button `#bArmy`): `renderArmy`/`toggleArmy`, Reiter Einheiten/Gebäude/Bohrtürme, Filter nach Typ (`army.types`) und Zustand (`army.state`), Klick wählt aus und springt hin (`jumpTo`)
     - `UPKEEP` (Öl/s je Typ) und `STARVE` (Stilllege-Reihenfolge) in game-data.js; `AI_LEVELS[*].refund` = Erstattungsanteil beim Entlassen/Abreißen (für den Spieler gilt die härteste KI)
     - `updateEconomy` (aus `updateMission`) rechnet je Team Einnahmen (`econ[team].income`) minus aktiven Unterhalt (`need`) auf die Kasse (`wallet(team)`: Spieler `eco`, KI `controllers[id].state`); Kasse bleibt ≥ 0

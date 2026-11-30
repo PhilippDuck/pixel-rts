@@ -75,7 +75,13 @@
   <div class="seedrow"><span class="lbl">Seed <b id="mSeed"></b> · <span id="mInfo"></span></span><button id="mDice">Neu würfeln</button></div>
   <div class="mrow"><button id="mBack">Zurück</button><button id="mStart" class="primary">Spiel starten</button></div>
 </div></div>
-<div id="end" hidden><div><span id="endT"></span><button id="again" class="primary">Neue Karte</button><button id="endMenu">Hauptmenü</button></div></div>
+<div id="end" hidden><div class="ebox">
+  <div class="ehead"><span id="endT"></span><span id="endSub"></span></div>
+  <div class="escroll"><table id="endTable"></table></div>
+  <div class="seg etabs"><button data-g="army" aria-pressed="true">Armee-Wert</button><button data-g="inc">Einkommen</button><button data-g="n">Einheiten</button><button data-g="tw">Bohrtürme</button></div>
+  <canvas id="endGraph" width="720" height="220" aria-label="Verlauf"></canvas>
+  <div class="ebtns"><button id="endShare" class="primary">Teilen</button><button id="endReplay">Revanche<small style="display:block;font-size:12px;opacity:.8">gleiche Karte</small></button><button id="again">Neue Karte</button><button id="endMenu">Hauptmenü</button></div>
+</div></div>
 <div id="titleScr" hidden>
   <button id="tMute" class="sq" aria-pressed="true" aria-label="Ton an/aus"></button>
   <div class="tbox" id="mainBox">

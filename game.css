@@ -50,7 +50,7 @@ body>canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-
 .tbox button:not(.primary){background:#1d3050;border-color:#3a5683}
 .tbox button{min-height:50px;font-size:18px;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .tbox button small{font-size:12px;opacity:.85}
-#end div button{min-height:48px}
+
 #menu .sheet{gap:6px;padding:12px}#menu .seg button{min-height:44px}
 #mRoster{display:grid;gap:4px}.playerRow{display:grid;grid-template-columns:minmax(52px,1fr) auto auto 44px;align-items:center;gap:4px}
 .playerRow select,.playerRow button,#mAdd{min-height:44px}.playerRow select{max-width:100%;color:#fff;background:#1d3050;border:1px solid #496183;border-radius:5px}
@@ -92,7 +92,14 @@ button:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
 button:disabled{opacity:.45}
 #end{position:fixed;inset:0;display:grid;place-items:center;background:rgba(10,18,32,.55)}
 #end[hidden]{display:none}
-#end div{background:#16253f;border:3px solid #ffe14d;border-radius:10px;padding:22px 28px;text-align:center;display:grid;gap:14px}
+#end{padding:10px;z-index:25}
+#end .ebox{background:#16253f;border:3px solid #ffe14d;border-radius:10px;padding:16px 18px;width:min(780px,100%);max-height:calc(100vh - 20px);overflow-y:auto;display:grid;gap:12px;text-align:center}
+.ehead{display:grid;gap:4px}#endSub{font-size:14px;color:#c9d3e0}
+.escroll{overflow-x:auto}#endTable{border-collapse:collapse;width:100%;font-size:14px}#endTable th,#endTable td{padding:5px 8px;text-align:right;white-space:nowrap}#endTable th:first-child,#endTable td:first-child{text-align:left}
+#endTable thead th{color:#a0a5ad;font-weight:500;font-size:12px;border-bottom:1px solid #2c4468}#endTable tbody tr+tr td{border-top:1px solid rgba(44,68,104,.5)}#endTable .pts{color:#ffe14d;font-weight:600}#endTable .dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}#endTable small{color:#a0a5ad;display:block;font-size:11px}
+.etabs button[aria-pressed=true]{background:#7cc04f;border-color:#a6e07a;color:#10220a}
+#endGraph{width:100%;height:auto;background:#0d1626;border-radius:6px;image-rendering:pixelated}
+.ebtns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.ebtns button{min-height:48px;flex:1 1 160px}
 #endT{font-size:34px;font-weight:600}
 #msg{position:fixed;inset:0;display:grid;place-items:center;font-size:18px}
 
