@@ -845,7 +845,9 @@ const ENTRENCH_TIME = 5, HEAL_RANGE = 10;
 const groundH = u => u.def.dom === 'ground' ? surfAt(u.pos.x, u.pos.z) : u.def.dom === 'sea' ? 0 : null;
 function heightEdge(u, t) { const a = groundH(u), b = groundH(t); if (a === null || b === null) return 0; return a - b >= 0.5 ? 1 : b - a >= 0.5 ? -1 : 0; }
 const effRange = (u, t) => u.def.range * (heightEdge(u, t) > 0 ? 1.25 : 1);
-const entrenched = u => u.def.dom === 'ground' && !u.def.building && u.def.speed && (u.stillT || 0) >= ENTRENCH_TIME;
+// Im Baubereich einer gegnerischen Basis kann man sich nicht eingraben (dort liegt man unter ihrem Feuer)
+const underEnemyBase = u => units.some(b => b.alive && (b.type === 'hq' || (b.type === 'outpost' && b.built >= 1)) && !allied(b.team, u.team) && Math.hypot(b.pos.x - u.pos.x, b.pos.z - u.pos.z) < ZONE);
+const entrenched = u => u.def.dom === 'ground' && !u.def.building && u.def.speed && (u.stillT || 0) >= ENTRENCH_TIME && !u.noDig;
 // Trefferchance: Grundwert der Waffe, schlechter auf Distanz, gegen bewegte, kleine oder gedeckte Ziele, besser von oben und gegen große
 function hitChance(u, t, key = u.type, range = u.def.range) {
   let a = ACC[key] ?? 0.8; const k = hd(u, t) / Math.max(1, range);
@@ -862,13 +864,14 @@ function fire(u, t, w = null) {
   if (allied(u.team, 'blue') || u.visNow || demo) sfxShot(w ? { type: key, pos: u.pos } : u); u.firedAt = performance.now(); u.shotT = simTime;
   const sp = SHOT[key] || SHOT.tank, from = u.pos.clone().setY(u.pos.y + 0.35), dist = hd(u, t), vis = allied(u.team, 'blue') || visibleAt(from);
   const hit = demo || rnd() < hitChance(u, t, key, w ? w.range : u.def.range); // Schaden ausgleichen: im Schnitt so viel wie vorher
+  const per = base / Math.max(0.45, (ACC[key] ?? 0.8) - 0.12) * DMG_SCALE; // Grundschaden je Treffer (für Splitter)
   const dmg = hit ? base / Math.max(0.45, (ACC[key] ?? 0.8) - 0.12) * (MULT[key]?.[t.type] ?? 1) * DMG_SCALE * [0.9, 1, 1.1][heightEdge(u, t) + 1] : 0;
   const dx = t.pos.x - u.pos.x, dz = t.pos.z - u.pos.z, l = Math.hypot(dx, dz) || 1, dir = new THREE.Vector3(dx / l, 0, dz / l);
   for (let n = 0; n < sp.count; n++) {
     const m = new THREE.Mesh(shotGeo(key in SHOT ? key : 'tank'), shotMat(sp.color)); m.position.copy(from); m.visible = false; scene.add(m);
     const off = n ? new THREE.Vector3((Math.random() - 0.5) * 2 * sp.spread, (Math.random() - 0.5) * sp.spread, (Math.random() - 0.5) * 2 * sp.spread) : new THREE.Vector3();
     if (!hit) { const a = Math.random() * 6.283, r = 0.7 + t.def.r * 0.8 + Math.random() * 0.8; off.x += Math.cos(a) * r; off.z += Math.sin(a) * r; if (t.def.dom === 'air') off.y += (Math.random() - 0.3) * 1.2; else off.y -= 0.3; } // daneben
-    shots.push({ m, from: from.clone(), dir, team: u.team, t: 0, delay: n * (sp.stagger || 0), started: false, vis, dur: Math.max(0.15, dist / sp.speed), arc: sp.arc * Math.min(1, dist / 6), off, sp, target: t, dmg: n ? 0 : dmg, trailT: 0 });
+    shots.push({ m, from: from.clone(), dir, team: u.team, t: 0, delay: n * (sp.stagger || 0), started: false, vis, dur: Math.max(0.15, dist / sp.speed), arc: sp.arc * Math.min(1, dist / 6), off, sp, target: t, dmg: n ? 0 : dmg, trailT: 0, splash: !n && sp.splash ? { key, per, r: sp.splash } : null });
   }
   if (w) { u.cd2 = w.cd * (0.8 + rnd() * 0.4) * (u.starved ? 2 : 1); return; }
   const su = SUPPLY[u.type]; if (su && !demo) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot); }
@@ -950,7 +953,7 @@ function updateUnits(dt, time, realDt) {
   for (const u of units) {
     if (!u.alive) continue;
     if (u.state === 'cargo') continue;
-    if (u.sandbags) { u.stillT = u.moving ? 0 : (u.stillT || 0) + dt; u.sandbags.visible = entrenched(u); }
+    if (u.sandbags) { u.stillT = u.moving ? 0 : (u.stillT || 0) + dt; if ((u.digT = (u.digT || 0) - dt) <= 0) { u.digT = 1; u.noDig = underEnemyBase(u); } u.sandbags.visible = entrenched(u); }
     if (u.def.dom === 'ground') { const ty = surfAt(u.pos.x, u.pos.z); u.pos.y += (ty - u.pos.y) * Math.min(1, dt * 12); u.g.position.copy(u.pos); if (u.type === 'soldier' && u.moving) u.g.position.y += Math.abs(Math.sin(time * 12)) * 0.05; }
     else { if (u.def.dom === 'sea') u.pos.y = Math.sin(time * 1.6 + u.pos.x) * 0.04; u.g.position.copy(u.pos); }
     u.g.rotation.y = u.heading;
@@ -964,6 +967,9 @@ function updateUnits(dt, time, realDt) {
     if (s.m.visible && s.sp.trail && (s.trailT -= dt) <= 0) { s.trailT = s.sp.trail === 'smoke' ? 0.05 : 0.025; if (s.sp.trail === 'smoke') puff(s.m.position, '#8c8c90', 0.14, 0.6, 0.25, 0.9); else puff(s.m.position, '#ff9d3a', 0.05, 0.16); }
     if (s.t >= 1) { scene.remove(s.m); s.done = true;
       const onWater = s.target.def.dom === 'sea';
+      // Sprenggranate: Splitter treffen alle Gegner im Umkreis des Einschlags (halber Schaden), auch bei Fehlschuss
+      if (s.splash && !demo) { for (const v of units) if (v.alive && v !== (s.dmg ? s.target : null) && !v.def.building && v.def.dom !== 'air' && !stowed(v) && !allied(v.team, s.team) && Math.hypot(v.pos.x - to.x, v.pos.z - to.z) < s.splash.r) {
+        v.lastBy = s.team; v.hp -= s.splash.per * (MULT[s.splash.key]?.[v.type] ?? 1) * 0.5; v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
       if (!s.dmg) { if (s.m.visible && s.target.alive) impactFx(s.sp, to, onWater); continue; }
       if (s.target.alive) { if (!(demo && s.target.def.building)) { s.target.lastBy = s.team; s.target.hp -= s.dmg; s.target.hitAt = simTime; updateMembers(s.target); } if (visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
   }
