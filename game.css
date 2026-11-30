@@ -155,3 +155,5 @@ button:disabled{opacity:.45}
 
 #endBack{position:fixed;top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:24;background:#16253f;border:2px solid #ffe14d}
 #endBack[hidden]{display:none}
+
+@media (hover:hover) and (pointer:fine) and (min-width:760px){#toast{top:calc(64px + env(safe-area-inset-top))}}
