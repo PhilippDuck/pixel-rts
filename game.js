@@ -8,7 +8,8 @@ import { createPathfindingSystem } from './pathfinding.js';
 const $ = id => document.getElementById(id);
 // Öl-Symbol: Tropfen statt des Wortes in Zahlenangaben; oilHtml macht aus Klartext (Toast, Tooltip) HTML mit Tropfen
 const OIL = '<svg class="oil" viewBox="0 0 10 14" width="9" height="12" aria-hidden="true"><path d="M5 0C5 0 0 6 0 9a5 5 0 0 0 10 0C10 6 5 0 5 0z" fill="currentColor"/></svg>';
-const oilHtml = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/Öl(?![a-zäöüß])/g, OIL).replace(/\n/g, '<br>');
+const CROSS = '<svg class="hpx" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M3.4 0h3.2v3.4H10v3.2H6.6V10H3.4V6.6H0V3.4h3.4z" fill="currentColor"/></svg>'; // Lebens-Symbol
+const oilHtml = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/Öl(?![a-zäöüß])/g, OIL).replace(/\bLP\b|Leben(?![a-zäöüß])/g, CROSS).replace(/\n/g, '<br>');
 let demo = false, mode = 'title';
 const GAME_SPEED = 0.5; // 1× im Spiel entspricht dem früheren ½×
 const ZSCALE = innerWidth < 700 ? 2 : 3; // Bildschirmmaßstab der Zoomstufen, unabhängig von der Pixel-Stärke
@@ -1326,7 +1327,7 @@ function renderArmy() {
     const us = shown.filter(u => u.type === t), up = us.reduce((a, u) => a + upkeepOf(u), 0);
     return `<div class="agrp"><div class="agh"><img src="${thumb(t)}" alt=""><b>${TYPES[t].name} ×${us.length}</b>${up ? '<span class="up">−' + f(up) + '/s</span>' : '<span>kein Unterhalt</span>'}${bld ? '' : `<button data-all="${t}">Alle wählen</button>`}</div><div class="arows">${us.map((u, n) => {
       const hp = Math.max(0, u.hp / u.def.hp), i = units.indexOf(u);
-      return `<button class="arow${u.starved ? ' bad' : ''}${u.off ? ' off' : ''}" data-u="${i}" aria-label="${TYPES[t].name} ${n + 1}, ${unitStatus(u)}"><img src="${thumb(t)}" alt=""><span class="an">${TYPES[t].name} ${n + 1}</span><small>${unitStatus(u)}</small><span class="hp" title="${Math.ceil(Math.max(0, u.hp))} / ${u.def.hp} LP"><i style="width:${Math.round(hp * 100)}%;background:${hp > 0.6 ? '#7cdc5a' : hp > 0.3 ? '#ffd23f' : '#ff5a4a'}"></i></span><span class="lp">${Math.ceil(Math.max(0, u.hp))} LP</span><span class="au">${UPKEEP[t] ? '−' + f(upkeepOf(u)) + '/s' : ''}</span></button>`;
+      return `<button class="arow${u.starved ? ' bad' : ''}${u.off ? ' off' : ''}" data-u="${i}" aria-label="${TYPES[t].name} ${n + 1}, ${unitStatus(u)}"><img src="${thumb(t)}" alt=""><span class="an">${TYPES[t].name} ${n + 1}</span><small>${unitStatus(u)}</small><span class="hp" title="${Math.ceil(Math.max(0, u.hp))} / ${u.def.hp} LP"><i style="width:${Math.round(hp * 100)}%;background:${hp > 0.6 ? '#7cdc5a' : hp > 0.3 ? '#ffd23f' : '#ff5a4a'}"></i></span><span class="lp">${Math.ceil(Math.max(0, u.hp))} ${CROSS}</span><span class="au">${UPKEEP[t] ? '−' + f(upkeepOf(u)) + '/s' : ''}</span></button>`;
     }).join('')}</div></div>`;
   }).join('');
 }
@@ -1744,11 +1745,11 @@ function updateCmd() {
   const b = cmdFor;
   if (!placing && !selected.size && inspect) { const o = inspect;
     if (o.def ? (!o.alive || !(o.visNow || knownHQ(o) || revealAll)) : false) { setInspect(null); renderCmd(true); return; }
-    if (o.def) $('cmdState').textContent = `${Math.ceil(Math.max(0, o.hp))} / ${o.def.hp} LP${o.def.building && o.built < 1 ? ' · im Bau' : ''}${entrenched(o) ? ' · verschanzt' : ''}`;
+    if (o.def) $('cmdState').innerHTML = `${Math.ceil(Math.max(0, o.hp))} / ${o.def.hp} ${CROSS}${o.def.building && o.built < 1 ? ' · im Bau' : ''}${entrenched(o) ? ' · verschanzt' : ''}`;
     else { const k = tileAt(o.pos.x, o.pos.z), vis = revealAll || (k >= 0 && visTile[k]), ow = vis ? o.owner : memories[players.blue?.side]?.towers.get(o) ?? null;
       $('cmdState').textContent = (ow ? (allied(ow, 'blue') ? 'eigener' : colorNames[ow]) : 'frei') + (vis && o.prog > 0 && o.prog < 1 && o.claim ? ` · wird eingenommen ${Math.floor(o.prog * 100)} %` : '') + (vis && o.fight ? ' · umkämpft' : '') + (vis ? '' : ' · zuletzt gesehen'); }
     return; }
-  if (!placing && !b && selected.size) { let hp = 0, max = 0; for (const u of selected) { hp += Math.max(0, u.hp); max += u.def.hp; } $('cmdState').textContent = selected.size === 1 ? `${Math.ceil(hp)} / ${max} LP${entrenched([...selected][0]) ? ' · verschanzt' : ''}${simTime - ([...selected][0].healing ?? -99) < 0.5 ? ' · heilt' : ''}${[...selected][0].type === 'transport' ? ` · Ladung ${cargoUse([...selected][0])}/${CARGO}` : ''}${[...selected][0].board ? ' · steigt ein' : ''}${[...selected][0].bomb ? ' · bombardiert' : ''}${[...selected][0].jobs?.length ? ` · ${JOB_NAME[[...selected][0].jobs[0].kind]}${[...selected][0].jobs.length > 1 ? ` (+${[...selected][0].jobs.length - 1})` : ''}` : [...selected][0].repairing ? ' · repariert' : ''}` : `${Math.round(hp / max * 100)} % LP`;
+  if (!placing && !b && selected.size) { let hp = 0, max = 0; for (const u of selected) { hp += Math.max(0, u.hp); max += u.def.hp; } $('cmdState').innerHTML = selected.size === 1 ? `${Math.ceil(hp)} / ${max} ${CROSS}${entrenched([...selected][0]) ? ' · verschanzt' : ''}${simTime - ([...selected][0].healing ?? -99) < 0.5 ? ' · heilt' : ''}${[...selected][0].type === 'transport' ? ` · Ladung ${cargoUse([...selected][0])}/${CARGO}` : ''}${[...selected][0].board ? ' · steigt ein' : ''}${[...selected][0].bomb ? ' · bombardiert' : ''}${[...selected][0].jobs?.length ? ` · ${JOB_NAME[[...selected][0].jobs[0].kind]}${[...selected][0].jobs.length > 1 ? ` (+${[...selected][0].jobs.length - 1})` : ''}` : [...selected][0].repairing ? ' · repariert' : ''}` : `${Math.round(hp / max * 100)} % LP`;
     if (selected.size === 1) { const u = [...selected][0]; if (u.upTo) $('cmdState').textContent = `Ausbau ${Math.floor(u.upT / TYPES[u.upTo].bt * 100)} %`; for (const btn of $('cmdBtns').querySelectorAll('button[data-up]')) btn.disabled = !!u.upTo || u.built < 1 || eco.oil < TYPES[btn.dataset.up].cost; }
     const ub = $('cmdBtns').querySelector('[data-unload]'); if (ub) ub.disabled = ![...selected].some(t => t.type === 'transport' && cargoOf(t).length); return; }
   if (placing || !b) { $('cmdState').textContent = placing ? 'Bauplatz antippen' : ''; return; }
@@ -2772,6 +2773,13 @@ function drawOverlay() {
       const bw = 10 * kb, bh = kb, x0 = Math.round(x - bw / 2), y0 = Math.round(top - bh - 4 - (iconMode ? 0 : kb)), f = hp / max;
       ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - kb, y0 - kb, bw + 2 * kb, bh + 2 * kb);
       ctx.fillStyle = f > 0.6 ? '#7cdc5a' : f > 0.3 ? '#ffd23f' : '#ff5a4a'; ctx.fillRect(x0, y0, Math.max(kb, Math.round(bw * f / kb) * kb), bh);
+    }
+    // Heilung/Reparatur: grün pulsierendes Kreuz über dem Balken
+    if (us.some(u => u.visNow && simTime - (u.healing ?? -99) < 0.6)) {
+      const ph = Math.sin(performance.now() / 1000 * 5), c = Math.round(13 + 3 * ph), t3 = Math.max(3, Math.round(c / 3.2)), cx = Math.round(x), cy = Math.round(top - kb * 2 - 4 - (iconMode ? 0 : kb) - 10 - c / 2);
+      ctx.globalAlpha = 0.75 + 0.25 * ph; ctx.fillStyle = '#0d1626';
+      ctx.fillRect(cx - c / 2 - 2, cy - t3 / 2 - 2, c + 4, t3 + 4); ctx.fillRect(cx - t3 / 2 - 2, cy - c / 2 - 2, t3 + 4, c + 4);
+      ctx.fillStyle = '#5fe06a'; ctx.fillRect(cx - c / 2, cy - t3 / 2, c, t3); ctx.fillRect(cx - t3 / 2, cy - c / 2, t3, c); ctx.globalAlpha = 1;
     }
     // Tank- bzw. Nachschubanzeige für eigene Jets, Panzer und Schiffe (unter dem Symbol bzw. Modell)
     const cap = g.def.fuel || SUPPLY[g.type]?.sup;
