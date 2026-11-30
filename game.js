@@ -973,6 +973,7 @@ function updateUnits(dt, time, realDt) {
     }
     u.moving = false;
     if (u.path && u.path.length) {
+      if (d.dom === 'ground' && (u.blkT = (u.blkT || 0) - dt) <= 0) { u.blkT = 0.5; const nk = tileAt(u.path[0].x, u.path[0].y); if (nk >= 0 && !tileOk(u, nk) && nk !== tileAt(u.pos.x, u.pos.z)) { const g = u.path[u.path.length - 1]; u.path = findPath(u, g.x, g.y); if (!u.path || !u.path.length) u.path = [new THREE.Vector2(u.pos.x, u.pos.z)]; } }
       const wp = u.path[0], dx = wp.x - u.pos.x, dz = wp.y - u.pos.z, dist = Math.hypot(dx, dz);
       if (dist < (u.path.length === 1 ? 0.15 : 0.45)) u.path.shift();
       else { const sp = SUPPLY[u.type], dry = sp && u.sup <= 0, step = Math.min(dist, d.speed * dt * (u.starved ? 0.3 : 1) * (dry ? (d.dom === 'sea' ? 0.3 : 0.4) : 1)); if (sp && !demo) u.sup = Math.max(0, u.sup - sp.move * dt); u.pos.x += dx / dist * step; u.pos.z += dz / dist * step; u.moving = true;
@@ -1492,11 +1493,16 @@ function removeTrap(t) { t.dead = true; scene.remove(t.g); TRAP[t.k] = 0; traps 
 function cutForest(k) { if (!FOREST[k]) return; FOREST[k] = 0; forestCut.push(k); terrainDirty = true; }
 // ---- Kanäle: flaches Land wird zu befahrbarem Wasser ----
 const canalOk = k => k >= 0 && TH[k] > 0 && TH[k] <= 1.5 && !WALL[k] && !BLOCK[k] && !BRIDGE[k] && !derricks.some(d => tileAt(d.pos.x, d.pos.z) === k);
+// Gelände hat sich geändert: Bodeneinheiten, deren geplanter Weg über das Feld führt, planen neu (sonst liefen sie über frisches Wasser)
+function repathThrough(ks) {
+  const set = new Set(ks);
+  for (const u of units) if (u.alive && u.def.dom === 'ground' && !u.def.building && u.path && u.path.length && u.path.some(p => set.has(tileAt(p.x, p.y)))) { const g = u.path[u.path.length - 1]; u.path = findPath(u, g.x, g.y); }
+}
 function digCanal(k, depth = 2) {
   if (TH[k] <= 0) { WD[k] = Math.max(WD[k], depth); canalTiles.push([k, depth]); terrainDirty = true; return; }
   TH[k] = -0.5; WD[k] = depth; FOREST[k] = 0; terrainEdits.set(k, TH[k]); canalTiles.push([k, depth]); WRECK[k] = 0;
   for (const u of units) if (u.alive && u.def.dom === 'ground' && !u.def.building && tileAt(u.pos.x, u.pos.z) === k) { const p = findTile(u.pos.x, u.pos.z, n => tileOk(u, n), 4, false); if (p) { u.pos.x = p[0]; u.pos.z = p[1]; u.path = null; } else kill(u); }
-  buildVH(); terrainDirty = true;
+  buildVH(); terrainDirty = true; repathThrough([k]);
 }
 // Kanal planen: Mittellinie zwischen zwei Wasserflächen, Breite 1 (Tiefe 2: Zerstörer, Transporter) oder 3 (Tiefe 3: auch Flugzeugträger).
 // Flaches Land wird ausgehoben, zu seichtes Wasser an den Enden ausgebaggert.
@@ -1570,7 +1576,7 @@ function destroyBridge(b) {
   if (b.dead) return; landVer++; b.dead = true; scene.remove(b.g); bridges = bridges.filter(o => o !== b);
   for (let n = 0; n < b.built; n++) { const k = b.tiles[n]; BRIDGE[k] = 0; BY[k] = 0; BH[k] = 0; const [x, z] = tileXZ(k); if (visibleAt({ x, z })) boom(new THREE.Vector3(x, 0.3, z), 0.6, false);
     for (const u of units) if (u.alive && u.def.dom === 'ground' && !u.def.building && u.state !== 'cargo' && tileAt(u.pos.x, u.pos.z) === k) kill(u); }
-  if (b.team === 'blue') toast('Brücke zerstört', 'lost');
+  repathThrough(b.tiles); if (b.team === 'blue') toast('Brücke zerstört', 'lost');
 }
 // Splitterschaden trifft auch Brücken (Artillerie, schwere Kanonen)
 function damageBridges(x, z, r, dmg) { for (const b of [...bridges]) for (let n = 0; n < b.built; n++) { const [bx, bz] = tileXZ(b.tiles[n]); if (Math.hypot(bx - x, bz - z) < r + 0.5) { b.hp -= dmg; if (b.hp <= 0) destroyBridge(b); break; } } }
