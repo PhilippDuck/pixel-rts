@@ -969,7 +969,7 @@ function refreshPlaceTiles() {
 const BUILD_LIST = BUILD.hq; // später nach Kategorien unterteilbar
 function renderBuild() { $('buildBtns').innerHTML = BUILD_LIST.map(t => `<button data-b="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · ${TYPES[t].bt} s</small></button>`).join(''); updateBuild(); }
 function updateBuild() { if ($('build').hidden) return; for (const btn of $('buildBtns').querySelectorAll('button')) btn.disabled = eco.oil < TYPES[btn.dataset.b].cost; }
-function toggleBuild(open = $('build').hidden) { $('build').hidden = !open; $('bBuild').setAttribute('aria-expanded', open); if (open) { if (placing) cancelPlace(); renderBuild(); } }
+function toggleBuild(open = $('build').hidden) { $('build').hidden = !open; $('bBuild').setAttribute('aria-expanded', open); if (open) { if (placing) cancelPlace(); clearSel(); updateUi(); renderCmd(true); renderBuild(); } }
 $('bBuild').addEventListener('click', () => toggleBuild());
 $('buildBtns').addEventListener('click', e => { const btn = e.target.closest('button[data-b]'); if (btn && !btn.disabled) startPlace(btn.dataset.b); });
 function startPlace(type) { if (eco.oil < TYPES[type].cost) return toast('Nicht genug Öl', 'error'); toggleBuild(false); placing = type; toast(`${TYPES[type].name}: blaues Feld antippen`); renderCmd(true); refreshPlaceTiles(); }
@@ -1041,6 +1041,7 @@ function updateProduction(dt) {
 // Befehlsleiste für das ausgewählte Gebäude
 let cmdKey = null;
 function renderCmd(force) {
+  if (selected.size && !$('build').hidden) toggleBuild(false); // Auswahl schließt das Baumenü, damit sich nichts stapelt
   const sel = [...selected], one = sel.length === 1 ? sel[0] : null, b = one && (PRODUCE[one.type] || BUILD[one.type]) ? one : null;
   const rallyButton = $('bRally'); rallyButton.hidden = !(b && PRODUCE[b.type]); rallyButton.setAttribute('aria-pressed', rallyPlacing === b); rallyButton.setAttribute('aria-label', rallyPlacing === b ? 'Sammelpunkt-Platzierung abbrechen' : 'Sammelpunkt setzen');
   const key = placing ? 'place:' + placing : one || (sel.length ? 'multi:' + sel.map(u => u.type).sort().join(',') : null);

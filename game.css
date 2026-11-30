@@ -102,4 +102,11 @@ button:disabled{opacity:.45}
 #bBuild[aria-expanded="true"]{outline:2px solid #ffd166}
 #build{pointer-events:auto;touch-action:manipulation}
 #build[hidden]{display:none}
-#buildBtns{justify-content:flex-start}
+#buildBtns{justify-content:stretch;flex-wrap:wrap}
+#buildBtns button{flex:1 1 30%;min-height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 8px;text-align:center}
+#buildBtns button img{width:44px;height:44px;image-rendering:pixelated}
+#buildBtns button small{display:block;font-size:12px;color:#ffd166}
+#buildBtns button:disabled small{color:#9aa6b6}
+#build .cmdh{padding-right:0}
+/* Desktop: alle Gebäude in einer Reihe am unteren Rand */
+@media (hover:hover) and (pointer:fine) and (min-width:760px){#build{max-width:980px}#buildBtns{flex-wrap:nowrap}#buildBtns button{flex:1 1 0;min-width:0}}
