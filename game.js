@@ -1996,6 +1996,7 @@ function createController(player, memory, roster) {
     const front = anchors.reduce((a, o) => Math.hypot(o.pos.x - target.x, o.pos.z - target.z) < Math.hypot(a.pos.x - target.x, a.pos.z - target.z) ? o : a, hq);
     const dx = target.x - front.pos.x, dz = target.z - front.pos.z, d = Math.hypot(dx, dz) || 1;
     const probe = force.find(u => u.def.dom === 'ground' && u.def.veh) || { type: 'soldier', def: TYPES.soldier }, rp = findTile(front.pos.x + dx / d * 4, front.pos.z + dz / d * 4, k => tileOk(probe, k), 8);
+    state.lastLaunchT = simTime;
     const op = { id: ++orders.opId, dom, plan: opts.plan || 'land', pref: opts.pref, siege: opts.siege, fleet: opts.fleet, taken: 0, born: simTime, units: force, target, phase: 'gather', rally: { x: rp[0], z: rp[1] }, t0: simTime - (force.length <= 4 || opts.fast ? 35 : 0), fixed: !!opts.target && !opts.siege && !opts.fleet, start: forcePower(force), tm, transports: [] };
     for (const u of force) { if (u.state === 'parked') startTakeoff(u); u.wave = true; u.group = id + op.id; u.op = op; u.attack = null; u.retreat = false; u.board = null;
       if (u.def.dom === 'air') { u.anchor.set(op.rally.x, 0, op.rally.z); u.anchorUnit = null; u.wps = []; } else if (u.def.dom === 'ground') u.path = findPath(u, op.rally.x, op.rally.z); }
@@ -2324,6 +2325,7 @@ function createController(player, memory, roster) {
     if (candidates.length >= 3 && odds > 0.68 && rnd() < 0.35 * AI.tactics) return launchOp(candidates.slice(0, Math.ceil(candidates.length * 0.6)), { plan: 'land' });
     return false;
   }
+  const hqSeen = () => { for (const [f, m] of memory.seen) if (m.type === 'hq' && !allied(m.team, id)) return { x: m.x, z: m.z, ref: f }; return null; };
   function chooseStrategy() {
     const free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !u.def.pion && !['carrier', 'transport'].includes(u.type) && u.state !== 'cargo');
     const keep = free.filter(u => u.type === 'soldier').slice(0, Math.ceil(1 + AI.defense));
@@ -2340,13 +2342,17 @@ function createController(player, memory, roster) {
       { n: 'air', ok: airs.length >= 2, run: () => { const tg = pickTarget(airs, hq0.pos, threatMap('air')), pw = forcePower(airs); return !!tg && pw / (pw + (tg.threat || 0) * 1.2 + 1) > 0.5 && launchOp(airs, { plan: 'air' }); } },
       { n: 'naval', ok: seas.length >= 1, run: () => !!pickTarget(seas, hq0.pos, threatMap('sea')) && launchOp(seas, { plan: 'naval' }) },
       { n: 'siege', ok: arty.length >= 1 && ground.length >= 3, run: () => siegeLaunch(arty, ground) },
+      // Großer Schlag: lange kein Einsatz, aber Jets/Schiffe stehen herum → alles zugleich auf das bekannte gegnerische HQ (Flak und Kanonen werden so überlastet)
+      { n: 'allin', ok: airs.length + seas.length >= 4 && simTime - (state.lastLaunchT ?? 0) > 150 && simTime > 300 && !!hqSeen(), run: () => { const m = hqSeen(), tg = { x: m.x, z: m.z, value: 100, type: 'hq', ref: m.ref }; let any = false;
+          if (airs.length >= 3) any = !!launchOp(airs, { plan: 'air', target: tg, fast: true }) || any;
+          if (seas.length >= 3) any = !!launchOp(seas, { plan: 'naval', target: tg }) || any; return any; } },
       { n: 'fleet', ok: !!fleetCarrier && seas.length >= 1 && parkedAtCarrier(fleetCarrier).length >= 2, run: () => fleetLaunch(fleetCarrier, seas) }
     ].filter(p => p.ok);
     if (!plans.length) return false;
     // Gegnerprofil verschiebt die Gewichte: befestigter Gegner -> Belagerung, viel Flak -> weniger Jets, Schiffe beim Gegner -> weniger See
     const prof = enemyProfile(), flak = (prof.flak || 0) + (prof.aa || 0) * 0.5, fort = (prof.bunker || 0) + (prof.cannon || 0) * 1.5 + (prof.flak || 0), bias = (AI_CHARS[state.char] || AI_CHARS.balanced).plans || {};
     const mod = { land: fort >= 4 ? 0.8 : 1, air: flak >= 4 ? 0.5 : 1.2, siege: fort >= 2 ? 1.5 : 0.6, fleet: (prof.destroyer || 0) >= 2 ? 0.6 : 1.1, amphib: (prof.destroyer || 0) >= 2 ? 0.6 : 1.1, naval: (prof.destroyer || 0) >= 2 ? 0.6 : 1.1 };
-    for (const p of plans) { const st = planStat(p.n); p.w = (bias[p.n] ?? 1) * (mod[p.n] ?? 1) * Math.exp(2.5 * (st.avg - 0.5)); }
+    for (const p of plans) { const st = planStat(p.n); p.w = (bias[p.n] ?? 1) * (mod[p.n] ?? 1) * Math.exp(2.5 * (st.avg - 0.5)); if (p.n === 'allin') p.w *= 3; }
     for (const n of Object.keys(state.plans || {})) { const st = state.plans[n]; st.avg += (0.5 - st.avg) * 0.05; } // alte Erfahrungen verblassen
     let pool = [...plans]; const order = [];
     if (rnd() < AI.explore) { while (pool.length) order.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]); }
