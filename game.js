@@ -665,7 +665,7 @@ function spawn(type, team, x, z, heading = team === 'blue' ? Math.PI / 2 : -Math
 }
 function clearGame() {
   revealAll = false; $('endBack').hidden = true; inspect = null; inspRing = null; pionMode = null;
-  for (const o of [...bridges, ...mines, ...traps]) scene.remove(o.g); bridges = []; mines = []; traps = []; canalTiles = []; forestCut = [];
+  for (const o of [...bridges, ...mines, ...traps]) scene.remove(o.g); bridges = []; mines = []; traps = []; for (const b of buoys) scene.remove(b.g); buoys = []; canalTiles = []; forestCut = [];
   $('army').hidden = true;
   waitList = []; renderWait();
   $('build').hidden = true; $('bBuild').setAttribute('aria-expanded', false);
@@ -1477,7 +1477,7 @@ function updateHealing(dt) {
   }
 }
 // ---------- Pionier: Reparatur, Räumen, Abholzen, Minen, Panzersperren, Brücken, Kanäle ----------
-let bridges = [], mines = [], traps = [], canalTiles = [], forestCut = [], bridgeSeq = 0;
+let buoys = [], bridges = [], mines = [], traps = [], canalTiles = [], forestCut = [], bridgeSeq = 0;
 const effH = k => BRIDGE[k] ? BH[k] : TH[k];
 const tileXZ = k => [tc(k % N), tc((k / N) | 0)];
 const mineGeo = new THREE.CylinderGeometry(0.16, 0.18, 0.06, 8), trapGeo = new THREE.BoxGeometry(0.12, 0.42, 0.12);
@@ -1493,6 +1493,27 @@ function reachNear(u, x, z, r = 1.6) {
 function placeMine(team, x, z, sea = false) {
   const g = new THREE.Mesh(mineGeo, new THREE.MeshBasicMaterial({ color: sea ? '#2f3b45' : '#3a3d33' })); g.position.set(x, sea ? 0.05 : surfAt(x, z) + 0.03, z); if (sea) g.scale.set(1.3, 2, 1.3); scene.add(g);
   const m = { x, z, team, g, sea, seen: new Set([players[team]?.side]) }; mines.push(m); return m;
+}
+// ---- Sonarbojen: vom Bergungsschiff gelegt, decken U-Boote in der Nähe auf, Gegner können sie finden und zerstören ----
+const buoyGeo = new THREE.CylinderGeometry(0.07, 0.1, 0.34, 8);
+function placeBuoy(team, x, z) {
+  const g = new THREE.Group(), body = new THREE.Mesh(buoyGeo, new THREE.MeshBasicMaterial({ color: '#ffb02e' })), top = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: '#ff5a4a' }));
+  body.position.y = 0.12; top.position.y = 0.34; g.add(body, top); g.position.set(x, 0.05, z); scene.add(g);
+  const b = { x, z, team, g, hp: PION.buoyHp, seen: new Set([players[team]?.side]) }; buoys.push(b); return b;
+}
+const buoyAt = (b, f, r) => Math.hypot(f.pos.x - b.x, f.pos.z - b.z) < r;
+function updateBuoys(dt) {
+  for (const b of [...buoys]) {
+    const side = players[b.team]?.side;
+    for (const u of units) if (u.alive && players[u.team] && players[u.team].side !== side && u.def.dom !== 'building' && !u.def.building && u.state !== 'cargo' && buoyAt(b, u, u.type === 'plane' ? 4 : 3.2)) {
+      b.seen.add(players[u.team].side);
+      // bewaffnete Schiffe und Flugzeuge in der Nähe zerstören die entdeckte Boje
+      if (u.type === 'destroyer' || u.type === 'speedboat' || u.type === 'cruiser' || u.type === 'plane') b.hp -= PION.buoyHit * dt;
+    }
+    if (b.hp <= 0) { const p = new THREE.Vector3(b.x, 0.2, b.z); if (allied(b.team, 'blue') || visibleAt(p)) { boom(p, 0.5, true); sfxBoom(p, 0.5); } if (b.team === 'blue') toast('Sonarboje zerstört', 'error'); scene.remove(b.g); buoys = buoys.filter(o => o !== b); continue; }
+    b.g.visible = !!players.blue && b.seen.has(players.blue.side) && (allied(b.team, 'blue') || visibleAt(b) || revealAll);
+    b.g.position.y = 0.05 + Math.sin(simTime * 2 + b.x) * 0.02;
+  }
 }
 function removeMine(m) { m.dead = true; scene.remove(m.g); mines = mines.filter(o => o !== m); }
 function updateMines() {
@@ -1645,7 +1666,7 @@ function nextWork(u, job) {
   return null;
 }
 const workTime = (job, w) => w.w ? PION.clearT : w.trap || w.mine && (job.kind === 'clear' || job.kind === 'dismantle') ? 2 : { cut: PION.cutT, canal: PION.canalT, bridge: PION.bridgeT, mine: PION.mineT, trap: PION.trapT }[job.kind];
-function payJob(u, job) { const c = { bridge: PION.bridgeCost, canal: PION.canalCost, mine: job.sea ? PION.seaMineCost : PION.mineCost, trap: PION.trapCost }[job.kind] || 0; if (!c) return true; const w = wallet(u.team); if (!w || w.oil < c) return false; w.oil -= c; return true; }
+function payJob(u, job) { const c = { bridge: PION.bridgeCost, canal: PION.canalCost, mine: job.buoy ? PION.buoyCost : job.sea ? PION.seaMineCost : PION.mineCost, trap: PION.trapCost }[job.kind] || 0; if (!c) return true; const w = wallet(u.team); if (!w || w.oil < c) return false; w.oil -= c; return true; }
 function finishWork(u, job, w) {
   const wl = wallet(u.team);
   if (w.w) { removeWreck(w.w); const r = Math.round(TYPES[w.w.type].cost * PION.clearRefund); if (wl) wl.oil += r; if (u.team === 'blue') toast(`Wrack geräumt, +${r} Öl`); }
@@ -1654,7 +1675,7 @@ function finishWork(u, job, w) {
   else if (job.kind === 'cut') { cutForest(w.k); if (wl) wl.oil += PION.cutWood; }
   else if (job.kind === 'canal') digCanal(w.k, job.depth || 2);
   else if (job.kind === 'bridge') finishBridgeTile(job.b, job.b.built);
-  else if (job.kind === 'mine') { placeMine(u.team, job.x, job.z, !!job.sea); job.done = true; }
+  else if (job.kind === 'mine') { if (job.buoy) placeBuoy(u.team, job.x, job.z); else placeMine(u.team, job.x, job.z, !!job.sea); job.done = true; }
   else if (job.kind === 'trap') { const t = traps.find(t => t.k === job.k && !t.dead) || placeTrap(u.team, job.k, 0); t.built = 1; t.g.scale.y = 1; TRAP[job.k] = 1; job.done = true; }
 }
 function updatePioneers(dt) {
@@ -1689,6 +1710,7 @@ function updatePioneers(dt) {
     if (wk.t >= T) { if (vis) sfxWork(snd, tmp.set(wk.x, surfAt(wk.x, wk.z) + 0.3, wk.z), true); finishWork(u, job, wk.w); u.work = null; }
   }
   updateMines();
+  updateBuoys(dt);
 }
 function updateProduction(dt) {
   updatePioneers(dt); updateFuel(dt); updateHealing(dt); if (waitList.length) updateWaitList(); renderWait();
@@ -1748,7 +1770,7 @@ function renderCmd(force) {
       for (const [t, n] of Object.entries(c)) btns.push(`<button class="chip" data-only="${t}" aria-label="Nur ${TYPES[t].name} auswählen"><img src="${thumb(t)}" alt="">${n}× ${TYPES[t].name}</button>`); }
     if (sel.some(u => u.def.pion && u.team === 'blue')) { const pm = pionMode && pionMode.m;
       const onlySea = sel.filter(u => u.def.pion && u.team === 'blue').every(u => u.def.dom === 'sea');
-      btns.push(`<div class="ptools">${PION_TOOLS.filter(t => !onlySea || ['clear', 'mine', 'dismantle'].includes(t[0])).map(([m, t, ic]) => `<button class="ptool" data-pion="${m}" aria-pressed="${pm === m}" aria-label="${t}" title="${t} – ${pionCost(m)}"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="${ic}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`).join('')}</div>`);
+      btns.push(`<div class="ptools">${PION_TOOLS.filter(t => !onlySea || ['clear', 'mine', 'buoy', 'dismantle'].includes(t[0])).map(([m, t, ic]) => `<button class="ptool" data-pion="${m}" aria-pressed="${pm === m}" aria-label="${t}" title="${t} – ${pionCost(m)}"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="${ic}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`).join('')}</div>`);
       if (pionMode && pionMode.pending) { const pd = pionMode.pending; btns.push(`<div class="uinfo">${pd.text} · ${pd.cost} ${OIL} – bestätigen oder abbrechen direkt auf der Karte</div>`); }
       else if (pm) btns.push(`<div class="uinfo"><b>${PION_TOOLS.find(t => t[0] === pm)[1]}</b> · ${PION_HINT[pm]} · ${pionCost(pm)}</div>`); }
     if (sel.some(u => u.def.arty || u.def.shell)) btns.push(bombPlacing ? '<button data-bomb="1" aria-pressed="true">Abbrechen<small>Ziel antippen oder hier tippen</small></button>' : '<button data-bomb="1">Bombardieren<small>Ziel auf erkundeter Karte markieren</small></button>');
@@ -1860,10 +1882,11 @@ function teamEyes(side) {
   for (const d of derricks) if (d.owner && players[d.owner].side === side) eyes.push({ pos: d.pos, range: 5 });
   return eyes;
 }
-// U-Boote sind getaucht kaum zu sehen; Zerstörer (Sonar, 7 Felder), Jets im Flug (6) und Schnellboote (4) decken sie auf, nach einem Torpedoschuss ist es kurz sichtbar
+// U-Boote sind getaucht kaum zu sehen; Jets im Flug (6), Schnellboote (4) und Sonarbojen (PION.buoyR) decken sie auf, nach einem Torpedoschuss ist es kurz sichtbar
+const buoyed = (f, side) => f.type === 'sub' && buoys.some(b => players[b.team].side === side && Math.hypot(b.x - f.pos.x, b.z - f.pos.z) < PION.buoyR);
 function stealthLimit(f, side) {
   if (f.type !== 'sub') return Infinity; if (f.spotUntil > simTime) return Infinity;
-  for (const e of units) if (e.alive && players[e.team].side === side && ((e.type === 'destroyer' && hd(e, f) < 7) || (e.type === 'plane' && e.state === 'fly' && hd(e, f) < 6) || (e.type === 'speedboat' && hd(e, f) < 4))) { f.spotUntil = simTime + 8; return Infinity; }
+  for (const e of units) if (e.alive && players[e.team].side === side && ((e.type === 'plane' && e.state === 'fly' && hd(e, f) < 6) || (e.type === 'speedboat' && hd(e, f) < 4))) { f.spotUntil = simTime + 8; return Infinity; }
   return 2.5;
 }
 function senseTeam(side, memory, eyes = teamEyes(side)) {
@@ -1876,7 +1899,7 @@ function senseTeam(side, memory, eyes = teamEyes(side)) {
     for (let z = Math.max(0, cz-r); z < Math.min(width, cz+r+1); z++) for (let x = Math.max(0, cx-r); x < Math.min(width, cx+r+1); x++)
       if (Math.hypot((x+0.5)*IC-HALF-e.pos.x, (z+0.5)*IC-HALF-e.pos.z) <= e.range) memory.exploredAt[z*width+x] = simTime;
   }
-  for (const f of units) if (players[f.team].side !== side && f.alive && !stowed(f) && sees(f.pos, inCover(f) ? COVER_SIGHT : stealthLimit(f, side))) {
+  for (const f of units) if (players[f.team].side !== side && f.alive && !stowed(f) && (buoyed(f, side) || sees(f.pos, inCover(f) ? COVER_SIGHT : stealthLimit(f, side)))) {
     memory.visible.add(f); memory.seen.set(f, { x: f.pos.x, z: f.pos.z, type: f.type, team: f.team, t: simTime, building: !!f.def.building });
   }
   for (const [f, m] of memory.seen) if (!memory.visible.has(f) && sees(m, m.type === 'soldier' && FOREST[tileAt(m.x,m.z)] ? COVER_SIGHT : Infinity)) memory.seen.delete(f);
@@ -2911,10 +2934,10 @@ function pickDerrick(cx, cy) {
 function clearSel() { setInspect(null); rallyPlacing = null; bombPlacing = false; pionMode = null; pionClearPreview(); $('pconf').hidden = true; for (const u of [...selected]) setSelected(u, false); }
 // Tippen: eigene Einheit wählt nur diese aus, Leere hebt die Auswahl auf
 let pionMode = null, pionMark = null;
-const PION_HINT = { clear: 'Bereich aufziehen oder Stelle antippen', cut: 'Bereich aufziehen oder Wald antippen', bridge: 'erst Ufer, dann gegenüberliegendes Ufer antippen', canal: 'Anfang und Ende antippen', mine: 'Stellen antippen, bleibt aktiv (Wasser: Seemine durch das Bergungsschiff)', trap: 'Felder antippen, bleibt aktiv', dismantle: 'eigene Minen und Sperren: Bereich aufziehen oder antippen' };
+const PION_HINT = { clear: 'Bereich aufziehen oder Stelle antippen', cut: 'Bereich aufziehen oder Wald antippen', bridge: 'erst Ufer, dann gegenüberliegendes Ufer antippen', canal: 'Anfang und Ende antippen', mine: 'Stellen antippen, bleibt aktiv (Wasser: Seemine durch das Bergungsschiff)', trap: 'Felder antippen, bleibt aktiv', buoy: 'im Wasser antippen, deckt U-Boote in der Nähe auf', dismantle: 'eigene Minen und Sperren: Bereich aufziehen oder antippen' };
 const PION_TOOLS = [['clear', 'Räumen', 'M3 13l6-6M7 3l6 6-2 2-6-6zM2 14h4'], ['cut', 'Abholzen', 'M3 14l8-8M9 2c3 0 5 2 5 5l-3 1-3-3z'], ['bridge', 'Brücke', 'M1 11h14M2 11c2-6 10-6 12 0M5 11V8M8 11V6M11 11V8'], ['canal', 'Kanal', 'M1 6c2-2 4 2 6 0s4-2 6 0 2 0 2 0M1 11c2-2 4 2 6 0s4-2 6 0'],
-  ['mine', 'Mine', 'M8 4.5a3.5 3.5 0 1 0 .01 0M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.5 3.5l1.4 1.4M11.1 11.1l1.4 1.4'], ['trap', 'Panzersperre', 'M3 13L13 3M3 3l10 10M2 14.5h12'], ['dismantle', 'Abbauen', 'M10 2a3 3 0 0 0-3 4L2 11l3 3 5-5a3 3 0 0 0 4-3l-2 1-2-2z']];
-const pionCost = m => ({ clear: 'kostenlos, Wracks bringen Öl', cut: `+${PION.cutWood} Öl je Feld`, bridge: `${PION.bridgeCost} Öl je Feld, max ${PION.bridgeMax}`, canal: `${PION.canalCost} Öl je Feld, max ${PION.canalMax}`, mine: `${PION.mineCost} Öl · ${mines.filter(m => !m.dead && m.team === 'blue' && !m.sea).length}/${PION.mineMax}`, trap: `${PION.trapCost} Öl · ${teamCount(traps, 'blue')}/${PION.trapMax}`, dismantle: 'halbe Kosten zurück' })[m];
+  ['mine', 'Mine', 'M8 4.5a3.5 3.5 0 1 0 .01 0M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.5 3.5l1.4 1.4M11.1 11.1l1.4 1.4'], ['buoy', 'Sonarboje', 'M8 2v6M5 8h6l1 5H4zM6 14h4'], ['trap', 'Panzersperre', 'M3 13L13 3M3 3l10 10M2 14.5h12'], ['dismantle', 'Abbauen', 'M10 2a3 3 0 0 0-3 4L2 11l3 3 5-5a3 3 0 0 0 4-3l-2 1-2-2z']];
+const pionCost = m => ({ clear: 'kostenlos, Wracks bringen Öl', cut: `+${PION.cutWood} Öl je Feld`, bridge: `${PION.bridgeCost} Öl je Feld, max ${PION.bridgeMax}`, canal: `${PION.canalCost} Öl je Feld, max ${PION.canalMax}`, mine: `${PION.mineCost} Öl · ${mines.filter(m => !m.dead && m.team === 'blue' && !m.sea).length}/${PION.mineMax}`, trap: `${PION.trapCost} Öl · ${teamCount(traps, 'blue')}/${PION.trapMax}`, buoy: `${PION.buoyCost} Öl · ${teamCount(buoys, 'blue')}/${PION.buoyMax}`, dismantle: 'halbe Kosten zurück' })[m];
 // Vorschau für Brücke und Kanal vor dem Bestätigen
 let pionPrev = null;
 // Kanal-Vorschau mit Breite und Seite neu berechnen; Seite = wo der Pionier arbeitet und am Ende steht
@@ -2970,11 +2993,18 @@ function pionTap(cx, cy, shift) {
     if (TH[k] <= 0) { // Seemine: Bergungsschiff, im offenen Wasser
       if (!pions().some(u => u.def.dom === 'sea')) return toast('Seeminen legt das Bergungsschiff', 'error');
       if (WD[k] <= 0.5 || BRIDGE[k] || WRECK[k]) return toast('Hier passt keine Seemine', 'error');
-      const qs = units.filter(u => u.team === 'blue' && u.jobs).reduce((a, u) => a + u.jobs.filter(j => j.kind === 'mine' && j.sea).length, 0);
+      const qs = units.filter(u => u.team === 'blue' && u.jobs).reduce((a, u) => a + u.jobs.filter(j => j.kind === 'mine' && j.sea && !j.buoy).length, 0);
       if (mines.filter(m => !m.dead && m.team === 'blue' && m.sea).length + qs >= PION.seaMineMax) return toast(`Höchstens ${PION.seaMineMax} Seeminen`, 'error');
       giveJob({ kind: 'mine', x: p.x, z: p.z, sea: true }, true); marker(p, '#ff5a4a'); return; }
     if (WALL[k] || BRIDGE[k]) return toast('Minen nur auf festem Boden', 'error'); if (mines.filter(m => !m.dead && m.team === 'blue' && !m.sea).length + queued >= PION.mineMax) return toast(`Höchstens ${PION.mineMax} Minen`, 'error');
     giveJob({ kind: 'mine', x: p.x, z: p.z }, true); marker(p, '#ff5a4a'); return; }
+  if (m === 'buoy') {
+    if (TH[k] > 0) return toast('Sonarboje nur im Wasser', 'error');
+    if (!pions().some(u => u.def.dom === 'sea')) return toast('Sonarbojen legt das Bergungsschiff', 'error');
+    if (WD[k] <= 0.5 || BRIDGE[k] || WRECK[k]) return toast('Hier passt keine Boje', 'error');
+    const qb = units.filter(u => u.team === 'blue' && u.jobs).reduce((a, u) => a + u.jobs.filter(j => j.buoy).length, 0);
+    if (teamCount(buoys, 'blue') + qb >= PION.buoyMax) return toast(`Höchstens ${PION.buoyMax} Sonarbojen`, 'error');
+    giveJob({ kind: 'mine', x: p.x, z: p.z, sea: true, buoy: true }, true); marker(p, '#ffb02e'); return; }
   if (m === 'trap') { const queued = units.filter(u => u.team === 'blue' && u.jobs).reduce((a, u) => a + u.jobs.filter(j => j.kind === 'trap').length, 0);
     if (TH[k] <= 0 || WALL[k] || BLOCK[k] || TRAP[k] || BRIDGE[k] || FOREST[k]) return toast('Hier passt keine Panzersperre', 'error'); if (teamCount(traps, 'blue') + queued >= PION.trapMax) return toast(`Höchstens ${PION.trapMax} Panzersperren`, 'error');
     giveJob({ kind: 'trap', k }, true); marker({ x: tc(k % N), z: tc((k / N) | 0) }, '#ffe14d'); return; }

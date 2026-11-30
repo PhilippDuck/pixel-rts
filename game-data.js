@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '111';
+export const VERSION = '112';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10 };
 
 export const AI_LEVELS = {
@@ -25,7 +25,7 @@ export const TYPES = {
   destroyer: { name: 'Zerstörer', info: 'Allrounder auf dem Wasser: Kanone gegen Land- und Seeziele, dazu eine Flak gegen Jets (kurze Reichweite)', aux: { key: 'dflak', range: 8, dmg: 11, cd: 1.0, hits: ['air'] }, cost: 180, bt: 20, dom: 'sea', hp: 300, speed: 1.4, range: 10, dmg: 29, cd: 2.4, hits: ['ground', 'sea'], r: 1.4, top: 0.8, icon: [' ##### ', '#######', ' ##### '] },
   carrier: { name: 'Flugzeugträger', info: 'baut und startet Jets, selbst wehrlos', cost: 300, bt: 35, dom: 'sea', hp: 500, speed: 0.85, range: 0, dmg: 0, cd: 1, hits: [], r: 2.8, top: 1.1, icon: ['#########', '#########', '#########'] },
   transport: { name: 'Transportschiff', info: 'bringt Truppen und Fahrzeuge übers Wasser: 6 Plätze (Trupp 1, Fahrzeug 2), selbst wehrlos', cost: 140, bt: 16, dom: 'sea', hp: 260, speed: 1.5, range: 0, dmg: 0, cd: 1, hits: [], r: 1.2, top: 0.7, icon: ['  ###  ', '#######', ' ##### '] },
-  sub: { name: 'U-Boot', info: 'getaucht fast unsichtbar (Gegner sehen es nur auf 2–3 Felder), Torpedos: stehende Schiffe sinken fast sicher, große Schiffe (Kreuzer, Träger) brauchen zwei Treffer, fahrende Ziele werden oft verfehlt. 4 Torpedos, Nachschub an der Werft; zerbrechlich. Verrät sich beim Schuss; Jets im Flug, Zerstörer (Sonar) und Seeminen sind der Gegenspieler', cost: 280, bt: 24, dom: 'sea', hp: 160, speed: 1.0, range: 10, dmg: 120, cd: 7, hits: ['sea'], r: 0.9, top: 0.35, icon: ['  #  ', ' ### ', '#####'] },
+  sub: { name: 'U-Boot', info: 'getaucht fast unsichtbar (Gegner sehen es nur auf 2–3 Felder; Flugzeuge, Schnellboote und Sonarbojen decken es auf), Torpedos: stehende Schiffe sinken fast sicher, große Schiffe (Kreuzer, Träger) brauchen zwei Treffer, fahrende Ziele werden oft verfehlt. 4 Torpedos, Nachschub an der Werft; zerbrechlich. Verrät sich beim Schuss; Jets im Flug, Zerstörer (Sonar) und Seeminen sind der Gegenspieler', cost: 280, bt: 24, dom: 'sea', hp: 160, speed: 1.0, range: 10, dmg: 120, cd: 7, hits: ['sea'], r: 0.9, top: 0.35, icon: ['  #  ', ' ### ', '#####'] },
   speedboat: { name: 'Schnellboot', info: 'billig und sehr schnell, schwaches MG: Späher, nimmt Bohrinseln ein, gut gegen Infanterie und Transporter, chancenlos gegen Zerstörer', cost: 70, bt: 8, dom: 'sea', hp: 90, speed: 2.6, range: 6, dmg: 8, cd: 0.5, hits: ['ground', 'sea'], r: 0.75, top: 0.5, icon: ['  #  ', '#####', ' ### '] },
   cruiser: { name: 'Kreuzer', info: 'schwere Schiffsgeschütze (Reichweite 15, Splitterschaden) plus Artilleriegeschütz mit sehr großer Reichweite: Bombardierungsziel auf erkundeter Karte markieren, feuert nicht auf nahe Ziele, Splitter treffen auch eigene Einheiten. Langsam und teuer, ohne Flugabwehr', cost: 320, bt: 30, dom: 'sea', hp: 420, speed: 0.95, range: 15, dmg: 55, cd: 3.4, shell: { range: 27, minRange: 9, dmg: 240, cd: 9 }, hits: ['ground', 'sea'], r: 1.9, top: 1.0, icon: ['  ###  ', '#######', '#######', ' ##### '] },
   salvage: { name: 'Bergungsschiff', pion: true, info: 'unbewaffnet: räumt Schiffswracks in Küstennähe (Öl zurück), legt Seeminen und räumt gegnerische, repariert Schiffe und Gebäude in der Nähe', cost: 150, bt: 16, dom: 'sea', hp: 220, speed: 1.2, range: 0, dmg: 0, cd: 1, hits: [], r: 1.3, top: 0.9, icon: ['  ##   ', '#######', ' ##### '] },
@@ -111,5 +111,5 @@ export const AI_CHARS = {
 };
 
 // Pionier: Kosten, Grenzen und Arbeitszeiten (s)
-export const PION = { repair: 0.03, repairR: 3.2, clearT: 4, clearRefund: 0.25, cutT: 3, cutWood: 3, mineCost: 25, mineMax: 12, seaMineMax: 10, seaMineCost: 25, mineT: 3, mineDmg: 130, trapCost: 30, trapMax: 20, trapT: 4,
+export const PION = { repair: 0.03, repairR: 3.2, clearT: 4, clearRefund: 0.25, cutT: 3, cutWood: 3, mineCost: 25, mineMax: 12, seaMineMax: 10, seaMineCost: 25, buoyMax: 6, buoyCost: 20, buoyHp: 40, buoyHit: 8, buoyR: 8, mineT: 3, mineDmg: 130, trapCost: 30, trapMax: 20, trapT: 4,
   bridgeCost: 40, bridgeT: 5, bridgeMax: 8, canalCost: 50, canalT: 8, canalMax: 6, clearance: 1.2, bridgeHp: 400 };
