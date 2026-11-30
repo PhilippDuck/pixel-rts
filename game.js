@@ -52,18 +52,28 @@ function groundConnected(a, b, walk = walkable) {
   return false;
 }
 const vehWalk = (a, b) => walkable(a, b) && !FOREST[b];
-// Schmalen Landweg zwischen den Basen anlegen (Furt über Wasser, Pass durch Felswände)
-function carveLink(a, b) {
-  const dist = new Float32Array(N * N).fill(Infinity), from = new Int32Array(N * N).fill(-1), hp = makeHeap(); dist[a] = 0; hp.push(0, a);
+// Landverbindung zwischen zwei Standorten als natürliche Landzunge: mäandernd, mal schmal, mal breit, mit ausgefransten Ufern
+function carveLink(a, b, seed = 1) {
+  const off = (seed % 977) * 1.37, dist = new Float64Array(N * N).fill(Infinity), from = new Int32Array(N * N).fill(-1), hp = makeHeap(); dist[a] = 0; hp.push(0, a);
   while (hp.h.length) { const [d, k] = hp.pop(); if (d > dist[k]) continue; if (k === b) break; const i = k % N, j = (k / N) | 0;
-    for (const [di, dj] of N4) { const x = i + di, y = j + dj; if (!inMap(x, y)) continue; const n = y * N + x, nd = d + (walkable(k, n) ? 1 : 7); if (nd < dist[n]) { dist[n] = nd; from[n] = k; hp.push(nd, n); } } }
+    for (const [di, dj] of N4) { const x = i + di, y = j + dj; if (!inMap(x, y)) continue; const n = y * N + x;
+      const nd = d + (walkable(k, n) ? 1 : 2.5 + 7 * fbm(x * 0.13 + off, y * 0.13 - off)); if (nd < dist[n]) { dist[n] = nd; from[n] = k; hp.push(nd, n); } } }
   const path = []; for (let k = b; k !== -1; k = from[k]) path.push(k); path.reverse();
   let prev = TH[a];
   for (const k of path) {
     let h = TH[k] > 0 && !WALL[k] ? TH[k] : prev; h = Math.max(0.5, Math.min(prev + 0.5, Math.max(prev - 0.5, h)));
     TH[k] = h; WALL[k] = 0; prev = h;
-    const i = k % N, j = (k / N) | 0; for (const [di, dj] of N4) { const x = i + di, y = j + dj; if (inMap(x, y) && TH[y * N + x] <= 0) TH[y * N + x] = h; }
   }
+  // Breite entlang des Wegs variieren (Engstellen und flache Buchten), Ränder per Rauschen ausfransen
+  path.forEach((k, t) => {
+    const ci = k % N, cj = (k / N) | 0, taper = Math.min(1, t / 6, (path.length - 1 - t) / 6);
+    const w = (0.9 + 3.1 * smooth(0.25, 0.8, fbm(t * 0.07 + off, off * 0.3))) * (0.45 + 0.55 * taper), r = Math.ceil(w) + 1;
+    for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+      const x = ci + di, y = cj + dj; if (!inMap(x, y)) continue; const n = y * N + x, d = Math.hypot(di, dj);
+      if (TH[n] > 0) { if (WALL[n] && d <= w * 0.7) WALL[n] = 0; continue; }
+      if (d <= w * (0.62 + 0.55 * hash(x * 3 + 1, y * 5 + 2))) TH[n] = d < w * 0.45 ? Math.max(1, Math.min(TH[k], 1.5)) : 0.5;
+    }
+  });
 }
 const playerLimit = () => mapOpts.size < 72 ? 2 : mapOpts.size < 96 ? 4 : 6;
 
@@ -88,17 +98,13 @@ function startRegions(count, random) {
       // Das HQ liegt nahe genug an der Außenküste für eine erste Werft.
       const outerShore = 0.91 - 0.05 * Math.sin(phase) - 0.035 * Math.cos(phase);
       const x = cx - sign * Math.max(0, Math.round(islandRx * outerShore) - 6);
-      regions.push({cx, cz, x, z: cz, sign, rx: islandRx, rz: islandRz, phase, mountains: random() < 0.55});
+      regions.push({cx, cz, x, z: cz, sign, rx: islandRx, rz: islandRz, phase, mountains: random() < 0.55, cw: W / cols, cd: cellD});
     }
   }
   return regions;
 }
 
 function shapeStartRegions(regions, islands, previewOnly = false) {
-  if (islands) for (let j = Z0; j < Z1; j++) {
-    TH.fill(-1, j * N + X0, j * N + X1);
-    WALL.fill(0, j * N + X0, j * N + X1);
-  }
   for (const {cx, cz, x, z, sign, rx, rz, phase, mountains} of regions) {
     for (let j = ti(cz)-rz; j <= ti(cz)+rz; j++) for (let i = ti(cx)-rx; i <= ti(cx)+rx; i++) {
       const dx = (tc(i)-cx)*sign/rx, dz = (tc(j)-cz)/rz, angle = Math.atan2(dz, dx);
@@ -107,12 +113,6 @@ function shapeStartRegions(regions, islands, previewOnly = false) {
       const depth = shore - Math.hypot(dx,dz);
       if (depth < 0) continue;
       const k = j*N+i;
-      if (islands) {
-        const ridge = 1 - Math.abs(2 * fbm(dx * 2.4 + Math.cos(phase) * 5, dz * 2.4 + Math.sin(phase) * 5) - 1);
-        const hill = mountains ? Math.max(0, ridge - 0.58) * Math.min(3.2, 5 * depth) : 0;
-        TH[k] = Math.min(4, Math.round((0.5 + depth * Math.min(rx,rz) * 0.38 + hill) * 2) / 2);
-        WALL[k] = 0;
-      }
       const homeDist = Math.hypot(tc(i) - x, tc(j) - z);
       if (previewOnly && !islands && homeDist <= 7 && TH[k] <= 0) {
         // In der Vorschau bleibt die Startumgebung hügelig statt als flache Bauplatte erkennbar.
@@ -125,31 +125,89 @@ function shapeStartRegions(regions, islands, previewOnly = false) {
     }
   }
 }
-function addSatelliteIslands(regions, random) {
-  const target = Math.min(32, Math.max(regions.length + 1, Math.round(W * D / 1800)));
-  const islands = [];
-  for (let attempt = 0; attempt < target * 100 && islands.length < target; attempt++) {
-    const cx = (random() * 0.82 - 0.41) * W, cz = (random() * 0.82 - 0.41) * D;
-    const kind = random(), base = kind < 0.52 ? 2.2 + random() * 2.2 : kind < 0.86 ? 4.2 + random() * 3.4 : 7 + random() * 4.5;
-    const aspect = 0.55 + random() * 1.4, rx = Math.min(W * 0.11, base * Math.sqrt(aspect)), rz = Math.min(D * 0.11, base / Math.sqrt(aspect));
-    const phase = random() * Math.PI * 2, turn = random() * Math.PI, mountains = random() < 0.52;
-    if (regions.some(r => Math.hypot((cx - r.cx) / (r.rx + rx + 4), (cz - r.cz) / (r.rz + rz + 4)) < 1.15)) continue;
-    if (islands.some(r => Math.hypot((cx - r.cx) / (r.rx + rx + 5), (cz - r.cz) / (r.rz + rz + 5)) < 1)) continue;
-    let placed = false;
-    const reach = Math.max(rx, rz) + 1;
-    for (let j = Math.max(Z0, ti(cz) - Math.ceil(reach)); j <= Math.min(Z1 - 1, ti(cz) + Math.ceil(reach)); j++)
-      for (let i = Math.max(X0, ti(cx) - Math.ceil(reach)); i <= Math.min(X1 - 1, ti(cx) + Math.ceil(reach)); i++) {
-        const px = tc(i) - cx, pz = tc(j) - cz, dx = (px * Math.cos(turn) + pz * Math.sin(turn)) / rx, dz = (-px * Math.sin(turn) + pz * Math.cos(turn)) / rz, angle = Math.atan2(dz, dx);
-        const coast = fbm(dx * 3 + phase, dz * 3 - phase), shore = 0.78 + Math.sin(angle * 3 + phase) * 0.07 + Math.sin(angle * 5 - phase) * 0.035 + (coast - 0.5) * 0.28;
-        const depth = shore - Math.hypot(dx, dz), k = j * N + i;
-        if (depth <= 0 || TH[k] > 0) continue;
-        const ridge = 1 - Math.abs(2 * fbm(dx * 2 + phase, dz * 2 - phase) - 1);
-        const hill = mountains ? Math.max(0, ridge - 0.55) * 3 : 0;
-        TH[k] = Math.min(4, Math.max(0.5, Math.round((0.5 + depth * Math.min(rx, rz) * 0.42 + hill) * 2) / 2));
-        WALL[k] = mountains && depth > 0.35 && ridge > 0.975 ? 1 : 0; placed = true;
-      }
-    if (placed) islands.push({ cx, cz, rx, rz, turn, mountains });
+
+// ---------- Inselkarten: Heimatinseln gleicher Größe, aber verschiedener Form, dazu viele neutrale Inseln ----------
+// Küstenform: verzerrte Ellipse plus mehrstufiges Rauschen. Ergebnis > 0 ist Land, der Wert wächst nach innen.
+function islandField(px, pz, rx, rz, turn, ph, warp) {
+  const c = Math.cos(turn), s = Math.sin(turn), dx = (px * c + pz * s) / rx, dz = (-px * s + pz * c) / rz;
+  const wx = (fbm(dx * 1.1 + ph, dz * 1.1 - ph * 0.7) - 0.5) * warp, wz = (fbm(dx * 1.1 - ph * 0.5 + 17, dz * 1.1 + ph + 9) - 0.5) * warp;
+  const d = Math.hypot(dx + wx, dz + wz);
+  const coast = (fbm(dx * 3.1 + ph * 1.7, dz * 3.1 - ph * 1.3) - 0.5) * 0.36 + (fbm(dx * 7.3 + ph, dz * 7.3 + ph * 0.3) - 0.5) * 0.12;
+  return 0.95 - d + coast;
+}
+// Alle Kacheln einer Insel (ohne Randstreifen der Karte); clip beschränkt optional auf ein Rechteck
+function rasterIsland(cx, cz, rx, rz, turn, ph, warp, clip = null) {
+  const reach = Math.ceil(Math.max(rx, rz) * 1.7) + 2, tiles = [], ci = ti(cx), cj = ti(cz);
+  for (let j = Math.max(Z0 + 2, cj - reach); j <= Math.min(Z1 - 3, cj + reach); j++) for (let i = Math.max(X0 + 2, ci - reach); i <= Math.min(X1 - 3, ci + reach); i++) {
+    const x = tc(i), z = tc(j); if (clip && (Math.abs(x - clip.x) > clip.w || Math.abs(z - clip.z) > clip.d)) continue;
+    const depth = islandField(x - cx, z - cz, rx, rz, turn, ph, warp); if (depth > 0) tiles.push([j * N + i, depth, i, j]);
   }
+  return tiles;
+}
+function buildIslands(regions, R, previewOnly, ox, oz) {
+  for (let j = Z0; j < Z1; j++) { TH.fill(-1, j * N + X0, j * N + X1); WALL.fill(0, j * N + X0, j * N + X1); }
+  const land = new Uint8Array(N * N), near = new Uint8Array(N * N), GAP = 3, circles = [], neutral = [], F = 0.075;
+  const markLand = tiles => { for (const [k, , i, j] of tiles) { land[k] = 1; for (let dj = -GAP; dj <= GAP; dj++) for (let di = -GAP; di <= GAP; di++) if (inMap(i + di, j + dj)) near[(j + dj) * N + i + di] = 1; } };
+  const heights = (tiles, ph, mountain, amp, siteAt) => {
+    for (const [k, depth, i, j] of tiles) {
+      const x = tc(i), z = tc(j), n = fbm(x * F + ox, z * F + oz), inl = smooth(0, 0.32, depth);
+      let h = 0.5 + inl * ((n - 0.38) * 5.6 * amp + 0.8);
+      if (mountain) { const ridge = 1 - Math.abs(2 * fbm(x * F * 1.5 + ph * 3, z * F * 1.5 - ph * 2) - 1); h += Math.max(0, ridge - 0.6) * inl * 6.5; if (depth > 0.3 && ridge > 0.972 && (!siteAt || Math.hypot(x - siteAt[0], z - siteAt[1]) > 13)) WALL[k] = 1; }
+      TH[k] = Math.min(4, Math.max(0.5, Math.round(h * 2) / 2));
+    }
+  };
+  // Heimatinseln: gleiche Landfläche, aber jede mit eigener Form, Drehung und Streckung
+  const cellArea = Math.min(...regions.map(r => r.cw * r.cd)), target = cellArea * 0.24;
+  const homes = regions.map(r => {
+    const turn = R() * Math.PI, elong = 0.7 + R() * 0.65, ph = R() * 50, warp = 1.15 + R() * 0.5;
+    const jx = (R() - 0.5) * r.cw * 0.14, jz = (R() - 0.5) * r.cd * 0.14, cx = r.cx + jx, cz = r.cz + jz;
+    const clip = { x: r.cx, z: r.cz, w: r.cw / 2 - 2, d: r.cd / 2 - 2 };
+    const make = sc => rasterIsland(cx, cz, sc * Math.sqrt(elong), sc / Math.sqrt(elong), turn, ph, warp, clip);
+    let lo = 3, hi = Math.min(r.cw, r.cd) * 0.8, tiles = null;
+    for (let it = 0; it < 9; it++) { const mid = (lo + hi) / 2; tiles = make(mid); if (tiles.length < target) lo = mid; else hi = mid; }
+    tiles = make(hi);
+    return { r, tiles, ph, cx, cz };
+  });
+  for (const hm of homes) markLand(hm.tiles);
+  for (const hm of homes) {
+    const { r, tiles, ph } = hm, inLand = new Set(tiles.map(t => t[0]));
+    // Abstand zur Küste (Kachelschritte), um einen Hauptquartier-Platz mit Küstennähe zu finden
+    const dist = new Map(), q = []; for (const [k, , i, j] of tiles) if (N4.some(([di, dj]) => !inLand.has((j + dj) * N + i + di))) { dist.set(k, 1); q.push(k); }
+    for (let h = 0; h < q.length; h++) { const k = q[h], i = k % N, j = (k / N) | 0; for (const [di, dj] of N4) { const n = (j + dj) * N + i + di; if (inLand.has(n) && !dist.has(n)) { dist.set(n, dist.get(k) + 1); q.push(n); } } }
+    let best = null, bs = -1e9;
+    for (const [k, , i, j] of tiles) {
+      const d = dist.get(k); if (d < 5) continue;
+      let cnt = 0; for (let dj = -8; dj <= 8; dj += 2) for (let di = -8; di <= 8; di += 2) if (di * di + dj * dj <= 64 && inLand.has((j + dj) * N + i + di)) cnt++;
+      if (cnt < 36) continue; // zu wenig Bauland ringsum
+      const score = -Math.abs(d - 6.5) * 1.1 - (tc(i) - hm.cx) * r.sign * 0.12 + cnt * 0.04 + R() * 0.5;
+      if (score > bs) { bs = score; best = [tc(i), tc(j)]; }
+    }
+    if (!best) { const t = tiles.reduce((a, b) => dist.get(b[0]) > dist.get(a[0]) ? b : a); best = [tc(t[2]), tc(t[3])]; }
+    r.x = best[0]; r.z = best[1]; r.rx = r.rz = Math.sqrt(tiles.length / Math.PI);
+    const mountain = R() < 0.6, amp = 0.8 + R() * 0.5;
+    heights(tiles, ph, mountain, amp, best);
+    if (!previewOnly) for (const [k, , i, j] of tiles) if (Math.hypot(tc(i) - r.x, tc(j) - r.z) <= 5) { TH[k] = 1; WALL[k] = 0; }
+    let br = 0; for (const [, , i, j] of tiles) br = Math.max(br, Math.hypot(tc(i) - hm.cx, tc(j) - hm.cz));
+    circles.push({ x: hm.cx, z: hm.cz, r: br });
+  }
+  // Neutrale Inseln: deutlich mehr als Spieler, kleine, mittlere und große
+  const wanted = Math.min(44, Math.max(regions.length + 3, Math.round(W * D / 650)));
+  for (let attempt = 0; attempt < wanted * 120 && neutral.length < wanted; attempt++) {
+    const kind = R(), rEff = kind < 0.4 ? 2.4 + R() * 2.4 : kind < 0.78 ? 5 + R() * 3.5 : 8.5 + R() * 5.5, capR = Math.min(W, D) * 0.17, rr = Math.min(rEff, capR);
+    const elong = 0.55 + R() * 1.0, turn = R() * Math.PI, ph = R() * 50, warp = 0.9 + R() * 0.7;
+    const rx = rr * Math.sqrt(elong), rz = rr / Math.sqrt(elong), bound = Math.max(rx, rz) * 1.15;
+    const cx = (R() - 0.5) * (W - 2 * (bound + 4)), cz = (R() - 0.5) * (D - 2 * (bound + 4));
+    if (circles.some(c => Math.hypot(c.x - cx, c.z - cz) < c.r * 0.85 + bound * 0.8 + GAP)) continue;
+    const tiles = rasterIsland(cx, cz, rx, rz, turn, ph, warp);
+    if (tiles.length < 6 || tiles.some(t => near[t[0]])) continue;
+    markLand(tiles);
+    const mountain = tiles.length > 90 && R() < 0.5, amp = 0.55 + R() * 0.9; heights(tiles, ph, mountain, tiles.length < 40 ? Math.min(amp, 0.8) : amp, null);
+    let br = 0, sx = 0, sz = 0; for (const [, , i, j] of tiles) { br = Math.max(br, Math.hypot(tc(i) - cx, tc(j) - cz)); sx += tc(i); sz += tc(j); }
+    circles.push({ x: cx, z: cz, r: br });
+    const inner = tiles.reduce((a, b) => b[1] > a[1] ? b : a);
+    neutral.push({ area: tiles.length, spot: [tc(inner[2]), tc(inner[3])], tiles });
+  }
+  return { neutral };
 }
 function generateMap(startCount = 0, previewOnly = false) {
   const R = seeded(mapOpts.seed + startCount * 104729);
@@ -158,6 +216,7 @@ function generateMap(startCount = 0, previewOnly = false) {
   W = mapOpts.size; D = W - 6 * Math.round(W * (1 - 1 / mapOpts.format) / 6); N = W; HALF = N / 2; HX = W / 2; HZ = D / 2;
   X0 = 0; X1 = W; Z0 = (N - D) / 2; Z1 = Z0 + D;
   TH = new Float32Array(N * N).fill(VOID); WD = new Uint8Array(N * N).fill(255); WALL = new Uint8Array(N * N); BLOCK = new Uint8Array(N * N); FOREST = new Uint8Array(N * N);
+  const necks = []; for (let t = 0, nn = 1 + (R() < 0.5) + (W >= 120 && R() < 0.6); t < nn; t++) necks.push([(R() * 1.3 - 0.65) * HZ, D * (0.03 + R() * 0.035)]);
   const F = 0.054 * Math.sqrt(72 / W), ox = R() * 500, oz = R() * 500, ox2 = R() * 500, oz2 = R() * 500;
   if (!startCount || type !== 'islands') for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) {
     const k = j * N + i, x = tc(i), z = tc(j), u = x / HX, v = z / HZ, n = fbm(x * F + ox, z * F + oz);
@@ -165,7 +224,10 @@ function generateMap(startCount = 0, previewOnly = false) {
     const wz = (fbm(x * F * 0.55 + oz2 + 31, z * F * 0.55 + ox2 - 19) - 0.5) * 0.38;
     const edge = 1 - smooth(0.82, 1.1, Math.max(Math.abs(u + wx), Math.abs(v + wz)));
     let h;
-    if (type === 'continents') { const coastWarp = (fbm(x * F * 0.8 + ox2, z * F * 0.8 + oz2) - 0.5) * 0.5; const side = smooth(0.12, 0.43, Math.abs(u + coastWarp)) * edge; h = -2.2 + ((n - 0.36) * 6 + 2.2) * side + Math.max(0, n - 0.6) * 30 * (1 - side) * edge; }
+    if (type === 'continents') { const coastWarp = (fbm(x * F * 0.8 + ox2, z * F * 0.8 + oz2) - 0.5) * 0.5; let side = smooth(0.12, 0.43, Math.abs(u + coastWarp)) * edge;
+      // natürliche Landengen: der Meeresarm zwischen den Kontinenten wird an ein bis drei Stellen flach und von Land überbrückt
+      let neck = 0; for (const [zc, sg] of necks) neck = Math.max(neck, Math.exp(-(((z - zc - (fbm(x * 0.11 + zc, 7 + sg) - 0.5) * sg * 1.6) / sg) ** 2)));
+      side = side + (1 - side) * neck * 0.95 * edge; h = -2.2 + ((n - 0.36) * 6 + 2.2) * side + Math.max(0, n - 0.6) * 13 * (1 - side) * edge; }
     else if (type === 'islands') { const n2 = fbm(x * F * 1.5 + ox2, z * F * 1.5 + oz2); h = -2 + ((n2 - 0.52) * 16 + 2) * edge; }
     else {
       h = -2.5 + ((n - 0.3) * 7 + 2.5) * edge;
@@ -179,11 +241,11 @@ function generateMap(startCount = 0, previewOnly = false) {
   }
   // Vorschau und Partie verwenden dieselben Standorte.
   const sites = { blue: [], red: [] };
-  const regions = startCount ? startRegions(startCount, R) : [];
+  const regions = startCount ? startRegions(startCount, R) : []; let neutralIslands = [];
   if (startCount) {
+    if (type === 'islands') neutralIslands = buildIslands(regions, R, previewOnly, ox, oz).neutral;
+    else shapeStartRegions(regions, false, previewOnly);
     for (const r of regions) sites[r.cx < 0 ? 'blue' : 'red'].push([r.x,r.z]);
-    shapeStartRegions(regions, type === 'islands', previewOnly);
-    if (type === 'islands') addSatelliteIslands(regions, R);
   } else {
     // Frühere Spielstände und das Titelgefecht verwenden die ursprüngliche Standortverteilung.
     for (const [team, s] of [['blue', -1], ['red', 1]]) for (let t = 0; t < 3; t++) {
@@ -202,18 +264,12 @@ function generateMap(startCount = 0, previewOnly = false) {
         if (TH[n] > 0 && TH[k] > base + lim[k]) { TH[k] = base + lim[k]; changed = true; } else if (TH[n] <= 0 && TH[k] > 0.5 + lim[k] * 2) { TH[k] = 0.5 + lim[k] * 2; changed = true; } } } }
   // Alle Standorte untereinander verbinden (außer bei Inseln)
   const c0 = tileAt(...all[0]); let allLinked = true;
-  for (const p of all.slice(1)) { const k = tileAt(...p); if (!groundConnected(c0, k)) { if (type !== 'islands') carveLink(c0, k); else allLinked = false; } }
+  for (const p of all.slice(1)) { const k = tileAt(...p); if (!groundConnected(c0, k)) { if (type !== 'islands') carveLink(c0, k, mapOpts.seed + k); else allLinked = false; } }
   const q = []; for (let k = 0; k < N * N; k++) if (TH[k] > 0) { WD[k] = 0; q.push(k); }
   for (let h = 0; h < q.length; h++) { const k = q[h], i = k % N, j = (k / N) | 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const x = i + di, y = j + dj; if (!inMap(x, y)) continue; const n = y * N + x; if (WD[n] === 255) { WD[n] = WD[k] + 1; q.push(n); } } }
   // Wälder: für Fahrzeuge unpassierbar, Infanterie kommt durch
   for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) {
     const k = j * N + i, h = TH[k], x = tc(i), z = tc(j);
-    if (startCount && type === 'islands') {
-      if (h <= 1) continue;
-      const r = regions.find(r => Math.abs(x-r.cx) <= r.rx && Math.abs(z-r.cz) <= r.rz);
-      if (r && (previewOnly || Math.hypot(x-r.x,z-r.z) > 8) && fbm((x-r.cx)*r.sign*0.11 + ox, (z-r.cz)*0.11 + oz) > 0.58) FOREST[k] = 1;
-      continue;
-    }
     if (!WALL[k] && h > 0.5 && h < 3 && fbm(i * 0.11 + ox2 * 0.7, j * 0.11 + oz * 0.7) > 0.58 && (previewOnly || all.every(([sx, sz]) => Math.hypot(x - sx, z - sz) > 8))) FOREST[k] = 1;
   }
   // Fahrzeuge müssen alle Standorte erreichen können: nötigenfalls Schneisen schlagen
@@ -242,7 +298,15 @@ function generateMap(startCount = 0, previewOnly = false) {
       }
       if (nearby) { oilSpots.push(nearby); usedWells.push(nearby); }
     }
-    const want = W >= 192 ? 10 : W >= 144 ? 6 : W >= 96 ? 3 : W >= 72 ? 2 : 1;
+    // Neutrale Inseln tragen Öl: größere meist, größte auch zweimal, so lohnt es sich, per Schiff dorthin zu setzen
+    for (const isl of [...neutralIslands].sort((a, b) => b.area - a.area)) {
+      const chance = isl.area >= 120 ? 1 : isl.area >= 40 ? 0.8 : isl.area >= 14 ? 0.5 : 0.2; if (R() > chance) continue;
+      const free = ([px, pz]) => findTile(px, pz, k => TH[k] > 0.5 && !WALL[k] && !FOREST[k] && isl.tiles.some(t => t[0] === k), 6, false);
+      const p = free(isl.spot); if (!p || usedWells.some(([wx, wz]) => Math.hypot(p[0] - wx, p[1] - wz) < 6)) continue;
+      oilSpots.push([p[0], p[1], -1]); usedWells.push([p[0], p[1]]);
+      if (isl.area >= 150) { const q = isl.tiles.filter(t => Math.hypot(tc(t[2]) - p[0], tc(t[3]) - p[1]) > 9 && TH[t[0]] > 0.5 && !WALL[t[0]] && !FOREST[t[0]]); if (q.length) { const t = q[Math.floor(R() * q.length)]; oilSpots.push([tc(t[2]), tc(t[3]), -1]); usedWells.push([tc(t[2]), tc(t[3])]); } }
+    }
+    const want = neutralIslands.length ? 0 : W >= 192 ? 10 : W >= 144 ? 6 : W >= 96 ? 3 : W >= 72 ? 2 : 1;
     for (let attempt = 0; attempt < want * 120 && oilSpots.length < startCount * 2 + want; attempt++) {
       const px = (R() - 0.5) * HX * 1.7, pz = (R() - 0.5) * HZ * 1.7, k = tileAt(px, pz);
       if (k < 0 || TH[k] <= 0.5 || WALL[k] || FOREST[k]) continue;

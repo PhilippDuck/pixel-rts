@@ -58,6 +58,8 @@ Abschnitte sind mit `// ---------- Name ----------` markiert und stehen in diese
    - Kacheln in `TH` (Höhe; Wasser < 0; `VOID = -99` außerhalb der Karte), `WD` (Wassertiefe), `WALL`, `FOREST` und `BLOCK` (Gebäude)
    - Karte ist `N×N`, nutzbar ist das Rechteck `W×D`
    - `mapOpts` hält Größe, Format, Typ, Seed und KI-Stufe; `mapInfo` hält Startplätze und Landverbindung
+   - Inselkarten: `buildIslands` rastert pro Spieler eine Heimatinsel (gleiche Fläche, eigene Form über `islandField`) und viele neutrale Inseln unterschiedlicher Größe (mehr als Spieler, mit Öl); Abstand `GAP`
+   - Kontinente: Landengen (`necks`) mit Rauschversatz, als Reserve `carveLink` (verrauschter Dijkstra mit `Float64Array`, nie `Float32Array` wegen Endlosschleife)
 2. **Szene:** Voxel-Gelände, Bäume, schwebender Inselsockel
 3. **Wegfindung** in `pathfinding.js`:
    - A* in `findPath(u, gx, gz, sx, sz, cost)`; das optionale `cost`-Array liefert Zusatzkosten je Kachel
