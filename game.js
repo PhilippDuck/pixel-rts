@@ -3195,7 +3195,11 @@ document.addEventListener('contextmenu', e => e.preventDefault()); // Rechtsklic
   const hide = () => { tip.hidden = true; cur = null; };
   document.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return hide(); const el = e.target.closest?.('[title],[data-tip],button[aria-label]'), t = el ? textOf(el) : ''; if (!t || el.disabled) return hide();
     if (el !== cur || tip.textContent !== t) { cur = el; tip.textContent = t; tip.hidden = false; } place(e); }, true);
-  for (const ev of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(ev, hide, true); document.addEventListener('pointerleave', hide, true); }
+  for (const ev of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(ev, hide, true); document.addEventListener('pointerleave', hide, true);
+  // eingebaute title-Tooltips (verzögert) komplett abschalten: jedes title wird sofort nach data-tip verschoben, auch bei späteren Änderungen
+  const strip = el => { if (el.nodeType === 1) { if (el.hasAttribute('title')) { el.dataset.tip = el.getAttribute('title'); el.removeAttribute('title'); } for (const c of el.querySelectorAll('[title]')) { c.dataset.tip = c.getAttribute('title'); c.removeAttribute('title'); } } };
+  strip(document.body);
+  new MutationObserver(ms => { for (const m of ms) { if (m.type === 'attributes') strip(m.target); else for (const n of m.addedNodes) strip(n); } }).observe(document.body, { attributes: true, attributeFilter: ['title'], childList: true, subtree: true }); }
 canvas.addEventListener('pointermove', e => {
   const p = pts.get(e.pointerId); if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
