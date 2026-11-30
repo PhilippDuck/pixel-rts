@@ -92,6 +92,7 @@ Abschnitte sind mit `// ---------- Name ----------` markiert und stehen in diese
     - Einheiten an Bord haben `state = 'cargo'` und `carrier`; der Helfer `stowed(u)` blendet geparkte und verladene Einheiten aus
     - Funktionen `boardOrder`, `loadUnit`, `unload`
 10b. **Wirtschaft und Unterhalt:**
+    - Bohrturm-Verteilung (generateMap, `startCount`): je Start ein eigener Turm, dann Ringe gleicher Wegdistanz (BFS `landDist`) für alle Starts (Ring nur, wenn alle ihn bekommen, Reihenfolge rotiert), umkämpfte Mitte mit gleicher Distanz zu allen; neutrale Inseln nur mittig oder gleich viele je Spieler; Bohrinseln mittig oder je Spieler gleich weit; Gesamtzahl wird nicht durch die Spielerzahl teilbar gehalten. Spielstände speichern die Turm-Positionen (`generateWorld(…, fixed)`)
     - KI-Charakter kommt aus dem Seed (`state.char0`), gleiche Karte = gleiche Gegner
     - Statistik: `stats` (Team-Zähler über `stT`, Verläufe `sampleStats` alle 10 s, Abschuss-Zuordnung über `u.lastBy`), im Spielstand; Ende-Board `renderEnd`/`drawGraph`/`scoreOf`, Teilen per `navigator.share` (Bild + Text) mit Fallback Download + Zwischenablage; Nachspiel-Link `replayUrl`/`readReplayLink` (`?seed&type&size&format&p=id:team:level,…`), Revanche startet dieselbe Karte
     - Übersicht-Modal `#army` (Taste U, Button `#bArmy`): `renderArmy`/`toggleArmy`, Reiter Einheiten/Gebäude/Bohrtürme, Filter nach Typ (`army.types`) und Zustand (`army.state`), Klick wählt aus und springt hin (`jumpTo`)
