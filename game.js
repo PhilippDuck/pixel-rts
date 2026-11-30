@@ -40,6 +40,7 @@ const tc = i => i - HALF + 0.5, ti = x => Math.floor(x + HALF);
 const tileAt = (x, z) => { const i = ti(x), j = ti(z); return inMap(i, j) ? j * N + i : -1; };
 const hAt = (x, z) => { const k = tileAt(x, z); return k < 0 ? -1 : TH[k]; };
 // Geländehöhe mit Rampen: jede Kachelecke hat die gemittelte Höhe der angrenzenden festen Kacheln (Felswände bleiben Klippen)
+const terrainEdits = new Map(); let terrainDirty = false; // Planier-Änderungen am Gelände (Index → Höhe), werden mitgespeichert
 const RELIEF = 1.7; // Höhenüberhöhung nur in der Darstellung: Rampen und Felswände wirken plastischer
 let VH = null;
 function buildVH() {
@@ -294,6 +295,7 @@ function buildRanges(all, startCount) {
     const want = [0, 2.5, 2, 1.5][d] - (hash(i, j) < 0.35 ? 0.5 : 0); if (TH[k] < want) TH[k] = Math.round(want * 2) / 2; }
 }
 function generateMap(startCount = 0, previewOnly = false) {
+  terrainEdits.clear(); terrainDirty = false;
   const R = seeded(mapOpts.seed + startCount * 104729);
   const type = mapOpts.type === 'random' ? ['continents', 'islands', 'pangaea', 'mountains'][Math.floor(R() * 4)] : mapOpts.type;
   // Breite W (x) ist die lange Seite; Tiefe D so gewählt, dass der Rand auf das 3er-Wolkenraster fällt
@@ -892,7 +894,7 @@ const nearSea = (x, z) => { for (let dj = -3; dj <= 3; dj++) for (let di = -3; d
 function canPlace(team, type, x, z, bases) {
   const k = tileAt(x, z); if (k < 0 || TH[k] <= 0 || WALL[k]) return 'Nur auf festem Boden';
   for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const n = tileAt(x + di, z + dj); if (n >= 0 && FOREST[n]) return 'Im Wald kann nicht gebaut werden'; }
-  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const n = tileAt(x + di, z + dj); if (n < 0 || TH[n] <= 0 || WALL[n] || Math.abs(TH[n] - TH[k]) > 0.5) return 'Zu uneben oder zu nah am Wasser'; }
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const n = tileAt(x + di, z + dj); if (n < 0 || TH[n] <= 0 || WALL[n] || Math.abs(TH[n] - TH[k]) > 1) return 'Zu uneben oder zu nah am Wasser'; }
   const anchors = bases || units.filter(u => u.team === team && (u.type === 'hq' || (u.type === 'outpost' && u.built >= 1)));
   if (type === 'outpost') {
     const ships = units.filter(u => u.team === team && u.alive && u.type === 'transport');
@@ -906,7 +908,20 @@ function canPlace(team, type, x, z, bases) {
   if (type === 'yard' && !nearSea(x, z)) return 'Die Werft muss an die Küste';
   return null;
 }
-function placeBuilding(team, type, x, z) { const b = spawn(type, team, x, z, 0); b.built = 0; b.g.scale.y = 0.15; if (!allied(team, 'blue')) b.g.visible = false; return b; }
+// Planieren: Gelände unter dem Gebäude (3×3) wird eingeebnet, Ränder laufen in Rampen aus (nie neue Klippen für Bodentruppen)
+function levelTerrain(x, z) {
+  const ci = ti(x), cj = ti(z), old = new Map(), mutable = k => TH[k] > 0 && !WALL[k] && !BLOCK[k] && !derricks.some(d => Math.abs(ti(d.pos.x) - (k % N)) <= 1 && Math.abs(ti(d.pos.z) - ((k / N) | 0)) <= 1);
+  let sum = 0, cnt = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { sum += TH[(cj + dj) * N + ci + di]; cnt++; }
+  const target = Math.max(0.5, Math.round(sum / cnt * 2) / 2), q = [];
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const k = (cj + dj) * N + ci + di; if (TH[k] !== target) { old.set(k, TH[k]); TH[k] = target; } q.push(k); }
+  for (let h = 0; h < q.length; h++) { const n = q[h], ni = n % N, nj = (n / N) | 0; if (Math.abs(ni - ci) > 8 || Math.abs(nj - cj) > 8) continue;
+    for (const [di, dj] of N4) { const a = ni + di, b = nj + dj; if (!inMap(a, b)) continue; const k = b * N + a; if (q.includes(k) || !mutable(k)) continue;
+      const wasN = old.has(n) ? old.get(n) : TH[n], wasOk = Math.abs(TH[k] - wasN) <= 0.5;
+      if (wasOk && Math.abs(TH[k] - TH[n]) > 0.5) { if (!old.has(k)) old.set(k, TH[k]); TH[k] = Math.max(0.5, Math.min(TH[n] + 0.5, Math.max(TH[n] - 0.5, TH[k]))); q.push(k); } } }
+  let changed = false; for (const [k, was] of old) if (TH[k] !== was) { terrainEdits.set(k, TH[k]); changed = true; }
+  if (changed) { buildVH(); terrainDirty = true; }
+}
+function placeBuilding(team, type, x, z) { levelTerrain(x, z); const b = spawn(type, team, x, z, 0); b.built = 0; b.g.scale.y = 0.15; if (!allied(team, 'blue')) b.g.visible = false; return b; }
 // Bebaubare Felder beim Platzieren blau umrandet markieren (eigene Ebene, ohne Kantenerkennung)
 const placeGeo = new THREE.PlaneGeometry(0.9, 0.9); placeGeo.rotateX(-Math.PI / 2);
 // Kachelrahmen mit hellem Rand und blauer Füllung: hebt sich von Gras, Sand und Fels ab
@@ -2111,7 +2126,7 @@ function snapshot() {
   const list = units.filter(u => u.alive), idx = new Map(list.map((u, i) => [u, i]));
   return {
     v: 2, startCount: mapInfo.startCount, roster: Object.values(players), at: Date.now(), opts: { ...mapOpts }, mapName: `${MAP_NAMES[mapInfo.type]} · ${W}×${D}`, blue: mapInfo.blue, red: mapInfo.red, groundLink: mapInfo.groundLink,
-    eco: { oil: eco.oil, income: eco.income },
+    eco: { oil: eco.oil, income: eco.income }, terrain: [...terrainEdits],
     orders: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id,c.saveOrders(idx)])),
     controllers: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id, {...c.state}])),
     simTime, sighted: [...sightedGroups], explored: explored.slice(),
@@ -2129,6 +2144,7 @@ function saveGame() { if (mode !== 'game' || demo || eco.over) return; store.put
 async function continueGame() {
   const s = await store.get('save'); if (!s) return;
   demo = false; mode = 'game'; Object.assign(mapOpts, s.opts); generateWorld(s.startCount);
+  if (s.terrain && s.terrain.length) { for (const [k, h] of s.terrain) { TH[k] = h; terrainEdits.set(k, h); } buildVH(); buildWorld(); }
   Object.assign(mapInfo, { blue: s.blue, red: s.red, groundLink: s.groundLink });
   Object.assign(eco, s.eco, { over: false }); simTime = s.simTime; placing = null;
   const roster = s.roster || defaultRoster().map(p => ({...p, site: sites().findIndex(([x,z]) => x === s[p.id][0] && z === s[p.id][1])}));
@@ -2215,7 +2231,7 @@ $('endMenu').addEventListener('click', startDemo);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
 
 // ---------- Loop ----------
-const clock = new THREE.Clock(); let time = 0, uiT = 0, simTime = 0, fogT = 0, placeT = 0, saveT = 0;
+const clock = new THREE.Clock(); let time = 0, uiT = 0, simTime = 0, fogT = 0, placeT = 0, saveT = 0, terrT = 0;
 makeTargets(); setZoom(zi, true); loadSettings(); lobby = defaultRoster(); startDemo();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05); time += dt;
@@ -2234,6 +2250,7 @@ renderer.setAnimationLoop(() => {
   updateUnits(sdt, simTime, dt); updateMission(sdt, simTime);
   if ((fogT += dt) > 0.2) { fogT = 0; updateFog(false); } updateClouds(dt); updateAudio();
   if ((uiT += dt) > 0.3) { uiT = 0; updateUi(); }
+  if (terrainDirty && (terrT += dt) > 0.15) { terrT = 0; terrainDirty = false; buildWorld(); }
   if (placing && (placeT += dt) > 0.5) { placeT = 0; refreshPlaceTiles(); }
   if (placeMat) placeMat.opacity = 0.7 + Math.sin(performance.now() / 260) * 0.15; updateGhost(performance.now() / 1000);
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').hidden = true;
