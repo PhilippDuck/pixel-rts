@@ -694,7 +694,7 @@ function generateWorld(startCount = 0, previewOnly = false, fixed = null) {
   if (fixed) { spots = fixed.map(d => [d.x, d.z, d.site ?? -1, !!d.water]); waterSpots.length = 0; } // Spielstand: Bohrtürme genau dort, wo sie waren
   spots.push(...waterSpots);
   for (const [x, z, site, water = false] of spots) {
-    const { g, arm, flag } = MODELS.derrick(water); g.position.set(x, surfAt(x, z), z); g.visible = !(previewOnly && site >= 0); scene.add(g);
+    const { g, arm, flag } = MODELS.derrick(water); g.position.set(x, surfAt(x, z), z); g.visible = !previewOnly; // Vorschau zeigt keine Bohrtürme, nur ihre Anzahl scene.add(g);
     derricks.push({ pos: new THREE.Vector3(x, surfAt(x, z), z), owner: null, prog: 0, site, water, g, arm, flag }); if (!water) setBlock(x, z, 0, 1);
   }
   Object.assign(eco, { over: false });
@@ -1644,7 +1644,7 @@ function createController(player, memory, roster) {
     const cands = [];
     const navalForce = force.length > 0 && force.every(u => u.def.dom === 'sea');
     for (const [f, m] of memory.seen) if (VALUE[m.type] && !navalForce) cands.push({ x: m.x, z: m.z, ref: f, value: VALUE[m.type], type: m.type });
-    for (const d of derricks) if (!!d.water === navalForce && !allied(id, memory.towers.get(d))) cands.push({ x: d.pos.x, z: d.pos.z, derrick: d, value: memory.towers.get(d) ? 42 : 34, type: 'derrick' });
+    for (const d of derricks) if (!!d.water === navalForce && memory.towers.has(d) && !allied(id, memory.towers.get(d))) cands.push({ x: d.pos.x, z: d.pos.z, derrick: d, value: memory.towers.get(d) ? 42 : 34, type: 'derrick' });
     if (navalForce && !cands.length) return null;
     if (!navalForce && !cands.some(c => c.type === 'hq')) for (const [x, z] of guesses) { const c = icell(x, z); if (c >= 0 && memory.exploredAt[c] < 0) cands.push({ x, z, value: 70, type: 'guess' }); }
     if (!cands.length && !navalForce) cands.push({ x: guesses[0][0], z: guesses[0][1], value: 60, type: 'guess' });
@@ -1808,16 +1808,21 @@ function createController(player, memory, roster) {
     if (simTime < state.nextScout || AI.scout <= 0) return;
     const free = units.filter(u => u.team === id && u.alive && !u.op && (u.type === 'plane' || u.type === 'soldier') && u.state !== 'cargo' && !(u.def.dom === 'air' && u.state !== 'fly' && u.state !== 'parked'));
     const s = free.find(u => u.type === 'plane' && u.hp > u.def.hp * 0.7) || free.find(u => u.type === 'soldier'); if (!s) return;
-    const cells = [];
+    // Lagebild: Anzahl der Bohrtürme ist bekannt; solange welche unentdeckt sind, wird abwechselnd das Umland (Expansion) und der Gegner erkundet.
+    // Bekannte Bohrtürme, deren Besitzer lange nicht geprüft wurde, werden bevorzugt wieder angeschaut.
+    const hqS = units.find(u => u.team === id && u.type === 'hq' && u.alive) || s, missing = derricks.length - memory.towers.size;
+    const home = missing > 0 && (state.scoutMode = !state.scoutMode), dcell = new Set(derricks.filter(d => memory.towers.has(d) && !allied(id, memory.towers.get(d))).map(d => icell(d.pos.x, d.pos.z)));
+    const sk = tileAt(s.pos.x, s.pos.z), cells = [];
     for (let c = 0; c < memory.RC * memory.RC; c++) { const [x, z] = icenter(c); const k = tileAt(x, z); if (k < 0 || (TH[k] <= 0 && s.def.dom !== 'air')) continue;
       const age = memory.exploredAt[c] < 0 ? 400 : simTime - memory.exploredAt[c]; if (age < 45) continue;
-      const near = Math.min(...guesses.map(([gx, gz]) => Math.hypot(gx - x, gz - z)));
-      cells.push({ x, z, score: age - near * 2.2 + rnd() * 20 }); }
+      if (s.def.dom === 'ground' && !groundConnected(sk, k)) continue;
+      const near = Math.min(...guesses.map(([gx, gz]) => Math.hypot(gx - x, gz - z))), own = Math.hypot(x - hqS.pos.x, z - hqS.pos.z);
+      cells.push({ x, z, score: age + (dcell.has(c) && age > 100 ? 150 : 0) - (home ? own * 1.6 : near * 2.2) + rnd() * 20 }); }
     if (!cells.length) { state.nextScout = simTime + 30; return; }
     cells.sort((a, b) => b.score - a.score); const pick = cells.slice(0, s.def.dom === 'air' ? 4 : 2);
     // Reihenfolge: jeweils nächstgelegenen Punkt anfliegen
     const route = []; let px = s.pos.x, pz = s.pos.z; while (pick.length) { let bi = 0, bd = 1e9; pick.forEach((c, i) => { const d = Math.hypot(c.x - px, c.z - pz); if (d < bd) { bd = d; bi = i; } }); const c = pick.splice(bi, 1)[0]; route.push([c.x, c.z]); px = c.x; pz = c.z; }
-    s.scouting = true; orders.scout = s; state.nextScout = simTime + 70 / Math.max(0.2, AI.scout);
+    s.scouting = true; orders.scout = s; state.nextScout = simTime + (missing > 0 ? 40 : 70) / Math.max(0.2, AI.scout);
     if (s.def.dom === 'air') { if (s.state === 'parked') startTakeoff(s); s.attack = null; s.anchorUnit = null; s.anchor.set(route[0][0], 0, route[0][1]); s.wps = route.slice(1).map(([x, z]) => new THREE.Vector3(x, 0, z)); }
     else { s.scoutWps = route.slice(1); s.path = findPath(s, route[0][0], route[0][1]); s.attack = null; }
   }
@@ -1883,15 +1888,21 @@ function createController(player, memory, roster) {
     if (fac && simTime > (P.bunkT || 90) && myBunk < (2 + outs.length) * AI.defense && state.oil >= (P.bunkOil || 300)) { const o = [hq, ...outs][Math.floor(rnd() * (outs.length + 1))]; const dx = goal.x - o.pos.x, dz = goal.z - o.pos.z, d = Math.hypot(dx, dz) || 1; aiPlace('bunker', o.pos.x + dx / d * 5, o.pos.z + dz / d * 5, 4); }
     // Müßige Kriegsschiffe sichern Bohrinseln (frei oder gegnerisch), jede Insel nur von einem Schiff
     { const claimed = new Set(mine.map(m => m.capt).filter(Boolean)), enemyHqs = [...memory.seen.values()].filter(m => m.type === 'hq' && !allied(m.team, id));
-      for (const u of mine) { if (!u.alive || u.def.dom !== 'sea' || u.type === 'transport' || u.type === 'carrier' || u.op || u.resupply || u.attack || (u.path && u.path.length)) continue;
+      const unseen = derricks.length - memory.towers.size;
+      for (const u of mine) { if (!u.alive || u.def.dom !== 'sea' || u.type === 'carrier' || (u.type === 'transport' && (unseen <= 0 || cargoOf(u).length || u.retreatHome)) || u.op || u.resupply || u.attack || (u.path && u.path.length)) continue;
         if (u.capt && !allied(id, memory.towers.get(u.capt)) && hd(u, { pos: u.capt.pos }) < 4.5) continue;
-        let best = null, bd = 1e9; for (const d of derricks) if (d.water && !allied(id, memory.towers.get(d)) && !claimed.has(d) && !enemyHqs.some(m => Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 13)) { const dd = Math.hypot(d.pos.x - u.pos.x, d.pos.z - u.pos.z); if (dd < bd) { bd = dd; best = d; } }
-        if (best) { const pth = findPath(u, best.pos.x, best.pos.z); if (reached(pth, best.pos.x, best.pos.z, 5)) { u.path = pth; u.capt = best; claimed.add(best); } } } }
+        let best = null, bd = 1e9; for (const d of derricks) if (d.water && memory.towers.has(d) && !allied(id, memory.towers.get(d)) && !claimed.has(d) && !enemyHqs.some(m => Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 13)) { const dd = Math.hypot(d.pos.x - u.pos.x, d.pos.z - u.pos.z); if (dd < bd) { bd = dd; best = d; } }
+        if (best && u.type !== 'transport') { const pth = findPath(u, best.pos.x, best.pos.z); if (reached(pth, best.pos.x, best.pos.z, 5)) { u.path = pth; u.capt = best; claimed.add(best); continue; } }
+        // nichts zu sichern: alte oder unerkundete Wasserflächen abfahren (Lagebild aktuell halten)
+        if (simTime < (u.exploreT || 0) || AI.scout <= 0) continue; u.exploreT = simTime + 45 / AI.scout; let bc = null, bsc = -1e9;
+        for (let c = 0; c < memory.RC * memory.RC; c++) { const [x, z] = icenter(c), k = tileAt(x, z); if (k < 0 || !tileOk(u, k)) continue; const age = memory.exploredAt[c] < 0 ? 400 : simTime - memory.exploredAt[c]; if (age < 60) continue;
+          const sc = age - Math.hypot(x - u.pos.x, z - u.pos.z) * 2 - (enemyHqs.some(m => Math.hypot(m.x - x, m.z - z) < 14) ? 300 : 0) + rnd() * 20; if (sc > bsc) { bsc = sc; bc = [x, z]; } }
+        if (bc) { const pth = findPath(u, bc[0], bc[1]); if (reached(pth, bc[0], bc[1], 4)) u.path = pth; } } }
     // Ausbreiten: bekannte freie Bohrtürme an Land besetzen – zu Fuß, sonst mit dem Transportschiff
     for (const u of mine) if (u.capt && u.def.dom === 'ground' && (!u.capt || allied(id, u.capt.owner))) u.capt = null;
     if (simTime > 25 && simTime > (state.expandT || 0)) { state.expandT = simTime + 15;
       const eh = [...memory.seen.values()].filter(m => m.type === 'hq' && !allied(m.team, id));
-      const free = derricks.filter(d => !d.water && !memory.towers.get(d) && !(d.site >= 0 && d.owner && !allied(d.owner, id) && memory.towers.has(d)) && !mine.some(u => u.alive && u.capt === d) && !orders.ops.some(o => o.target.derrick === d) && !eh.some(m => Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 13) && !(memory.towers.get(d) === undefined && guesses.some(([x, z]) => Math.hypot(x - d.pos.x, z - d.pos.z) < 15))).sort((a, b) => hd({ pos: a.pos }, hq) - hd({ pos: b.pos }, hq));
+      const free = derricks.filter(d => !d.water && memory.towers.has(d) && !memory.towers.get(d) && !(d.site >= 0 && d.owner && !allied(d.owner, id) && memory.towers.has(d)) && !mine.some(u => u.alive && u.capt === d) && !orders.ops.some(o => o.target.derrick === d) && !eh.some(m => Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 13) && !(memory.towers.get(d) === undefined && guesses.some(([x, z]) => Math.hypot(x - d.pos.x, z - d.pos.z) < 15))).sort((a, b) => hd({ pos: a.pos }, hq) - hd({ pos: b.pos }, hq));
       for (const d of free) {
         const idle = mine.filter(u => u.alive && u.type === 'soldier' && !u.op && !u.scouting && !u.capt && !u.board && u.state !== 'cargo' && !(u.path && u.path.length));
         if (idle.length < 2) break; idle.sort((a, b) => hd(a, { pos: d.pos }) - hd(b, { pos: d.pos }));
@@ -1915,11 +1926,12 @@ function createController(player, memory, roster) {
     if (fac && fac.built >= 1 && !fac.queue.length) { const myArty = mine.filter(u => u.type === 'arty' && u.alive).length, nTank = mine.filter(u => u.type === 'tank' && u.alive).length, fortK = (enemyProfile().bunker || 0) + (enemyProfile().cannon || 0) * 1.5 + (enemyProfile().flak || 0);
       if (AI.arty > 0 && myArty < AI.arty && simTime > 150 && nTank >= 3 + myArty * 3 && (fortK >= 2 || fails() >= 1 || state.char === 'armor' || state.char === 'defense') && rnd() < 0.5 && canKeep(id, 'arty') && state.oil >= TYPES.arty.cost + sReserve) queueUnit(fac, 'arty'); }
     if (fac && fac.built >= 1 && !fac.queue.length) { const myAa = mine.filter(u => u.type === 'aa' && u.alive).length, t = def.aa > def.tank && myAa < Math.max(2, Math.ceil(known.plane * 1.2) + 1) ? 'aa' : 'tank'; if (state.oil >= TYPES[t].cost + sReserve + planeFirst + (!air && simTime > 50 && !P.noReserve ? 220 : 0)) queueUnit(fac, t); }
-    if (air && air.built >= 1 && !air.queue.length && state.oil >= 120 + sReserve + boatRes + (wantYard && !P.airFirst ? 250 : 0) && (def.plane > -0.05 || state.oil > 400)) queueUnit(air, 'plane');
+    if (air && air.built >= 1 && !air.queue.length && !mine.some(u => u.type === 'plane' && u.alive) && derricks.length - memory.towers.size >= 2 && state.oil >= 120 + boatRes) queueUnit(air, 'plane'); // Aufklärer
+    else if (air && air.built >= 1 && !air.queue.length && state.oil >= 120 + sReserve + boatRes + (wantYard && !P.airFirst ? 250 : 0) && (def.plane > -0.05 || state.oil > 400)) queueUnit(air, 'plane');
     if (yard && yard.built >= 1 && !yard.queue.length) {
       const nTr = mine.filter(u => u.type === 'transport' && u.alive).length;
       const nDes = mine.filter(u => u.type === 'destroyer' && u.alive).length;
-      const freeRig = derricks.some(d => d.water && !allied(id, memory.towers.get(d)));
+      const freeRig = derricks.some(d => d.water && memory.towers.has(d) && !allied(id, memory.towers.get(d)));
       const t = needBoat ? 'transport' : freeRig && nDes === 0 ? 'destroyer' : nTr < (groundLink ? 1 + (nf >= 2 ? 1 : 0) : 2) && rnd() < AI.naval + (groundLink ? 0 : 0.5) + (nf >= 2 ? 0.5 : 0) ? 'transport' : !car && state.oil >= 300 && rnd() < (Math.hypot(goal.x - hq.pos.x, goal.z - hq.pos.z) > 45 ? 0.7 : 0.4) ? 'carrier' : nDes < 2 + Math.round(3 * AI.naval) + known.destroyer + (nf >= 2 ? 2 : 0) ? 'destroyer' : null;
       if (t && state.oil >= TYPES[t].cost) queueUnit(yard, t);
     }
@@ -2885,7 +2897,7 @@ function syncMenu() {
   for (const b of document.querySelectorAll('#mType button')) b.setAttribute('aria-pressed', b.dataset.v === mapOpts.type);
   renderRoster();
   for (const b of document.querySelectorAll('#mFormat button')) b.setAttribute('aria-pressed', +b.dataset.v === mapOpts.format);
-  $('mSeed').textContent = mapOpts.seed; $('mInfo').textContent = `${MAP_NAMES[mapInfo.type]} · ${W}×${D}` + (mapInfo.allLinked ? '' : ' · teils ohne Landweg');
+  $('mSeed').textContent = mapOpts.seed; $('mInfo').textContent = `${MAP_NAMES[mapInfo.type]} · ${W}×${D}` + (mapInfo.allLinked ? '' : ' · teils ohne Landweg') + ` · ${derricks.filter(d => !d.water).length} Bohrtürme, ${derricks.filter(d => d.water).length} Bohrinseln`;
 }
 function preview() { post.uniforms.uFogOn.value = 0; generateWorld(Math.min(lobby.length, playerLimit()), true); if (clouds) clouds.visible = fogClouds.visible = false; syncMenu(); fitPreview(); }
 // Vorschau in den freien Bereich neben bzw. über dem Menü einpassen
