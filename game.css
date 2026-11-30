@@ -127,3 +127,20 @@ button:disabled{opacity:.45}
 @media (hover:hover) and (pointer:fine) and (min-width:760px) and (max-width:1120px){#wait{bottom:150px}}
 
 #oil b{font-weight:600;font-size:12px;margin-left:4px}#oil b.pos{color:#a6e07a}#oil b.neg{color:#ff8a7a}.uinfo b.bad{color:#ff8a7a}
+
+/* Übersicht (Modal): Einheiten, Gebäude, Bohrtürme mit Filtern */
+#army{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));background:rgba(8,12,22,.55)}
+#army[hidden]{display:none}
+.asheet{background:rgba(16,28,48,.97);border:2px solid #2c4468;border-radius:10px;padding:12px;width:min(760px,100%);max-height:min(86vh,100%);display:flex;flex-direction:column;gap:8px;min-height:0}
+.ahead{display:flex;align-items:center;gap:10px}.ahead b{font-size:18px}#armyBal{flex:1;font-size:14px;color:#c9d3e0}#armyBal .pos{color:#a6e07a}#armyBal .neg{color:#ff8a7a}
+.atabs button[aria-selected=true]{background:#7cc04f;border-color:#a6e07a;color:#10220a}
+.afilt{display:flex;flex-wrap:wrap;gap:5px}.afilt:empty{display:none}
+.afilt button{min-height:36px;font-size:13px;padding:0 8px;display:flex;align-items:center;gap:4px}.afilt img{width:24px;height:24px;image-rendering:pixelated}
+.alist{overflow-y:auto;min-height:0;flex:1;display:flex;flex-direction:column;gap:6px}
+.agrp{border:1px solid #2c4468;border-radius:6px;padding:6px}
+.agh{display:flex;align-items:center;gap:8px;font-size:14px}.agh img{width:32px;height:32px;image-rendering:pixelated}.agh b{flex:1}.agh .up{color:#ff8a7a;font-size:13px}.agh .inc{color:#a6e07a;font-size:13px}.agh button{min-height:34px;font-size:13px}
+.arows{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px;margin-top:6px}
+.arow{min-height:40px;padding:3px 6px;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:3px;font-size:12px;text-align:left}
+.arow .hp{height:3px;background:#0d1626}.arow .hp i{display:block;height:100%}
+.arow small{color:#c9d3e0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.arow.bad small{color:#ff8a7a}.arow.off{opacity:.6}
+.aempty{color:#a0a5ad;padding:16px;text-align:center}

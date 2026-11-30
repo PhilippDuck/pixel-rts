@@ -603,6 +603,7 @@ function spawn(type, team, x, z, heading = team === 'blue' ? Math.PI / 2 : -Math
   if (def.building) setBlock(x, z, footprint(type), 1); return u;
 }
 function clearGame() {
+  $('army').hidden = true;
   waitList = []; renderWait();
   $('build').hidden = true; $('bBuild').setAttribute('aria-expanded', false);
   for (const u of units) scene.remove(u.g);
@@ -1079,9 +1080,71 @@ function refreshPlaceTiles() {
 const BUILD_LIST = BUILD.hq; // später nach Kategorien unterteilbar
 function renderBuild() { $('buildBtns').innerHTML = BUILD_LIST.map(t => `<button data-b="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`).join(''); updateBuild(); }
 function updateBuild() { if ($('build').hidden) return; for (const btn of $('buildBtns').querySelectorAll('button')) btn.disabled = eco.oil < TYPES[btn.dataset.b].cost; }
-function toggleBuild(open = $('build').hidden) { $('build').hidden = !open; $('bBuild').setAttribute('aria-expanded', open); if (open) { if (placing) cancelPlace(); clearSel(); updateUi(); renderCmd(true); renderBuild(); } }
+function toggleBuild(open = $('build').hidden) { $('build').hidden = !open; $('bBuild').setAttribute('aria-expanded', open); if (open) { if (!$('army').hidden) toggleArmy(false); if (placing) cancelPlace(); clearSel(); updateUi(); renderCmd(true); renderBuild(); } }
 $('bBuild').addEventListener('click', () => toggleBuild());
 $('bBuildClose').addEventListener('click', () => toggleBuild(false));
+// ---------- Übersicht: alle eigenen Einheiten, Gebäude und Bohrtürme mit Filtern; Klick wählt aus und springt hin ----------
+const army = { tab: 'units', types: new Set(), state: 'all', touchT: 0, t: 0 };
+const ARMY_STATES = { units: [['all', 'Alle'], ['idle', 'Untätig'], ['hurt', 'Beschädigt'], ['starved', 'Ohne Treibstoff']], bld: [['all', 'Alle'], ['busy', 'Produziert'], ['idle', 'Leerlauf'], ['hurt', 'Beschädigt'], ['inactive', 'Aus / Mangel']], oil: [] };
+const isIdle = u => !u.def.building && !u.attack && !(u.path && u.path.length) && !(u.wps && u.wps.length) && !u.op && !u.moving && (u.def.dom !== 'air' || u.state === 'parked' || u.state === 'fly');
+function unitStatus(u) {
+  if (u.off) return 'abgeschaltet'; if (u.starved) return 'ohne Treibstoff';
+  if (u.def.building) return u.built < 1 ? `im Bau ${Math.floor(u.built * 100)} %` : u.upTo ? `Ausbau ${Math.floor(u.upT / TYPES[u.upTo].bt * 100)} %` : u.queue?.length ? `baut ${TYPES[u.queue[0]].name}${u.queue.length > 1 ? ` (+${u.queue.length - 1})` : ''}` : HANGAR[u.type] ? `Hangar ${hangarUse(u)}/${HANGAR[u.type]}` : PRODUCE[u.type] ? 'Leerlauf' : 'bereit';
+  if (u.state === 'cargo') return 'an Bord'; if (u.def.dom === 'air' && u.state === 'parked') return 'im Hangar';
+  return u.attack ? 'im Kampf' : u.path && u.path.length || u.moving ? 'unterwegs' : entrenched(u) ? 'verschanzt' : 'wartet';
+}
+function armyMatch(u) {
+  const s = army.state;
+  if (s === 'idle') return u.def.building ? u.built >= 1 && !inactive(u) && PRODUCE[u.type] && !u.queue.length : isIdle(u);
+  if (s === 'hurt') return u.hp < u.def.hp * 0.999; if (s === 'starved') return u.starved; if (s === 'inactive') return inactive(u);
+  if (s === 'busy') return u.queue && u.queue.length; return true;
+}
+function renderArmy() {
+  if ($('army').hidden) return; army.t = 0;
+  const eb = econ.blue, inc = eb?.income ?? eco.income, need = eb?.need ?? 0, bal = Math.round((inc - need) * 10) / 10, f = v => (Math.round(v * 10) / 10).toLocaleString('de-DE');
+  $('armyBal').innerHTML = `Öl ${Math.floor(eco.oil)} · Einnahmen <span class="pos">+${f(inc)}</span> · Unterhalt <span class="neg">−${f(need)}</span> · Bilanz <span class="${bal < 0 ? 'neg' : 'pos'}">${bal >= 0 ? '+' : '−'}${f(Math.abs(bal))}/s</span>`;
+  for (const b of document.querySelectorAll('.atabs button')) b.setAttribute('aria-selected', b.dataset.tab === army.tab);
+  const list = $('armyList');
+  if (army.tab === 'oil') {
+    $('armyTypes').innerHTML = ''; $('armyState').innerHTML = '';
+    const mine = derricks.filter(d => d.owner === 'blue'), lost = derricks.filter(d => d.owner && d.owner !== 'blue' && d.claim === 'blue');
+    list.innerHTML = `<div class="agrp"><div class="agh"><b>Grundeinkommen</b><span class="inc">+1/s</span></div></div>` +
+      `<div class="agrp"><div class="agh"><b>Eigene Bohrtürme ×${mine.length}</b><span class="inc">+${mine.length * 2}/s</span></div><div class="arows">${mine.map(d => `<button class="arow" data-goto="${d.pos.x},${d.pos.z}"><span>${d.water ? 'Bohrinsel' : 'Bohrturm'}</span><small>+2 Öl/s${d.prog < 1 ? ' · wird erobert' : ''}</small></button>`).join('')}</div></div>` +
+      `<div class="agrp"><div class="agh"><b>Freie oder fremde Bohrtürme ×${derricks.length - mine.length}</b><span>je +2/s möglich</span></div></div>`;
+    return;
+  }
+  const bld = army.tab === 'bld', pool = units.filter(u => u.alive && u.team === 'blue' && !!u.def.building === bld && (bld || u.state !== 'cargo' || true));
+  const types = [...new Set(pool.map(u => u.type))];
+  for (const t of [...army.types]) if (!types.includes(t)) army.types.delete(t);
+  $('armyTypes').innerHTML = types.map(t => `<button data-ft="${t}" aria-pressed="${army.types.has(t)}"><img src="${thumb(t)}" alt="">${TYPES[t].name} ${pool.filter(u => u.type === t).length}</button>`).join('');
+  $('armyState').innerHTML = ARMY_STATES[army.tab].map(([k, n]) => `<button data-fs="${k}" aria-pressed="${army.state === k}">${n}</button>`).join('');
+  const shown = pool.filter(u => (!army.types.size || army.types.has(u.type)) && armyMatch(u));
+  if (!shown.length) { list.innerHTML = `<div class="aempty">${pool.length ? 'Nichts passt zum Filter.' : bld ? 'Keine Gebäude.' : 'Keine Einheiten.'}</div>`; return; }
+  list.innerHTML = types.filter(t => shown.some(u => u.type === t)).map(t => {
+    const us = shown.filter(u => u.type === t), up = us.reduce((a, u) => a + upkeepOf(u), 0);
+    return `<div class="agrp"><div class="agh"><img src="${thumb(t)}" alt=""><b>${TYPES[t].name} ×${us.length}</b>${up ? '<span class="up">−' + f(up) + '/s</span>' : '<span>kein Unterhalt</span>'}${bld ? '' : `<button data-all="${t}">Alle wählen</button>`}</div><div class="arows">${us.map(u => {
+      const hp = Math.max(0, u.hp / u.def.hp), i = units.indexOf(u);
+      return `<button class="arow${u.starved ? ' bad' : ''}${u.off ? ' off' : ''}" data-u="${i}" aria-label="${TYPES[t].name}, ${unitStatus(u)}"><span class="hp"><i style="width:${Math.round(hp * 100)}%;background:${hp > 0.6 ? '#7cdc5a' : hp > 0.3 ? '#ffd23f' : '#ff5a4a'}"></i></span><small>${unitStatus(u)}${UPKEEP[t] ? ' · −' + f(upkeepOf(u)) + '/s' : ''}</small></button>`;
+    }).join('')}</div></div>`;
+  }).join('');
+}
+function toggleArmy(open = $('army').hidden) { $('army').hidden = !open; $('bArmy').setAttribute('aria-expanded', open); if (open) { toggleBuild(false); renderArmy(); } }
+function jumpTo(x, z) { target.set(x, 0, z); }
+$('bArmy').addEventListener('click', () => toggleArmy());
+$('bArmyClose').addEventListener('click', () => toggleArmy(false));
+$('army').addEventListener('pointerdown', e => { army.touchT = performance.now(); if (e.target === $('army')) toggleArmy(false); });
+$('army').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.tab) { army.tab = b.dataset.tab; army.types.clear(); army.state = 'all'; }
+  else if (b.dataset.ft) { const t = b.dataset.ft; army.types.has(t) ? army.types.delete(t) : army.types.add(t); }
+  else if (b.dataset.fs) army.state = b.dataset.fs;
+  else if (b.dataset.goto) { const [x, z] = b.dataset.goto.split(',').map(Number); jumpTo(x, z); toggleArmy(false); return; }
+  else if (b.dataset.u) { const u = units[+b.dataset.u]; if (u && u.alive) { clearSel(); setSelected(u, true); jumpTo(u.pos.x, u.pos.z); uiSfx('select'); updateUi(); } toggleArmy(false); return; }
+  else if (b.dataset.all) { const us = units.filter(u => u.alive && u.team === 'blue' && u.type === b.dataset.all && u.state !== 'cargo' && (!army.types.size || army.types.has(u.type)) && armyMatch(u)); clearSel(); for (const u of us) setSelected(u, true);
+    if (us.length) { const c = us.reduce((a, u) => a.add(u.pos), new THREE.Vector3()).divideScalar(us.length); jumpTo(c.x, c.z); uiSfx('select'); } updateUi(); toggleArmy(false); return; }
+  renderArmy();
+});
+
 $('buildBtns').addEventListener('click', e => { const btn = e.target.closest('button[data-b]'); if (btn && !btn.disabled) startPlace(btn.dataset.b); });
 function startPlace(type) { if (eco.oil < TYPES[type].cost) return toast('Nicht genug Öl', 'error'); toggleBuild(false); placing = type; toast(`${TYPES[type].name}: blaues Feld antippen`); renderCmd(true); refreshPlaceTiles(); }
 function cancelPlace() { placing = null; dropGhost(); renderCmd(true); refreshPlaceTiles(); }
@@ -2302,6 +2365,7 @@ addEventListener('keydown', e => {
     else if (e.shiftKey) { groups[n] = [...new Set([...(groups[n] || []), ...selected])]; toast(`Zu Gruppe ${n} hinzugefügt`); }
     else recallGroup(n);
     return; }
+  if (e.key === 'Escape' && !$('army').hidden) { toggleArmy(false); return; }
   if (e.key === 'Escape') { if (!$('build').hidden) toggleBuild(false); else if (placing) cancelPlace(); else { clearSel(); updateUi(); } }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); clearSel(); for (const u of units) if (u.team === 'blue' && !u.def.building && !stowed(u)) setSelected(u, true); updateUi(); return; }
   if (e.key.toLowerCase() === 'p') setPaused(!params.paused);
@@ -2311,7 +2375,7 @@ let mouseX = -1, mouseY = -1, mouseIn = false;
 addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mouseX = e.clientX; mouseY = e.clientY; mouseIn = true; } });
 document.documentElement.addEventListener('mouseleave', () => mouseIn = false);
 addEventListener('blur', () => mouseIn = false);
-addEventListener('keydown', e => { if (mode !== 'game') return; const k = e.key.toLowerCase(); keys.add(k); if (k === ' ') { e.preventDefault(); setPaused(!params.paused); } if (k === 'b' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleBuild(); if (k === 'q') rotate(1); if (k === 'e') rotate(-1); if (k === '+') setZoom(zi + 1); if (k === '-') setZoom(zi - 1); });
+addEventListener('keydown', e => { if (mode !== 'game') return; const k = e.key.toLowerCase(); keys.add(k); if (k === ' ') { e.preventDefault(); setPaused(!params.paused); } if (k === 'b' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleBuild(); if (k === 'u' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleArmy(); if (k === 'q') rotate(1); if (k === 'e') rotate(-1); if (k === '+') setZoom(zi + 1); if (k === '-') setZoom(zi - 1); });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 $('bPause').addEventListener('click', () => setPaused(!params.paused));
 $('bDesel').addEventListener('click', () => { clearSel(); updateUi(); });
@@ -2534,7 +2598,7 @@ renderer.setAnimationLoop(() => {
   const sdt = params.paused || eco.over || menuOpen ? 0 : dt * (demo ? 1 : params.speed * GAME_SPEED); simTime += sdt;
   updateUnits(sdt, simTime, dt); updateMission(sdt, simTime);
   if ((fogT += dt) > 0.2) { fogT = 0; updateFog(false); } updateClouds(dt); updateAudio();
-  if ((uiT += dt) > 0.3) { uiT = 0; updateUi(); updateBuild(); }
+  if ((uiT += dt) > 0.3) { uiT = 0; updateUi(); updateBuild(); if (!$('army').hidden && (army.t += 0.3) >= 1.2 && performance.now() - army.touchT > 900) renderArmy(); }
   if (terrainDirty && (terrT += dt) > 0.15) { terrT = 0; terrainDirty = false; buildWorld(); }
   if (placing && (placeT += dt) > 0.5) { placeT = 0; refreshPlaceTiles(); }
   if (placeMat) placeMat.opacity = 0.7 + Math.sin(performance.now() / 260) * 0.15; updateGhost(performance.now() / 1000);

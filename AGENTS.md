@@ -92,6 +92,7 @@ Abschnitte sind mit `// ---------- Name ----------` markiert und stehen in diese
     - Einheiten an Bord haben `state = 'cargo'` und `carrier`; der Helfer `stowed(u)` blendet geparkte und verladene Einheiten aus
     - Funktionen `boardOrder`, `loadUnit`, `unload`
 10b. **Wirtschaft und Unterhalt:**
+    - Übersicht-Modal `#army` (Taste U, Button `#bArmy`): `renderArmy`/`toggleArmy`, Reiter Einheiten/Gebäude/Bohrtürme, Filter nach Typ (`army.types`) und Zustand (`army.state`), Klick wählt aus und springt hin (`jumpTo`)
     - `UPKEEP` (Öl/s je Typ) und `STARVE` (Stilllege-Reihenfolge) in game-data.js; `AI_LEVELS[*].refund` = Erstattungsanteil beim Entlassen/Abreißen (für den Spieler gilt die härteste KI)
     - `updateEconomy` (aus `updateMission`) rechnet je Team Einnahmen (`econ[team].income`) minus aktiven Unterhalt (`need`) auf die Kasse (`wallet(team)`: Spieler `eco`, KI `controllers[id].state`); Kasse bleibt ≥ 0
     - Mangel (Kasse 0 und Bilanz negativ): Einheiten werden nach `STARVE` mit `u.starved` stillgelegt (kein Unterhalt, 30 % Tempo, halbe Feuerrate, Jets landen, Gebäude produzieren und reparieren nicht), Produktion aller Gebäude pausiert (`econ.short`); Infanterie, HQ und Außenposten nie
