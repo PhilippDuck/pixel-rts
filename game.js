@@ -434,7 +434,15 @@ function buildWorld() {
   const sea = new THREE.InstancedMesh(tileGeo, toon('#ffffff'), Math.max(1, waterN)); sea.receiveShadow = true;
   const treeSpots = [], allSites = [...mapInfo.sites.blue, ...mapInfo.sites.red];
   const pos = [], col = [], tint = new THREE.Color();
-  const tri = (p, q, r, cc) => { pos.push(...p, ...q, ...r); for (let n = 0; n < 3; n++) col.push(cc.r, cc.g, cc.b); };
+  // Hangschattierung: Flächen zur Sonne hin heller, abgewandte dunkler, damit die Rampen räumlich wirken
+  const SUN = [-0.4, 0.8, 0.36], shaded = new THREE.Color();
+  const tri = (p, q, r, cc, relief = false) => {
+    pos.push(...p, ...q, ...r); let f = 1;
+    if (relief) { const ax = q[0] - p[0], ay = q[1] - p[1], az = q[2] - p[2], bx = r[0] - p[0], by = r[1] - p[1], bz = r[2] - p[2];
+      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const l = Math.hypot(nx, ny, nz) || 1; if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      f = Math.min(1.3, Math.max(0.55, 1 + ((nx * SUN[0] + ny * SUN[1] + nz * SUN[2]) / l - 0.8) * 1.5)); }
+    shaded.copy(cc).multiplyScalar(f); for (let n = 0; n < 3; n++) col.push(shaded.r, shaded.g, shaded.b);
+  };
   for (let j = Z0, li = 0, wi = 0; j < Z1; j++) for (let i = X0; i < X1; i++) {
     const k = j * N + i, h = TH[k], x = tc(i), z = tc(j);
     if (h > 0) {
@@ -448,7 +456,7 @@ function buildWorld() {
       // Oberfläche als zwei Dreiecke mit den Eckhöhen
       const [c00, c10, c11, c01] = cornerH(i, j), x0 = x - 0.5, x1 = x + 0.5, z0 = z - 0.5, z1 = z + 0.5;
       const P00 = [x0, c00, z0], P10 = [x1, c10, z0], P11 = [x1, c11, z1], P01 = [x0, c01, z1];
-      tri(P00, P11, P10, c); tri(P00, P01, P11, c);
+      tri(P00, P11, P10, c, true); tri(P00, P01, P11, c, true);
       // Seitenwände zum Wasser bzw. Kartenrand, damit unter der Küste kein Loch bleibt
       tint.copy(c).multiplyScalar(0.72);
       const open = (a, b) => !inMap(a, b) || TH[b * N + a] <= 0;
