@@ -209,6 +209,72 @@ function buildIslands(regions, R, previewOnly, ox, oz) {
   }
   return { neutral };
 }
+// ---------- Gebirgszüge ----------
+// Zusammenhängende Gebirgsketten (wie der Ural): ein Hauptzug mit Verzweigungen, Pässen und auslaufenden Enden.
+// Danach werden abgeschnittene Landstücke über Pässe wieder angebunden, damit es keine eingeschlossenen Gebiete gibt.
+function buildRanges(all, startCount) {
+  const RR = seeded(mapOpts.seed * 31 + startCount * 7 + 5);
+  const near = (i, j) => all.some(([sx, sz]) => Math.hypot(tc(i) - sx, tc(j) - sz) < 10);
+  const stamp = (px, pz, rad) => {
+    if (rad < 0.45) return; const r = Math.ceil(rad + 1);
+    for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+      const i = Math.round(px) + di, j = Math.round(pz) + dj; if (!inMap(i, j)) continue;
+      const k = j * N + i; if (TH[k] <= 0 || near(i, j)) continue;
+      if (Math.hypot(i - px, j - pz) <= rad + (hash(i, j) - 0.5) * 1.1) WALL[k] = 1;
+    }
+  };
+  const nz = RR() * 100;
+  const walk = (x, z, th0, len, w0) => {
+    const pts = []; let th = th0, pass = 10 + RR() * 12, gap = 0;
+    for (let s = 0; s < len; s++) {
+      th += (RR() - 0.5) * 0.4 - (th - th0) * 0.05; x += Math.cos(th); z += Math.sin(th);
+      if (x < X0 - 2 || x > X1 + 2 || z < Z0 - 2 || z > Z1 + 2) { if (s > 8) break; continue; }
+      const t = s / len, f = Math.min(1, t / 0.15, (1 - t) / 0.3);
+      pts.push([x, z, th, s]);
+      if (--pass <= 0) { gap = 3 + Math.floor(RR() * 3); pass = 14 + RR() * 12; }
+      if (gap > 0) { gap--; continue; }
+      stamp(x, z, w0 * f * (0.65 + 0.7 * vnoise(s * 0.13 + nz, w0 * 9)));
+    }
+    return pts;
+  };
+  let main;
+  if (RR() < 0.65) main = walk(X0 + W * (0.32 + RR() * 0.36), Z0 - 1, Math.PI / 2 + (RR() - 0.5) * 0.7, D * 1.3, 2.3);
+  else main = walk(X0 - 1, Z0 + D * (0.3 + RR() * 0.4), (RR() - 0.5) * 0.5, W * 1.2, 2.3);
+  const branches = 1 + (W >= 96 ? 1 : 0) + (W >= 144 && RR() < 0.7 ? 1 : 0) + (RR() < 0.4 ? 1 : 0);
+  for (let b = 0; b < branches && main.length > 20; b++) {
+    const p = main[Math.floor(main.length * (0.2 + RR() * 0.6))];
+    walk(p[0], p[1], p[2] + (RR() < 0.5 ? -1 : 1) * (0.5 + RR() * 0.6), main.length * (0.3 + RR() * 0.25), 1.6);
+  }
+  // abgeschnittene Landstücke anbinden: Pass durch den Wall zum Hauptland schlagen
+  const comp = new Int32Array(N * N).fill(-1), sizes = [];
+  const land = k => TH[k] > 0 && !WALL[k];
+  for (let k0 = 0; k0 < N * N; k0++) { if (comp[k0] !== -1 || !land(k0)) continue;
+    const id = sizes.length; let cnt = 0; const st = [k0]; comp[k0] = id;
+    while (st.length) { const k = st.pop(), i = k % N, j = (k / N) | 0; cnt++;
+      for (const [di, dj] of N4) { if (!inMap(i + di, j + dj)) continue; const n = k + dj * N + di; if (comp[n] === -1 && land(n)) { comp[n] = id; st.push(n); } } }
+    sizes.push(cnt); }
+  const mainId = comp[tileAt(...all[0])];
+  for (let id = 0; id < sizes.length; id++) { if (id === mainId) continue;
+    // Breitensuche aus dem Stück, nur über Wall-Kacheln, bis ein Fremdstück erreicht wird
+    const prev = new Map(), q = []; for (let k = 0; k < N * N; k++) if (comp[k] === id) q.push(k);
+    for (const k of q) prev.set(k, -1);
+    let hit = -1;
+    for (let h = 0; h < q.length && hit < 0; h++) { const k = q[h], i = k % N, j = (k / N) | 0;
+      for (const [di, dj] of N4) { if (!inMap(i + di, j + dj)) continue; const n = k + dj * N + di; if (prev.has(n)) continue;
+        if (WALL[n]) { prev.set(n, k); q.push(n); } else if (land(n) && comp[n] !== id) { prev.set(n, k); hit = n; break; } } }
+    if (hit < 0) continue; // durch Wasser getrennt: natürliche Insel, bleibt
+    for (let c = prev.get(hit); c !== -1 && prev.get(c) !== undefined; c = prev.get(c)) if (WALL[c]) { WALL[c] = 0; TH[c] = 2; }
+    // Verbundene Stücke zählen jetzt zum Hauptland, sofern das Ziel dazugehört
+    if (comp[hit] === mainId) for (let k = 0; k < N * N; k++) if (comp[k] === id) comp[k] = mainId;
+  }
+  // Vorberge: Hänge am Fuß der Kette, damit sie nicht wie eine Mauer auf Flachland steht
+  const dist = new Int8Array(N * N).fill(99), q2 = [];
+  for (let k = 0; k < N * N; k++) if (WALL[k]) { dist[k] = 0; q2.push(k); }
+  for (let h = 0; h < q2.length; h++) { const k = q2[h]; if (dist[k] >= 3) continue; const i = k % N, j = (k / N) | 0;
+    for (const [di, dj] of N4) { if (!inMap(i + di, j + dj)) continue; const n = k + dj * N + di; if (dist[n] === 99) { dist[n] = dist[k] + 1; q2.push(n); } } }
+  for (const k of q2) { const d = dist[k]; if (d === 0 || TH[k] <= 0) continue; const i = k % N, j = (k / N) | 0; if (near(i, j)) continue;
+    const want = [0, 2.5, 2, 1.5][d] - (hash(i, j) < 0.35 ? 0.5 : 0); if (TH[k] < want) TH[k] = Math.round(want * 2) / 2; }
+}
 function generateMap(startCount = 0, previewOnly = false) {
   const R = seeded(mapOpts.seed + startCount * 104729);
   const type = mapOpts.type === 'random' ? ['continents', 'islands', 'pangaea', 'mountains'][Math.floor(R() * 4)] : mapOpts.type;
@@ -232,9 +298,8 @@ function generateMap(startCount = 0, previewOnly = false) {
     else {
       h = -2.5 + ((n - 0.3) * 7 + 2.5) * edge;
       if (type === 'mountains' && edge > 0.6) {
-        const ridge = 1 - Math.abs(2 * fbm(x * F * 1.1 + ox2, z * F * 1.1 + oz2) - 1);
         const river = 1 - Math.abs(2 * fbm(x * F * 0.6 + oz2 + 77, z * F * 0.6 + ox + 33) - 1);
-        if (ridge > 0.955) WALL[k] = 1; else if (river > 0.955) h = -1;
+        if (river > 0.955) h = -1;
       }
     }
     TH[k] = WALL[k] ? 4.5 : h < 0.25 ? -1 : Math.min(4, Math.round(h * 2) / 2);
@@ -256,6 +321,7 @@ function generateMap(startCount = 0, previewOnly = false) {
     for (const [bx, bz] of all) for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) { const d = Math.hypot(tc(i) - bx, tc(j) - bz), k = j * N + i; if (d <= 4.5) { TH[k] = 1; WALL[k] = 0; } else if (d <= 7 && (WALL[k] || TH[k] <= 0)) { WALL[k] = 0; TH[k] = 0.5; } }
   }
   const all = [...sites.blue, ...sites.red];
+  if (type === 'mountains') buildRanges(all, startCount);
   // Hänge glätten (Felswände ausgenommen)
   const lim = new Float32Array(N * N); for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) lim[j * N + i] = fbm(i * 0.08 + ox2, j * 0.08 + oz) > 0.62 ? 1 : 0.5;
   for (let changed = true; changed;) { changed = false;
