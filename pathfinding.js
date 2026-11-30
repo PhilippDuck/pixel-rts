@@ -3,15 +3,15 @@ import { makeHeap } from './math.js';
 // A*-Wegfindung für Boden-, See- und Lufteinheiten.
 export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnits, Vector2 }) {
   function tileOk(u, k) {
-    const { TH, WALL, BLOCK, FOREST, WRECK } = getMap();
+    const { TH, WALL, BLOCK, FOREST, WRECK, BRIDGE, TRAP } = getMap();
     if (k < 0) return false;
-    if (u.def.dom === 'ground') return TH[k] > 0 && !WALL[k] && !BLOCK[k] && !(FOREST[k] && u.def.veh) && !(WRECK && WRECK[k] && u.def.veh); // Fahrzeugwracks versperren Fahrzeugen den Weg
-    if (u.def.dom === 'sea') return TH[k] < 0 && getMap().WD[k] >= (u.type === 'carrier' ? 3 : 2) && !(WRECK && WRECK[k]); // Schiffswracks im Flachen sperren Schiffe
+    if (u.def.dom === 'ground') return (TH[k] > 0 || (BRIDGE && BRIDGE[k])) && !WALL[k] && !BLOCK[k] && !(FOREST[k] && u.def.veh) && !(WRECK && WRECK[k] && u.def.veh) && !(TRAP && TRAP[k] && u.def.veh); // Fahrzeugwracks und Panzersperren versperren Fahrzeugen den Weg
+    if (u.def.dom === 'sea') return TH[k] < 0 && getMap().WD[k] >= (u.type === 'carrier' ? 3 : 2) && !(WRECK && WRECK[k]) && !(BRIDGE && BRIDGE[k] === 2); // Schiffswracks im Flachen und niedrige Brücken sperren Schiffe
     return true;
   }
   function stepOk(u, a, b) {
-    const { TH } = getMap();
-    return tileOk(u, b) && (u.def.dom !== 'ground' || Math.abs(TH[a] - TH[b]) <= 0.5);
+    const { TH, BRIDGE, BH } = getMap(), h = k => BRIDGE && BRIDGE[k] ? BH[k] : TH[k];
+    return tileOk(u, b) && (u.def.dom !== 'ground' || Math.abs(h(a) - h(b)) <= 0.5);
   }
   function findPath(u, gx, gz, sx = u.pos.x, sz = u.pos.z, cost = null) {
     const { N } = getMap();

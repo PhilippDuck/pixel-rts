@@ -1,6 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { store } from './storage.js';
-import { VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, AI_CHARS, SIGHT, MAP_NAMES } from './game-data.js';
+import { PION, VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, AI_CHARS, SIGHT, MAP_NAMES } from './game-data.js';
 import { hash, vnoise, fbm, smooth, seeded, makeHeap, N4 } from './math.js';
 import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
@@ -33,7 +33,7 @@ const ov = $('ov'), ctx = ov.getContext('2d');
 // ---------- Rauschen ----------
 const rnd = Math.random;
 // ---------- Kartengenerator ----------
-let BLOCK = new Uint8Array(1), FOREST = new Uint8Array(1), WRECK = new Uint8Array(1);
+let BLOCK = new Uint8Array(1), FOREST = new Uint8Array(1), WRECK = new Uint8Array(1), BRIDGE = new Uint8Array(1), BY = new Float32Array(1), BH = new Float32Array(1), TRAP = new Uint8Array(1);
 let N = 72, HALF = 36, W = 72, D = 72, HX = 36, HZ = 36, X0 = 0, X1 = 72, Z0 = 0, Z1 = 72, TH = new Float32Array(1), WD = new Uint8Array(1), WALL = new Uint8Array(1);
 const VOID = -99;
 const mapOpts = { size: 72, format: 1, type: 'continents', ai: 'normal', seed: (Math.random() * 1e6) | 0 };
@@ -60,15 +60,15 @@ function buildVH() {
 const cornerH = (i, j) => { const w = N + 1; return [VH[j * w + i], VH[j * w + i + 1], VH[(j + 1) * w + i + 1], VH[(j + 1) * w + i]]; }; // c00, c10, c11, c01
 const tileTop = (i, j) => Math.max(...cornerH(i, j));
 const surfAt = (x, z) => {
-  const k = tileAt(x, z); if (k < 0 || TH[k] <= 0) return 0; if (WALL[k] || !VH) return TH[k] * RELIEF;
+  const k = tileAt(x, z); if (k >= 0 && BRIDGE[k]) return BY[k]; if (k < 0 || TH[k] <= 0) return 0; if (WALL[k] || !VH) return TH[k] * RELIEF;
   const i = k % N, j = (k / N) | 0, u = Math.min(1, Math.max(0, x - (i - HALF))), v = Math.min(1, Math.max(0, z - (j - HALF))), [c00, c10, c11, c01] = cornerH(i, j);
   return u >= v ? c00 + u * (c10 - c00) + v * (c11 - c10) : c00 + u * (c11 - c01) + v * (c01 - c00);
 };
 const { tileOk, stepOk, findPath, goalTiles } = createPathfindingSystem({
-  getMap: () => ({ N, TH, WD, WALL, BLOCK, FOREST, WRECK }), inMap, tileAt, tc, ti,
+  getMap: () => ({ N, TH, WD, WALL, BLOCK, FOREST, WRECK, BRIDGE, BH, TRAP }), inMap, tileAt, tc, ti,
   getUnits: () => units, Vector2: THREE.Vector2
 });
-const walkable = (a, b) => TH[b] > 0 && !WALL[b] && Math.abs(TH[a] - TH[b]) <= 0.5;
+const walkable = (a, b) => (TH[b] > 0 || BRIDGE[b]) && !WALL[b] && Math.abs((BRIDGE[a] ? BH[a] : TH[a]) - (BRIDGE[b] ? BH[b] : TH[b])) <= 0.5;
 function groundConnected(a, b, walk = walkable) {
   const seen = new Uint8Array(N * N), q = [a]; seen[a] = 1;
   for (let h = 0; h < q.length; h++) { const k = q[h]; if (k === b) return true; const i = k % N, j = (k / N) | 0;
@@ -310,7 +310,7 @@ function generateMap(startCount = 0, previewOnly = false) {
   // Breite W (x) ist die lange Seite; Tiefe D so gewählt, dass der Rand auf das 3er-Wolkenraster fällt
   W = mapOpts.size; D = W - 6 * Math.round(W * (1 - 1 / mapOpts.format) / 6); N = W; HALF = N / 2; HX = W / 2; HZ = D / 2;
   X0 = 0; X1 = W; Z0 = (N - D) / 2; Z1 = Z0 + D;
-  TH = new Float32Array(N * N).fill(VOID); WD = new Uint8Array(N * N).fill(255); WALL = new Uint8Array(N * N); BLOCK = new Uint8Array(N * N); FOREST = new Uint8Array(N * N); WRECK = new Uint8Array(N * N);
+  TH = new Float32Array(N * N).fill(VOID); WD = new Uint8Array(N * N).fill(255); WALL = new Uint8Array(N * N); BLOCK = new Uint8Array(N * N); FOREST = new Uint8Array(N * N); WRECK = new Uint8Array(N * N); BRIDGE = new Uint8Array(N * N); BY = new Float32Array(N * N); BH = new Float32Array(N * N); TRAP = new Uint8Array(N * N);
   const necks = []; for (let t = 0, nn = 1 + (R() < 0.5) + (W >= 120 && R() < 0.6); t < nn; t++) necks.push([(R() * 1.3 - 0.65) * HZ, D * (0.03 + R() * 0.035)]);
   const F = 0.054 * Math.sqrt(72 / W), ox = R() * 500, oz = R() * 500, ox2 = R() * 500, oz2 = R() * 500;
   if (!startCount || type !== 'islands') for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) {
@@ -556,6 +556,9 @@ const MODELS = {
     for (const [x, z] of [[0, 0.2], [-0.2, -0.13], [0.2, -0.13]]) { const s = new THREE.Group(); s.position.set(x, 0, z); g.add(s); members.push(s);
       part(s, new THREE.CylinderGeometry(0.08, 0.09, 0.24, 6), TEAM[t].main, 0, 0.12); part(s, new THREE.SphereGeometry(0.075, 6, 4), '#f0c8a0', 0, 0.31); part(s, B(0.035, 0.035, 0.26), '#2d2f33', 0.09, 0.18, 0.06); }
     return { g, members }; },
+  pioneer(t) { const g = new THREE.Group(); part(g, B(0.5, 0.2, 0.86), TEAM[t].dark, 0, 0.2); part(g, B(0.44, 0.18, 0.36), TEAM[t].main, 0, 0.38, -0.05); part(g, B(0.4, 0.1, 0.03), '#9fd3ff', 0, 0.42, 0.14);
+    for (const [x, z] of [[-0.27, 0.28], [0.27, 0.28], [-0.27, -0.28], [0.27, -0.28]]) part(g, B(0.1, 0.18, 0.2), '#2d2f33', x, 0.09, z);
+    part(g, B(0.62, 0.16, 0.06), '#c9a227', 0, 0.12, 0.5); const tur = new THREE.Group(); tur.position.set(0, 0.32, -0.3); g.add(tur); part(tur, B(0.1, 0.1, 0.1), '#c9a227', 0, 0.05); const arm = part(tur, B(0.06, 0.06, 0.5), '#c9a227', 0, 0.2, -0.12); arm.rotation.x = 0.6; return { g, tur }; },
   arty(t) { const g = new THREE.Group(); part(g, B(0.66, 0.22, 1.05), TEAM[t].dark, 0, 0.16); for (const s of [-1, 1]) part(g, B(0.17, 0.2, 1.1), '#2d2f33', s * 0.36, 0.1);
     const tur = new THREE.Group(); tur.position.y = 0.3; g.add(tur); part(tur, B(0.46, 0.2, 0.5), TEAM[t].main, 0, 0.1); const b = part(tur, barrel(1.15, 0.065), '#3a3d42', 0, 0.2, 0.05); b.rotation.x = -0.75; part(tur, B(0.18, 0.12, 0.22), '#5b5049', 0, 0.12, -0.3); return { g, tur }; },
   aa(t) { const g = new THREE.Group(); part(g, B(0.6, 0.24, 0.95), TEAM[t].dark, 0, 0.17); for (const s of [-1, 1]) part(g, B(0.15, 0.2, 1.0), '#2d2f33', s * 0.32, 0.1);
@@ -642,7 +645,8 @@ function spawn(type, team, x, z, heading = team === 'blue' ? Math.PI / 2 : -Math
   if (def.building) setBlock(x, z, footprint(type), 1); return u;
 }
 function clearGame() {
-  revealAll = false; $('endBack').hidden = true; inspect = null; inspRing = null;
+  revealAll = false; $('endBack').hidden = true; inspect = null; inspRing = null; pionMode = null;
+  for (const o of [...bridges, ...mines, ...traps]) scene.remove(o.g); bridges = []; mines = []; traps = []; canalTiles = []; forestCut = [];
   $('army').hidden = true;
   waitList = []; renderWait();
   $('build').hidden = true; $('bBuild').setAttribute('aria-expanded', false);
@@ -1016,7 +1020,8 @@ function updateUnits(dt, time, realDt) {
         const dd = Math.hypot(v.pos.x - to.x, v.pos.z - to.z); if (dd >= s.splash.r + (ff && v.def.building ? v.def.r : 0)) continue;
         v.lastBy = s.team; v.hp -= s.splash.per * (MULT[s.splash.key]?.[v.type] ?? 1) * (ff ? Math.max(0.25, 1 - dd / s.splash.r * 0.75) : 0.5); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); }
         if (ff && s.m.visible) { boom(to, s.sp.boom, false); sfxHit(to, true); }
-        if (ff) for (const [cid, c] of Object.entries(controllers)) if (!allied(cid, s.team)) c.noteShell(to.x, to.z); }
+        if (ff) for (const [cid, c] of Object.entries(controllers)) if (!allied(cid, s.team)) c.noteShell(to.x, to.z);
+        if (!demo) damageBridges(to.x, to.z, s.splash.r, s.splash.per * (ff ? 1 : 0.5)); }
       if (!s.dmg) { if (s.m.visible && s.target.alive) impactFx(s.sp, to, onWater); continue; }
       if (s.target.alive) { if (!(demo && s.target.def.building)) { s.target.lastBy = s.team; s.target.hp -= s.dmg; s.target.hitAt = simTime; updateMembers(s.target); } if (visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
   }
@@ -1355,7 +1360,7 @@ function produce(b, type) {
   const u = spawn(type, b.team, p[0], p[1]); if (!demo) { const s = stT(b.team); s.builtN++; s.builtV += def.cost; } if (!allied(b.team, 'blue')) u.g.visible = false; if (b.team === 'blue') uiSfx('ready');
   if (def.dom === 'air') { if (b.type === 'carrier') u.anchorUnit = b; else u.anchor.set(b.pos.x, 0, b.pos.z); if (HANGAR[b.type]) { u.home = b; u.state = 'parked'; if (b.team === 'blue') toast('Jet im Hangar bereit – „Starten“ am Flugplatz'); } }
   if (b.rally) { if (def.dom === 'air') { u.anchor.copy(b.rally); u.anchorUnit = null; } else u.path = findPath(u, b.rally.x, b.rally.z); }
-  else if (!demo && b.team !== 'blue' && def.dom !== 'air' && type !== 'transport' && rnd() < (econ[b.team] && econ[b.team].income - econ[b.team].need < 1.5 ? 1 : AI_LEVELS[players[b.team].level].capture)) { // Nächsten passenden Bohrturm anlaufen
+  else if (!demo && b.team !== 'blue' && def.dom !== 'air' && type !== 'transport' && !def.pion && rnd() < (econ[b.team] && econ[b.team].income - econ[b.team].need < 1.5 ? 1 : AI_LEVELS[players[b.team].level].capture)) { // Nächsten passenden Bohrturm anlaufen
     const mem = memories[players[b.team].side], bases = [...mem.seen.values()].filter(m => m.type === 'hq' && !allied(m.team, b.team));
     let best = null, bd = 1e9; for (const d of derricks) if (!!d.water === (def.dom === 'sea') && !allied(b.team, mem.towers.get(d)) && !(d.site >= 0 && d.owner && !allied(d.owner, b.team)) && !bases.some(m => Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 13)) { /* nicht allein unter die Kanone einer Basis */ const dd = Math.hypot(d.pos.x - u.pos.x, d.pos.z - u.pos.z); if (dd < bd) { bd = dd; best = d; } }
     if (best) u.path = findPath(u, best.pos.x, best.pos.z);
@@ -1395,8 +1400,168 @@ function updateHealing(dt) {
     u.hp = Math.min(u.def.hp, u.hp + u.def.hp * 0.015 * dt); updateMembers(u); u.healing = simTime;
   }
 }
+// ---------- Pionier: Reparatur, Räumen, Abholzen, Minen, Panzersperren, Brücken, Kanäle ----------
+let bridges = [], mines = [], traps = [], canalTiles = [], forestCut = [], bridgeSeq = 0;
+const effH = k => BRIDGE[k] ? BH[k] : TH[k];
+const tileXZ = k => [tc(k % N), tc((k / N) | 0)];
+const mineGeo = new THREE.CylinderGeometry(0.16, 0.18, 0.06, 8), trapGeo = new THREE.BoxGeometry(0.12, 0.42, 0.12);
+// Wracks, die liegen bleiben (Fahrzeuge, Schiffe im Flachen), können geräumt werden
+const clearable = w => !w.done && (w.kind === 'tank' || (w.kind === 'ship' && w.shallow && w.t > 6));
+function teamCount(list, team) { return list.filter(o => !o.dead && o.team === team).length; }
+// Stellplatz für den Pionier neben einem Arbeitsfeld (Weg muss erreichbar sein)
+function reachNear(u, x, z, r = 1.6) {
+  const p = findPath(u, x, z); const e = p && p.length ? p[p.length - 1] : { x: u.pos.x, y: u.pos.z };
+  return Math.hypot(e.x - x, e.y - z) <= r ? p : null;
+}
+// ---- Minen ----
+function placeMine(team, x, z) {
+  const g = new THREE.Mesh(mineGeo, new THREE.MeshBasicMaterial({ color: '#3a3d33' })); g.position.set(x, surfAt(x, z) + 0.03, z); scene.add(g);
+  const m = { x, z, team, g, seen: new Set([players[team]?.side]) }; mines.push(m); return m;
+}
+function removeMine(m) { m.dead = true; scene.remove(m.g); mines = mines.filter(o => o !== m); }
+function updateMines() {
+  for (const m of [...mines]) {
+    const side = players[m.team]?.side;
+    // Pioniere entdecken Minen in ihrer Nähe
+    for (const u of units) if (u.alive && u.def.pion && players[u.team] && players[u.team].side !== side && Math.hypot(u.pos.x - m.x, u.pos.z - m.z) < 4) m.seen.add(players[u.team].side);
+    const v = units.find(u => u.alive && u.def.dom === 'ground' && !u.def.building && !u.def.pion && u.state !== 'cargo' && !allied(u.team, m.team) && Math.hypot(u.pos.x - m.x, u.pos.z - m.z) < 0.55);
+    if (v) { const p = new THREE.Vector3(m.x, surfAt(m.x, m.z), m.z); if (allied(m.team, 'blue') || visibleAt(p)) { boom(p.setY(p.y + 0.2), 0.9, true); sfxBoom(p, 0.9); }
+      for (const o of units) if (o.alive && o.def.dom === 'ground' && !o.def.building && o.state !== 'cargo' && Math.hypot(o.pos.x - m.x, o.pos.z - m.z) < 1.2) { o.lastBy = m.team; o.hp -= PION.mineDmg * (o.def.veh ? 1 : 0.5) * (o === v ? 1 : 0.4); o.hitAt = simTime; updateMembers(o); if (o.hp <= 0) kill(o); }
+      if (controllers[v.team]) controllers[v.team].noteShell(m.x, m.z);
+      removeMine(m); continue; }
+    m.g.visible = !!players.blue && m.seen.has(players.blue.side) && (allied(m.team, 'blue') || visibleAt(m) || revealAll);
+    if (m.g.visible) m.g.material.color.set(allied(m.team, 'blue') ? '#3a3d33' : '#a33a2a');
+  }
+}
+// ---- Panzersperren: sperren Fahrzeuge, Infanterie kommt durch ----
+function placeTrap(team, k, built = 0) {
+  const [x, z] = tileXZ(k), g = new THREE.Group(); for (const [dx, dz] of [[-0.25, -0.2], [0.22, -0.18], [0, 0.24]]) { const a = new THREE.Mesh(trapGeo, toon('#6d6f72')), b = a.clone(); a.position.set(dx, 0.15, dz); b.position.copy(a.position); a.rotation.set(0.6, 0, 0.6); b.rotation.set(-0.6, 0, 0.6); g.add(a, b); }
+  g.position.set(x, surfAt(x, z), z); g.scale.y = 0.15 + 0.85 * built; scene.add(g);
+  const t = { k, team, g, built }; traps.push(t); if (built >= 1) TRAP[k] = 1; return t;
+}
+function removeTrap(t) { t.dead = true; scene.remove(t.g); TRAP[t.k] = 0; traps = traps.filter(o => o !== t); }
+// ---- Wald ----
+function cutForest(k) { if (!FOREST[k]) return; FOREST[k] = 0; forestCut.push(k); terrainDirty = true; }
+// ---- Kanäle: flaches Land wird zu befahrbarem Wasser ----
+const canalOk = k => k >= 0 && TH[k] > 0 && TH[k] <= 1.5 && !WALL[k] && !BLOCK[k] && !BRIDGE[k] && !derricks.some(d => tileAt(d.pos.x, d.pos.z) === k);
+function digCanal(k) {
+  if (TH[k] <= 0) { WD[k] = 2; canalTiles.push(k); terrainDirty = true; return; }
+  TH[k] = -0.5; WD[k] = 2; FOREST[k] = 0; terrainEdits.set(k, TH[k]); canalTiles.push(k); WRECK[k] = 0;
+  for (const u of units) if (u.alive && u.def.dom === 'ground' && !u.def.building && tileAt(u.pos.x, u.pos.z) === k) { const p = findTile(u.pos.x, u.pos.z, n => tileOk(u, n), 4, false); if (p) { u.pos.x = p[0]; u.pos.z = p[1]; u.path = null; } else kill(u); }
+  buildVH(); terrainDirty = true;
+}
+// Kanal planen: Linie zwischen zwei Wasserflächen; flaches Land wird ausgehoben, seichtes Ufer ausgebaggert (Schiffe brauchen Tiefe 2)
+function planCanal(a, b) {
+  const ai = a % N, aj = (a / N) | 0, bi = b % N, bj = (b / N) | 0, n = Math.max(Math.abs(bi - ai), Math.abs(bj - aj)), line = [];
+  for (let s = 0; s <= n; s++) { const k = Math.round(aj + (bj - aj) * s / (n || 1)) * N + Math.round(ai + (bi - ai) * s / (n || 1)); if (!line.includes(k)) line.push(k); }
+  const land = line.filter(k => TH[k] > 0);
+  if (!land.length) return { err: 'Hier ist schon Wasser' };
+  if (land.length > PION.canalMax) return { err: `Kanal zu lang (höchstens ${PION.canalMax} Felder Land)` };
+  if (land.some(k => !canalOk(k))) return { err: 'Nur flaches, freies Land lässt sich ausheben' };
+  const si = Math.sign(bi - ai), sj = Math.sign(bj - aj), out = [...land];
+  // an beiden Enden weiter bis zu tiefem Wasser; seichte Felder werden mit ausgebaggert
+  for (const [k0, di, dj] of [[land[0], -si, -sj], [land[land.length - 1], si, sj]]) { let i = k0 % N, j = (k0 / N) | 0, ok = false;
+    for (let t = 0; t < 4; t++) { i += di; j += dj; if (!inMap(i, j)) break; const k = j * N + i; if (TH[k] > 0) break; if (WD[k] >= 2) { ok = true; break; } out.push(k); }
+    if (!ok) return { err: 'Ein Kanal muss zwei Wasserflächen verbinden' }; }
+  return { tiles: out.sort((x, y) => (TH[y] > 0) - (TH[x] > 0)).reverse(), land: land.length };
+}
+// ---- Brücken: Höhe wächst mit der Länge; Schiffe passen dort durch, wo der Bogen hoch genug ist ----
+function bridgePeak(L) { return Math.min(2.2, 0.5 + 0.3 * L); }
+function planBridge(a, b) {
+  const ai = a % N, aj = (a / N) | 0, bi = b % N, bj = (b / N) | 0;
+  if (ai !== bi && aj !== bj) return { err: 'Brücken nur gerade (waagrecht oder senkrecht)' };
+  const di = Math.sign(bi - ai), dj = Math.sign(bj - aj), water = []; let i = ai + di, j = aj + dj;
+  if (TH[a] <= 0 || WALL[a]) return { err: 'Start muss am Ufer liegen' };
+  while (inMap(i, j) && TH[j * N + i] <= 0) { const k = j * N + i; if (BRIDGE[k]) return { err: 'Dort steht schon eine Brücke' }; water.push(k); i += di; j += dj; }
+  if (!inMap(i, j) || WALL[j * N + i]) return { err: 'Kein Ufer gegenüber' };
+  const end = j * N + i; if (!water.length) return { err: 'Kein Wasser dazwischen' };
+  if (water.length > PION.bridgeMax) return { err: `Zu weit (höchstens ${PION.bridgeMax} Felder Wasser)` };
+  return { a, b: end, water, dir: [di, dj] };
+}
+function makeBridge(team, plan) {
+  const L = plan.water.length, peak = bridgePeak(L), ya = Math.max(0.18, surfAt(...tileXZ(plan.a))), yb = Math.max(0.18, surfAt(...tileXZ(plan.b)));
+  const ys = plan.water.map((k, n) => { const t = (n + 1) / (L + 1); return ya + (yb - ya) * t + (peak - Math.max(ya, yb) * 0.5) * Math.sin(Math.PI * t); });
+  const b = { id: ++bridgeSeq, team, a: plan.a, b: plan.b, tiles: plan.water, dir: plan.dir, ys, ya, yb, built: 0, prog: 0, hp: PION.bridgeHp, g: new THREE.Group(), parts: [] };
+  scene.add(b.g); bridges.push(b); return b;
+}
+// Brückenfeld fertigstellen: begehbar, Höhe für Wegfindung = Mittel der Ufer, Schiffe nur bei genug Durchfahrtshöhe
+function finishBridgeTile(b, n) {
+  const k = b.tiles[n]; BRIDGE[k] = b.ys[n] >= PION.clearance ? 1 : 2; BY[k] = b.ys[n]; BH[k] = Math.max(0.5, (TH[b.a] + TH[b.b]) / 2);
+  const [x, z] = tileXZ(k), [dx, dz] = b.dir, prev = n ? b.ys[n - 1] : b.ya, next = n < b.ys.length - 1 ? b.ys[n + 1] : b.yb, g = new THREE.Group();
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(dx ? 1.02 : 0.9, 0.1, dx ? 0.9 : 1.02), toon('#8a6a48')); deck.rotation[dx ? 'z' : 'x'] = (dx ? 1 : -1) * Math.atan2(next - prev, 2) * (dx || dz); g.add(deck);
+  for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.BoxGeometry(dx ? 1.02 : 0.06, 0.14, dx ? 0.06 : 1.02), toon('#5b4636')); r.position.set(dx ? 0 : s * 0.45, 0.1, dx ? s * 0.45 : 0); r.rotation.copy(deck.rotation); g.add(r); }
+  if (b.ys[n] < PION.clearance || n % 2 === 0) for (const s of [-1, 1]) { const h = b.ys[n] + 0.6, p = new THREE.Mesh(new THREE.BoxGeometry(0.12, h, 0.12), toon('#6d6f72')); p.position.set(dx ? 0 : s * 0.4, -h / 2, dx ? s * 0.4 : 0); if (b.ys[n] >= PION.clearance) p.position[dx ? 'z' : 'x'] = s * 0.42; g.add(p); }
+  g.position.set(x, b.ys[n], z); b.g.add(g); b.parts.push(g); b.built = n + 1;
+}
+function destroyBridge(b) {
+  if (b.dead) return; b.dead = true; scene.remove(b.g); bridges = bridges.filter(o => o !== b);
+  for (let n = 0; n < b.built; n++) { const k = b.tiles[n]; BRIDGE[k] = 0; BY[k] = 0; BH[k] = 0; const [x, z] = tileXZ(k); if (visibleAt({ x, z })) boom(new THREE.Vector3(x, 0.3, z), 0.6, false);
+    for (const u of units) if (u.alive && u.def.dom === 'ground' && !u.def.building && u.state !== 'cargo' && tileAt(u.pos.x, u.pos.z) === k) kill(u); }
+  if (b.team === 'blue') toast('Brücke zerstört', 'lost');
+}
+// Splitterschaden trifft auch Brücken (Artillerie, schwere Kanonen)
+function damageBridges(x, z, r, dmg) { for (const b of [...bridges]) for (let n = 0; n < b.built; n++) { const [bx, bz] = tileXZ(b.tiles[n]); if (Math.hypot(bx - x, bz - z) < r + 0.5) { b.hp -= dmg; if (b.hp <= 0) destroyBridge(b); break; } } }
+// ---- Aufträge des Pioniers ----
+const JOB_NAME = { clear: 'räumt', cut: 'fällt Wald', mine: 'legt Mine', trap: 'baut Sperre', bridge: 'baut Brücke', canal: 'hebt Kanal aus' };
+function rectTiles(r) { const out = []; for (let j = r.j0; j <= r.j1; j++) for (let i = r.i0; i <= r.i1; i++) if (inMap(i, j)) out.push(j * N + i); return out; }
+function nextWork(u, job) {
+  const dist = k => { const [x, z] = tileXZ(k); return Math.hypot(x - u.pos.x, z - u.pos.z); };
+  const bad = job.bad ||= new Set();
+  if (job.kind === 'clear') {
+    const ws = wrecks.filter(w => clearable(w) && !bad.has(w) && w.k >= 0 && w.k % N >= job.r.i0 && w.k % N <= job.r.i1 && ((w.k / N) | 0) >= job.r.j0 && ((w.k / N) | 0) <= job.r.j1).map(w => ({ w, k: w.k }));
+    const ts = traps.filter(t => !allied(t.team, u.team) && !bad.has(t) && rectTiles(job.r).includes(t.k)).map(t => ({ trap: t, k: t.k }));
+    const ms = mines.filter(m => !allied(m.team, u.team) && m.seen.has(players[u.team].side) && !bad.has(m) && tileAt(m.x, m.z) >= 0 && rectTiles(job.r).includes(tileAt(m.x, m.z))).map(m => ({ mine: m, k: tileAt(m.x, m.z) }));
+    return [...ws, ...ts, ...ms].sort((a, b) => dist(a.k) - dist(b.k))[0] || null;
+  }
+  if (job.kind === 'cut') return rectTiles(job.r).filter(k => FOREST[k] && !bad.has(k)).sort((a, b) => dist(a) - dist(b)).map(k => ({ k }))[0] || null;
+  if (job.kind === 'canal') { const k = job.tiles.filter(k => (TH[k] > 0 || WD[k] < 2) && !bad.has(k)).sort((a, b) => dist(a) - dist(b))[0]; return k !== undefined ? { k } : null; }
+  if (job.kind === 'bridge') return job.b.dead || job.b.built >= job.b.tiles.length ? null : { k: job.b.tiles[job.b.built], bridge: true };
+  if (job.kind === 'mine') return job.done ? null : { k: tileAt(job.x, job.z), mine: true };
+  if (job.kind === 'trap') return job.done || TRAP[job.k] ? null : { k: job.k, trapNew: true };
+  return null;
+}
+const workTime = (job, w) => w.w ? PION.clearT : w.trap || w.mine && job.kind === 'clear' ? 2 : { cut: PION.cutT, canal: PION.canalT, bridge: PION.bridgeT, mine: PION.mineT, trap: PION.trapT }[job.kind];
+function payJob(u, job) { const c = { bridge: PION.bridgeCost, canal: PION.canalCost, mine: PION.mineCost, trap: PION.trapCost }[job.kind] || 0; if (!c) return true; const w = wallet(u.team); if (!w || w.oil < c) return false; w.oil -= c; return true; }
+function finishWork(u, job, w) {
+  const wl = wallet(u.team);
+  if (w.w) { removeWreck(w.w); const r = Math.round(TYPES[w.w.type].cost * PION.clearRefund); if (wl) wl.oil += r; if (u.team === 'blue') toast(`Wrack geräumt, +${r} Öl`); }
+  else if (w.trap) removeTrap(w.trap);
+  else if (w.mine && job.kind === 'clear') removeMine(w.mine);
+  else if (job.kind === 'cut') { cutForest(w.k); if (wl) wl.oil += PION.cutWood; }
+  else if (job.kind === 'canal') digCanal(w.k);
+  else if (job.kind === 'bridge') finishBridgeTile(job.b, job.b.built);
+  else if (job.kind === 'mine') { placeMine(u.team, job.x, job.z); job.done = true; }
+  else if (job.kind === 'trap') { const t = traps.find(t => t.k === job.k && !t.dead) || placeTrap(u.team, job.k, 0); t.built = 1; t.g.scale.y = 1; TRAP[job.k] = 1; job.done = true; }
+}
+function updatePioneers(dt) {
+  for (const u of units) {
+    if (!u.alive || !u.def.pion || u.state === 'cargo' || u.built < 1) continue;
+    // Reparatur: steht der Pionier, heilt er das am stärksten beschädigte eigene Fahrzeug oder Gebäude in der Nähe
+    if (!u.moving && !u.off) { let best = null, bf = 1; for (const o of units) if (o.alive && o !== u && allied(o.team, u.team) && (o.def.veh || o.def.building || o.def.dom === 'sea') && o.built >= 1 && o.hp < o.def.hp && Math.hypot(o.pos.x - u.pos.x, o.pos.z - u.pos.z) <= PION.repairR + o.def.r) { const f = o.hp / o.def.hp; if (f < bf) { bf = f; best = o; } }
+      if (best) { best.hp = Math.min(best.def.hp, best.hp + best.def.hp * PION.repair * dt * (u.starved ? 0.5 : 1)); best.healing = simTime; u.repairing = best; if (Math.random() < dt * 3 && (allied(u.team, 'blue') || visibleAt(best.pos))) puff(tmp.copy(best.pos).setY(best.pos.y + 0.5), '#ffe066', 0.06, 0.25, 0.8); } else u.repairing = null; }
+    const job = u.jobs && u.jobs[0]; if (!job) { u.work = null; continue; }
+    if (u.work && u.work.job !== job) u.work = null;
+    if (!u.work) {
+      const w = nextWork(u, job); if (!w) { u.jobs.shift(); if (u.team === 'blue' && !u.jobs.length) toast(`Pionier: Auftrag erledigt`); continue; }
+      const [x, z] = w.w ? [w.w.pos.x, w.w.pos.z] : w.mine && job.kind === 'mine' ? [job.x, job.z] : tileXZ(w.k);
+      const stand = job.kind === 'mine' ? 0.8 : job.kind === 'bridge' ? 1.2 : job.kind === 'canal' ? 2.3 : 1.6, path = reachNear(u, x, z, stand);
+      if (!path) { (job.bad ||= new Set()).add(w.w || w.trap || w.mine || w.k); if (job.kind === 'bridge' || job.kind === 'mine' || job.kind === 'trap') { u.jobs.shift(); if (u.team === 'blue') toast('Pionier kommt nicht hin', 'error'); } continue; }
+      u.path = path; u.work = { job, w, x, z, t: 0, paid: false, stand };
+    }
+    const wk = u.work;
+    if (u.path && u.path.length) continue;
+    if (Math.hypot(wk.x - u.pos.x, wk.z - u.pos.z) > wk.stand + 0.4) { u.work = null; continue; }
+    if (!wk.paid) { if (!payJob(u, job)) { if (u.team === 'blue' && simTime - (u.noOilT || -99) > 8) { u.noOilT = simTime; toast('Pionier wartet: nicht genug Öl', 'error'); } continue; } wk.paid = true; if (job.kind === 'trap' && !traps.some(t => t.k === job.k && !t.dead)) placeTrap(u.team, job.k, 0); }
+    u.heading += angDiff(u.heading, Math.atan2(wk.x - u.pos.x, wk.z - u.pos.z)) * Math.min(1, dt * 6);
+    wk.t += dt * (u.starved ? 0.5 : 1); const T = workTime(job, wk.w);
+    if (job.kind === 'trap') { const t = traps.find(t => t.k === job.k && !t.dead); if (t) t.g.scale.y = 0.15 + 0.85 * Math.min(1, wk.t / T); }
+    if ((allied(u.team, 'blue') || u.visNow) && Math.random() < dt * 4) puff(tmp.set(wk.x + (Math.random() - 0.5) * 0.6, surfAt(wk.x, wk.z) + 0.2, wk.z + (Math.random() - 0.5) * 0.6), job.kind === 'cut' ? '#6b4a2f' : job.kind === 'canal' ? '#9a8a6a' : '#c9c2b0', 0.08, 0.4, 0.6);
+    if (wk.t >= T) { finishWork(u, job, wk.w); u.work = null; }
+  }
+  updateMines();
+}
 function updateProduction(dt) {
-  updateFuel(dt); updateHealing(dt); if (waitList.length) updateWaitList(); renderWait();
+  updatePioneers(dt); updateFuel(dt); updateHealing(dt); if (waitList.length) updateWaitList(); renderWait();
   for (const b of units) {
     if (!b.alive) continue;
     if (b.built < 1) { b.built = Math.min(1, b.built + dt / b.def.bt); b.g.scale.y = 0.15 + 0.85 * b.built; if (b.built >= 1 && b.team === 'blue') toast(`${b.def.name} fertig`, 'built'); continue; }
@@ -1449,12 +1614,13 @@ function renderCmd(force) {
     if (one) { const d = one.def; $('cmdName').textContent = d.name; btns.push(`<div class="uinfo">${d.info}<br>Schaden ${d.dmg} · Reichweite ${d.range}${d.building ? (one.built < 1 ? ` · im Bau ${Math.floor(one.built * 100)} %` : '') : ` · Tempo ${d.speed}`} · Sicht ${SIGHT[one.type] || 6} ${one.def.fuel ? ` · Tank ${Math.ceil(one.fuel)} / ${one.def.fuel} s` : ''}${SUPPLY[one.type] ? ` · Nachschub ${Math.round(one.sup / SUPPLY[one.type].sup * 100)} %` : ''} · Unterhalt ${UPKEEP[one.type] || 0} Öl/s${one.starved ? ' · <b class="bad">ohne Treibstoff</b>' : ''}${one.off ? ' · <b class="bad">abgeschaltet</b>' : ''}${d.veh ? ' · kommt nicht durch Wald' : ''}${one.type === 'soldier' ? ' · im Wald getarnt, schwerer zu treffen' : ''}</div>`); }
     else { const c = {}; for (const u of sel) c[u.type] = (c[u.type] || 0) + 1; $('cmdName').textContent = `${sel.length} Einheiten`;
       for (const [t, n] of Object.entries(c)) btns.push(`<button class="chip" data-only="${t}" aria-label="Nur ${TYPES[t].name} auswählen"><img src="${thumb(t)}" alt="">${n}× ${TYPES[t].name}</button>`); }
+    if (sel.some(u => u.def.pion)) for (const [m, t, sm] of [['clear', 'Räumen', 'Wracks, Sperren, Minen · Öl zurück'], ['cut', 'Abholzen', `+${PION.cutWood} Öl je Feld`], ['bridge', 'Brücke', `${PION.bridgeCost} Öl je Feld · max ${PION.bridgeMax}`], ['canal', 'Kanal', `${PION.canalCost} Öl je Feld · max ${PION.canalMax}`], ['mine', 'Minen', `${PION.mineCost} Öl · ${teamCount(mines, 'blue')}/${PION.mineMax}`], ['trap', 'Panzersperre', `${PION.trapCost} Öl · ${teamCount(traps, 'blue')}/${PION.trapMax}`]])
+      btns.push(`<button data-pion="${m}" aria-pressed="${pionMode && pionMode.m === m}">${pionMode && pionMode.m === m ? 'Abbrechen' : t}<small>${sm}</small></button>`);
     if (sel.some(u => u.def.arty)) btns.push(bombPlacing ? '<button data-bomb="1" aria-pressed="true">Abbrechen<small>Ziel antippen oder hier tippen</small></button>' : '<button data-bomb="1">Bombardieren<small>Ziel auf erkundeter Karte markieren</small></button>');
     if (!(one && one.def.building)) btns.push('<button data-stop="1">Stopp<small>Befehl abbrechen</small></button>');
     if (one && one.type === 'transport') btns.push('<button data-unload="1">Entladen<small>an der nächsten Küste</small></button>');
     if (sel.some(u => canBoard(u)) && units.some(t => t.alive && t.team === 'blue' && t.type === 'transport')) btns.push('<button data-board="1">Einsteigen<small>nächstes Transportschiff</small></button>');
     if (sel.some(u => u.def.dom === 'air' && u.home && u.home.alive)) btns.push('<button data-rtb="1">Landen<small>reparieren im Hangar</small></button>');
-    if (!(one && one.def.building)) btns.push('<button disabled>Upgrades<small>bald</small></button>');
     if (sel.every(u => u.team === 'blue' && !u.def.building)) { const r = sel.reduce((a, u) => a + refundOf(u), 0); btns.push(`<button data-dismiss="1">Entlassen<small>+${r} Öl · spart ${Math.round(sel.reduce((a, u) => a + (UPKEEP[u.type] || 0), 0) * 10) / 10}/s</small></button>`); }
     if (one && one.team === 'blue' && UPGRADE[one.type]) for (const t of UPGRADE[one.type]) btns.push(`<button data-up="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>Ausbau · ${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`);
   }
@@ -1473,7 +1639,7 @@ function updateCmd() {
     else { const k = tileAt(o.pos.x, o.pos.z), vis = revealAll || (k >= 0 && visTile[k]), ow = vis ? o.owner : memories[players.blue?.side]?.towers.get(o) ?? null;
       $('cmdState').textContent = (ow ? (allied(ow, 'blue') ? 'eigener' : colorNames[ow]) : 'frei') + (vis && o.prog > 0 && o.prog < 1 && o.claim ? ` · wird eingenommen ${Math.floor(o.prog * 100)} %` : '') + (vis && o.fight ? ' · umkämpft' : '') + (vis ? '' : ' · zuletzt gesehen'); }
     return; }
-  if (!placing && !b && selected.size) { let hp = 0, max = 0; for (const u of selected) { hp += Math.max(0, u.hp); max += u.def.hp; } $('cmdState').textContent = selected.size === 1 ? `${Math.ceil(hp)} / ${max} LP${entrenched([...selected][0]) ? ' · verschanzt' : ''}${simTime - ([...selected][0].healing ?? -99) < 0.5 ? ' · heilt' : ''}${[...selected][0].type === 'transport' ? ` · Ladung ${cargoUse([...selected][0])}/${CARGO}` : ''}${[...selected][0].board ? ' · steigt ein' : ''}${[...selected][0].bomb ? ' · bombardiert' : ''}` : `${Math.round(hp / max * 100)} % LP`;
+  if (!placing && !b && selected.size) { let hp = 0, max = 0; for (const u of selected) { hp += Math.max(0, u.hp); max += u.def.hp; } $('cmdState').textContent = selected.size === 1 ? `${Math.ceil(hp)} / ${max} LP${entrenched([...selected][0]) ? ' · verschanzt' : ''}${simTime - ([...selected][0].healing ?? -99) < 0.5 ? ' · heilt' : ''}${[...selected][0].type === 'transport' ? ` · Ladung ${cargoUse([...selected][0])}/${CARGO}` : ''}${[...selected][0].board ? ' · steigt ein' : ''}${[...selected][0].bomb ? ' · bombardiert' : ''}${[...selected][0].jobs?.length ? ` · ${JOB_NAME[[...selected][0].jobs[0].kind]}${[...selected][0].jobs.length > 1 ? ` (+${[...selected][0].jobs.length - 1})` : ''}` : [...selected][0].repairing ? ' · repariert' : ''}` : `${Math.round(hp / max * 100)} % LP`;
     if (selected.size === 1) { const u = [...selected][0]; if (u.upTo) $('cmdState').textContent = `Ausbau ${Math.floor(u.upT / TYPES[u.upTo].bt * 100)} %`; for (const btn of $('cmdBtns').querySelectorAll('button[data-up]')) btn.disabled = !!u.upTo || u.built < 1 || eco.oil < TYPES[btn.dataset.up].cost; }
     const ub = $('cmdBtns').querySelector('[data-unload]'); if (ub) ub.disabled = ![...selected].some(t => t.type === 'transport' && cargoOf(t).length); return; }
   if (placing || !b) { $('cmdState').textContent = placing ? 'Bauplatz antippen' : ''; return; }
@@ -1501,8 +1667,9 @@ const cmdClick = e => {
   if (btn.dataset.demolish) { const b = cmdFor || [...selected][0];
     if (b && b.type !== 'hq' && !(demoArm && demoArm.b === b && performance.now() - demoArm.t < 3500)) { demoArm = { b, t: performance.now() }; btn.classList.add('armed'); toast(`Nochmal tippen: ${b.def.name} abreißen (+${refundOf(b)} Öl)`); setTimeout(() => btn.classList.remove('armed'), 3500); return; }
     demoArm = null; btn.classList.remove('armed'); if (b && b.type !== 'hq') { const r = refundOf(b); eco.oil += r; kill(b, true); toast(`${b.def.name} abgerissen, +${r} Öl`); uiSfx('place'); } clearSel(); updateUi(); renderCmd(true); return; }
+  if (btn.dataset.pion) { const m = btn.dataset.pion; pionMode = pionMode && pionMode.m === m ? null : { m }; if (pionMode) toast(PION_HINT[m]); renderCmd(true); return; }
   if (btn.dataset.bomb) { bombPlacing = !bombPlacing; if (bombPlacing) toast('Bombardierung: Ziel auf der erkundeten Karte antippen – Splitter treffen auch eigene Truppen'); renderCmd(true); return; }
-  if (btn.dataset.stop) { for (const u of selected) { u.path = null; u.attack = null; u.bomb = null; u.wps = []; if (u.def.dom === 'air') { u.anchor.set(u.pos.x, 0, u.pos.z); u.anchorUnit = null; } } uiSfx('move'); return; }
+  if (btn.dataset.stop) { for (const u of selected) { u.path = null; u.attack = null; u.bomb = null; u.jobs = []; u.work = null; u.wps = []; if (u.def.dom === 'air') { u.anchor.set(u.pos.x, 0, u.pos.z); u.anchorUnit = null; } } uiSfx('move'); return; }
   if (btn.dataset.q && cmdFor) enqueueOrWait(cmdFor, btn.dataset.q);
   if (btn.dataset.b) startPlace(btn.dataset.b);
   updateCmd();
@@ -1658,7 +1825,7 @@ function createController(player, memory, roster) {
     }
     return best;
   }
-  const tactPath = (u, x, z, sx, sz, tm) => { if (!tm || AI.tactics < 0.3) return findPath(u, x, z, sx, sz); const c = new Float32Array(N * N), lt = lossCost(); const k = 0.12 * AI.tactics; for (let i = 0; i < c.length; i++) c[i] = tm[i] * k + (lt ? lt[i] : 0); return findPath(u, x, z, sx, sz, c); };
+  const tactPath = (u, x, z, sx, sz, tm) => { if (!tm || AI.tactics < 0.3) return findPath(u, x, z, sx, sz); const c = new Float32Array(N * N), lt = lossCost(); const k = 0.12 * AI.tactics; for (let i = 0; i < c.length; i++) c[i] = tm[i] * k + (lt ? lt[i] : 0); for (const m of mines) if (!allied(m.team, id) && m.seen.has(player.side)) { const t = tileAt(m.x, m.z); if (t >= 0) c[t] += 40; } return findPath(u, x, z, sx, sz, c); };
   const reached = (path, x, z, r = 4) => path && path.length && Math.hypot(path[path.length - 1].x - x, path[path.length - 1].y - z) < r;
   // Landestelle: Ufer nahe am Ziel, möglichst wenig Abwehr, für das Schiff erreichbar
   function findLanding(target, ship, lead, tm) {
@@ -1910,6 +2077,20 @@ function createController(player, memory, roster) {
         if (reached(pth, d.pos.x, d.pos.z, 3)) { idle[0].path = pth; idle[0].capt = d; continue; }
         if (units.some(t => t.team === id && t.alive && t.type === 'transport' && !t.op && !cargoOf(t).length) && idle.length >= 3) { launchOp(idle.slice(0, 2), { plan: 'expand', pref: 'sea', fast: true, target: { x: d.pos.x, z: d.pos.z, derrick: d, value: 34, type: 'derrick' } }); break; }
       } }
+    // Pioniere: bauen (ab Normal), reparieren an der Basis, räumen Wracks im eigenen Gebiet, verminen Stellen mit vielen Verlusten (ab Schwer)
+    { const pi = mine.filter(u => u.alive && u.def.pion), maxP = AI.arty >= 3 ? 2 : AI.arty >= 2 ? 1 : 0;
+      if (fac && fac.built >= 1 && !fac.queue.length && pi.length < maxP && simTime > 140 && state.oil >= TYPES.pioneer.cost + 80 + boatRes && canKeep(id, 'pioneer')) queueUnit(fac, 'pioneer');
+      const bases = mine.filter(b => b.alive && (b.type === 'hq' || b.type === 'outpost'));
+      for (const p of pi) { if (p.state === 'cargo' || (p.jobs && p.jobs.length) || (p.path && p.path.length)) continue;
+        const near = (x, z, r) => bases.some(b => Math.hypot(b.pos.x - x, b.pos.z - z) < r), tmG = threatMap('ground');
+        const dmg = mine.filter(o => o.alive && o !== p && (o.def.veh || o.def.building) && o.built >= 1 && o.hp < o.def.hp * 0.7 && near(o.pos.x, o.pos.z, ZONE + 6) && threatAt(tmG, o.pos.x, o.pos.z) < 1).sort((a, b) => a.hp / a.def.hp - b.hp / b.def.hp)[0];
+        if (dmg && hd(p, dmg) > PION.repairR) { const g = findTile(dmg.pos.x, dmg.pos.z, k => tileOk(p, k), 3, false); if (g) { p.path = findPath(p, g[0], g[1]); continue; } }
+        if (dmg) continue;
+        const w = wrecks.filter(w => clearable(w) && w.k >= 0 && near(w.pos.x, w.pos.z, ZONE + 8) && threatAt(tmG, w.pos.x, w.pos.z) < 1).sort((a, b) => hd(p, a) - hd(p, b))[0];
+        if (w) { const i = ti(w.pos.x), j = ti(w.pos.z); p.jobs = [{ kind: 'clear', r: { i0: i - 2, i1: i + 2, j0: j - 2, j1: j + 2 } }]; continue; }
+        if (AI.react >= 1 && teamCount(mines, id) < 6 && state.oil >= PION.mineCost + 150) { let best = null, bv = 1.5; for (let c = 0; c < lossMap.length; c++) if (lossMap[c] > bv) { const [x, z] = icenter(c); if (near(x, z, ZONE + 10) && !near(x, z, 4)) { bv = lossMap[c]; best = [x, z]; } }
+          if (best) { const f = findTile(best[0] + (rnd() - 0.5) * 4, best[1] + (rnd() - 0.5) * 4, k => tileOk(p, k) && !mines.some(m => tileAt(m.x, m.z) === k), 4, false); if (f && threatAt(tmG, f[0], f[1]) < 1) { p.jobs = [{ kind: 'mine', x: f[0], z: f[1] }]; continue; } } }
+        const home = bases[0]; if (home && hd(p, home) > 6) { const g = findTile(home.pos.x + 2, home.pos.z + 3, k => tileOk(p, k), 4, false); if (g) p.path = findPath(p, g[0], g[1]); } } }
     // Träger ohne Auftrag kehren zur Werft zurück
     { const yd = has('yard'); if (yd && yd.built >= 1) for (const u of mine) if (u.alive && u.type === 'carrier' && !u.op && !(u.path && u.path.length) && hd(u, yd) > 10) { const g = goalTiles([u], yd.pos.x, yd.pos.z).get(u); if (g) u.path = findPath(u, g[0], g[1]); } }
     // Nachschub: leere Fahrzeuge und Schiffe ohne Einsatz fahren zum nächsten Depot
@@ -1979,7 +2160,7 @@ function createController(player, memory, roster) {
     return false;
   }
   function chooseStrategy() {
-    const free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !['carrier', 'transport'].includes(u.type) && u.state !== 'cargo');
+    const free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !u.def.pion && !['carrier', 'transport'].includes(u.type) && u.state !== 'cargo');
     const keep = free.filter(u => u.type === 'soldier').slice(0, Math.ceil(1 + AI.defense));
     const ships = groundLink || units.some(t => t.team === id && t.alive && t.type === 'transport' && !t.op);
     const candidates = free.filter(u => !keep.includes(u) && !u.def.arty && (ships || u.def.dom !== 'ground'));
@@ -2041,7 +2222,7 @@ function createController(player, memory, roster) {
     // 3) Gegenschlag: gegen sichtbare Artillerie, sonst gegen das vermutete Gebiet (nur Schwer und höher)
     const tgt = foe ? { x: foe[1].x, z: foe[1].z, ref: foe[0], value: 90, type: 'arty' } : (est && AI.react >= 1 && memory.seen.size ? { x: est.x, z: est.z, value: 60, type: 'guess' } : null);
     if (tgt && simTime - strikeAt > 60 && !orders.ops.some(o => o.plan === 'strike')) {
-      const free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !u.def.arty && u.state !== 'cargo' && !['carrier', 'transport'].includes(u.type) && !(u.type === 'soldier'));
+      const free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !u.def.arty && !u.def.pion && u.state !== 'cargo' && !['carrier', 'transport'].includes(u.type) && !(u.type === 'soldier'));
       const airs = free.filter(u => u.def.dom === 'air' && u.hp > u.def.hp * 0.6 && (u.fuel ?? 99) > u.def.fuel * 0.5), land = free.filter(u => u.type === 'tank').slice(0, 4), force = [...airs.slice(0, 3), ...land];
       if (force.length >= 2 && launchOp(force, { plan: 'strike', target: tgt, fast: true })) strikeAt = simTime;
     }
@@ -2504,8 +2685,37 @@ function pickDerrick(cx, cy) {
   for (const d of derricks) { const k = tileAt(d.pos.x, d.pos.z); if (!d.g.visible || (k >= 0 && !explored[k] && !revealAll)) continue; const [sx, sy] = toScreen(tmp.copy(d.pos).setY(d.pos.y + 0.6)); const dd = Math.hypot(sx - cx, sy - cy); if (dd < bd) { bd = dd; best = d; } }
   return best;
 }
-function clearSel() { setInspect(null); rallyPlacing = null; bombPlacing = false; for (const u of [...selected]) setSelected(u, false); }
+function clearSel() { setInspect(null); rallyPlacing = null; bombPlacing = false; pionMode = null; if (pionMark) { scene.remove(pionMark); pionMark = null; } for (const u of [...selected]) setSelected(u, false); }
 // Tippen: eigene Einheit wählt nur diese aus, Leere hebt die Auswahl auf
+let pionMode = null, pionMark = null;
+const PION_HINT = { clear: 'Räumen: Bereich aufziehen oder Stelle antippen', cut: 'Abholzen: Bereich aufziehen oder Wald antippen', bridge: 'Brücke: erst Ufer, dann gegenüberliegendes Ufer antippen', canal: 'Kanal: Anfang und Ende am Wasser antippen', mine: 'Minen: Stellen antippen (bleibt aktiv)', trap: 'Panzersperren: Felder antippen (bleibt aktiv)' };
+const pions = () => [...selected].filter(u => u.def.pion && u.team === 'blue');
+function giveJob(job, shift) { const ps = pions(); if (!ps.length) return; const u = ps.length === 1 || job.kind === 'mine' || job.kind === 'trap' ? ps.reduce((a, b) => (a.jobs?.length || 0) <= (b.jobs?.length || 0) ? a : b) : ps[0];
+  for (const p of (job.kind === 'clear' || job.kind === 'cut') ? ps : [u]) { if (!shift && job.kind !== 'mine' && job.kind !== 'trap') { p.jobs = []; p.work = null; } (p.jobs ||= []).push(job.kind === 'clear' || job.kind === 'cut' ? { ...job } : job); p.attack = null; p.bomb = null; }
+  uiSfx('move'); renderCmd(true); updateCmd(); }
+function areaJob(kind, r, shift) { giveJob({ kind, r }, shift); }
+function pionRect(b, shift) {
+  const pts = [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]].map(([x, y]) => groundHit(x, y)).filter(Boolean); if (pts.length < 2) return;
+  const r = { i0: ti(Math.min(...pts.map(p => p.x))), i1: ti(Math.max(...pts.map(p => p.x))), j0: ti(Math.min(...pts.map(p => p.z))), j1: ti(Math.max(...pts.map(p => p.z))) };
+  areaJob(pionMode.m, r, shift); pionMode = null; renderCmd(true);
+}
+function pionTap(cx, cy, shift) {
+  const p = groundHit(cx, cy); if (!p) return; const k = tileAt(p.x, p.z); if (k < 0) return; const m = pionMode.m;
+  if (!explored[k]) return toast('Dieses Gelände ist noch nicht erkundet', 'error');
+  if (m === 'clear' || m === 'cut') { const R = m === 'clear' ? 3 : 1; areaJob(m, { i0: ti(p.x) - R, i1: ti(p.x) + R, j0: ti(p.z) - R, j1: ti(p.z) + R }, shift); marker(p, '#ffe14d'); pionMode = null; renderCmd(true); return; }
+  if (m === 'mine') { const queued = units.filter(u => u.team === 'blue' && u.jobs).reduce((a, u) => a + u.jobs.filter(j => j.kind === 'mine').length, 0);
+    if (TH[k] <= 0 || WALL[k] || BRIDGE[k]) return toast('Minen nur auf festem Boden', 'error'); if (teamCount(mines, 'blue') + queued >= PION.mineMax) return toast(`Höchstens ${PION.mineMax} Minen`, 'error');
+    giveJob({ kind: 'mine', x: p.x, z: p.z }, true); marker(p, '#ff5a4a'); return; }
+  if (m === 'trap') { const queued = units.filter(u => u.team === 'blue' && u.jobs).reduce((a, u) => a + u.jobs.filter(j => j.kind === 'trap').length, 0);
+    if (TH[k] <= 0 || WALL[k] || BLOCK[k] || TRAP[k] || BRIDGE[k] || FOREST[k]) return toast('Hier passt keine Panzersperre', 'error'); if (teamCount(traps, 'blue') + queued >= PION.trapMax) return toast(`Höchstens ${PION.trapMax} Panzersperren`, 'error');
+    giveJob({ kind: 'trap', k }, true); marker({ x: tc(k % N), z: tc((k / N) | 0) }, '#ffe14d'); return; }
+  // Brücke und Kanal: zwei Punkte
+  if (!pionMode.first) { pionMode.first = k; if (pionMark) scene.remove(pionMark); pionMark = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#ffe14d', side: THREE.DoubleSide })); pionMark.position.set(tc(k % N), surfAt(tc(k % N), tc((k / N) | 0)) + 0.06, tc((k / N) | 0)); pionMark.scale.setScalar(0.6); scene.add(pionMark); toast(m === 'bridge' ? 'Jetzt das gegenüberliegende Ufer antippen' : 'Jetzt das andere Ende antippen'); return; }
+  const a = pionMode.first; if (pionMark) { scene.remove(pionMark); pionMark = null; } pionMode.first = null;
+  if (m === 'bridge') { const pl = planBridge(a, k); if (pl.err) return toast(pl.err, 'error'); const b = makeBridge('blue', pl), L = pl.water.length, ships = b.ys.some(y => y >= PION.clearance);
+    giveJob({ kind: 'bridge', b }, shift); toast(`Brücke über ${L} Felder · ${L * PION.bridgeCost} Öl · ${ships ? 'Schiffe passen in der Mitte durch' : 'zu niedrig für Schiffe'}`); pionMode = null; renderCmd(true); return; }
+  if (m === 'canal') { const pl = planCanal(a, k); if (pl.err) return toast(pl.err, 'error'); giveJob({ kind: 'canal', tiles: pl.tiles }, shift); for (const t of pl.tiles) marker({ x: tc(t % N), z: tc((t / N) | 0) }, '#58b0e3'); toast(`Kanal über ${pl.land} Felder Land${pl.tiles.length > pl.land ? ` + ${pl.tiles.length - pl.land} ausbaggern` : ''} · ${pl.tiles.length * PION.canalCost} Öl`); pionMode = null; renderCmd(true); }
+}
 function bombAt(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;
   const k = tileAt(p.x, p.z); if (k < 0 || !explored[k]) return toast('Dieses Gelände ist noch nicht erkundet', 'error');
@@ -2513,7 +2723,8 @@ function bombAt(cx, cy) {
   for (const u of list) { u.bomb = { x: p.x, z: p.z }; syncCross(u); u.attack = null; u.board = null; u.path = null; u.repath = 0; }
   marker(p, '#ff5a4a'); uiSfx('attack'); renderCmd(true); updateCmd();
 }
-function tap(cx, cy, mouse) {
+function tap(cx, cy, mouse, shift = false) {
+  if (pionMode) return pionTap(cx, cy, shift);
   if (bombPlacing) return bombAt(cx, cy);
   const grp = pickGroup(cx, cy); if (grp) return selectGroup(grp, false);
   const u = pickUnit(cx, cy);
@@ -2540,7 +2751,7 @@ function order(cx, cy, queue = false) {
   if (best && !allied(best.team, 'blue')) { for (const s of selected) if (s.def.range > 0 && canHit(s, best)) { s.attack = best; s.bomb = null; s.path = null; s.repath = 0; } marker(best.pos, '#ff5a4a'); uiSfx('attack'); return true; }
   const p = groundHit(cx, cy); if (!p) return false;
   const list = [...selected].filter(u => u.def.dom !== 'air' && u.def.speed), goals = goalTiles(list, p.x, p.z), oid = ++orderSeq;
-  for (const u of list) { u.orderId = oid; u.bomb = null; }
+  for (const u of list) { u.orderId = oid; u.bomb = null; if (u.jobs && !queue) { u.jobs = []; u.work = null; } }
   for (const u of list) {
     const gt = goals.get(u); if (!gt) continue;
     if (queue && !u.attack && u.path && u.path.length) { const last = u.path[u.path.length - 1]; u.path = u.path.concat(findPath(u, gt[0], gt[1], last.x, last.y) || []); }
@@ -2571,6 +2782,7 @@ function handleTap(x, y, mouse, shift) {
     const u = pickUnit(x, y);
     if (placing) return placeAt(x, y);
     if (bombPlacing) return bombAt(x, y);
+    if (pionMode) return pionTap(x, y, shift);
     if (u && u.team === 'blue' && !u.def.building && lastClick && lastClick.u && lastClick.u.type === u.type && now - lastClick.t < 400) {
       lastClick = null; return selectType(u, shift);
     }
@@ -2796,7 +3008,7 @@ canvas.addEventListener('pointermove', e => {
 });
 canvas.addEventListener('pointerup', e => {
   cancelHold();
-  if (pts.size === 1 && down && !down.used) { if (box) boxSelect(box, e.shiftKey); else if (!down.moved) handleTap(e.clientX, e.clientY, e.pointerType === 'mouse', e.shiftKey); }
+  if (pts.size === 1 && down && !down.used) { if (box && pionMode && (pionMode.m === 'clear' || pionMode.m === 'cut')) pionRect(box, e.shiftKey); else if (box) boxSelect(box, e.shiftKey); else if (!down.moved) handleTap(e.clientX, e.clientY, e.pointerType === 'mouse', e.shiftKey); }
   box = null; pts.delete(e.pointerId);
   if (pts.size < 2) pinch0 = 0;
   if (pts.size === 0) down = null; else if (down) down.used = true;
@@ -2932,13 +3144,15 @@ function snapshot() {
   return {
     v: 2, startCount: mapInfo.startCount, roster: Object.values(players), at: Date.now(), opts: { ...mapOpts }, mapName: `${MAP_NAMES[mapInfo.type]} · ${W}×${D}`, blue: mapInfo.blue, red: mapInfo.red, groundLink: mapInfo.groundLink,
     eco: { oil: eco.oil, income: eco.income }, terrain: [...terrainEdits], flat: terrainFlat.slice(),
+    pion: { canal: canalTiles.slice(), cut: forestCut.slice(), bridges: bridges.map(b => ({ id: b.id, team: b.team, a: b.a, b: b.b, tiles: b.tiles, dir: b.dir, ys: b.ys, ya: b.ya, yb: b.yb, built: b.built, hp: b.hp })),
+      mines: mines.map(m => ({ x: m.x, z: m.z, team: m.team, seen: [...m.seen] })), traps: traps.map(t => ({ k: t.k, team: t.team, built: t.built })) },
     wrecks: wrecks.filter(w => w.kind === 'tank' || w.kind === 'burn' || (w.kind === 'ship' && w.shallow)).map(w => ({ type: w.type, team: w.team, kind: w.kind, x: w.pos.x, z: w.pos.z, y: w.g.position.y, h: w.g.rotation.y, rot: [w.g.rotation.x, w.g.rotation.y, w.g.rotation.z], tur: w.tur ? w.tur.rotation.y : 0, t: w.t, roll: w.roll })),
     orders: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id,c.saveOrders(idx)])),
     controllers: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id, {...c.state}])),
     wait: waitList.filter(w => idx.has(w.b)).map(w => ({ b: idx.get(w.b), type: w.type })),
     stats, simTime, sighted: [...sightedGroups], explored: explored.slice(),
     units: list.map(u => ({ type: u.type, team: u.team, x: u.pos.x, y: u.pos.y, z: u.pos.z, hp: u.hp, heading: u.heading, built: u.built, fuel: u.fuel, sup: u.sup, off: !!u.off, starved: !!u.starved, upTo: u.upTo || null, upT: u.upT || 0, queue: [...u.queue], prodT: u.prodT, rally: u.rally ? [u.rally.x, u.rally.y, u.rally.z] : null,
-      wave: u.wave, retreat: u.retreat, scoutWps: u.scoutWps, autoUnload: u.autoUnload, board: idx.get(u.board), group: u.group, seen: u.seen, anchor: [u.anchor.x, u.anchor.z], state: u.state, homeIdx: u.home && u.home.alive ? idx.get(u.home) ?? -1 : -1, wps: u.wps ? u.wps.map(p => [p.x, p.z]) : null, anchorIdx: u.anchorUnit && u.anchorUnit.alive ? idx.get(u.anchorUnit) ?? -1 : -1, carrierIdx: u.state === 'cargo' && u.carrier && u.carrier.alive ? idx.get(u.carrier) ?? -1 : -1, uid: u.uid, scouting: !!u.scouting, resupply: !!u.resupply, capt: u.capt ? derricks.indexOf(u.capt) : -1, bomb: u.bomb ? { x: u.bomb.x, z: u.bomb.z, unit: u.bomb.unit, until: u.bomb.until, ref: u.bomb.ref ? idx.get(u.bomb.ref) ?? -1 : -1 } : null, bombSince: u.bombSince, path: u.path ? u.path.map(p => [p.x, p.y]) : null })),
+      wave: u.wave, retreat: u.retreat, scoutWps: u.scoutWps, autoUnload: u.autoUnload, board: idx.get(u.board), group: u.group, seen: u.seen, anchor: [u.anchor.x, u.anchor.z], state: u.state, homeIdx: u.home && u.home.alive ? idx.get(u.home) ?? -1 : -1, wps: u.wps ? u.wps.map(p => [p.x, p.z]) : null, anchorIdx: u.anchorUnit && u.anchorUnit.alive ? idx.get(u.anchorUnit) ?? -1 : -1, carrierIdx: u.state === 'cargo' && u.carrier && u.carrier.alive ? idx.get(u.carrier) ?? -1 : -1, uid: u.uid, scouting: !!u.scouting, resupply: !!u.resupply, capt: u.capt ? derricks.indexOf(u.capt) : -1, bomb: u.bomb ? { x: u.bomb.x, z: u.bomb.z, unit: u.bomb.unit, until: u.bomb.until, ref: u.bomb.ref ? idx.get(u.bomb.ref) ?? -1 : -1 } : null, bombSince: u.bombSince, jobs: u.jobs && u.jobs.length ? u.jobs.map(j => ({ ...j, bad: undefined, b: j.b ? j.b.id : undefined })) : null, path: u.path ? u.path.map(p => [p.x, p.y]) : null })),
     derricks: derricks.map(d => ({ owner: d.owner, claim: d.claim, prog: d.prog, x: d.pos.x, z: d.pos.z, site: d.site, water: d.water })),
     memories: Object.fromEntries(Object.entries(memories).map(([side,m]) => [side, {
       seen: [...m.seen].map(([f,v]) => [idx.get(f) ?? -1, v]), exploredAt: Array.from(m.exploredAt),
@@ -2952,6 +3166,9 @@ async function continueGame() {
   const s = await store.get('save'); if (!s) return;
   demo = false; mode = 'game'; Object.assign(mapOpts, s.opts); generateWorld(s.startCount, false, s.derricks?.[0]?.x !== undefined ? s.derricks : null);
   if (s.terrain && s.terrain.length || s.flat && s.flat.length) { for (const [k, h] of s.terrain || []) { TH[k] = h; terrainEdits.set(k, h); } terrainFlat.push(...(s.flat || [])); buildVH(); buildWorld(); }
+  if (s.pion) { const P = s.pion; for (const k of P.canal) { WD[k] = 2; FOREST[k] = 0; canalTiles.push(k); } for (const k of P.cut) { FOREST[k] = 0; forestCut.push(k); } if (P.cut.length || P.canal.length) { buildVH(); buildWorld(); }
+    for (const d of P.bridges) { const b = makeBridge(d.team, { a: d.a, b: d.b, water: d.tiles, dir: d.dir }); Object.assign(b, { id: d.id, ys: d.ys, ya: d.ya, yb: d.yb, hp: d.hp }); bridgeSeq = Math.max(bridgeSeq, d.id); for (let n = 0; n < d.built; n++) finishBridgeTile(b, n); }
+    for (const d of P.mines) { const m = placeMine(d.team, d.x, d.z); m.seen = new Set(d.seen); } for (const d of P.traps) placeTrap(d.team, d.k, d.built); }
   for (const d of s.wrecks || []) restoreWreck(d);
   Object.assign(mapInfo, { blue: s.blue, red: s.red, groundLink: s.groundLink });
   Object.assign(eco, s.eco, { over: false }); simTime = s.simTime; placing = null;
@@ -2969,7 +3186,7 @@ async function continueGame() {
     if (u.def.building) u.g.scale.y = 0.15 + 0.85 * u.built; if (!allied(u.team, 'blue')) { u.g.visible = false; u.visNow = false; }
     return u;
   });
-  s.units.forEach((d, i) => { const u = list[i]; if (d.uid) { u.uid = d.uid; uidSeq = Math.max(uidSeq, d.uid); } u.scouting = !!d.scouting; u.resupply = !!d.resupply; if (d.capt >= 0 && derricks[d.capt]) u.capt = derricks[d.capt]; if (d.bomb) { u.bomb = { x: d.bomb.x, z: d.bomb.z, unit: d.bomb.unit, until: d.bomb.until, ref: d.bomb.ref >= 0 ? list[d.bomb.ref] : undefined }; u.bombSince = d.bombSince; } });
+  s.units.forEach((d, i) => { const u = list[i]; if (d.uid) { u.uid = d.uid; uidSeq = Math.max(uidSeq, d.uid); } u.scouting = !!d.scouting; u.resupply = !!d.resupply; if (d.capt >= 0 && derricks[d.capt]) u.capt = derricks[d.capt]; if (d.jobs) u.jobs = d.jobs.map(j => ({ ...j, b: j.b ? bridges.find(b => b.id === j.b) : undefined })).filter(j => j.kind !== 'bridge' || j.b); if (d.bomb) { u.bomb = { x: d.bomb.x, z: d.bomb.z, unit: d.bomb.unit, until: d.bomb.until, ref: d.bomb.ref >= 0 ? list[d.bomb.ref] : undefined }; u.bombSince = d.bombSince; } });
   s.units.forEach((d, i) => { if (d.board >= 0) list[i].board = list[d.board]; if (d.anchorIdx >= 0) list[i].anchorUnit = list[d.anchorIdx]; if (d.homeIdx >= 0) list[i].home = list[d.homeIdx]; if (d.state === 'cargo') { if (d.carrierIdx >= 0) { list[i].state = 'cargo'; list[i].carrier = list[d.carrierIdx]; list[i].g.visible = false; } } else if (d.state) { list[i].state = d.state === 'takeoff' ? 'fly' : d.state === 'final' || d.state === 'roll' ? 'rtb' : d.state; if (d.state === 'takeoff') list[i].pos.y = 8; } });
   waitList = (s.wait || []).filter(w => list[w.b]).map(w => ({ b: list[w.b], type: w.type })); renderWait();
   const savedMemories = s.memories || (s.intel ? {2:s.intel} : {});

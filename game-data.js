@@ -1,6 +1,6 @@
 // Spielregeln und statische Daten
-export const VERSION = '81';
-export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, transport: 7 };
+export const VERSION = '82';
+export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7 };
 
 export const AI_LEVELS = {
   easy: { name: 'Leicht', refund: 0.75, income: 0.8, firstWave: 240, waveGap: 110, waveMin: 3, think: 5, sight: false, counter: 0.2, capture: 0.5, defense: 0.5, retreat: 0, tactics: 0.2, naval: 0.25, scout: 0.4, explore: 0.1, arty: 0, react: 0 },
@@ -21,6 +21,7 @@ export const TYPES = {
   tank: { name: 'Panzer', veh: true, info: 'stark gegen Infanterie, schwach gegen Jets', cost: 120, bt: 14, dom: 'ground', hp: 190, speed: 1.6, range: 7, dmg: 40, cd: 2.8, hits: ['ground', 'sea'], r: 0.55, top: 0.6, icon: [' ### ', '#####', '#####', '#####'] },
   aa: { name: 'Flak-Panzer', veh: true, info: 'stark gegen Jets, schwach gegen Infanterie', cost: 100, bt: 12, dom: 'ground', hp: 120, speed: 1.5, range: 8, dmg: 12, cd: 1.0, hits: ['air', 'ground'], r: 0.55, top: 0.6, icon: ['# # #', ' ### ', '#####', '#####'] },
   arty: { name: 'Artillerie', veh: true, arty: true, info: 'extrem langsam, sehr große Reichweite, sehr hoher Flächenschaden, kaum Leben; feuert nicht auf nahe Ziele. Bombardierungsziel auf erkundeter Karte markieren – Splitter treffen auch eigene Truppen', cost: 260, bt: 24, dom: 'ground', hp: 80, speed: 0.5, range: 24, minRange: 7, dmg: 300, cd: 9, hits: ['ground', 'sea'], r: 0.6, top: 0.7, icon: ['  #  ', ' ####', '#####', '#####'] },
+  pioneer: { name: 'Pionier', veh: true, pion: true, info: 'gepanzerter Pionier-Jeep ohne Waffe: repariert Fahrzeuge und Gebäude in der Nähe, räumt Wracks (Öl zurück), fällt Wald, baut Brücken, Kanäle, Minen und Panzersperren', cost: 100, bt: 12, dom: 'ground', hp: 140, speed: 2.0, range: 0, dmg: 0, cd: 1, hits: [], r: 0.5, top: 0.6, icon: ['  ## ', '#####', '#####', ' # # '] },
   destroyer: { name: 'Zerstörer', info: 'Allrounder auf dem Wasser, schwach gegen Jets', cost: 160, bt: 20, dom: 'sea', hp: 300, speed: 1.4, range: 10, dmg: 29, cd: 2.4, hits: ['ground', 'sea', 'air'], r: 1.4, top: 0.8, icon: [' ##### ', '#######', ' ##### '] },
   carrier: { name: 'Flugzeugträger', info: 'baut und startet Jets, selbst wehrlos', cost: 300, bt: 35, dom: 'sea', hp: 500, speed: 0.85, range: 0, dmg: 0, cd: 1, hits: [], r: 2.8, top: 1.1, icon: ['#########', '#########', '#########'] },
   transport: { name: 'Transportschiff', info: 'bringt Truppen und Fahrzeuge übers Wasser: 6 Plätze (Trupp 1, Fahrzeug 2), selbst wehrlos', cost: 140, bt: 16, dom: 'sea', hp: 260, speed: 1.5, range: 0, dmg: 0, cd: 1, hits: [], r: 1.2, top: 0.7, icon: ['  ###  ', '#######', ' ##### '] },
@@ -35,7 +36,7 @@ export const TYPES = {
   yard: { name: 'Werft', info: 'an der Küste, baut Zerstörer und Flugzeugträger', cost: 250, bt: 25, building: true, dom: 'ground', hp: 450, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.3, top: 1.9, icon: ['   #   ', '  ###  ', '#######', ' ##### '] }
 };
 
-export const PRODUCE = { hq: ['soldier'], outpost: ['soldier'], factory: ['tank', 'aa', 'arty'], airfield: ['plane'], yard: ['destroyer', 'transport', 'carrier'], carrier: ['plane'] };
+export const PRODUCE = { hq: ['soldier'], outpost: ['soldier'], factory: ['tank', 'aa', 'arty', 'pioneer'], airfield: ['plane'], yard: ['destroyer', 'transport', 'carrier'], carrier: ['plane'] };
 export const BUILD = { hq: ['factory', 'airfield', 'yard', 'outpost', 'bunker'], outpost: ['factory', 'airfield', 'yard', 'outpost', 'bunker'] };
 // Ausbau: Bunker -> Kanonen- oder Flak-Stellung (Kosten und Zeit stehen beim Zieltyp)
 export const UPGRADE = { bunker: ['cannon', 'flak'] };
@@ -45,11 +46,11 @@ export const UPGRADE = { bunker: ['cannon', 'flak'] };
 // Grund-Trefferchance je Schütze; Zu-/Abschläge (Entfernung, Bewegung, Größe, Höhe, Deckung) in game.js (hitChance)
 export const ACC = { arty: 0.6, hq: 0.75, hqflak: 0.72, tank: 0.75, cannon: 0.75, destroyer: 0.7, soldier: 0.85, bunker: 0.85, plane: 0.85, aa: 0.72, flak: 0.7 };
 export const SUPPLY = { arty: { sup: 60, move: 0.4, shot: 4 }, tank: { sup: 100, move: 0.6, shot: 5 }, aa: { sup: 100, move: 0.6, shot: 2 }, destroyer: { sup: 300, move: 1, shot: 3 }, carrier: { sup: 300, move: 1, shot: 0 }, transport: { sup: 300, move: 1, shot: 0 } };
-export const UPKEEP = { arty: 0.5, soldier: 0.1, tank: 0.3, aa: 0.3, plane: 0.5, transport: 0.3, destroyer: 0.6, carrier: 1.0, hq: 0, outpost: 0.2, factory: 0.4, airfield: 0.4, yard: 0.5, bunker: 0.15, cannon: 0.3, flak: 0.3 };
+export const UPKEEP = { pioneer: 0.2, arty: 0.5, soldier: 0.1, tank: 0.3, aa: 0.3, plane: 0.5, transport: 0.3, destroyer: 0.6, carrier: 1.0, hq: 0, outpost: 0.2, factory: 0.4, airfield: 0.4, yard: 0.5, bunker: 0.15, cannon: 0.3, flak: 0.3 };
 // Reihenfolge beim Ölmangel: kleinere Stufe wird zuerst stillgelegt; nicht aufgeführte Typen (Infanterie, HQ, Außenposten) nie
-export const STARVE = { arty: 3, yard: 0, airfield: 0, factory: 0, carrier: 1, destroyer: 1, transport: 1, plane: 2, tank: 3, aa: 3, cannon: 4, flak: 4, bunker: 4 };
+export const STARVE = { pioneer: 3, arty: 3, yard: 0, airfield: 0, factory: 0, carrier: 1, destroyer: 1, transport: 1, plane: 2, tank: 3, aa: 3, cannon: 4, flak: 4, bunker: 4 };
 
-export const CARGO = 6, SLOT = { soldier: 1, tank: 2, aa: 2, arty: 2 };
+export const CARGO = 6, SLOT = { soldier: 1, tank: 2, aa: 2, arty: 2, pioneer: 2 };
 
 export const ZONE = 10, REACH = 16;
 
@@ -97,3 +98,7 @@ export const AI_CHARS = {
   armor: { name: 'Panzer', plans: { land: 1.3, siege: 1.3 }, mix: { tank: 0.62, aa: 0.15, soldier: 0.08, plane: 0.15 }, noReserve: true, mul: { firstWave: 0.95 }, add: { waveMin: 1 } },
   defense: { name: 'Verteidiger', plans: { siege: 1.4, land: 0.8 }, mix: { tank: 0.3, aa: 0.2, soldier: 0.3, plane: 0.2 }, bunkT: 40, bunkOil: 200, mul: { defense: 1.8, firstWave: 1.4, waveGap: 1.3 }, add: { retreat: 0.2, tactics: -0.15 } }
 };
+
+// Pionier: Kosten, Grenzen und Arbeitszeiten (s)
+export const PION = { repair: 0.03, repairR: 3.2, clearT: 4, clearRefund: 0.25, cutT: 3, cutWood: 3, mineCost: 25, mineMax: 12, mineT: 3, mineDmg: 130, trapCost: 30, trapMax: 20, trapT: 4,
+  bridgeCost: 40, bridgeT: 5, bridgeMax: 8, canalCost: 50, canalT: 8, canalMax: 6, clearance: 1.2, bridgeHp: 400 };
