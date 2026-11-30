@@ -40,7 +40,7 @@ const tc = i => i - HALF + 0.5, ti = x => Math.floor(x + HALF);
 const tileAt = (x, z) => { const i = ti(x), j = ti(z); return inMap(i, j) ? j * N + i : -1; };
 const hAt = (x, z) => { const k = tileAt(x, z); return k < 0 ? -1 : TH[k]; };
 // Geländehöhe mit Rampen: jede Kachelecke hat die gemittelte Höhe der angrenzenden festen Kacheln (Felswände bleiben Klippen)
-const terrainEdits = new Map(); let terrainDirty = false; // Planier-Änderungen am Gelände (Index → Höhe), werden mitgespeichert
+const terrainEdits = new Map(), terrainFlat = []; let terrainDirty = false; // Planier-Änderungen am Gelände (Index → Höhe), werden mitgespeichert
 const RELIEF = 1.7; // Höhenüberhöhung nur in der Darstellung: Rampen und Felswände wirken plastischer
 let VH = null;
 function buildVH() {
@@ -51,6 +51,8 @@ function buildVH() {
     // Ufer läuft flach ins Wasser aus statt als hohe Kante
     VH[b * (N + 1) + a] = cnt ? (wet ? Math.min(sum / cnt * RELIEF, 0.18) : sum / cnt * RELIEF) : 0;
   }
+  // planierte Bauplätze: die 4×4 Eckpunkte um das 3×3-Feld liegen exakt auf Zielhöhe, damit nichts im Hang steckt
+  for (const [ci, cj] of terrainFlat) { const h = TH[cj * N + ci] * RELIEF; for (let b = cj; b <= cj + 3; b++) for (let a = ci; a <= ci + 3; a++) VH[b * (N + 1) + a] = h; }
 }
 const cornerH = (i, j) => { const w = N + 1; return [VH[j * w + i], VH[j * w + i + 1], VH[(j + 1) * w + i + 1], VH[(j + 1) * w + i]]; }; // c00, c10, c11, c01
 const tileTop = (i, j) => Math.max(...cornerH(i, j));
@@ -295,7 +297,7 @@ function buildRanges(all, startCount) {
     const want = [0, 2.5, 2, 1.5][d] - (hash(i, j) < 0.35 ? 0.5 : 0); if (TH[k] < want) TH[k] = Math.round(want * 2) / 2; }
 }
 function generateMap(startCount = 0, previewOnly = false) {
-  terrainEdits.clear(); terrainDirty = false;
+  terrainEdits.clear(); terrainFlat.length = 0; terrainDirty = false;
   const R = seeded(mapOpts.seed + startCount * 104729);
   const type = mapOpts.type === 'random' ? ['continents', 'islands', 'pangaea', 'mountains'][Math.floor(R() * 4)] : mapOpts.type;
   // Breite W (x) ist die lange Seite; Tiefe D so gewählt, dass der Rand auf das 3er-Wolkenraster fällt
@@ -919,7 +921,7 @@ function levelTerrain(x, z) {
       const wasN = old.has(n) ? old.get(n) : TH[n], wasOk = Math.abs(TH[k] - wasN) <= 0.5;
       if (wasOk && Math.abs(TH[k] - TH[n]) > 0.5) { if (!old.has(k)) old.set(k, TH[k]); TH[k] = Math.max(0.5, Math.min(TH[n] + 0.5, Math.max(TH[n] - 0.5, TH[k]))); q.push(k); } } }
   let changed = false; for (const [k, was] of old) if (TH[k] !== was) { terrainEdits.set(k, TH[k]); changed = true; }
-  if (changed) { buildVH(); terrainDirty = true; }
+  terrainFlat.push([ci - 1, cj - 1]); buildVH(); terrainDirty = true;
 }
 function placeBuilding(team, type, x, z) { levelTerrain(x, z); const b = spawn(type, team, x, z, 0); b.built = 0; b.g.scale.y = 0.15; if (!allied(team, 'blue')) b.g.visible = false; return b; }
 // Bebaubare Felder beim Platzieren blau umrandet markieren (eigene Ebene, ohne Kantenerkennung)
@@ -2126,7 +2128,7 @@ function snapshot() {
   const list = units.filter(u => u.alive), idx = new Map(list.map((u, i) => [u, i]));
   return {
     v: 2, startCount: mapInfo.startCount, roster: Object.values(players), at: Date.now(), opts: { ...mapOpts }, mapName: `${MAP_NAMES[mapInfo.type]} · ${W}×${D}`, blue: mapInfo.blue, red: mapInfo.red, groundLink: mapInfo.groundLink,
-    eco: { oil: eco.oil, income: eco.income }, terrain: [...terrainEdits],
+    eco: { oil: eco.oil, income: eco.income }, terrain: [...terrainEdits], flat: terrainFlat.slice(),
     orders: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id,c.saveOrders(idx)])),
     controllers: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id, {...c.state}])),
     simTime, sighted: [...sightedGroups], explored: explored.slice(),
@@ -2144,7 +2146,7 @@ function saveGame() { if (mode !== 'game' || demo || eco.over) return; store.put
 async function continueGame() {
   const s = await store.get('save'); if (!s) return;
   demo = false; mode = 'game'; Object.assign(mapOpts, s.opts); generateWorld(s.startCount);
-  if (s.terrain && s.terrain.length) { for (const [k, h] of s.terrain) { TH[k] = h; terrainEdits.set(k, h); } buildVH(); buildWorld(); }
+  if (s.terrain && s.terrain.length || s.flat && s.flat.length) { for (const [k, h] of s.terrain || []) { TH[k] = h; terrainEdits.set(k, h); } terrainFlat.push(...(s.flat || [])); buildVH(); buildWorld(); }
   Object.assign(mapInfo, { blue: s.blue, red: s.red, groundLink: s.groundLink });
   Object.assign(eco, s.eco, { over: false }); simTime = s.simTime; placing = null;
   const roster = s.roster || defaultRoster().map(p => ({...p, site: sites().findIndex(([x,z]) => x === s[p.id][0] && z === s[p.id][1])}));
