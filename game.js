@@ -43,7 +43,7 @@ const tc = i => i - HALF + 0.5, ti = x => Math.floor(x + HALF);
 const tileAt = (x, z) => { const i = ti(x), j = ti(z); return inMap(i, j) ? j * N + i : -1; };
 const hAt = (x, z) => { const k = tileAt(x, z); return k < 0 ? -1 : TH[k]; };
 // Geländehöhe mit Rampen: jede Kachelecke hat die gemittelte Höhe der angrenzenden festen Kacheln (Felswände bleiben Klippen)
-const terrainEdits = new Map(), terrainFlat = []; let terrainDirty = false; // Planier-Änderungen am Gelände (Index → Höhe), werden mitgespeichert
+const terrainEdits = new Map(), terrainFlat = [], bridgeFlat = new Set(); let terrainDirty = false; // Planier-Änderungen am Gelände (Index → Höhe), werden mitgespeichert
 const RELIEF = 1.7; // Höhenüberhöhung nur in der Darstellung: Rampen und Felswände wirken plastischer
 let VH = null;
 function buildVH() {
@@ -56,6 +56,8 @@ function buildVH() {
     VH[b * (N + 1) + a] = cnt ? (wet ? Math.min(sum / cnt * RELIEF, 0.18) : sum / cnt * RELIEF) : 0;
   }
   // planierte Bauplätze: die 4×4 Eckpunkte um das 3×3-Feld liegen exakt auf Zielhöhe, damit nichts im Hang steckt
+  // Brückenköpfe: Uferfeld eben auf seiner Höhe (Kaimauer zum Wasser), damit die Auffahrt bündig aufliegt
+  for (const k of bridgeFlat) { const ci = k % N, cj = (k / N) | 0, h = TH[k] * RELIEF; for (let b = cj; b <= cj + 1; b++) for (let a = ci; a <= ci + 1; a++) VH[b * (N + 1) + a] = h; }
   for (const [ci, cj] of terrainFlat) { const h = TH[cj * N + ci] * RELIEF; for (let b = cj; b <= cj + 3; b++) for (let a = ci; a <= ci + 3; a++) VH[b * (N + 1) + a] = h; }
 }
 const cornerH = (i, j) => { const w = N + 1; return [VH[j * w + i], VH[j * w + i + 1], VH[(j + 1) * w + i + 1], VH[(j + 1) * w + i]]; }; // c00, c10, c11, c01
@@ -305,7 +307,7 @@ function buildRanges(all, startCount) {
     const want = [0, 2.5, 2, 1.5][d] - (hash(i, j) < 0.35 ? 0.5 : 0); if (TH[k] < want) TH[k] = Math.round(want * 2) / 2; }
 }
 function generateMap(startCount = 0, previewOnly = false) {
-  terrainEdits.clear(); terrainFlat.length = 0; terrainDirty = false;
+  terrainEdits.clear(); terrainFlat.length = 0; bridgeFlat.clear(); terrainDirty = false;
   const R = seeded(mapOpts.seed + startCount * 104729);
   const type = mapOpts.type === 'random' ? ['continents', 'islands', 'pangaea', 'mountains'][Math.floor(R() * 4)] : mapOpts.type;
   // Breite W (x) ist die lange Seite; Tiefe D so gewählt, dass der Rand auf das 3er-Wolkenraster fällt
@@ -1526,12 +1528,13 @@ function planBridge(a, b) {
 }
 // Bogen über die ganze Strecke: s = 0 Mitte Startufer … L+1 Mitte Zielufer; Scheitel über dem Wasser = bridgePeak(L)
 function bridgeCurve(plan) {
-  const L = plan.water.length, yA = Math.max(0.1, surfAt(...tileXZ(plan.a))), yB = Math.max(0.1, surfAt(...tileXZ(plan.b))), bump = Math.max(0.15, bridgePeak(L) - (yA + yB) / 2);
+  const L = plan.water.length, yA = TH[plan.a] * RELIEF, yB = TH[plan.b] * RELIEF, bump = Math.max(0.15, bridgePeak(L) - (yA + yB) / 2);
   return s => yA + (yB - yA) * s / (L + 1) + bump * Math.sin(Math.PI * s / (L + 1));
 }
 function bridgeYs(plan) { const f = bridgeCurve(plan); return plan.water.map((k, n) => f(n + 1)); }
 function makeBridge(team, plan) {
-  const ys = bridgeYs(plan), ya = Math.max(0.1, surfAt(...tileXZ(plan.a))), yb = Math.max(0.1, surfAt(...tileXZ(plan.b)));
+  const ys = bridgeYs(plan), ya = TH[plan.a] * RELIEF, yb = TH[plan.b] * RELIEF;
+  bridgeFlat.add(plan.a); bridgeFlat.add(plan.b); buildVH(); terrainDirty = true;
   const b = { id: ++bridgeSeq, team, a: plan.a, b: plan.b, tiles: plan.water, dir: plan.dir, ys, ya, yb, built: 0, prog: 0, hp: PION.bridgeHp, g: new THREE.Group(), parts: [] };
   scene.add(b.g); bridges.push(b); return b;
 }
