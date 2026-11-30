@@ -114,3 +114,12 @@ button:disabled{opacity:.45}
 #build .cmdh{align-items:center;padding-right:0;margin-bottom:8px}
 #build .cmdh span{flex:1;text-align:right;font-size:12px}
 .buildClose{flex:none;width:44px;min-height:44px;padding:0;display:flex;align-items:center;justify-content:center}
+
+/* Warteliste: Quadrate links unten, stapeln sich nach oben */
+#wait{position:fixed;left:calc(10px + env(safe-area-inset-left));bottom:190px;display:flex;flex-direction:column-reverse;gap:4px;z-index:5}
+#wait[hidden]{display:none}
+#wait button{width:40px;height:40px;min-height:0;padding:2px;border-radius:5px;background:rgba(16,28,48,.88);position:relative}
+#wait button.next{border-color:#ffd166}
+#wait img{width:100%;height:100%;image-rendering:pixelated;display:block;pointer-events:none}
+@media (hover:hover) and (pointer:fine) and (min-width:760px){#wait{bottom:10px}#wait button{width:52px;height:52px}}
+@media (hover:hover) and (pointer:fine) and (min-width:760px) and (max-width:1120px){#wait{bottom:150px}}

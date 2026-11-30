@@ -600,6 +600,7 @@ function spawn(type, team, x, z, heading = team === 'blue' ? Math.PI / 2 : -Math
   if (def.building) setBlock(x, z, footprint(type), 1); return u;
 }
 function clearGame() {
+  waitList = []; renderWait();
   $('build').hidden = true; $('bBuild').setAttribute('aria-expanded', false);
   for (const u of units) scene.remove(u.g);
   for (const o of [...decals, ...shots.map(s => s.m), ...booms.map(b => b.m)]) scene.remove(o);
@@ -1114,6 +1115,29 @@ function queueUnit(b, type) {
   if (b.team === 'blue') { if (eco.oil < cost) return toast('Nicht genug Öl', 'error'); eco.oil -= cost; uiSfx('queue'); } else { const wallet = controllers[b.team].state; if (wallet.oil < cost) return; wallet.oil -= cost; }
   b.queue.push(type); if (b.team === 'blue') updateUi();
 }
+// Warteliste: Aufträge, die noch nicht bezahlt sind. Sie rücken nach, sobald Öl und Platz in der Warteschlange da sind
+let waitList = [];
+function renderWait() {
+  const el = $('wait'); if (!el) return; el.hidden = !waitList.length;
+  el.innerHTML = waitList.map((w, i) => `<button data-w="${i}" class="${i === 0 ? 'next' : ''}" title="${TYPES[w.type].name} · ${TYPES[w.type].cost} Öl (${w.b.def.name}) – klicken zum Entfernen" aria-label="${TYPES[w.type].name} von der Warteliste entfernen"><img src="${thumb(w.type)}" alt=""></button>`).join('');
+}
+function enqueueOrWait(b, type) {
+  const full = b.queue.length >= 5, cost = TYPES[type].cost;
+  if (b.built < 1 || (type === 'plane' && HANGAR[b.type] && hangarUse(b) >= HANGAR[b.type]) || (!full && !waitList.length && eco.oil >= cost)) return queueUnit(b, type);
+  if (waitList.length >= 12) return toast('Warteliste voll', 'error');
+  waitList.push({ b, type }); uiSfx('queue'); toast(`${TYPES[type].name} auf der Warteliste`); renderWait();
+}
+function updateWaitList() {
+  let changed = false;
+  for (let i = 0; i < waitList.length;) {
+    const w = waitList[i];
+    if (!w.b.alive) { waitList.splice(i, 1); changed = true; continue; }
+    if (w.b.queue.length >= 5 || (w.type === 'plane' && HANGAR[w.b.type] && hangarUse(w.b) >= HANGAR[w.b.type])) { i++; continue; }
+    if (eco.oil < TYPES[w.type].cost) break; // der Reihe nach: erst der vordere Auftrag
+    waitList.splice(i, 1); queueUnit(w.b, w.type); changed = true;
+  }
+  if (changed) renderWait();
+}
 function produce(b, type) {
   const def = TYPES[type];
   const p = def.dom === 'air' ? [b.pos.x, b.pos.z] : freeSpot(b.pos.x, b.pos.z + (def.dom === 'ground' ? 2 : 0), type, def.dom === 'sea' ? 12 : 8, false);
@@ -1136,7 +1160,7 @@ function updateHealing(dt) {
   }
 }
 function updateProduction(dt) {
-  updateHealing(dt);
+  updateHealing(dt); if (waitList.length) updateWaitList();
   for (const b of units) {
     if (!b.alive) continue;
     if (b.built < 1) { b.built = Math.min(1, b.built + dt / b.def.bt); b.g.scale.y = 0.15 + 0.85 * b.built; if (b.built >= 1 && b.team === 'blue') toast(`${b.def.name} fertig`, 'built'); continue; }
@@ -1198,7 +1222,7 @@ function updateCmd() {
     const ub = $('cmdBtns').querySelector('[data-unload]'); if (ub) ub.disabled = ![...selected].some(t => t.type === 'transport' && cargoOf(t).length); return; }
   if (placing || !b) { $('cmdState').textContent = placing ? 'Bauplatz antippen' : ''; return; }
   $('cmdState').textContent = b.built < 1 ? `im Bau ${Math.floor(b.built * 100)} %` : b.queue.length ? `${TYPES[b.queue[0]].name} ${Math.floor(b.prodT / TYPES[b.queue[0]].bt * 100)} % · ${b.queue.length} in Auftrag` : (b.rally ? 'Sammelpunkt gesetzt' : 'Gelände antippen: Sammelpunkt');
-  for (const btn of $('cmdBtns').querySelectorAll('button[data-q],button[data-b]')) { const t = btn.dataset.q || btn.dataset.b; btn.disabled = eco.oil < TYPES[t].cost || b.built < 1 || (t === 'plane' && HANGAR[b.type] && hangarUse(b) >= HANGAR[b.type]); }
+  for (const btn of $('cmdBtns').querySelectorAll('button[data-q],button[data-b]')) { const t = btn.dataset.q || btn.dataset.b; btn.disabled = (btn.dataset.b && eco.oil < TYPES[t].cost) || b.built < 1 || (t === 'plane' && HANGAR[b.type] && hangarUse(b) >= HANGAR[b.type]); }
   if (HANGAR[b.type] && b.built >= 1) { const n = parkedAt(b).length; $('cmdState').textContent += ` · Hangar ${hangarUse(b)}/${HANGAR[b.type]}`; const lb = $('cmdBtns').querySelector('[data-launch]'); if (lb) { lb.disabled = !n; lb.firstChild.textContent = `Starten (${n})`; } }
 }
 $('cmdBtns').addEventListener('click', e => {
@@ -1213,10 +1237,11 @@ $('cmdBtns').addEventListener('click', e => {
   if (btn.dataset.launch && cmdFor) { for (const p of parkedAt(cmdFor)) startTakeoff(p); uiSfx('ready'); updateCmd(); return; }
   if (btn.dataset.up) { const u = [...selected][0], t = btn.dataset.up; if (u && eco.oil >= TYPES[t].cost && startUpgrade(u, t)) { eco.oil -= TYPES[t].cost; uiSfx('ready'); } updateCmd(); return; }
   if (btn.dataset.stop) { for (const u of selected) { u.path = null; u.attack = null; u.wps = []; if (u.def.dom === 'air') { u.anchor.set(u.pos.x, 0, u.pos.z); u.anchorUnit = null; } } uiSfx('move'); return; }
-  if (btn.dataset.q && cmdFor) queueUnit(cmdFor, btn.dataset.q);
+  if (btn.dataset.q && cmdFor) enqueueOrWait(cmdFor, btn.dataset.q);
   if (btn.dataset.b) startPlace(btn.dataset.b);
   updateCmd();
 });
+$('wait').addEventListener('click', e => { const bt = e.target.closest('button[data-w]'); if (!bt) return; waitList.splice(+bt.dataset.w, 1); uiSfx('select'); renderWait(); });
 $('bRally').addEventListener('click', () => { rallyPlacing = rallyPlacing === cmdFor ? null : cmdFor; if (rallyPlacing) toast('Sammelpunkt: Ziel auf der Karte antippen'); renderCmd(true); });
 $('bCmdClose').addEventListener('click', () => { if (placing) { placing = null; refreshPlaceTiles(); } clearSel(); updateUi(); renderCmd(true); });
 // ---------- Miniaturen: Einheiten/Gebäude im Pixel-Look klein rendern ----------
@@ -2305,6 +2330,7 @@ function snapshot() {
     wrecks: wrecks.filter(w => w.kind === 'tank' || w.kind === 'burn' || (w.kind === 'ship' && w.shallow)).map(w => ({ type: w.type, team: w.team, kind: w.kind, x: w.pos.x, z: w.pos.z, y: w.g.position.y, h: w.g.rotation.y, rot: [w.g.rotation.x, w.g.rotation.y, w.g.rotation.z], tur: w.tur ? w.tur.rotation.y : 0, t: w.t, roll: w.roll })),
     orders: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id,c.saveOrders(idx)])),
     controllers: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id, {...c.state}])),
+    wait: waitList.filter(w => idx.has(w.b)).map(w => ({ b: idx.get(w.b), type: w.type })),
     simTime, sighted: [...sightedGroups], explored: explored.slice(),
     units: list.map(u => ({ type: u.type, team: u.team, x: u.pos.x, y: u.pos.y, z: u.pos.z, hp: u.hp, heading: u.heading, built: u.built, upTo: u.upTo || null, upT: u.upT || 0, queue: [...u.queue], prodT: u.prodT, rally: u.rally ? [u.rally.x, u.rally.y, u.rally.z] : null,
       wave: u.wave, retreat: u.retreat, scoutWps: u.scoutWps, autoUnload: u.autoUnload, board: idx.get(u.board), group: u.group, seen: u.seen, anchor: [u.anchor.x, u.anchor.z], state: u.state, homeIdx: u.home && u.home.alive ? idx.get(u.home) ?? -1 : -1, wps: u.wps ? u.wps.map(p => [p.x, p.z]) : null, anchorIdx: u.anchorUnit && u.anchorUnit.alive ? idx.get(u.anchorUnit) ?? -1 : -1, carrierIdx: u.state === 'cargo' && u.carrier && u.carrier.alive ? idx.get(u.carrier) ?? -1 : -1, path: u.path ? u.path.map(p => [p.x, p.y]) : null })),
@@ -2338,6 +2364,7 @@ async function continueGame() {
     return u;
   });
   s.units.forEach((d, i) => { if (d.board >= 0) list[i].board = list[d.board]; if (d.anchorIdx >= 0) list[i].anchorUnit = list[d.anchorIdx]; if (d.homeIdx >= 0) list[i].home = list[d.homeIdx]; if (d.state === 'cargo') { if (d.carrierIdx >= 0) { list[i].state = 'cargo'; list[i].carrier = list[d.carrierIdx]; list[i].g.visible = false; } } else if (d.state) { list[i].state = d.state === 'takeoff' ? 'fly' : d.state === 'final' || d.state === 'roll' ? 'rtb' : d.state; if (d.state === 'takeoff') list[i].pos.y = 8; } });
+  waitList = (s.wait || []).filter(w => list[w.b]).map(w => ({ b: list[w.b], type: w.type })); renderWait();
   const savedMemories = s.memories || (s.intel ? {2:s.intel} : {});
   for (const [side,data] of Object.entries(savedMemories)) {
     const m = memories[side];
