@@ -6,6 +6,9 @@ import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
 
 const $ = id => document.getElementById(id);
+// Öl-Symbol: Tropfen statt des Wortes in Zahlenangaben; oilHtml macht aus Klartext (Toast, Tooltip) HTML mit Tropfen
+const OIL = '<svg class="oil" viewBox="0 0 10 14" width="9" height="12" aria-hidden="true"><path d="M5 0C5 0 0 6 0 9a5 5 0 0 0 10 0C10 6 5 0 5 0z" fill="currentColor"/></svg>';
+const oilHtml = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/Öl(?![a-zäöüß])/g, OIL).replace(/\n/g, '<br>');
 let demo = false, mode = 'title';
 const GAME_SPEED = 0.5; // 1× im Spiel entspricht dem früheren ½×
 const ZSCALE = innerWidth < 700 ? 2 : 3; // Bildschirmmaßstab der Zoomstufen, unabhängig von der Pixel-Stärke
@@ -638,7 +641,7 @@ function unload(t) {
 let units = [], shots = [], booms = [], decals = [], derricks = [], puffs = [], wrecks = [];
 const eco = { oil: 150, income: 1, over: false };
 let lastAutoPause = -99, toastT = 0;
-function toast(msg, sfx) { if (demo) return; if (sfx) uiSfx(sfx); const t = $('toast'); t.textContent = msg; t.hidden = false; toastT = 3; }
+function toast(msg, sfx) { if (demo) return; if (sfx) uiSfx(sfx); const t = $('toast'); t.innerHTML = oilHtml(msg); t.hidden = false; toastT = 3; }
 function setPaused(p) { params.paused = p; $('paused').hidden = !p; $('bPause').innerHTML = p ? '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="2" width="4" height="12" fill="currentColor"/><rect x="9" y="2" width="4" height="12" fill="currentColor"/></svg>'; $('bPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause'); }
 function autoPause(msg, sfx) { if (demo) return; toast(msg, sfx); if (params.autoPause && !params.paused && performance.now() / 1000 - lastAutoPause > 6) { lastAutoPause = performance.now() / 1000; setPaused(true); } }
 const selected = new Set();
@@ -1273,9 +1276,10 @@ const BUILD_LIST = BUILD.hq; // später nach Kategorien unterteilbar
 const escAttr = t => String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 function tipFor(t) {
   const d = TYPES[t], st = [`Leben ${d.hp}`]; if (d.dmg) st.push(`Schaden ${d.dmg}`); if (d.range) st.push(`Reichweite ${d.range}`); if (d.speed) st.push(`Tempo ${d.speed}`); st.push(`Sicht ${SIGHT[t] || 6}`);
-  return escAttr(`${d.name}: ${d.info}. ${st.join(' · ')}. ${d.cost} Öl · Unterhalt ${UPKEEP[t] || 0} Öl/s · Bauzeit ${d.bt} s`);
+  return escAttr(`${d.name}: ${d.info}. ${st.join(' · ')}. Unterhalt ${UPKEEP[t] || 0} Öl/s · Bauzeit ${d.bt} s`);
 }
-function renderBuild() { $('buildBtns').innerHTML = BUILD_LIST.map(t => `<button data-b="${t}" data-tip="${tipFor(t)}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`).join(''); updateBuild(); }
+const qSmall = t => eco.oil < TYPES[t].cost ? `Zur Warteschlange hinzufügen · ${TYPES[t].cost} ${OIL}` : `${TYPES[t].cost} ${OIL} · −${UPKEEP[t]} ${OIL}/s · ${TYPES[t].bt} s`;
+function renderBuild() { $('buildBtns').innerHTML = BUILD_LIST.map(t => `<button data-b="${t}" data-cost="${TYPES[t].cost}" data-tip="${tipFor(t)}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} ${OIL} · −${UPKEEP[t]} ${OIL}/s · ${TYPES[t].bt} s</small></button>`).join(''); updateBuild(); }
 function updateBuild() { if ($('build').hidden) return; for (const btn of $('buildBtns').querySelectorAll('button')) btn.disabled = eco.oil < TYPES[btn.dataset.b].cost; }
 function toggleBuild(open = $('build').hidden) { $('build').hidden = !open; $('bBuild').setAttribute('aria-expanded', open); if (open) { if (!$('army').hidden) toggleArmy(false); if (placing) cancelPlace(); clearSel(); updateUi(); renderCmd(true); renderBuild(); } }
 $('bBuild').addEventListener('click', () => toggleBuild());
@@ -1300,14 +1304,14 @@ function armyMatch(u) {
 function renderArmy() {
   if ($('army').hidden) return; army.t = 0;
   const eb = econ.blue, inc = eb?.income ?? eco.income, need = eb?.need ?? 0, bal = Math.round((inc - need) * 10) / 10, f = v => (Math.round(v * 10) / 10).toLocaleString('de-DE');
-  $('armyBal').innerHTML = `Öl ${Math.floor(eco.oil)} · Einnahmen <span class="pos">+${f(inc)}</span> · Unterhalt <span class="neg">−${f(need)}</span> · Bilanz <span class="${bal < 0 ? 'neg' : 'pos'}">${bal >= 0 ? '+' : '−'}${f(Math.abs(bal))}/s</span>`;
+  $('armyBal').innerHTML = `${OIL} ${Math.floor(eco.oil)} · Einnahmen <span class="pos">+${f(inc)}</span> · Unterhalt <span class="neg">−${f(need)}</span> · Bilanz <span class="${bal < 0 ? 'neg' : 'pos'}">${bal >= 0 ? '+' : '−'}${f(Math.abs(bal))} ${OIL}/s</span>`;
   for (const b of document.querySelectorAll('.atabs button')) b.setAttribute('aria-selected', b.dataset.tab === army.tab);
   const list = $('armyList');
   if (army.tab === 'oil') {
     $('armyTypes').innerHTML = ''; $('armyState').innerHTML = '';
     const mine = derricks.filter(d => d.owner === 'blue'), lost = derricks.filter(d => d.owner && d.owner !== 'blue' && d.claim === 'blue');
     list.innerHTML = `<div class="agrp"><div class="agh"><b>Grundeinkommen</b><span class="inc">+1/s</span></div></div>` +
-      `<div class="agrp"><div class="agh"><b>Eigene Bohrtürme ×${mine.length}</b><span class="inc">+${mine.length * 2}/s</span></div><div class="arows">${mine.map(d => `<button class="arow" data-goto="${d.pos.x},${d.pos.z}"><span>${d.water ? 'Bohrinsel' : 'Bohrturm'}</span><small>+2 Öl/s${d.prog < 1 ? ' · wird erobert' : ''}</small></button>`).join('')}</div></div>` +
+      `<div class="agrp"><div class="agh"><b>Eigene Bohrtürme ×${mine.length}</b><span class="inc">+${mine.length * 2}/s</span></div><div class="arows">${mine.map(d => `<button class="arow" data-goto="${d.pos.x},${d.pos.z}"><span>${d.water ? 'Bohrinsel' : 'Bohrturm'}</span><small>+2 ${OIL}/s${d.prog < 1 ? ' · wird erobert' : ''}</small></button>`).join('')}</div></div>` +
       `<div class="agrp"><div class="agh"><b>Freie oder fremde Bohrtürme ×${derricks.length - mine.length}</b><span>je +2/s möglich</span></div></div>`;
     return;
   }
@@ -1709,29 +1713,29 @@ function renderCmd(force) {
     const o = inspect;
     if (o.def) { const own = players[o.team]; $('cmdName').innerHTML = `${o.def.name} <small style="color:${TEAM[o.team].main}">${colorNames[o.team]}${own && !allied(o.team, 'blue') ? ' · Gegner' : ''}</small>`;
       btns.push(`<div class="uinfo">${o.def.info}<br>Schaden ${o.def.dmg} · Reichweite ${o.def.range}${o.def.speed ? ` · Tempo ${o.def.speed}` : ''} · Sicht ${SIGHT[o.type] || 6}</div>`); }
-    else { $('cmdName').textContent = o.water ? 'Bohrinsel' : 'Bohrturm'; btns.push(`<div class="uinfo">${o.water ? 'Ölförderung auf dem Wasser, wird von Schiffen eingenommen' : 'Ölförderung an Land, wird von Bodentruppen eingenommen'}; bringt dem Besitzer +2 Öl/s. Einnehmen: eigene Truppen danebenstellen, solange keine gegnerischen in der Nähe sind.</div>`); }
+    else { $('cmdName').textContent = o.water ? 'Bohrinsel' : 'Bohrturm'; btns.push(`<div class="uinfo">${o.water ? 'Ölförderung auf dem Wasser, wird von Schiffen eingenommen' : 'Ölförderung an Land, wird von Bodentruppen eingenommen'}; bringt dem Besitzer +2 ${OIL}/s. Einnehmen: eigene Truppen danebenstellen, solange keine gegnerischen in der Nähe sind.</div>`); }
     $('cmdBtns').innerHTML = btns.join(''); updateCmd(); return;
   }
   if (placing) { $('cmdName').textContent = `${TYPES[placing].name} platzieren`; btns.push('<button data-cancel="1">Abbrechen</button>'); }
   else if (!b) {
     // Einheiten: Infos, Befehle, Platz für spätere Upgrades
-    if (one) { const d = one.def; $('cmdName').textContent = d.name; btns.push(`<div class="uinfo">${d.info}<br>Schaden ${d.dmg} · Reichweite ${d.range}${d.building ? (one.built < 1 ? ` · im Bau ${Math.floor(one.built * 100)} %` : '') : ` · Tempo ${d.speed}`} · Sicht ${SIGHT[one.type] || 6} ${one.def.fuel ? ` · Tank ${Math.ceil(one.fuel)} / ${one.def.fuel} s` : ''}${SUPPLY[one.type] ? ` · Nachschub ${Math.round(one.sup / SUPPLY[one.type].sup * 100)} %` : ''} · Unterhalt ${UPKEEP[one.type] || 0} Öl/s${one.starved ? ' · <b class="bad">ohne Treibstoff</b>' : ''}${one.off ? ' · <b class="bad">abgeschaltet</b>' : ''}${d.veh ? ' · kommt nicht durch Wald' : ''}${one.type === 'soldier' ? ' · im Wald getarnt, schwerer zu treffen' : ''}</div>`); }
+    if (one) { const d = one.def; $('cmdName').textContent = d.name; btns.push(`<div class="uinfo">${d.info}<br>Schaden ${d.dmg} · Reichweite ${d.range}${d.building ? (one.built < 1 ? ` · im Bau ${Math.floor(one.built * 100)} %` : '') : ` · Tempo ${d.speed}`} · Sicht ${SIGHT[one.type] || 6} ${one.def.fuel ? ` · Tank ${Math.ceil(one.fuel)} / ${one.def.fuel} s` : ''}${SUPPLY[one.type] ? ` · Nachschub ${Math.round(one.sup / SUPPLY[one.type].sup * 100)} %` : ''} · Unterhalt ${UPKEEP[one.type] || 0} ${OIL}/s${one.starved ? ' · <b class="bad">ohne Treibstoff</b>' : ''}${one.off ? ' · <b class="bad">abgeschaltet</b>' : ''}${d.veh ? ' · kommt nicht durch Wald' : ''}${one.type === 'soldier' ? ' · im Wald getarnt, schwerer zu treffen' : ''}</div>`); }
     else { const c = {}; for (const u of sel) c[u.type] = (c[u.type] || 0) + 1; $('cmdName').textContent = `${sel.length} Einheiten`;
       for (const [t, n] of Object.entries(c)) btns.push(`<button class="chip" data-only="${t}" aria-label="Nur ${TYPES[t].name} auswählen"><img src="${thumb(t)}" alt="">${n}× ${TYPES[t].name}</button>`); }
     if (sel.some(u => u.def.pion && u.team === 'blue')) { const pm = pionMode && pionMode.m;
       const onlySea = sel.filter(u => u.def.pion && u.team === 'blue').every(u => u.def.dom === 'sea');
       btns.push(`<div class="ptools">${PION_TOOLS.filter(t => !onlySea || ['clear', 'mine', 'dismantle'].includes(t[0])).map(([m, t, ic]) => `<button class="ptool" data-pion="${m}" aria-pressed="${pm === m}" aria-label="${t}" title="${t} – ${pionCost(m)}"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="${ic}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`).join('')}</div>`);
-      if (pionMode && pionMode.pending) { const pd = pionMode.pending; btns.push(`<div class="uinfo">${pd.text} · ${pd.cost} Öl – bestätigen oder abbrechen direkt auf der Karte</div>`); }
+      if (pionMode && pionMode.pending) { const pd = pionMode.pending; btns.push(`<div class="uinfo">${pd.text} · ${pd.cost} ${OIL} – bestätigen oder abbrechen direkt auf der Karte</div>`); }
       else if (pm) btns.push(`<div class="uinfo"><b>${PION_TOOLS.find(t => t[0] === pm)[1]}</b> · ${PION_HINT[pm]} · ${pionCost(pm)}</div>`); }
     if (sel.some(u => u.def.arty)) btns.push(bombPlacing ? '<button data-bomb="1" aria-pressed="true">Abbrechen<small>Ziel antippen oder hier tippen</small></button>' : '<button data-bomb="1">Bombardieren<small>Ziel auf erkundeter Karte markieren</small></button>');
     if (one && one.type === 'transport') btns.push('<button data-unload="1">Entladen<small>an der nächsten Küste</small></button>');
     if (sel.some(u => canBoard(u)) && units.some(t => t.alive && t.team === 'blue' && t.type === 'transport')) btns.push('<button data-board="1">Einsteigen<small>nächstes Transportschiff</small></button>');
     if (sel.some(u => u.def.dom === 'air' && u.home && u.home.alive)) btns.push('<button data-rtb="1">Landen<small>reparieren im Hangar</small></button>');
-    if (one && one.team === 'blue' && UPGRADE[one.type]) for (const t of UPGRADE[one.type]) btns.push(`<button data-up="${t}" data-tip="${tipFor(t)}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>Ausbau · ${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`);
+    if (one && one.team === 'blue' && UPGRADE[one.type]) for (const t of UPGRADE[one.type]) btns.push(`<button data-up="${t}" data-cost="${TYPES[t].cost}" data-tip="${tipFor(t)}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>Ausbau · ${TYPES[t].cost} ${OIL} · −${UPKEEP[t]} ${OIL}/s · ${TYPES[t].bt} s</small></button>`);
   }
   else {
     $('cmdName').textContent = b.def.name;
-    for (const t of PRODUCE[b.type] || []) btns.push(`<button data-q="${t}" data-tip="${tipFor(t)}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`);
+    for (const t of PRODUCE[b.type] || []) btns.push(`<button data-q="${t}" data-cost="${TYPES[t].cost}" data-tip="${tipFor(t)}" class="${eco.oil < TYPES[t].cost ? 'poor' : ''}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${qSmall(t)}</small></button>`);
     if (HANGAR[b.type]) { const ps = hangarPlanes(b); planeSig = ps.map(p => p.uid).join(','); btns.push(`<div class="ptiles">${ps.map((p, i) => `<button class="ptile" data-launch1="${p.uid}" aria-label="Jet ${i + 1} starten"><img src="${thumb('plane')}" alt=""><i class="bar hp"><u></u></i><i class="bar fu"><u></u></i><small></small></button>`).join('')}</div>`); }
   }
   $('cmdBtns').innerHTML = btns.join(''); updateCmd();
@@ -1749,7 +1753,7 @@ function updateCmd() {
     const ub = $('cmdBtns').querySelector('[data-unload]'); if (ub) ub.disabled = ![...selected].some(t => t.type === 'transport' && cargoOf(t).length); return; }
   if (placing || !b) { $('cmdState').textContent = placing ? 'Bauplatz antippen' : ''; return; }
   $('cmdState').textContent = b.built < 1 ? `im Bau ${Math.floor(b.built * 100)} %` : b.queue.length ? `${TYPES[b.queue[0]].name} ${Math.floor(b.prodT / TYPES[b.queue[0]].bt * 100)} % · ${b.queue.length} in Auftrag` : (b.rally ? 'Sammelpunkt gesetzt' : '');
-  for (const btn of $('cmdBtns').querySelectorAll('button[data-q],button[data-b]')) { const t = btn.dataset.q || btn.dataset.b; btn.disabled = (btn.dataset.b && eco.oil < TYPES[t].cost) || b.built < 1 || (t === 'plane' && HANGAR[b.type] && hangarUse(b) >= HANGAR[b.type]); }
+  for (const btn of $('cmdBtns').querySelectorAll('button[data-q],button[data-b]')) { const t = btn.dataset.q || btn.dataset.b; if (btn.dataset.q) { const poor = eco.oil < TYPES[t].cost; if (btn.classList.contains('poor') !== poor) { btn.classList.toggle('poor', poor); btn.querySelector('small').innerHTML = qSmall(t); } } btn.disabled = (btn.dataset.b && eco.oil < TYPES[t].cost) || b.built < 1 || (t === 'plane' && HANGAR[b.type] && hangarUse(b) >= HANGAR[b.type]); }
   if (HANGAR[b.type] && b.built >= 1) { const ps = hangarPlanes(b); if (ps.map(p => p.uid).join(',') !== planeSig) return renderCmd(true);
     for (const p of ps) { const t = $('cmdBtns').querySelector(`[data-launch1="${p.uid}"]`); if (!t) continue; const low = p.state === 'parked' && p.fuel < p.def.fuel * 0.5, st = p.state === 'parked' ? (p.starved ? 'kein Sprit' : low ? 'tankt' : 'bereit') : (p.state === 'rtb' || p.state === 'final' || p.state === 'roll' ? 'landet' : 'Einsatz'), hp = Math.round(p.hp / p.def.hp * 100), fu = Math.round((p.fuel ?? 0) / p.def.fuel * 100);
       t.querySelector('.hp u').style.width = hp + '%'; t.querySelector('.fu u').style.width = fu + '%'; t.querySelector('small').textContent = st; t.disabled = p.state !== 'parked' || low || !!p.starved; t.title = `${PLANE_STATE[p.state] || p.state} · LP ${hp} % · Tank ${fu} %`; } }
@@ -2989,7 +2993,7 @@ function boxSelect(b, add = false) {
 }
 function updateUi() {
   const eb = econ.blue, bal = eb ? Math.round((eb.income - eb.need) * 10) / 10 : eco.income, left = eb && bal < 0 ? Math.floor(eco.oil / -bal) : -1;
-  $('oil').innerHTML = `Öl ${Math.floor(eco.oil)} <b class="${bal < 0 || eb?.short ? 'neg' : 'pos'}">${bal >= 0 ? '+' : '−'}${Math.abs(bal).toLocaleString('de-DE')}/s${eb?.short ? ' · Mangel' : left >= 0 && left < 600 ? ` · leer in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}</b> ${$('title').getAttribute('aria-expanded') === 'true' ? '▴' : '▾'}`;
+  $('oil').innerHTML = `${OIL} ${Math.floor(eco.oil)} <b class="${bal < 0 || eb?.short ? 'neg' : 'pos'}">${bal >= 0 ? '+' : '−'}${Math.abs(bal).toLocaleString('de-DE')}/s${eb?.short ? ' · Mangel' : left >= 0 && left < 600 ? ` · leer in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}</b> ${$('title').getAttribute('aria-expanded') === 'true' ? '▴' : '▾'}`;
   if ($('title').getAttribute('aria-expanded') === 'true') {
     const memory = memories[players.blue?.side];
     const contacts = memory ? [...memory.seen.values()] : [];
@@ -2997,7 +3001,7 @@ function updateUi() {
       const count = allied('blue', p.id) ? units.filter(u => u.alive && u.team === p.id).length : contacts.filter(m => m.team === p.id).length;
       return `${colorNames[p.id]} (T${p.side}): ${count}`;
     }).join(' · ');
-    $('score2').textContent = `Einnahmen +${(eb?.income ?? 1).toLocaleString('de-DE')} · Unterhalt −${(Math.round((eb?.need ?? 0) * 10) / 10).toLocaleString('de-DE')} Öl/s`;
+    $('score2').innerHTML = `Einnahmen +${(eb?.income ?? 1).toLocaleString('de-DE')} · Unterhalt −${(Math.round((eb?.need ?? 0) * 10) / 10).toLocaleString('de-DE')} ${OIL}/s`;
   }
   $('bDesel').hidden = !selected.size;
   renderCmd(false);
@@ -3211,11 +3215,13 @@ canvas.addEventListener('pointerdown', e => {
 document.addEventListener('contextmenu', e => e.preventDefault()); // Rechtsklick ist Befehl, nie das Browsermenü
 // Sofort-Tooltips beim Überfahren mit der Maus (das eingebaute title erscheint erst nach einer Wartezeit)
 { const tip = document.createElement('div'); tip.id = 'tip'; tip.hidden = true; document.body.append(tip); let cur = null;
-  const textOf = el => { if (el.title) { el.dataset.tip = el.title; el.removeAttribute('title'); } return el.dataset.tip || (el.matches('button') && !el.textContent.trim() ? el.getAttribute('aria-label') : '') || ''; };
+  const textOf = el => { if (el.title) { el.dataset.tip = el.title; el.removeAttribute('title'); } let t = el.dataset.tip || (el.matches('button') && !el.textContent.trim() ? el.getAttribute('aria-label') : '') || '';
+    if (t && el.dataset.cost !== undefined) { const c = +el.dataset.cost, left = Math.floor(eco.oil) - c; t += left >= 0 ? `\nKostet ${c} Öl · danach noch ${left} Öl` : `\nKostet ${c} Öl · es fehlen ${-left} Öl${el.dataset.q ? ' (kommt auf die Warteschlange)' : ''}`; }
+    return t; };
   const place = e => { const r = tip.getBoundingClientRect(); tip.style.left = Math.max(4, Math.min(innerWidth - r.width - 4, e.clientX + 12)) + 'px'; tip.style.top = Math.max(4, Math.min(innerHeight - r.height - 4, e.clientY + 20 + r.height > innerHeight ? e.clientY - r.height - 10 : e.clientY + 20)) + 'px'; };
   const hide = () => { tip.hidden = true; cur = null; };
   document.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return hide(); const el = e.target.closest?.('[title],[data-tip],button[aria-label]'), t = el ? textOf(el) : ''; if (!t) return hide();
-    if (el !== cur || tip.textContent !== t) { cur = el; tip.textContent = t; tip.hidden = false; } place(e); }, true);
+    if (el !== cur || tip.dataset.t !== t) { cur = el; tip.dataset.t = t; tip.innerHTML = oilHtml(t); tip.hidden = false; } place(e); }, true);
   for (const ev of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(ev, hide, true); document.addEventListener('pointerleave', hide, true);
   // eingebaute title-Tooltips (verzögert) komplett abschalten: jedes title wird sofort nach data-tip verschoben, auch bei späteren Änderungen
   const strip = el => { if (el.nodeType === 1) { if (el.hasAttribute('title')) { el.dataset.tip = el.getAttribute('title'); el.removeAttribute('title'); } for (const c of el.querySelectorAll('[title]')) { c.dataset.tip = c.getAttribute('title'); c.removeAttribute('title'); } } };
@@ -3503,7 +3509,7 @@ const endRows = () => Object.keys(players).sort((a, b) => scoreOf(b) - scoreOf(a
 function renderEnd() {
   $('endSub').textContent = `${MAP_NAMES[mapInfo.type]} · ${W}×${D} · Seed ${mapOpts.seed} · Dauer ${fmtT(simTime)}`;
   const f = v => Math.round(v).toLocaleString('de-DE');
-  $('endTable').innerHTML = `<thead><tr><th>Spieler</th><th>Punkte</th><th>Gebaut</th><th>Verloren</th><th>Zerstört</th><th>Gebäude zerst.</th><th>Öl gefördert</th><th>Max. Armee</th></tr></thead><tbody>${endRows().map(id => { const s = stT(id);
+  $('endTable').innerHTML = `<thead><tr><th>Spieler</th><th>Punkte</th><th>Gebaut</th><th>Verloren</th><th>Zerstört</th><th>Gebäude zerst.</th><th>${OIL} gefördert</th><th>Max. Armee</th></tr></thead><tbody>${endRows().map(id => { const s = stT(id);
     return `<tr><td><span class="dot" style="background:${TEAM[id].main}"></span>${teamLabel(id)}</td><td class="pts">${f(scoreOf(id))}</td><td>${s.builtN + s.bldN}</td><td>${s.lostN}</td><td>${s.killN}</td><td>${s.killB}</td><td>${f(s.oilIn)}</td><td>${f(s.peak)}</td></tr>`; }).join('')}</tbody>`;
   for (const b of document.querySelectorAll('.etabs button')) b.setAttribute('aria-pressed', b.dataset.g === endGraphKey);
   const cv = $('endGraph'), cw = Math.max(300, Math.min(720, Math.round(innerWidth - 60))); cv.width = cw; cv.height = cw < 500 ? 200 : 220;
