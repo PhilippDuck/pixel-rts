@@ -846,27 +846,30 @@ function heightEdge(u, t) { const a = groundH(u), b = groundH(t); if (a === null
 const effRange = (u, t) => u.def.range * (heightEdge(u, t) > 0 ? 1.25 : 1);
 const entrenched = u => u.def.dom === 'ground' && !u.def.building && u.def.speed && (u.stillT || 0) >= ENTRENCH_TIME;
 // Trefferchance: Grundwert der Waffe, schlechter auf Distanz, gegen bewegte, kleine oder gedeckte Ziele, besser von oben und gegen große
-function hitChance(u, t) {
-  let a = ACC[u.type] ?? 0.8; const k = hd(u, t) / Math.max(1, u.def.range);
+function hitChance(u, t, key = u.type, range = u.def.range) {
+  let a = ACC[key] ?? 0.8; const k = hd(u, t) / Math.max(1, range);
   a -= Math.max(0, k - 0.4) / 0.6 * 0.2;
-  if (t.def.dom === 'air') { if (u.type !== 'aa' && u.type !== 'flak') a -= 0.15; } else if (t.moving) a -= 0.15;
+  if (t.def.dom === 'air') { if (key !== 'aa' && key !== 'flak' && key !== 'hqflak') a -= 0.15; } else if (t.moving) a -= 0.15;
   if (t.def.building) a += 0.2; else if (t.def.r >= 1.3) a += 0.15; else if (t.type === 'soldier') a -= 0.05;
   a += [-0.1, 0, 0.1][heightEdge(u, t) + 1];
   if (entrenched(t)) a -= 0.15; if (inCover(t)) a -= 0.25;
   return Math.min(0.98, Math.max(0.15, a));
 }
-function fire(u, t) {
-  if (allied(u.team, 'blue') || u.visNow || demo) sfxShot(u); u.firedAt = performance.now(); u.shotT = simTime;
-  const sp = SHOT[u.type] || SHOT.tank, from = u.pos.clone().setY(u.pos.y + 0.35), dist = hd(u, t), vis = allied(u.team, 'blue') || visibleAt(from);
-  const hit = demo || rnd() < hitChance(u, t); // Schaden ausgleichen: im Schnitt so viel wie vorher
-  const dmg = hit ? u.def.dmg / Math.max(0.45, (ACC[u.type] ?? 0.8) - 0.12) * (MULT[u.type]?.[t.type] ?? 1) * DMG_SCALE * [0.9, 1, 1.1][heightEdge(u, t) + 1] : 0;
+// w = Zweitwaffe (z. B. Flak des Hauptquartiers) mit eigenem Schlüssel für Schuss, Trefferchance und Schadenstabelle
+function fire(u, t, w = null) {
+  const key = w ? w.key : u.type, base = w ? w.dmg : u.def.dmg;
+  if (allied(u.team, 'blue') || u.visNow || demo) sfxShot(w ? { type: key, pos: u.pos } : u); u.firedAt = performance.now(); u.shotT = simTime;
+  const sp = SHOT[key] || SHOT.tank, from = u.pos.clone().setY(u.pos.y + 0.35), dist = hd(u, t), vis = allied(u.team, 'blue') || visibleAt(from);
+  const hit = demo || rnd() < hitChance(u, t, key, w ? w.range : u.def.range); // Schaden ausgleichen: im Schnitt so viel wie vorher
+  const dmg = hit ? base / Math.max(0.45, (ACC[key] ?? 0.8) - 0.12) * (MULT[key]?.[t.type] ?? 1) * DMG_SCALE * [0.9, 1, 1.1][heightEdge(u, t) + 1] : 0;
   const dx = t.pos.x - u.pos.x, dz = t.pos.z - u.pos.z, l = Math.hypot(dx, dz) || 1, dir = new THREE.Vector3(dx / l, 0, dz / l);
   for (let n = 0; n < sp.count; n++) {
-    const m = new THREE.Mesh(shotGeo(u.type in SHOT ? u.type : 'tank'), shotMat(sp.color)); m.position.copy(from); m.visible = false; scene.add(m);
+    const m = new THREE.Mesh(shotGeo(key in SHOT ? key : 'tank'), shotMat(sp.color)); m.position.copy(from); m.visible = false; scene.add(m);
     const off = n ? new THREE.Vector3((Math.random() - 0.5) * 2 * sp.spread, (Math.random() - 0.5) * sp.spread, (Math.random() - 0.5) * 2 * sp.spread) : new THREE.Vector3();
     if (!hit) { const a = Math.random() * 6.283, r = 0.7 + t.def.r * 0.8 + Math.random() * 0.8; off.x += Math.cos(a) * r; off.z += Math.sin(a) * r; if (t.def.dom === 'air') off.y += (Math.random() - 0.3) * 1.2; else off.y -= 0.3; } // daneben
     shots.push({ m, from: from.clone(), dir, team: u.team, t: 0, delay: n * (sp.stagger || 0), started: false, vis, dur: Math.max(0.15, dist / sp.speed), arc: sp.arc * Math.min(1, dist / 6), off, sp, target: t, dmg: n ? 0 : dmg, trailT: 0 });
   }
+  if (w) { u.cd2 = w.cd * (0.8 + rnd() * 0.4) * (u.starved ? 2 : 1); return; }
   const su = SUPPLY[u.type]; if (su && !demo) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot); }
   u.cd = u.def.cd * (0.8 + rnd() * 0.4) * (u.starved ? 2 : 1) * (su && u.sup <= 0 ? 2.5 : 1); // ohne Treibstoff/Nachschub seltener
 }
@@ -902,6 +905,9 @@ function updateUnits(dt, time, realDt) {
     if (!tgt && d.range > 0) { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f); if (dd <= effRange(u, f) && dd < bd) { bd = dd; tgt = f; } } }
     if (u.attack && stowed(u.attack)) u.attack = null;
     if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo && !u.off) fire(u, tgt);
+    if (d.aux && u.built >= 1 && !u.off && (u.cd2 = (u.cd2 ?? 0) - dt) <= 0) { // Zweitwaffe (Flak am Hauptquartier)
+      let best = null, bd = d.aux.range + 1e-3; for (const f of foes) if (f.alive && !stowed(f) && d.aux.hits.includes(f.def.dom) && seenBy(u, f)) { const dd = hd(u, f); if (dd < bd) { bd = dd; best = f; } }
+      if (best) fire(u, best, d.aux); }
     if (u.tur) { const want = tgt ? Math.atan2(tgt.pos.x - u.pos.x, tgt.pos.z - u.pos.z) - u.heading : 0; u.tur.rotation.y += angDiff(u.tur.rotation.y, want) * Math.min(1, dt * 6); }
     if (updateAircraft(u, dt, foes, ownHq, enemyHq, demo)) continue;
     if (!d.speed) continue;
@@ -2350,7 +2356,7 @@ function sfxShot(u) {
       crack(sp, 0.45 * v); noiseBurst(sp, 0.6 * v, 'lowpass', 3200, 180, 0.55); thump(sp, 0.85 * v, 88, 30, 0.4); noiseBurst(sp, 0.14 * v, 'lowpass', 420, 70, 1.3, 0.05); break;
     case 'soldier': if (!canPlay('soldier', 0.05)) return; // Gewehre des Trupps, leicht versetzt
       for (const dl of [0, 0.07 + Math.random() * 0.05, 0.17 + Math.random() * 0.08]) { crack(sp, 0.2 * v, dl); noiseBurst(sp, 0.16 * v, 'bandpass', 2000, 650, 0.09, dl, 1.2); thump(sp, 0.12 * v, 180, 70, 0.05, 'sine', dl); } break;
-    case 'aa': case 'flak': if (!canPlay(u.type, 0.08)) return; // Maschinenkanone: Pom-Pom-Pom
+    case 'aa': case 'flak': case 'hqflak': if (!canPlay(u.type, 0.08)) return; // Maschinenkanone: Pom-Pom-Pom
       for (let i = 0; i < 4; i++) { const dl = i * 0.12 + j(); crack(sp, 0.15 * v, dl); thump(sp, 0.42 * v, 170, 55, 0.12, 'sine', dl); noiseBurst(sp, 0.26 * v, 'lowpass', 2200, 260, 0.16, dl); } break;
     case 'bunker': if (!canPlay('bunker', 0.08)) return; // MG-Feuerstoß
       for (let i = 0; i < 6; i++) { const dl = i * 0.075 + j() * 0.5; crack(sp, 0.13 * v, dl); noiseBurst(sp, 0.15 * v, 'bandpass', 1500, 650, 0.065, dl, 1.4); thump(sp, 0.08 * v, 140, 60, 0.04, 'sine', dl); } break;
