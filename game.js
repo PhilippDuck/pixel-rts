@@ -382,36 +382,38 @@ function generateMap(startCount = 0, previewOnly = false) {
     const P = all.length, starts = all.map(p => tileAt(...p));
     const landDist = s => { const d = new Float32Array(N * N).fill(Infinity); d[s] = 0; const q = [s]; for (let h = 0; h < q.length; h++) { const c = q[h], i = c % N, j = (c / N) | 0; for (const [di, dj] of N4) { const x = i + di, y = j + dj; if (!inMap(x, y)) continue; const n = y * N + x; if (d[n] !== Infinity || !walkable(c, n)) continue; d[n] = d[c] + 1; q.push(n); } } return d; };
     const dm = starts.map(landDist), eu = (k, i) => Math.hypot(tc(k % N) - all[i][0], tc((k / N) | 0) - all[i][1]);
-    const free = k => TH[k] > 0 && !WALL[k] && !FOREST[k] && all.every(([sx, sz]) => Math.hypot(tc(k % N) - sx, tc((k / N) | 0) - sz) >= 7) && usedWells.every(([wx, wz]) => Math.hypot(tc(k % N) - wx, tc((k / N) | 0) - wz) >= 7);
+    const GAP = W >= 120 ? 10 : 8; // Mindestabstand zwischen Bohrtürmen wächst mit der Karte, damit keine leicht zu haltenden Nester entstehen
+    const free = (k, gap = GAP) => TH[k] > 0 && !WALL[k] && !FOREST[k] && all.every(([sx, sz]) => Math.hypot(tc(k % N) - sx, tc((k / N) | 0) - sz) >= 7) && usedWells.every(([wx, wz]) => Math.hypot(tc(k % N) - wx, tc((k / N) | 0) - wz) >= gap);
     const land = []; for (let k = 0; k < N * N; k++) if (TH[k] > 0 && !WALL[k] && !FOREST[k]) land.push(k);
+    const spreadPick = cand => { const sc = cand.map(k => [k, Math.min(...usedWells.map(([wx, wz]) => Math.hypot(tc(k % N) - wx, tc((k / N) | 0) - wz)))]).sort((a, b) => b[1] - a[1]); return sc[Math.floor(R() * Math.max(1, Math.ceil(sc.length * 0.2)))][0]; }; // weit weg von anderen Türmen bevorzugen
     const put = (k, idx = -1) => { const w = [tc(k % N), tc((k / N) | 0), idx]; oilSpots.push(w); usedWells.push(w); };
     // eigener Bohrturm direkt an der Basis
     for (const [idx, [x, z]] of all.entries()) { const own = [x, z + 4, idx]; oilSpots.push(own); usedWells.push(own); }
     // Ringe gleicher Wegdistanz: erster Ring nah (Hausbrunnen), weitere je nach Kartengröße; klar näher am eigenen Start als an jedem fremden
     let half = Infinity; for (let a = 0; a < P; a++) for (let b = a + 1; b < P; b++) half = Math.min(half, Math.hypot(all[a][0] - all[b][0], all[a][1] - all[b][1]) / 2);
     const m = neutralIslands.length ? 0 : W >= 192 ? 3 : W >= 144 ? 2 : W >= 96 ? 1 : 0;
-    const radii = [8 + R() * 3]; for (let t = 0; t < m; t++) radii.push(Math.max(13, Math.min(half * 0.85, 13 + (half * 0.85 - 13) * (t + 0.3 + R() * 0.5) / m)));
+    const radii = [8 + R() * 3]; for (let t = 0; t < m; t++) radii.push(Math.max(14, Math.min(half * 0.85, 14 + (half * 0.85 - 14) * (t + 0.35 + R() * 0.3) / m)));
     radii.forEach((r, t) => {
       const placed = [];
       for (let o = 0; o < P; o++) { const i = (o + t) % P; // Reihenfolge rotiert, damit niemand immer zuerst die besten Plätze bekommt
-        let cand = []; for (const tol of [2.5, 4, 6]) { cand = land.filter(k => Math.abs(dm[i][k] - r) <= tol && dm.every((d, j) => j === i || d[k] * 0.8 > dm[i][k]) && free(k)); if (cand.length) break; }
-        if (!cand.length) break; const k = cand[Math.floor(R() * cand.length)]; placed.push(k); put(k); }
+        let cand = []; for (const tol of [2.5, 4, 6]) { cand = land.filter(k => Math.abs(dm[i][k] - r) <= tol && dm.every((d, j) => j === i || d[k] * 0.8 > dm[i][k]) && free(k, t ? GAP : 6)); if (cand.length) break; }
+        if (!cand.length) break; const k = spreadPick(cand); placed.push(k); put(k); }
       if (placed.length < P) for (let n = 0; n < placed.length; n++) { oilSpots.pop(); usedWells.pop(); } // Ring nur, wenn alle ihn bekommen
     });
     // Neutrale Inseln tragen Öl: größere meist, größte auch zweimal, so lohnt es sich, per Schiff dorthin zu setzen
     // Fair: Inseln in der Mitte (von allen etwa gleich weit) immer; die übrigen nur paarweise gleich verteilt (jeder gleich viele „eigene“ Nachbarinseln)
     const iDist = isl => all.map(([sx, sz]) => Math.hypot(isl.spot[0] - sx, isl.spot[1] - sz)), spread = ds => (Math.max(...ds) - Math.min(...ds)) / (ds.reduce((a, b) => a + b, 0) / ds.length);
-    const midIsl = neutralIslands.filter(isl => isl.area >= 14 && spread(iDist(isl)) <= 0.2), side = all.map(() => []);
+    const midIsl = neutralIslands.filter(isl => isl.area >= 14 && spread(iDist(isl)) <= 0.12), side = all.map(() => []);
     for (const isl of neutralIslands) if (isl.area >= 14 && !midIsl.includes(isl)) { const ds = iDist(isl); side[ds.indexOf(Math.min(...ds))].push([isl, Math.min(...ds)]); }
     const per = Math.min(2, ...side.map(s => s.length)); side.forEach(s => s.sort((a, b) => a[1] - b[1]));
     const islSpot = isl => findTile(isl.spot[0], isl.spot[1], k => TH[k] > 0.5 && !WALL[k] && !FOREST[k] && isl.tiles.some(t => t[0] === k), 6, false);
     for (let t = 0; t < per; t++) { const ps = side.map(s => islSpot(s[t][0])); // Runde nur, wenn alle eine bekommen
-      if (ps.every(p => p && !usedWells.some(([wx, wz]) => Math.hypot(p[0] - wx, p[1] - wz) < 6))) for (const p of ps) { oilSpots.push([p[0], p[1], -1]); usedWells.push([p[0], p[1]]); } }
+      if (ps.every(p => p && !usedWells.some(([wx, wz]) => Math.hypot(p[0] - wx, p[1] - wz) < GAP * 0.75))) for (const p of ps) { oilSpots.push([p[0], p[1], -1]); usedWells.push([p[0], p[1]]); } }
     for (const isl of midIsl) {
       const fr = ([px, pz]) => findTile(px, pz, k => TH[k] > 0.5 && !WALL[k] && !FOREST[k] && isl.tiles.some(t => t[0] === k), 6, false);
-      const p = fr(isl.spot); if (!p || usedWells.some(([wx, wz]) => Math.hypot(p[0] - wx, p[1] - wz) < 6)) continue;
+      const p = fr(isl.spot); if (!p || usedWells.some(([wx, wz]) => Math.hypot(p[0] - wx, p[1] - wz) < GAP * 0.75)) continue;
       oilSpots.push([p[0], p[1], -1]); usedWells.push([p[0], p[1]]);
-      if (isl.area >= 150 && midIsl.includes(isl)) { const q = isl.tiles.filter(t => Math.hypot(tc(t[2]) - p[0], tc(t[3]) - p[1]) > 9 && TH[t[0]] > 0.5 && !WALL[t[0]] && !FOREST[t[0]]); if (q.length) { const t = q[Math.floor(R() * q.length)]; oilSpots.push([tc(t[2]), tc(t[3]), -1]); usedWells.push([tc(t[2]), tc(t[3])]); } }
+      if (isl.area >= 150 && midIsl.includes(isl)) { const q = isl.tiles.filter(t => Math.hypot(tc(t[2]) - p[0], tc(t[3]) - p[1]) > GAP && TH[t[0]] > 0.5 && !WALL[t[0]] && !FOREST[t[0]]); if (q.length) { const t = q[Math.floor(R() * q.length)]; oilSpots.push([tc(t[2]), tc(t[3]), -1]); usedWells.push([tc(t[2]), tc(t[3])]); } }
     }
     // Umkämpfte Mitte: Brunnen, die von allen Starts etwa gleich weit weg sind
     if (P > 1 && !neutralIslands.length) {
@@ -419,7 +421,7 @@ function generateMap(startCount = 0, previewOnly = false) {
       const linked = k => dm.every(d => d[k] < Infinity), dist = (k, i) => linked(k) ? dm[i][k] : eu(k, i) * 1.3;
       const scored = land.map(k => { const ds = dm.map((_, i) => dist(k, i)), mean = ds.reduce((a, b) => a + b, 0) / P; return [k, (Math.max(...ds) - Math.min(...ds)) / mean, mean]; }).filter(([, s, mean]) => mean > 12);
       for (const lim of [0.08, 0.15, 0.25]) { const pool = scored.filter(([, s]) => s <= lim);
-        while (c > 0 && pool.length) { const at = Math.floor(R() * pool.length), [k] = pool.splice(at, 1)[0]; if (!free(k) || usedWells.some(([wx, wz]) => Math.hypot(tc(k % N) - wx, tc((k / N) | 0) - wz) < 9)) continue; put(k); c--; }
+        while (c > 0) { const ok = pool.filter(([k]) => free(k, GAP + 2)).map(([k]) => k); if (!ok.length) break; put(spreadPick(ok)); c--; }
         if (!c) break; }
       // keine wirklich gleich weite Stelle (oft bei 3+ Spielern): wenigstens ein Brunnen an der zentralsten Stelle, damit die Zahl nicht aufgeht
       if (c > 0 && oilSpots.length % P === 0) { scored.sort((a, b) => a[1] - b[1]); const hit = scored.find(([k]) => free(k)); if (hit) put(hit[0]); }
@@ -674,14 +676,14 @@ function generateWorld(startCount = 0, previewOnly = false, fixed = null) {
     const ds = sites.map(([sx, sz]) => Math.hypot(x - sx, z - sz)), mean = ds.reduce((a, b) => a + b, 0) / ds.length; wcand.push([x, z, P > 1 ? (Math.max(...ds) - Math.min(...ds)) / mean : R()]); }
   wcand.sort((a, b) => a[2] - b[2]);
   for (const [x, z, sc] of wcand) { if (waterSpots.length >= waterCount) break; if (P > 1 && sc > 0.15) break; // lieber weniger Bohrinseln als ungerechte
-    if (sites.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 10) || spots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 9) || waterSpots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 12)) continue;
+    if (sites.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 10) || spots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < Math.max(9, W / 10)) || waterSpots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < Math.max(12, W / 8))) continue;
     waterSpots.push([x, z, -1, true]); }
   const midWater = waterSpots.length;
   // Keine fair gelegene Mitte auf dem Wasser (oft bei 3+ Spielern): jeder bekommt eine Bohrinsel in gleicher Entfernung
   if (P > 2 && midWater < waterCount) {
     const all = []; for (let t = 0; t < 1500 && deepTiles.length; t++) { const k = deepTiles[Math.floor(R() * deepTiles.length)], x = tc(k % N), z = tc((k / N) | 0); const ds = sites.map(([sx, sz]) => Math.hypot(x - sx, z - sz)); all.push([x, z, ds]); }
     for (const r of [16, 20, 24, 28, 32]) { const got = [];
-      for (let i = 0; i < P; i++) { const c = all.find(([x, z, ds]) => Math.abs(ds[i] - r) <= 2.5 && ds.every((d, j) => j === i || d > ds[i] * 1.3) && !spots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 9) && ![...waterSpots, ...got].some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 12)); if (!c) break; got.push([c[0], c[1], -1, true]); }
+      for (let i = 0; i < P; i++) { const c = all.find(([x, z, ds]) => Math.abs(ds[i] - r) <= 2.5 && ds.every((d, j) => j === i || d > ds[i] * 1.3) && !spots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < Math.max(9, W / 10)) && ![...waterSpots, ...got].some(([sx, sz]) => Math.hypot(x - sx, z - sz) < Math.max(12, W / 8))); if (!c) break; got.push([c[0], c[1], -1, true]); }
       if (got.length === P) { waterSpots.push(...got); break; } }
   }
   if (P > 1 && (spots.length + waterSpots.length) % P === 0 && midWater) waterSpots.splice(midWater - 1, 1); // Gesamtzahl nicht aufteilbar
