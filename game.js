@@ -1299,7 +1299,8 @@ function produce(b, type) {
   if (def.dom === 'air') { if (b.type === 'carrier') u.anchorUnit = b; else u.anchor.set(b.pos.x, 0, b.pos.z); if (HANGAR[b.type]) { u.home = b; u.state = 'parked'; if (b.team === 'blue') toast('Jet im Hangar bereit – „Starten“ am Flugplatz'); } }
   if (b.rally) { if (def.dom === 'air') { u.anchor.copy(b.rally); u.anchorUnit = null; } else u.path = findPath(u, b.rally.x, b.rally.z); }
   else if (!demo && b.team !== 'blue' && def.dom !== 'air' && type !== 'transport' && rnd() < (econ[b.team] && econ[b.team].income - econ[b.team].need < 1.5 ? 1 : AI_LEVELS[players[b.team].level].capture)) { // Nächsten passenden Bohrturm anlaufen
-    let best = null, bd = 1e9; for (const d of derricks) if (!!d.water === (def.dom === 'sea') && !allied(b.team, memories[players[b.team].side].towers.get(d))) { const dd = Math.hypot(d.pos.x - u.pos.x, d.pos.z - u.pos.z); if (dd < bd) { bd = dd; best = d; } }
+    const mem = memories[players[b.team].side], bases = [...mem.seen.values()].filter(m => m.type === 'hq' && !allied(m.team, b.team));
+    let best = null, bd = 1e9; for (const d of derricks) if (!!d.water === (def.dom === 'sea') && !allied(b.team, mem.towers.get(d)) && !(d.site >= 0 && d.owner && !allied(d.owner, b.team)) && !bases.some(m => Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 13)) { /* nicht allein unter die Kanone einer Basis */ const dd = Math.hypot(d.pos.x - u.pos.x, d.pos.z - u.pos.z); if (dd < bd) { bd = dd; best = d; } }
     if (best) u.path = findPath(u, best.pos.x, best.pos.z);
   }
   return u;
@@ -1540,13 +1541,15 @@ function createController(player, memory, roster) {
   const POWER = t => { const d = TYPES[t]; return d.range > 0 ? d.dmg / d.cd * Math.sqrt(d.hp / 100) : 0; };
   function threatMap(dom = 'ground') {
     const m = new Float32Array(N * N);
-    for (const [, e] of memory.seen) { const d = TYPES[e.type]; if (!d.range || !d.hits.includes(dom)) continue; const p = POWER(e.type) * (MULT[e.type]?.[dom === 'air' ? 'plane' : 'tank'] ?? 1), R = d.range + 1.5, ci = ti(e.x), cj = ti(e.z), r = Math.ceil(R);
-      for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { if (di * di + dj * dj > R * R) continue; const a = ci + di, b = cj + dj; if (inMap(a, b)) m[b * N + a] += p; } }
+    for (const [, e] of memory.seen) { const d0 = TYPES[e.type]; for (const d of [d0, d0.aux]) { if (!d || !d.range || !d.hits.includes(dom)) continue; const key = d === d0 ? e.type : d.key; // auch Zweitwaffen (Flak am HQ)
+      const p = d.dmg / d.cd * Math.sqrt(d0.hp / 100) * (MULT[key]?.[dom === 'air' ? 'plane' : 'tank'] ?? 1), R = d.range + 1.5, ci = ti(e.x), cj = ti(e.z), r = Math.ceil(R);
+      for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { if (di * di + dj * dj > R * R) continue; const a = ci + di, b = cj + dj; if (inMap(a, b)) m[b * N + a] += p; } } }
     return m;
   }
   const threatAt = (tm, x, z) => { const k = tileAt(x, z); return k < 0 ? 0 : tm[k]; };
   const pathThreat = (tm, path) => { let mx = 0; if (path) for (const p of path) mx = Math.max(mx, threatAt(tm, p.x, p.y)); return mx; };
   const forcePower = list => list.reduce((s, u) => s + POWER(u.type) * Math.max(0.1, u.hp / u.def.hp), 0);
+  const HQ_THREAT = TYPES.hq.dmg / TYPES.hq.cd * Math.sqrt(TYPES.hq.hp / 100) * MULT.hq.tank;
   const VALUE = { hq: 100, factory: 60, airfield: 55, yard: 50, outpost: 45, flak: 18, cannon: 22, bunker: 14 };
   // Lohnendes Ziel mit der schwächsten bekannten Verteidigung wählen
   function pickTarget(force, from, tm) {
@@ -1557,9 +1560,11 @@ function createController(player, memory, roster) {
     if (!cands.some(c => c.type === 'hq')) for (const [x, z] of guesses) { const c = icell(x, z); if (c >= 0 && memory.exploredAt[c] < 0) cands.push({ x, z, value: 70, type: 'guess' }); }
     if (!cands.length) cands.push({ x: guesses[0][0], z: guesses[0][1], value: 60, type: 'guess' });
     const power = forcePower(force), tac = AI.tactics; let best = null, bs = -1e9;
+    const hqKnown = [...memory.seen.values()].some(m => m.type === 'hq' && !allied(m.team, id)), hqGuess = hqKnown ? [] : guesses.filter(([x, z]) => { const c = icell(x, z); return c >= 0 && memory.exploredAt[c] < 0; });
     for (const c of cands) {
-      const th = threatAt(tm, c.x, c.z), odds = power / (power + th * 1.2 + 1), dist = Math.hypot(c.x - from.x, c.z - from.z);
-      const score = c.value * (1 - tac + tac * odds * 1.8) - dist * 0.3 * tac + (c.type === 'hq' ? 25 * (1 - tac) : 0) + rnd() * 12;
+      // vermutete Basis: mit der Abwehr eines Hauptquartiers rechnen, auch wenn sie noch nicht gesehen wurde
+      const th = threatAt(tm, c.x, c.z) + (c.type === 'guess' || hqGuess.some(([x, z]) => Math.hypot(c.x - x, c.z - z) < 12.5) ? HQ_THREAT : 0), odds = power / (power + th * 1.2 + 1), dist = Math.hypot(c.x - from.x, c.z - from.z);
+      const score = c.value * (0.25 + 0.75 * Math.min(1, odds * 2)) * (1 - tac + tac * odds * 1.8) - dist * 0.3 * tac + (c.type === 'hq' && odds > 0.45 ? 25 * (1 - tac) : 0) + rnd() * 12;
       if (score > bs) { bs = score; best = c; best.threat = th; }
     }
     return best;
@@ -1803,7 +1808,7 @@ function createController(player, memory, roster) {
     const odds = power / (power + threat * 1.2 + 1);
     const massReady = candidates.length >= Math.max(5, AI.waveMin + 1) && power >= 3.2 / Math.max(0.75, AI.tactics + 0.4);
     const gap = odds > (AI.tactics > 0.8 ? 0.48 : 0.58) && (target.value >= 42 || threat < 0.8);
-    if (massReady) return launchOp(candidates);
+    if (massReady && odds > 0.42) return launchOp(candidates); // auch große Wellen nur, wenn das Ziel zu knacken ist
     // Schnelle Vorstöße nutzen schwach verteidigte Ziele; keine lange Sammelphase.
     if (gap && candidates.length >= 2 && power >= 1.1) {
       const raid = [...candidates].sort((a, b) => POWER(b.type) - POWER(a.type)).slice(0, Math.min(candidates.length, 2 + Math.floor(AI.tactics * 2)));
