@@ -1269,7 +1269,13 @@ function refreshPlaceTiles() {
 }
 // ---------- Baumenü ----------
 const BUILD_LIST = BUILD.hq; // später nach Kategorien unterteilbar
-function renderBuild() { $('buildBtns').innerHTML = BUILD_LIST.map(t => `<button data-b="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`).join(''); updateBuild(); }
+// Tooltip für Bau- und Rekrutierungsknöpfe: Beschreibung und Werte des Typs
+const escAttr = t => String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+function tipFor(t) {
+  const d = TYPES[t], st = [`Leben ${d.hp}`]; if (d.dmg) st.push(`Schaden ${d.dmg}`); if (d.range) st.push(`Reichweite ${d.range}`); if (d.speed) st.push(`Tempo ${d.speed}`); st.push(`Sicht ${SIGHT[t] || 6}`);
+  return escAttr(`${d.name}: ${d.info}. ${st.join(' · ')}. ${d.cost} Öl · Unterhalt ${UPKEEP[t] || 0} Öl/s · Bauzeit ${d.bt} s`);
+}
+function renderBuild() { $('buildBtns').innerHTML = BUILD_LIST.map(t => `<button data-b="${t}" data-tip="${tipFor(t)}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`).join(''); updateBuild(); }
 function updateBuild() { if ($('build').hidden) return; for (const btn of $('buildBtns').querySelectorAll('button')) btn.disabled = eco.oil < TYPES[btn.dataset.b].cost; }
 function toggleBuild(open = $('build').hidden) { $('build').hidden = !open; $('bBuild').setAttribute('aria-expanded', open); if (open) { if (!$('army').hidden) toggleArmy(false); if (placing) cancelPlace(); clearSel(); updateUi(); renderCmd(true); renderBuild(); } }
 $('bBuild').addEventListener('click', () => toggleBuild());
@@ -1721,11 +1727,11 @@ function renderCmd(force) {
     if (one && one.type === 'transport') btns.push('<button data-unload="1">Entladen<small>an der nächsten Küste</small></button>');
     if (sel.some(u => canBoard(u)) && units.some(t => t.alive && t.team === 'blue' && t.type === 'transport')) btns.push('<button data-board="1">Einsteigen<small>nächstes Transportschiff</small></button>');
     if (sel.some(u => u.def.dom === 'air' && u.home && u.home.alive)) btns.push('<button data-rtb="1">Landen<small>reparieren im Hangar</small></button>');
-    if (one && one.team === 'blue' && UPGRADE[one.type]) for (const t of UPGRADE[one.type]) btns.push(`<button data-up="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>Ausbau · ${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`);
+    if (one && one.team === 'blue' && UPGRADE[one.type]) for (const t of UPGRADE[one.type]) btns.push(`<button data-up="${t}" data-tip="${tipFor(t)}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>Ausbau · ${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`);
   }
   else {
     $('cmdName').textContent = b.def.name;
-    for (const t of PRODUCE[b.type] || []) btns.push(`<button data-q="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`);
+    for (const t of PRODUCE[b.type] || []) btns.push(`<button data-q="${t}" data-tip="${tipFor(t)}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`);
     if (HANGAR[b.type]) { const ps = hangarPlanes(b); planeSig = ps.map(p => p.uid).join(','); btns.push(`<div class="ptiles">${ps.map((p, i) => `<button class="ptile" data-launch1="${p.uid}" aria-label="Jet ${i + 1} starten"><img src="${thumb('plane')}" alt=""><i class="bar hp"><u></u></i><i class="bar fu"><u></u></i><small></small></button>`).join('')}</div>`); }
   }
   $('cmdBtns').innerHTML = btns.join(''); updateCmd();
@@ -3193,7 +3199,7 @@ document.addEventListener('contextmenu', e => e.preventDefault()); // Rechtsklic
   const textOf = el => { if (el.title) { el.dataset.tip = el.title; el.removeAttribute('title'); } return el.dataset.tip || (el.matches('button') && !el.textContent.trim() ? el.getAttribute('aria-label') : '') || ''; };
   const place = e => { const r = tip.getBoundingClientRect(); tip.style.left = Math.max(4, Math.min(innerWidth - r.width - 4, e.clientX + 12)) + 'px'; tip.style.top = Math.max(4, Math.min(innerHeight - r.height - 4, e.clientY + 20 + r.height > innerHeight ? e.clientY - r.height - 10 : e.clientY + 20)) + 'px'; };
   const hide = () => { tip.hidden = true; cur = null; };
-  document.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return hide(); const el = e.target.closest?.('[title],[data-tip],button[aria-label]'), t = el ? textOf(el) : ''; if (!t || el.disabled) return hide();
+  document.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return hide(); const el = e.target.closest?.('[title],[data-tip],button[aria-label]'), t = el ? textOf(el) : ''; if (!t) return hide();
     if (el !== cur || tip.textContent !== t) { cur = el; tip.textContent = t; tip.hidden = false; } place(e); }, true);
   for (const ev of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(ev, hide, true); document.addEventListener('pointerleave', hide, true);
   // eingebaute title-Tooltips (verzögert) komplett abschalten: jedes title wird sofort nach data-tip verschoben, auch bei späteren Änderungen

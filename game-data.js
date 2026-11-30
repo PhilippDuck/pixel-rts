@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '96';
+export const VERSION = '97';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7 };
 
 export const AI_LEVELS = {
@@ -30,7 +30,7 @@ export const TYPES = {
   salvage: { name: 'Bergungsschiff', pion: true, info: 'unbewaffnet: räumt Schiffswracks in Küstennähe (Öl zurück), legt Seeminen und räumt gegnerische, repariert Schiffe und Gebäude in der Nähe', cost: 150, bt: 16, dom: 'sea', hp: 220, speed: 1.2, range: 0, dmg: 0, cd: 1, hits: [], r: 1.3, top: 0.9, icon: ['  ##   ', '#######', ' ##### '] },
   plane: { name: 'Jet', info: 'stark gegen Panzer und Schiffe, schwach gegen Flak-Panzer; Tank für etwa 60 s Flug, tankt im Hangar', fuel: 60, cost: 120, bt: 12, dom: 'air', hp: 120, speed: 4.2, range: 6, dmg: 15, cd: 1.0, hits: ['ground', 'sea'], r: 0.6, top: 0.3, icon: ['  #  ', ' ### ', '#####', '  #  '] },
   hq: { name: 'Hauptquartier', info: 'bildet Infanterie aus, baut Gebäude; schwere Verteidigungskanone und starke Flak, beide mit großer Reichweite', aux: { key: 'hqflak', range: 11, dmg: 30, cd: 1.0, hits: ['air'] }, cost: 0, bt: 1, building: true, dom: 'ground', hp: 600, speed: 0, range: 11, dmg: 70, cd: 3.4, hits: ['ground', 'sea'], r: 1.4, top: 2, icon: ['#######', '#     #', '# ### #', '# ### #', '# ### #', '#     #', '#######'] },
-  factory: { name: 'Panzerfabrik', info: 'baut Panzer und Flak-Panzer', cost: 200, bt: 20, building: true, dom: 'ground', hp: 450, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.3, top: 1.4, icon: ['#######', '## # ##', '#######', '#######'] },
+  factory: { name: 'Panzerfabrik', info: 'baut Panzer, Flak-Panzer, Artillerie und Pioniere', cost: 200, bt: 20, building: true, dom: 'ground', hp: 450, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.3, top: 1.4, icon: ['#######', '## # ##', '#######', '#######'] },
   outpost: { name: 'Außenposten', info: 'erweitert den Baubereich, bildet Infanterie aus; an fremden Küsten in Reichweite eines eigenen Transportschiffs baubar', cost: 150, bt: 15, building: true, dom: 'ground', hp: 300, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.0, top: 1.6, icon: ['  #  ', ' ### ', '#####', '#####'] },
   bunker: { name: 'Bunker', info: 'MG-Stellung, nur im Baubereich; stark gegen Infanterie. Ausbau zur Kanonen- oder Flak-Stellung möglich', cost: 150, bt: 15, building: true, dom: 'ground', hp: 500, speed: 0, range: 7, dmg: 14, cd: 1.0, hits: ['ground'], r: 0.75, top: 0.7, icon: [' ### ', '#####', '#####'] },
   cannon: { name: 'Kanonen-Stellung', info: 'ausgebauter Bunker; stark gegen Panzer und Schiffe, schwach gegen Jets', cost: 160, bt: 14, building: true, dom: 'ground', hp: 650, speed: 0, range: 8.5, dmg: 51, cd: 3.0, hits: ['ground', 'sea'], r: 0.75, top: 0.8, icon: [' ### ', '#####', '#####'] },
