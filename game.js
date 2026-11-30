@@ -2880,17 +2880,19 @@ function bombAt(cx, cy) {
   for (const u of list) { u.bomb = { x: p.x, z: p.z }; syncCross(u); u.attack = null; u.board = null; u.path = null; u.repath = 0; }
   marker(p, '#ff5a4a'); uiSfx('attack'); renderCmd(true); updateCmd();
 }
+// Sammelpunkt per Flaggen-Taste: nächster Tipp oder Klick setzt ihn (auch auf Einheiten), Maus und Touch gleich
+function rallyAt(cx, cy) {
+  const p = groundHit(cx, cy); if (!p) return;
+  const b = rallyPlacing; if (!b.alive) { rallyPlacing = null; renderCmd(true); return; }
+  b.rally = new THREE.Vector3(p.x, surfAt(p.x, p.z), p.z); rallyPlacing = null; marker(p, '#7cdc5a'); uiSfx('move'); renderCmd(true); updateCmd();
+}
 function tap(cx, cy, mouse, shift = false) {
   if (pionMode) return pionTap(cx, cy, shift);
   if (bombPlacing) return bombAt(cx, cy);
+  if (rallyPlacing) return rallyAt(cx, cy);
   const grp = pickGroup(cx, cy); if (grp) return selectGroup(grp, false);
   const u = pickUnit(cx, cy);
   if (placing) return placeAt(cx, cy);
-  if (rallyPlacing) {
-    const p = groundHit(cx, cy); if (!p) return;
-    const b = rallyPlacing; if (!b.alive) { rallyPlacing = null; renderCmd(true); return; }
-    b.rally = new THREE.Vector3(p.x, surfAt(p.x, p.z), p.z); rallyPlacing = null; marker(p, '#7cdc5a'); uiSfx('move'); renderCmd(true); updateCmd(); return;
-  }
   if (u && u.team === 'blue' && u.type === 'transport' && [...selected].some(s => s !== u && canBoard(s))) return order(cx, cy);
   if (u && u.team === 'blue') { clearSel(); setSelected(u, true); uiSfx(u.def.building ? 'building' : 'select'); return updateUi(); }
   const own = [...selected].some(s => s.team === 'blue' && !s.def.building);
@@ -2934,6 +2936,7 @@ function handleTap(x, y, mouse, shift) {
   if (!$('build').hidden) toggleBuild(false); // Tippen ins Spielfeld schließt das Baumenü
   const now = performance.now();
   if (mouse) {
+    if (rallyPlacing && !placing) return rallyAt(x, y);
     const grp = pickGroup(x, y); if (grp) { lastClick = null; return selectGroup(grp, shift); }
     const u = pickUnit(x, y);
     if (placing) return placeAt(x, y);
