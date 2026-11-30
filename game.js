@@ -589,7 +589,7 @@ const MODELS = {
     const tur = new THREE.Group(); tur.position.y = 0.52; g.add(tur); part(tur, B(0.62, 0.22, 0.62), TEAM[t].dark, 0, 0.11); part(tur, barrel(0.95, 0.06), '#2d2f33', 0, 0.16, 0.2); part(tur, B(0.2, 0.14, 0.12), '#3a3d42', 0, 0.16, 0.2); return { g, tur }; },
   flak(t) { const g = new THREE.Group(); part(g, B(1.4, 0.16, 1.4), '#8f8676', 0, 0.08); for (const [x, z] of [[-0.62, 0], [0.62, 0], [0, -0.62], [0, 0.62]]) part(g, B(x ? 0.16 : 1.4, 0.24, z ? 0.16 : 1.4), '#b8a77e', x, 0.28, z);
     const tur = new THREE.Group(); tur.position.y = 0.2; g.add(tur); part(tur, B(0.5, 0.2, 0.5), TEAM[t].main, 0, 0.1); for (const s of [-1, 1]) { const b = part(tur, barrel(0.7, 0.035), '#3a3d42', s * 0.12, 0.25, 0.08); b.rotation.x = -0.85; } return { g, tur }; },
-  hq(t) { const g = new THREE.Group(); part(g, B(1.8, 0.8, 1.8), '#d2cab6', 0, 0.4); part(g, B(2.0, 0.12, 2.0), TEAM[t].dark, 0, 0.86); part(g, B(0.05, 1.0, 0.05), '#3a3d42', 0.7, 1.4, 0.7); part(g, B(0.4, 0.25, 0.03), TEAM[t].main, 0.5, 1.75, 0.7); return { g }; }
+  hq(t) { const g = new THREE.Group(); part(g, B(1.8, 0.8, 1.8), '#d2cab6', 0, 0.4); part(g, B(2.0, 0.12, 2.0), TEAM[t].dark, 0, 0.86); part(g, B(0.05, 1.0, 0.05), '#3a3d42', 0.7, 1.4, 0.7); part(g, B(0.4, 0.25, 0.03), TEAM[t].main, 0.5, 1.75, 0.7); const tur = new THREE.Group(); tur.position.set(-0.45, 0.92, -0.45); g.add(tur); part(tur, B(0.6, 0.26, 0.6), TEAM[t].dark, 0, 0.13); part(tur, barrel(1.05, 0.07), '#2d2f33', 0, 0.17, 0.22); return { g, tur }; }
 };
 // Was wo entsteht
 // Transportschiff: begrenzter Laderaum
@@ -2346,7 +2346,7 @@ function sfxShot(u) {
   if (!audio.ctx || !audio.on) return; const sp0 = spatial(u.pos); if (!sp0) return;
   const v = sp0.vol, sp = sp0, j = () => Math.random() * 0.012;
   switch (u.type) {
-    case 'tank': case 'cannon': if (!canPlay(u.type, 0.06)) return; // Kanone: Knall, Druckwelle, tiefer Wumms, Nachgrollen
+    case 'tank': case 'cannon': case 'hq': if (!canPlay(u.type, 0.06)) return; // Kanone: Knall, Druckwelle, tiefer Wumms, Nachgrollen
       crack(sp, 0.45 * v); noiseBurst(sp, 0.6 * v, 'lowpass', 3200, 180, 0.55); thump(sp, 0.85 * v, 88, 30, 0.4); noiseBurst(sp, 0.14 * v, 'lowpass', 420, 70, 1.3, 0.05); break;
     case 'soldier': if (!canPlay('soldier', 0.05)) return; // Gewehre des Trupps, leicht versetzt
       for (const dl of [0, 0.07 + Math.random() * 0.05, 0.17 + Math.random() * 0.08]) { crack(sp, 0.2 * v, dl); noiseBurst(sp, 0.16 * v, 'bandpass', 2000, 650, 0.09, dl, 1.2); thump(sp, 0.12 * v, 180, 70, 0.05, 'sine', dl); } break;
