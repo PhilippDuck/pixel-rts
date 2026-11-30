@@ -1872,9 +1872,21 @@ function createController(player, memory, roster) {
   applyChar(); Object.assign(state, { nextWave: AI.firstWave, nextScout: 35 / Math.max(0.5, AI.scout / AI_LEVELS[player.level].scout), decisionT: AI.firstWave });
   const orders = { ops: [], scout: null, opId: 0 };
   const home = sites()[player.site];
-  // Landweg zum Gegner: nach jeder Geländeänderung (Kanal, Brücke) neu geprüft, nicht nur zu Spielbeginn
-  let glVer = -1, glVal = true;
-  const GL = () => { const h = compOf(tileAt(...home)); if (glVer !== landVer) { glVer = landVer; glVal = roster.some(p => p.side !== player.side && h >= 0 && compOf(tileAt(...sites()[p.site])) === h); } return glVal; };
+  // Landweg zum Gegner nach eigenem Wissen: Karte wie zu Spielbeginn (Küstenlinie kennt jeder), Änderungen wie Kanäle oder Brücken
+  // nur dort, wo die KI schon aufgeklärt hat. Ziel: gesehene gegnerische HQs, sonst noch nicht erkundete Startplätze.
+  // Neu berechnet bei Geländeänderung und alle 8 s (Aufklärung wächst).
+  const baseTH = TH.slice(), baseWALL = WALL.slice(); let glVer = -1, glAt = -99, glVal = true;
+  const known = k => { const x = tc(k % N), z = tc((k / N) | 0), c = icell(x, z); return c >= 0 && memory.exploredAt[c] >= 0; };
+  const GL = () => {
+    if (glVer === landVer && simTime - glAt < 8) return glVal; glVer = landVer; glAt = simTime;
+    const hqs = [...memory.seen.values()].filter(m => m.type === 'hq' && !allied(m.team, id)).map(m => [m.x, m.z]);
+    let tg = hqs.length ? hqs : guesses.filter(([x, z]) => { const c = icell(x, z); return c >= 0 && memory.exploredAt[c] < 0; }); if (!tg.length) tg = guesses;
+    const goal = new Set(tg.map(([x, z]) => tileAt(x, z)).filter(k => k >= 0)), start = tileAt(...home);
+    const seen = new Uint8Array(N * N), q = [start]; seen[start] = 1; glVal = false;
+    for (let h = 0; h < q.length && !glVal; h++) { const k = q[h]; if (goal.has(k)) { glVal = true; break; } const i = k % N, j = (k / N) | 0;
+      for (const [di, dj] of N4) { const x = i + di, y = j + dj; if (!inMap(x, y)) continue; const n = y * N + x; if (seen[n]) continue;
+        if (known(n) ? walkable(k, n) : baseTH[n] > 0 && !baseWALL[n] && Math.abs(baseTH[k] - baseTH[n]) <= 0.5) { seen[n] = 1; q.push(n); } } }
+    return glVal; };
   const guesses = sites().filter((p, i) => !roster.some(other => other.side === player.side && other.site === i));
   const icell = (x, z) => { const i = Math.floor((x + HALF) / IC), j = Math.floor((z + HALF) / IC); return i >= 0 && j >= 0 && i < memory.RC && j < memory.RC ? j * memory.RC + i : -1; };
   const icenter = c => [(c % memory.RC + 0.5) * IC - HALF, (((c / memory.RC) | 0) + 0.5) * IC - HALF];
@@ -2003,7 +2015,7 @@ function createController(player, memory, roster) {
       op.units = op.units.filter(u => u.alive); const ground = op.units.filter(u => u.def.dom === 'ground'), air = op.units.filter(u => u.def.dom === 'air');
       if (!op.units.length) { noteFail(op); op.done = true; continue; }
       // Rückzug, wenn die Welle zu stark geschwächt ist
-      const cutOff = op.dom === 'ground' && op.phase === 'go' && !op.transports.length && op.lv !== landVer && ((op.lv = landVer), (() => { const l = op.units.find(u => u.alive && u.def.dom === 'ground' && u.state !== 'cargo'); return !!l && compOf(tileAt(l.pos.x, l.pos.z)) !== compOf(tileAt(op.target.x, op.target.z)); })()); // Kanal oder zerstörte Brücke kappt den Landweg
+      const cutOff = op.dom === 'ground' && op.phase === 'go' && !op.transports.length && simTime - (op.lcT ?? -99) > 10 && ((op.lcT = simTime), (() => { const l = op.units.find(u => u.alive && u.def.dom === 'ground' && u.state !== 'cargo'); return !!l && !GL(); })()); // Kanal oder zerstörte Brücke kappt den Landweg (nach Wissen der KI)
       const stale = cutOff || op.phase === 'go' && op.dom !== 'air' && simTime - (op.lastProg ?? op.born) > 260; // kein Fortschritt: abbrechen und daraus lernen
       if (op.phase !== 'gather' && op.phase !== 'retreat' && (stale || (AI.retreat > 0 && forcePower(op.units) < op.start * AI.retreat))) {
         noteFail(op); op.phase = 'retreat'; op.t0 = simTime; for (const u of op.units) if (u.bomb) u.bomb = null;
