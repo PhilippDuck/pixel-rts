@@ -39,7 +39,23 @@ const inMap = (i, j) => i >= X0 && j >= Z0 && i < X1 && j < Z1;
 const tc = i => i - HALF + 0.5, ti = x => Math.floor(x + HALF);
 const tileAt = (x, z) => { const i = ti(x), j = ti(z); return inMap(i, j) ? j * N + i : -1; };
 const hAt = (x, z) => { const k = tileAt(x, z); return k < 0 ? -1 : TH[k]; };
-const surfAt = (x, z) => Math.max(0, hAt(x, z));
+// Geländehöhe mit Rampen: jede Kachelecke hat die gemittelte Höhe der angrenzenden festen Kacheln (Felswände bleiben Klippen)
+let VH = null;
+function buildVH() {
+  VH = new Float32Array((N + 1) * (N + 1));
+  for (let b = 0; b <= N; b++) for (let a = 0; a <= N; a++) {
+    let sum = 0, cnt = 0;
+    for (let dj = -1; dj <= 0; dj++) for (let di = -1; di <= 0; di++) { const i = a + di, j = b + dj; if (!inMap(i, j)) continue; const k = j * N + i; if (TH[k] > 0 && !WALL[k]) { sum += TH[k]; cnt++; } }
+    VH[b * (N + 1) + a] = cnt ? sum / cnt : 0;
+  }
+}
+const cornerH = (i, j) => { const w = N + 1; return [VH[j * w + i], VH[j * w + i + 1], VH[(j + 1) * w + i + 1], VH[(j + 1) * w + i]]; }; // c00, c10, c11, c01
+const tileTop = (i, j) => Math.max(...cornerH(i, j));
+const surfAt = (x, z) => {
+  const k = tileAt(x, z); if (k < 0 || TH[k] <= 0) return 0; if (WALL[k] || !VH) return TH[k];
+  const i = k % N, j = (k / N) | 0, u = Math.min(1, Math.max(0, x - (i - HALF))), v = Math.min(1, Math.max(0, z - (j - HALF))), [c00, c10, c11, c01] = cornerH(i, j);
+  return u >= v ? c00 + u * (c10 - c00) + v * (c11 - c10) : c00 + u * (c11 - c01) + v * (c01 - c00);
+};
 const { tileOk, stepOk, findPath, goalTiles } = createPathfindingSystem({
   getMap: () => ({ N, TH, WD, WALL, BLOCK, FOREST }), inMap, tileAt, tc, ti,
   getUnits: () => units, Vector2: THREE.Vector2
@@ -381,6 +397,7 @@ function generateMap(startCount = 0, previewOnly = false) {
       const spot = [x, z, -1]; oilSpots.push(spot); usedWells.push(spot);
     }
   }
+  buildVH();
   mapInfo = { blue: all[0], red: sites.red[0] || all[0], sites, type, groundLink: allLinked, allLinked, startCount, oilSpots };
 }
 
@@ -412,22 +429,39 @@ const sparkLife = Array.from({ length: 60 }, () => ({ x: 0, z: 0, t: rnd() * 3 }
 function buildWorld() {
   worldGroup.traverse(o => { if (o.isMesh) { if (!SHARED.has(o.geometry)) o.geometry.dispose(); o.material.dispose(); if (o.isInstancedMesh) o.dispose(); } });
   worldGroup.clear();
-  let landN = 0, waterN = 0; for (let k = 0; k < N * N; k++) if (TH[k] !== VOID) TH[k] > 0 ? landN++ : waterN++;
+  let landN = 0, waterN = 0; for (let k = 0; k < N * N; k++) if (TH[k] !== VOID) { if (TH[k] > 0) { if (WALL[k]) landN++; } else waterN++; }
   const land = new THREE.InstancedMesh(colGeo, toon('#ffffff'), Math.max(1, landN)); land.castShadow = land.receiveShadow = true;
   const sea = new THREE.InstancedMesh(tileGeo, toon('#ffffff'), Math.max(1, waterN)); sea.receiveShadow = true;
   const treeSpots = [], allSites = [...mapInfo.sites.blue, ...mapInfo.sites.red];
+  const pos = [], col = [], tint = new THREE.Color();
+  const tri = (p, q, r, cc) => { pos.push(...p, ...q, ...r); for (let n = 0; n < 3; n++) col.push(cc.r, cc.g, cc.b); };
   for (let j = Z0, li = 0, wi = 0; j < Z1; j++) for (let i = X0; i < X1; i++) {
     const k = j * N + i, h = TH[k], x = tc(i), z = tc(j);
     if (h > 0) {
-      m4.makeScale(1, h + 2.5, 1); m4.setPosition(x, h, z); land.setMatrixAt(li, m4);
-      if (WALL[k]) c.set(hash(i, j) > 0.5 ? '#857a70' : '#776d64'); else if (h <= 0.5) c.set('#ead59c'); else if (h < 3) c.set(vnoise(i * 0.3, j * 0.3) > 0.5 ? '#7cc04f' : '#6aae44'); else if (h < 3.75) c.set('#8c8378'); else c.set('#eef2f5');
-      c.offsetHSL(0, 0, (hash(i, j + 99) - 0.5) * 0.04); land.setColorAt(li++, c);
-      if (FOREST[k]) { treeSpots.push([x - 0.22 + (hash(i, j) - 0.5) * 0.2, h, z - 0.18 + (hash(j, i) - 0.5) * 0.2]); treeSpots.push([x + 0.22 + (hash(i + 7, j) - 0.5) * 0.2, h, z + 0.2 + (hash(j, i + 7) - 0.5) * 0.2]); }
+      if (WALL[k]) {
+        m4.makeScale(1, h + 2.5, 1); m4.setPosition(x, h, z); land.setMatrixAt(li, m4);
+        c.set(hash(i, j) > 0.5 ? '#857a70' : '#776d64'); c.offsetHSL(0, 0, (hash(i, j + 99) - 0.5) * 0.04); land.setColorAt(li++, c);
+        continue;
+      }
+      if (h <= 0.5) c.set('#ead59c'); else if (h < 3) c.set(vnoise(i * 0.3, j * 0.3) > 0.5 ? '#7cc04f' : '#6aae44'); else if (h < 3.75) c.set('#8c8378'); else c.set('#eef2f5');
+      c.offsetHSL(0, 0, (hash(i, j + 99) - 0.5) * 0.04);
+      // Oberfläche als zwei Dreiecke mit den Eckhöhen
+      const [c00, c10, c11, c01] = cornerH(i, j), x0 = x - 0.5, x1 = x + 0.5, z0 = z - 0.5, z1 = z + 0.5;
+      const P00 = [x0, c00, z0], P10 = [x1, c10, z0], P11 = [x1, c11, z1], P01 = [x0, c01, z1];
+      tri(P00, P11, P10, c); tri(P00, P01, P11, c);
+      // Seitenwände zum Wasser bzw. Kartenrand, damit unter der Küste kein Loch bleibt
+      tint.copy(c).multiplyScalar(0.72);
+      const open = (a, b) => !inMap(a, b) || TH[b * N + a] <= 0;
+      const side = (A, B) => { const lo = -0.5; tri(A, [A[0], lo, A[2]], B, tint); tri(B, [A[0], lo, A[2]], [B[0], lo, B[2]], tint); };
+      if (open(i, j - 1)) side(P00, P10); if (open(i + 1, j)) side(P10, P11); if (open(i, j + 1)) side(P11, P01); if (open(i - 1, j)) side(P01, P00);
+      if (FOREST[k]) for (const [dx, dz] of [[-0.22 + (hash(i, j) - 0.5) * 0.2, -0.18 + (hash(j, i) - 0.5) * 0.2], [0.22 + (hash(i + 7, j) - 0.5) * 0.2, 0.2 + (hash(j, i + 7) - 0.5) * 0.2]]) treeSpots.push([x + dx, surfAt(x + dx, z + dz), z + dz]);
     } else {
       m4.makeTranslation(x, 0, z); sea.setMatrixAt(wi, m4);
       c.set(WD[k] === 1 ? '#78c8ef' : WD[k] === 2 ? '#58b0e3' : '#3b8fd1'); sea.setColorAt(wi++, c);
     }
   }
+  const terrain = new THREE.BufferGeometry(); terrain.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); terrain.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); terrain.computeVertexNormals();
+  const ground = new THREE.Mesh(terrain, toon('#ffffff', { vertexColors: true, flatShading: true, side: THREE.DoubleSide })); ground.castShadow = ground.receiveShadow = true; worldGroup.add(ground);
   if (land.instanceColor) land.instanceColor.needsUpdate = true; if (sea.instanceColor) sea.instanceColor.needsUpdate = true;
   if (!landN) land.count = 0; if (!waterN) sea.count = 0;
   worldGroup.add(land, sea);
@@ -893,7 +927,7 @@ function refreshPlaceTiles() {
     const ci = ti(a.pos.x), cj = ti(a.pos.z);
     for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) {
       const i = ci + di, j = cj + dj; if (!inMap(i, j)) continue; const k = j * N + i; if (seen.has(k)) continue; seen.add(k);
-      if (!canPlace('blue', placing, tc(i), tc(j))) list.push([tc(i), TH[k], tc(j)]);
+      if (!canPlace('blue', placing, tc(i), tc(j))) list.push([tc(i), tileTop(i, j), tc(j)]);
     }
   }
   placeMesh = new THREE.InstancedMesh(placeGeo, placeMat, Math.max(1, list.length)); placeMesh.layers.set(1); placeMesh.renderOrder = 3;
@@ -1513,7 +1547,7 @@ function groundHit(cx, cy) {
   const o = post.uniforms.uOffset.value; ndc.set((cx / params.px + o.x) / tW * 2 - 1, ((innerHeight - cy) / params.px + o.y) / tH * 2 - 1); ray.setFromCamera(ndc, cam);
   // Strahl durch die Kacheln laufen lassen: erste Kachel, deren Oberkante getroffen wird
   const p = new THREE.Vector3();
-  for (let h = 4; h >= 0; h -= 0.5) { groundPlane.set(THREE.Object3D.DEFAULT_UP, -h); if (ray.ray.intersectPlane(groundPlane, p) && surfAt(p.x, p.z) >= h) return p; }
+  for (let h = 4.5; h >= 0; h -= 0.25) { groundPlane.set(THREE.Object3D.DEFAULT_UP, -h); if (ray.ray.intersectPlane(groundPlane, p) && surfAt(p.x, p.z) >= h) return p; }
   groundPlane.set(THREE.Object3D.DEFAULT_UP, 0); return ray.ray.intersectPlane(groundPlane, p);
 }
 

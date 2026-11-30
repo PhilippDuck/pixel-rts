@@ -61,7 +61,7 @@ Abschnitte sind mit `// ---------- Name ----------` markiert und stehen in diese
    - Inselkarten: `buildIslands` rastert pro Spieler eine Heimatinsel (gleiche Fläche, eigene Form über `islandField`) und viele neutrale Inseln unterschiedlicher Größe (mehr als Spieler, mit Öl); Abstand `GAP`
    - Gebirge: `buildRanges` zieht einen Hauptzug mit Verzweigungen (verrauschter Weg, Pässe, auslaufende Enden), bindet abgeschnittene Landstücke über Pässe an und legt Vorberge an
    - Kontinente: Landengen (`necks`) mit Rauschversatz, als Reserve `carveLink` (verrauschter Dijkstra mit `Float64Array`, nie `Float32Array` wegen Endlosschleife)
-2. **Szene:** Voxel-Gelände, Bäume, schwebender Inselsockel
+2. **Szene:** Gelände als Dreiecksfläche mit Rampen (Eckhöhen `VH`, `buildVH`, `surfAt` interpoliert; Felswände bleiben Klippen-Säulen), Bäume, schwebender Inselsockel
 3. **Wegfindung** in `pathfinding.js`:
    - A* in `findPath(u, gx, gz, sx, sz, cost)`; das optionale `cost`-Array liefert Zusatzkosten je Kachel
    - Begehbarkeit prüfen `tileOk` und `stepOk`; `goalTiles` verteilt Gruppen auf Zielkacheln
