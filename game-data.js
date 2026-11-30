@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '113';
+export const VERSION = '114';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10 };
 
 export const AI_LEVELS = {
@@ -30,7 +30,7 @@ export const TYPES = {
   cruiser: { name: 'Kreuzer', info: 'schwere Schiffsgeschütze (Reichweite 15, Splitterschaden) plus Artilleriegeschütz mit sehr großer Reichweite: Bombardierungsziel auf erkundeter Karte markieren, feuert nicht auf nahe Ziele, Splitter treffen auch eigene Einheiten. Langsam und teuer, ohne Flugabwehr', cost: 320, bt: 30, dom: 'sea', hp: 420, speed: 0.95, range: 15, dmg: 55, cd: 3.4, shell: { range: 27, minRange: 9, dmg: 240, cd: 9 }, hits: ['ground', 'sea'], r: 1.9, top: 1.0, icon: ['  ###  ', '#######', '#######', ' ##### '] },
   salvage: { name: 'Bergungsschiff', pion: true, info: 'unbewaffnet: räumt Schiffswracks in Küstennähe (Öl zurück), legt Seeminen und räumt gegnerische, repariert Schiffe und Gebäude in der Nähe', cost: 150, bt: 16, dom: 'sea', hp: 220, speed: 1.2, range: 0, dmg: 0, cd: 1, hits: [], r: 1.3, top: 0.9, icon: ['  ##   ', '#######', ' ##### '] },
   plane: { name: 'Jet', info: 'stark gegen Panzer und Schiffe, schwach gegen Flak-Panzer; Tank für etwa 60 s Flug, tankt im Hangar', fuel: 60, cost: 120, bt: 12, dom: 'air', hp: 120, speed: 4.2, range: 6, dmg: 15, cd: 1.0, hits: ['ground', 'sea'], r: 0.6, top: 0.3, icon: ['  #  ', ' ### ', '#####', '  #  '] },
-  hq: { name: 'Hauptquartier', info: 'bildet Infanterie aus, baut Gebäude; schwere Verteidigungskanone und starke Flak, beide mit großer Reichweite', aux: { key: 'hqflak', range: 11, dmg: 30, cd: 1.0, hits: ['air'] }, cost: 0, bt: 1, building: true, dom: 'ground', hp: 600, speed: 0, range: 11, dmg: 70, cd: 3.4, hits: ['ground', 'sea'], r: 1.4, top: 2, icon: ['#######', '#     #', '# ### #', '# ### #', '# ### #', '#     #', '#######'] },
+  hq: { name: 'Hauptquartier', info: 'bildet Infanterie aus, baut Gebäude; schwere Verteidigungskanone und starke Flak, beide mit großer Reichweite', aux: { key: 'hqflak', range: 9, dmg: 24, cd: 1.0, hits: ['air'] }, cost: 0, bt: 1, building: true, dom: 'ground', hp: 600, speed: 0, range: 9, dmg: 50, cd: 3.4, hits: ['ground', 'sea'], r: 1.4, top: 2, icon: ['#######', '#     #', '# ### #', '# ### #', '# ### #', '#     #', '#######'] },
   factory: { name: 'Panzerfabrik', info: 'baut Panzer, Flak-Panzer, Artillerie und Pioniere', cost: 200, bt: 20, building: true, dom: 'ground', hp: 450, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.3, top: 1.4, icon: ['#######', '## # ##', '#######', '#######'] },
   outpost: { name: 'Außenposten', info: 'erweitert den Baubereich, bildet Infanterie aus; an fremden Küsten in Reichweite eines eigenen Transportschiffs baubar', cost: 150, bt: 15, building: true, dom: 'ground', hp: 300, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.0, top: 1.6, icon: ['  #  ', ' ### ', '#####', '#####'] },
   bunker: { name: 'Bunker', info: 'MG-Stellung, nur im Baubereich; stark gegen Infanterie. Ausbau zur Kanonen- oder Flak-Stellung möglich', cost: 150, bt: 15, building: true, dom: 'ground', hp: 500, speed: 0, range: 7, dmg: 14, cd: 1.0, hits: ['ground'], r: 0.75, top: 0.7, icon: [' ### ', '#####', '#####'] },
@@ -69,9 +69,9 @@ export const MULT = {
   bunker: { soldier: 1.8, aa: 1.2, tank: 0.45, destroyer: 0.4, carrier: 0.4 },
   cannon: { tank: 1.8, soldier: 0.7, aa: 1.4, destroyer: 1.2, carrier: 1.2, transport: 1.4 },
   arty: { soldier: 1.7, tank: 1.1, aa: 1.3, destroyer: 0.9, carrier: 0.9, transport: 1.2, hq: 1.0, factory: 1.3, yard: 1.3, airfield: 1.3, bunker: 1.0, cannon: 1.0, flak: 1.2, outpost: 1.3 },
-  hq: { tank: 1.5, soldier: 1.4, aa: 1.4, destroyer: 1.3, carrier: 1.3, transport: 1.5 },
+  hq: { tank: 1.25, soldier: 1.2, aa: 1.2, destroyer: 1.1, carrier: 1.1, transport: 1.25 },
   flak: { plane: 2.2 },
-  hqflak: { plane: 2.4 },
+  hqflak: { plane: 2.0 },
   dflak: { plane: 2.0 },
   speedboat: { soldier: 1.8, transport: 1.5, tank: 0.5, aa: 0.6, destroyer: 0.4, carrier: 0.4, speedboat: 1, cruiser: 0.3, hq: 0.4, factory: 0.4, yard: 0.4, airfield: 0.4, bunker: 0.3, flak: 0.4, outpost: 0.5 },
   cruiser: { soldier: 1.5, tank: 1.2, aa: 1.3, destroyer: 1.1, carrier: 1.1, transport: 1.2, speedboat: 1.4, cruiser: 1, hq: 1.2, factory: 1.3, yard: 1.3, airfield: 1.3, bunker: 1.2, cannon: 1.1, flak: 1.3, outpost: 1.3 }

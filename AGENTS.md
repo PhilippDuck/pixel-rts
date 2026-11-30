@@ -151,3 +151,4 @@ Bisher wird headless getestet: Chrome mit Playwright und einem Three.js-Mock.
 - UI am Handy (390×780) und am Desktop (1280×800)
 
 Visuelle Feinheiten wie Shader, Pixel-Look und Klang lassen sich nur im echten Browser beurteilen.
+- v114: HQ abgeschwächt: Kanone Reichweite 9 (vorher 11), Schaden 50 (70), Multiplikatoren gegen Fahrzeuge/Schiffe/Infanterie um ca. 0,2 gesenkt; HQ-Flak Reichweite 9, Schaden 24 (30), gegen Jets ×2,0 (2,4).
