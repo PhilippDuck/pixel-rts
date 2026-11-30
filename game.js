@@ -582,6 +582,7 @@ const MODELS = {
   destroyer(t) { const g = new THREE.Group(); part(g, B(0.7, 0.32, 2.6), '#8c97a3', 0, 0.1); part(g, bow(0.7, 0.32, 0.8), '#8c97a3', 0, 0.1, 1.7); part(g, B(0.3, 0.02, 1.4), TEAM[t].main, 0, 0.27, -0.3); part(g, B(0.42, 0.32, 0.6), '#b9c2cc', 0, 0.42, -0.2);
     const tur = new THREE.Group(); tur.position.set(0, 0.27, 0.8); g.add(tur); part(tur, B(0.24, 0.12, 0.28), '#6d7782', 0, 0.06); part(tur, barrel(0.45, 0.035), '#3a3d42', 0, 0.07, 0.1);
     const tur2 = new THREE.Group(); tur2.position.set(0, 0.27, -0.95); g.add(tur2); part(tur2, B(0.22, 0.08, 0.22), '#6d7782', 0, 0.04); part(tur2, B(0.14, 0.1, 0.14), TEAM[t].main, 0, 0.13); for (const x of [-0.045, 0.045]) part(tur2, barrel(0.3, 0.02), '#3a3d42', x, 0.14, 0.05); return { g, tur, tur2 }; },
+  sub(t) { const g = new THREE.Group(); part(g, B(0.5, 0.26, 2.0), '#59636e', 0, 0.02); part(g, bow(0.5, 0.26, 0.6), '#59636e', 0, 0.02, 1.25); part(g, B(0.3, 0.02, 1.3), TEAM[t].main, 0, 0.16, -0.1); part(g, B(0.24, 0.26, 0.4), '#6c7783', 0, 0.28, 0.1); part(g, B(0.04, 0.2, 0.04), '#2d2f33', 0, 0.46, 0.18); return { g }; },
   speedboat(t) { const g = new THREE.Group(); part(g, B(0.5, 0.2, 1.4), '#8c97a3', 0, 0.08); part(g, bow(0.5, 0.2, 0.55), '#8c97a3', 0, 0.08, 0.95); part(g, B(0.36, 0.02, 0.9), TEAM[t].main, 0, 0.19, -0.1); part(g, B(0.28, 0.2, 0.32), '#b9c2cc', 0, 0.3, -0.35); part(g, B(0.3, 0.04, 0.12), '#9fd3ff', 0, 0.34, -0.2);
     const tur = new THREE.Group(); tur.position.set(0, 0.19, 0.3); g.add(tur); part(tur, B(0.14, 0.1, 0.14), '#6d7782', 0, 0.05); part(tur, barrel(0.26, 0.022), '#3a3d42', 0, 0.07, 0.05); return { g, tur }; },
   cruiser(t) { const g = new THREE.Group(); part(g, B(1.0, 0.4, 4.0), '#8c97a3', 0, 0.12); part(g, bow(1.0, 0.4, 1.1), '#8c97a3', 0, 0.12, 2.5); part(g, B(0.6, 0.02, 2.6), TEAM[t].main, 0, 0.33, -0.2);
@@ -898,10 +899,11 @@ function hitChance(u, t, key = u.type, range = u.def.range) {
 function fire(u, t, w = null) {
   const key = w ? w.key : u.type, base = w ? w.dmg : u.def.dmg;
   if (allied(u.team, 'blue') || u.visNow || demo) sfxShot(w ? { type: key, pos: u.pos } : u); u.firedAt = performance.now(); u.shotT = simTime;
-  const sp = SHOT[key] || SHOT.tank, from = u.pos.clone().setY(u.pos.y + 0.35), dist = hd(u, t), vis = allied(u.team, 'blue') || visibleAt(from);
-  const hit = demo || rnd() < hitChance(u, t, key, w ? w.range : u.def.range); // Schaden ausgleichen: im Schnitt so viel wie vorher
+  const torp = key === 'sub', sp = SHOT[key] || SHOT.tank, from = u.pos.clone().setY(u.pos.y + (torp ? 0.08 : 0.35)), dist = hd(u, t), vis = allied(u.team, 'blue') || visibleAt(from);
+  const hit = demo || rnd() < (torp ? (t.moving ? 0.5 : 0.95) : hitChance(u, t, key, w ? w.range : u.def.range)); // Torpedo: stehende Ziele fast sicher
+  if (torp) u.spotUntil = simTime + 7; // der Schuss verrät das U-Boot kurz // Schaden ausgleichen: im Schnitt so viel wie vorher
   const per = base / Math.max(0.45, (ACC[key] ?? 0.8) - 0.12) * DMG_SCALE; // Grundschaden je Treffer (für Splitter)
-  const dmg = hit ? base / Math.max(0.45, (ACC[key] ?? 0.8) - 0.12) * (MULT[key]?.[t.type] ?? 1) * DMG_SCALE * [0.9, 1, 1.1][heightEdge(u, t) + 1] : 0;
+  const dmg = torp ? (hit ? t.def.hp * (t.def.hp >= 400 ? 0.55 : 1.3) : 0) : hit ? base / Math.max(0.45, (ACC[key] ?? 0.8) - 0.12) * (MULT[key]?.[t.type] ?? 1) * DMG_SCALE * [0.9, 1, 1.1][heightEdge(u, t) + 1] : 0;
   const dx = t.pos.x - u.pos.x, dz = t.pos.z - u.pos.z, l = Math.hypot(dx, dz) || 1, dir = new THREE.Vector3(dx / l, 0, dz / l);
   for (let n = 0; n < sp.count; n++) {
     const m = new THREE.Mesh(shotGeo(key in SHOT ? key : 'tank'), shotMat(sp.color)); m.position.copy(from); m.visible = false; scene.add(m);
@@ -971,7 +973,7 @@ function updateUnits(dt, time, realDt) {
     if (!tgt && d.range > 0) { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f), sc = dd - (f.def.arty ? 4 : 0); if (dd <= effRange(u, f) && sc < bd) { bd = sc; tgt = f; } } }
     if (u.attack && stowed(u.attack)) u.attack = null;
     if (d.shell) { u.cdB = (u.cdB ?? 0) - dt; artyStep(u, foes, d.shell); }
-    if (d.arty) artyStep(u, foes); else if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo && !u.off) fire(u, tgt);
+    if (d.arty) artyStep(u, foes); else if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo && !u.off && !(u.type === 'sub' && u.sup < SUPPLY.sub.shot)) fire(u, tgt);
     if (d.aux && u.built >= 1 && !u.off && (u.cd2 = (u.cd2 ?? 0) - dt) <= 0) { // Zweitwaffe (Flak am Hauptquartier)
       let best = null, bd = d.aux.range + 1e-3; for (const f of foes) if (f.alive && !stowed(f) && d.aux.hits.includes(f.def.dom) && seenBy(u, f)) { const dd = hd(u, f); if (dd < bd) { bd = dd; best = f; } }
       u.auxTgt = best; if (best) fire(u, best, d.aux); }
@@ -1858,6 +1860,12 @@ function teamEyes(side) {
   for (const d of derricks) if (d.owner && players[d.owner].side === side) eyes.push({ pos: d.pos, range: 5 });
   return eyes;
 }
+// U-Boote sind getaucht kaum zu sehen; Zerstörer (Sonar, 7 Felder), Jets im Flug (6) und Schnellboote (4) decken sie auf, nach einem Torpedoschuss ist es kurz sichtbar
+function stealthLimit(f, side) {
+  if (f.type !== 'sub') return Infinity; if (f.spotUntil > simTime) return Infinity;
+  for (const e of units) if (e.alive && players[e.team].side === side && ((e.type === 'destroyer' && hd(e, f) < 7) || (e.type === 'plane' && e.state === 'fly' && hd(e, f) < 6) || (e.type === 'speedboat' && hd(e, f) < 4))) { f.spotUntil = simTime + 8; return Infinity; }
+  return 2.5;
+}
 function senseTeam(side, memory, eyes = teamEyes(side)) {
   const width = memory.RC;
   memory.visible.clear();
@@ -1868,7 +1876,7 @@ function senseTeam(side, memory, eyes = teamEyes(side)) {
     for (let z = Math.max(0, cz-r); z < Math.min(width, cz+r+1); z++) for (let x = Math.max(0, cx-r); x < Math.min(width, cx+r+1); x++)
       if (Math.hypot((x+0.5)*IC-HALF-e.pos.x, (z+0.5)*IC-HALF-e.pos.z) <= e.range) memory.exploredAt[z*width+x] = simTime;
   }
-  for (const f of units) if (players[f.team].side !== side && f.alive && !stowed(f) && sees(f.pos, inCover(f) ? COVER_SIGHT : Infinity)) {
+  for (const f of units) if (players[f.team].side !== side && f.alive && !stowed(f) && sees(f.pos, inCover(f) ? COVER_SIGHT : stealthLimit(f, side))) {
     memory.visible.add(f); memory.seen.set(f, { x: f.pos.x, z: f.pos.z, type: f.type, team: f.team, t: simTime, building: !!f.def.building });
   }
   for (const [f, m] of memory.seen) if (!memory.visible.has(f) && sees(m, m.type === 'soldier' && FOREST[tileAt(m.x,m.z)] ? COVER_SIGHT : Infinity)) memory.seen.delete(f);
@@ -2276,12 +2284,12 @@ function createController(player, memory, roster) {
     if (yard && yard.built >= 1 && !yard.queue.length) {
       const nTr = mine.filter(u => u.type === 'transport' && u.alive).length;
       const nDes = mine.filter(u => u.type === 'destroyer' && u.alive).length;
-      const nSalv = mine.filter(u => u.type === 'salvage' && u.alive).length, nCru = mine.filter(u => u.type === 'cruiser' && u.alive).length;
+      const nSub = mine.filter(u => u.type === 'sub' && u.alive).length, nSalv = mine.filter(u => u.type === 'salvage' && u.alive).length, nCru = mine.filter(u => u.type === 'cruiser' && u.alive).length;
       const wantSalv = nSalv === 0 && nDes >= 2 && wrecks.some(w => w.kind === 'ship' && clearable(w) && Math.hypot(w.pos.x - hq.pos.x, w.pos.z - hq.pos.z) < 45), wantCru = AI.naval > 0 && nDes >= 3 && nCru < 1 + (nf >= 2 ? 1 : 0) && canKeep(id, 'cruiser');
       const freeRig = derricks.some(d => d.water && memory.towers.has(d) && !allied(id, memory.towers.get(d)));
       const wantDes = 2 + Math.round(3 * AI.naval) + Math.ceil(navFoe) + (navAlarm ? 2 : 0) + (nf >= 2 ? 2 : 0);
       // Feindliche Flotte oder Beschuss vom Meer: zuerst eigene Kriegsschiffe (Zerstörer mit Flak und Kanone), ab drei Zerstörern ein Kreuzer
-      const t = (navFoe >= 2 || navAlarm) && nDes < wantDes ? 'destroyer' : needBoat ? 'transport' : (navFoe >= 3 || navAlarm) && nDes >= 3 && nCru < 2 && canKeep(id, 'cruiser') ? 'cruiser' : freeRig && nDes === 0 ? 'destroyer' : nTr < (GL() ? 1 + (nf >= 2 ? 1 : 0) : 2) && rnd() < AI.naval + (GL() ? 0 : 0.5) + (nf >= 2 ? 0.5 : 0) ? 'transport' : !car && state.oil >= 300 && rnd() < (Math.hypot(goal.x - hq.pos.x, goal.z - hq.pos.z) > 45 ? 0.7 : 0.4) ? 'carrier' : nDes < wantDes ? 'destroyer' : wantSalv ? 'salvage' : wantCru ? 'cruiser' : null;
+      const t = (navFoe >= 2 || navAlarm) && nDes < wantDes ? 'destroyer' : needBoat ? 'transport' : (navFoe >= 3 || navAlarm) && nDes >= 3 && nCru < 2 && canKeep(id, 'cruiser') ? 'cruiser' : (navFoe >= 3 || (AI.naval >= 0.9 && nDes >= 3)) && nDes >= 2 && nSub < (navFoe >= 3 ? 2 : 1) && canKeep(id, 'sub') ? 'sub' : freeRig && nDes === 0 ? 'destroyer' : nTr < (GL() ? 1 + (nf >= 2 ? 1 : 0) : 2) && rnd() < AI.naval + (GL() ? 0 : 0.5) + (nf >= 2 ? 0.5 : 0) ? 'transport' : !car && state.oil >= 300 && rnd() < (Math.hypot(goal.x - hq.pos.x, goal.z - hq.pos.z) > 45 ? 0.7 : 0.4) ? 'carrier' : nDes < wantDes ? 'destroyer' : wantSalv ? 'salvage' : wantCru ? 'cruiser' : null;
       if (t && state.oil >= TYPES[t].cost + (t === 'cruiser' ? 150 : 0)) queueUnit(yard, t);
     }
     // Bergungsschiff: räumt Wracks in Küstennähe der Basis, sonst repariert es beschädigte Schiffe
@@ -3189,6 +3197,8 @@ function sfxShot(u) {
       crack(sp, 0.5 * v); noiseBurst(sp, 0.8 * v, 'lowpass', 2000, 100, 0.95); thump(sp, 0.95 * v, 62, 22, 0.65); noiseBurst(sp, 0.18 * v, 'lowpass', 300, 60, 1.8, 0.08); break;
     case 'cruiser': if (!canPlay('cruiser', 0.2)) return; // schwere Salve: doppelter Knall, tiefes Dröhnen, langes Nachgrollen
       for (const dl of [0, 0.09]) { crack(sp, 0.55 * v, dl); noiseBurst(sp, 0.85 * v, 'lowpass', 1800, 80, 1.1, dl); thump(sp, 1.0 * v, 52, 18, 0.8, 'sine', dl); } noiseBurst(sp, 0.24 * v, 'lowpass', 260, 50, 2.2, 0.12); break;
+    case 'sub': if (!canPlay('sub', 0.25)) return; // Torpedoausstoß: dumpfer Druckstoß mit Blubbern
+      thump(sp, 0.55 * v, 130, 40, 0.5); noiseBurst(sp, 0.3 * v, 'lowpass', 900, 150, 0.8); break;
     case 'speedboat': if (!canPlay('speedboat', 0.06)) return; // leichtes MG, kurze Feuerstöße
       for (let i = 0; i < 3; i++) { const dl = i * 0.06 + j() * 0.5; crack(sp, 0.1 * v, dl); noiseBurst(sp, 0.12 * v, 'bandpass', 1900, 800, 0.05, dl, 1.4); } break;
     case 'plane': if (!canPlay('plane', 0.08)) return; // Bordkanone: schnelles Rattern
