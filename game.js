@@ -1117,9 +1117,21 @@ function queueUnit(b, type) {
 }
 // Warteliste: Aufträge, die noch nicht bezahlt sind. Sie rücken nach, sobald Öl und Platz in der Warteschlange da sind
 let waitList = [];
+let waitEntries = [], waitKey = '';
+// Anzeige: erst was gerade gebaut wird (mit Ladeanimation), dann die Warteschlangen der Gebäude, zuletzt die unbezahlte Warteliste
+function waitItems() {
+  const prod = [], rest = [];
+  for (const b of units) if (b.alive && b.team === 'blue' && b.queue.length) b.queue.forEach((type, i) => (i ? rest : prod).push({ kind: 'q', b, i, type }));
+  return [...prod, ...rest, ...waitList.map((w, i) => ({ kind: 'w', b: w.b, i, type: w.type }))];
+}
 function renderWait() {
-  const el = $('wait'); if (!el) return; el.hidden = !waitList.length;
-  el.innerHTML = waitList.map((w, i) => `<button data-w="${i}" class="${i === 0 ? 'next' : ''}" title="${TYPES[w.type].name} · ${TYPES[w.type].cost} Öl (${w.b.def.name}) – klicken zum Entfernen" aria-label="${TYPES[w.type].name} von der Warteliste entfernen"><img src="${thumb(w.type)}" alt=""></button>`).join('');
+  const el = $('wait'); if (!el) return; waitEntries = waitItems(); el.hidden = !waitEntries.length;
+  const key = waitEntries.map(w => w.kind + w.type + (w.i === 0 && w.kind === 'q' ? '*' : '')).join(',');
+  if (key !== waitKey) {
+    waitKey = key;
+    el.innerHTML = waitEntries.map((w, k) => `<button data-k="${k}" class="${w.kind === 'q' && w.i === 0 ? 'next' : w.kind === 'w' ? 'wt' : ''}" title="${TYPES[w.type].name} · ${w.kind === 'w' ? 'wartet auf ' + TYPES[w.type].cost + ' Öl' : w.i === 0 ? 'wird gebaut' : 'in der Schlange'} (${w.b.def.name}) – klicken zum Entfernen" aria-label="${TYPES[w.type].name} entfernen"><img src="${thumb(w.type)}" alt=""><i></i></button>`).join('');
+  }
+  waitEntries.forEach((w, k) => { const bar = el.children[k]?.lastChild; if (bar) bar.style.height = w.kind === 'q' && w.i === 0 ? (100 - Math.min(100, w.b.prodT / TYPES[w.type].bt * 100)) + '%' : '0'; });
 }
 function enqueueOrWait(b, type) {
   const full = b.queue.length >= 5, cost = TYPES[type].cost;
@@ -1160,7 +1172,7 @@ function updateHealing(dt) {
   }
 }
 function updateProduction(dt) {
-  updateHealing(dt); if (waitList.length) updateWaitList();
+  updateHealing(dt); if (waitList.length) updateWaitList(); renderWait();
   for (const b of units) {
     if (!b.alive) continue;
     if (b.built < 1) { b.built = Math.min(1, b.built + dt / b.def.bt); b.g.scale.y = 0.15 + 0.85 * b.built; if (b.built >= 1 && b.team === 'blue') toast(`${b.def.name} fertig`, 'built'); continue; }
@@ -1241,7 +1253,10 @@ $('cmdBtns').addEventListener('click', e => {
   if (btn.dataset.b) startPlace(btn.dataset.b);
   updateCmd();
 });
-$('wait').addEventListener('click', e => { const bt = e.target.closest('button[data-w]'); if (!bt) return; waitList.splice(+bt.dataset.w, 1); uiSfx('select'); renderWait(); });
+$('wait').addEventListener('click', e => { const bt = e.target.closest('button[data-k]'); if (!bt) return; const w = waitEntries[+bt.dataset.k]; if (!w) return;
+  if (w.kind === 'w') waitList.splice(w.i, 1);
+  else { w.b.queue.splice(w.i, 1); eco.oil += TYPES[w.type].cost; if (w.i === 0) w.b.prodT = 0; toast(`${TYPES[w.type].name} abgebrochen, Öl erstattet`); }
+  uiSfx('select'); renderWait(); });
 $('bRally').addEventListener('click', () => { rallyPlacing = rallyPlacing === cmdFor ? null : cmdFor; if (rallyPlacing) toast('Sammelpunkt: Ziel auf der Karte antippen'); renderCmd(true); });
 $('bCmdClose').addEventListener('click', () => { if (placing) { placing = null; refreshPlaceTiles(); } clearSel(); updateUi(); renderCmd(true); });
 // ---------- Miniaturen: Einheiten/Gebäude im Pixel-Look klein rendern ----------
