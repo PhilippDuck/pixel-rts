@@ -2265,8 +2265,9 @@ function createController(player, memory, roster) {
     if (fac && fac.built >= 1 && !fac.queue.length) { const myArty = mine.filter(u => u.type === 'arty' && u.alive).length, nTank = mine.filter(u => u.type === 'tank' && u.alive).length, fortK = (enemyProfile().bunker || 0) + (enemyProfile().cannon || 0) * 1.5 + (enemyProfile().flak || 0);
       if (AI.arty > 0 && myArty < AI.arty && simTime > 150 && nTank >= 3 + myArty * 3 && (fortK >= 2 || fails() >= 1 || state.char === 'armor' || state.char === 'defense') && rnd() < 0.5 && canKeep(id, 'arty') && state.oil >= TYPES.arty.cost + sReserve) queueUnit(fac, 'arty'); }
     if (fac && fac.built >= 1 && !fac.queue.length) { const myAa = mine.filter(u => u.type === 'aa' && u.alive).length, t = def.aa > def.tank && myAa < Math.max(2, Math.ceil(known.plane * 1.2) + 1) ? 'aa' : 'tank'; if (state.oil >= TYPES[t].cost + sReserve + planeFirst + (!air && simTime > 50 && simTime < 160 && !P.noReserve ? 220 : 0)) queueUnit(fac, t); }
+    const idleJets = mine.filter(u => u.type === 'plane' && u.alive && !u.op && u.state === 'parked').length, jetCap = (P.airFirst ? 4 : 2) + (simTime - (state.lastLaunchT ?? 0) < 120 ? 2 : 0); // Jets, die nie eingesetzt werden, fressen nur Unterhalt
     if (air && air.built >= 1 && !air.queue.length && !mine.some(u => u.type === 'plane' && u.alive) && derricks.length - memory.towers.size >= 2 && state.oil >= 120 + boatRes) queueUnit(air, 'plane'); // Aufklärer
-    else if (air && air.built >= 1 && !air.queue.length && state.oil >= 120 + sReserve + boatRes + (wantYard && !P.airFirst ? 250 : 0) && (def.plane > -0.05 || state.oil > 400)) queueUnit(air, 'plane');
+    else if (air && air.built >= 1 && !air.queue.length && idleJets < jetCap && state.oil >= 120 + sReserve + boatRes + (wantYard && !P.airFirst ? 250 : 0) && (def.plane > -0.05 || state.oil > 400)) queueUnit(air, 'plane');
     if (yard && yard.built >= 1 && !yard.queue.length) {
       const nTr = mine.filter(u => u.type === 'transport' && u.alive).length;
       const nDes = mine.filter(u => u.type === 'destroyer' && u.alive).length;
@@ -2318,7 +2319,10 @@ function createController(player, memory, roster) {
     if (massReady && odds > 0.42) return launchOp(candidates, { plan: 'land' }); // auch große Wellen nur, wenn das Ziel zu knacken ist
     // Schnelle Vorstöße nutzen schwach verteidigte Ziele; keine lange Sammelphase.
     if (gap && power >= 1.1) {
-      const raid = [...candidates].sort((a, b) => POWER(b.type) - POWER(a.type)).slice(0, Math.min(candidates.length, 2 + Math.floor(AI.tactics * 2)));
+      // Vorstöße bündeln: höhere Stufen schicken größere Trupps; nach Verlusten wird erst aufgefüllt, statt Einzelne zu opfern
+      const want = 2 + Math.floor(AI.tactics * 2) + (AI.tactics > 0.8 ? 2 : 0) + (nf >= 1 ? 1 : 0);
+      if (nf >= 1 && candidates.length < want && target.value < 60) return false;
+      const raid = [...candidates].sort((a, b) => POWER(b.type) - POWER(a.type)).slice(0, Math.min(candidates.length, want));
       return launchOp(raid, { plan: 'land' });
     }
     // Bei mittlerer Stärke prüft die KI gelegentlich, ob ein begrenzter Angriff trägt.
