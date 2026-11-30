@@ -60,7 +60,7 @@ body>canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-
 .mt{font-size:20px;font-weight:600}
 .lbl{font-size:13px;color:#c9d4e6}
 .seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{flex:1 1 auto;padding:0 10px}
-.seedrow{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.seedrow{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:nowrap}.seedrow .lbl{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}.seedrow button{flex:none;white-space:nowrap}
 .primary{background:#7cc04f;border-color:#a6e07a;color:#10220a;font-weight:600;font-size:17px}
 #title #oil,#title #score,#title #score2{display:block}
 #score{font-size:14px;white-space:normal}
