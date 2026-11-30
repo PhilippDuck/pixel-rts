@@ -664,7 +664,7 @@ function spawn(type, team, x, z, heading = team === 'blue' ? Math.PI / 2 : -Math
   if (def.building) setBlock(x, z, footprint(type), 1); return u;
 }
 function clearGame() {
-  revealAll = false; $('endBack').hidden = true; inspect = null; inspRing = null; pionMode = null;
+  revealAll = devView === 1; $('endBack').hidden = true; inspect = null; inspRing = null; pionMode = null;
   for (const o of [...bridges, ...mines, ...traps]) scene.remove(o.g); bridges = []; mines = []; traps = []; for (const b of buoys) scene.remove(b.g); buoys = []; canalTiles = []; forestCut = [];
   $('army').hidden = true;
   waitList = []; renderWait();
@@ -1092,12 +1092,22 @@ let sightedGroups = new Set(), fogTex = null, fogData = new Uint8Array(4), visTi
 function resetFog() { buildFog(); sightedGroups = new Set(); }
 function knownHQ(u) { return !allied(u.team, 'blue') && u.type === 'hq' && u.seen; }
 let revealAll = false; // nach Spielende: ganze Karte ohne Nebel ansehen
+// Versteckter Entwicklermodus (F9 oder 5× schnell auf die Versionsnummer tippen): 0 aus, 1 Karte für mich aufgedeckt, 2+ Sicht der jeweiligen KI (Nebel und Sichtbarkeit nach deren Wissen)
+let devView = 0;
+const devTeams = () => Object.keys(controllers);
+function cycleDevView() {
+  if (mode !== 'game' || demo) return; const n = devTeams().length; if (!n) return toast('Keine KI im Spiel', 'error');
+  devView = (devView + 1) % (2 + n); revealAll = devView === 1; if (!revealAll && clouds) clouds.visible = fogClouds.visible = false;
+  toast(devView === 0 ? 'Dev: normale Sicht' : devView === 1 ? 'Dev: Karte aufgedeckt (KI sieht nur ihr Wissen)' : `Dev: Sicht der KI (${devTeams()[devView - 2]})`); updateFog(true);
+}
 function updateFog(instant) {
+  if (devView >= 2 + devTeams().length) { devView = 0; revealAll = false; }
   if (demo || mode !== 'game' || revealAll) { if (revealAll && clouds) clouds.visible = fogClouds.visible = false; post.uniforms.uFogOn.value = 0; for (const u of units) { u.visNow = true; u.g.visible = !(revealAll && stowed(u)); } return; }
   post.uniforms.uFogOn.value = 1;
-  const memory = memories[players.blue.side];
-  const eyes = teamEyes(players.blue.side);
-  senseTeam(players.blue.side, memory, eyes);
+  const aiId = devView >= 2 ? devTeams()[devView - 2] : null, vside = aiId ? players[aiId].side : players.blue.side;
+  const memory = memories[vside];
+  const eyes = teamEyes(vside);
+  senseTeam(vside, memory, eyes);
   const viewers = eyes.map(e => [e.pos.x, e.pos.z, e.range]);
   if (memory.omni) viewers.push([0, 0, N]);
   visCell.fill(0);
@@ -1109,20 +1119,20 @@ function updateFog(instant) {
     const ci = ti(x), cj = ti(z);
     for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
       if (di * di + dj * dj > r * r) continue; const a = ci + di, b = cj + dj; if (!inMap(a, b)) continue;
-      const k = b * N + a; if (explored[k]) continue; explored[k] = 1;
+      if (aiId) continue; const k = b * N + a; if (explored[k]) continue; explored[k] = 1;
       const c = ((b / CS) | 0) * CN + ((a / CS) | 0); if (!cloudGone[c]) { cloudGone[c] = 1; if (instant) { cloudFade[c] = 0; cloudMatrix(c * 2, 0); cloudMatrix(c * 2 + 1, 0); clouds.instanceMatrix.needsUpdate = true; } }
     }
   }
   // sichtbare Kacheln für den Boden-Nebel
   visTile.fill(0);
   for (const [x, z, r] of viewers) { const ci = ti(x), cj = ti(z); for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { if (di * di + dj * dj > r * r) continue; const a = ci + di, b = cj + dj; if (inMap(a, b)) visTile[b * N + a] = 1; } }
-  for (let k = 0, o = 0; k < N * N; k++, o += 4) { fogData[o] = explored[k] ? 255 : 0; fogData[o + 1] = visTile[k] ? 255 : 0; }
+  for (let k = 0, o = 0; k < N * N; k++, o += 4) { fogData[o] = (aiId ? memory.exploredAt[(((((k / N) | 0) + 0.5) / IC) | 0) * memory.RC + ((((k % N) + 0.5) / IC) | 0)] >= 0 : explored[k]) ? 255 : 0; fogData[o + 1] = visTile[k] ? 255 : 0; }
   if (fogTex) fogTex.needsUpdate = true;
   let newContact = false;
   for (const u of units) {
-    if (allied(u.team, 'blue')) { u.visNow = true; u.g.visible = !stowed(u); continue; }
+    if (allied(u.team, 'blue') || (aiId && allied(u.team, aiId))) { u.visNow = true; u.g.visible = !stowed(u); continue; }
     const vis = memory.visible.has(u);
-    u.visNow = vis; u.g.visible = vis || knownHQ(u);
+    u.visNow = vis; u.g.visible = vis || (!aiId && knownHQ(u));
     if (vis && !u.seen) {
       u.seen = true;
       const group = u.team + '/' + u.group;
@@ -1133,7 +1143,7 @@ function updateFog(instant) {
     const owner = memory.towers.get(d);
     d.flag.material.color.set(owner ? TEAM[owner].main : '#9aa1a8');
   }
-  if (newContact && !instant) autoPause('Feind gesichtet!', 'alarm');
+  if (newContact && !instant && !aiId) autoPause('Feind gesichtet!', 'alarm');
 }
 function updateClouds(dt) {
   return; // Wolken-Nebel abgelöst durch Boden-Nebel im Shader
@@ -3416,7 +3426,7 @@ let mouseX = -1, mouseY = -1, mouseIn = false;
 addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mouseX = e.clientX; mouseY = e.clientY; mouseIn = true; } });
 document.documentElement.addEventListener('mouseleave', () => mouseIn = false);
 addEventListener('blur', () => mouseIn = false);
-addEventListener('keydown', e => { if (mode !== 'game') return; const k = e.key.toLowerCase(); keys.add(k); if (k === ' ') { e.preventDefault(); setPaused(!params.paused); } if (k === 'b' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleBuild(); if (k === 'u' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleArmy(); if (k === 'q') rotate(1); if (k === 'e') rotate(-1); if (k === '+') setZoom(zi + 1); if (k === '-') setZoom(zi - 1); });
+addEventListener('keydown', e => { if (e.key === 'F9') { e.preventDefault(); cycleDevView(); return; } if (mode !== 'game') return; const k = e.key.toLowerCase(); keys.add(k); if (k === ' ') { e.preventDefault(); setPaused(!params.paused); } if (k === 'b' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleBuild(); if (k === 'u' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleArmy(); if (k === 'q') rotate(1); if (k === 'e') rotate(-1); if (k === '+') setZoom(zi + 1); if (k === '-') setZoom(zi - 1); });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 $('bPause').addEventListener('click', () => setPaused(!params.paused));
 $('bDesel').addEventListener('click', () => { clearSel(); updateUi(); });
@@ -3611,6 +3621,7 @@ function demoCam(dt) {
 // Einstellungen (dauerhaft in localStorage)
 function loadSettings() { try { const s = JSON.parse(localStorage.getItem('pixelrts-settings') || '{}'); if (s.sound === false) audio.on = false; if (s.autoPause === true) params.autoPause = true; if (s.pixel === false) params.pixLvl = 0; if (AI_LEVELS[s.ai]) mapOpts.ai = s.ai; if (Number.isInteger(s.pixLvl) && s.pixLvl >= 0 && s.pixLvl < PX_LEVELS.length) params.pixLvl = s.pixLvl; } catch (_) {} syncSettings(); }
 function saveSettings() { try { localStorage.setItem('pixelrts-settings', JSON.stringify({ sound: audio.on, autoPause: params.autoPause, pixLvl: params.pixLvl, ai: mapOpts.ai })); } catch (_) {} syncSettings(); }
+{ let taps = []; document.addEventListener('click', e => { if (!e.target.closest?.('[data-version]')) return; const t = performance.now(); taps = taps.filter(x => t - x < 2500); taps.push(t); if (taps.length >= 5) { taps = []; cycleDevView(); } }); }
 function syncSettings() { document.querySelectorAll('[data-version]').forEach(el => { el.textContent = VERSION; }); for (const id of ['sSound', 'tSound', 'tMute']) $(id).setAttribute('aria-pressed', audio.on);
   $('tMute').innerHTML = `<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M2 6 H5 L9 2.5 V13.5 L5 10 H2 Z" fill="currentColor"/>${audio.on ? '<path d="M11 5.5 Q13 8 11 10.5 M12.5 3.5 Q16 8 12.5 12.5" stroke="currentColor" stroke-width="1.5" fill="none"/>' : '<path d="M11 5.5 L15 10.5 M15 5.5 L11 10.5" stroke="currentColor" stroke-width="1.6"/>'}</svg>`; $('tMute').setAttribute('aria-label', audio.on ? 'Ton ausschalten' : 'Ton einschalten'); for (const id of ['sAuto', 'tAuto']) $(id).setAttribute('aria-pressed', params.autoPause); for (const id of ['sPixel', 'tPixel']) { const el = $(id); el.value = params.pixLvl; el.setAttribute('aria-valuetext', PX_NAMES[params.pixLvl]); el.nextElementSibling.textContent = PX_NAMES[params.pixLvl]; } }
 $('tNew').addEventListener('click', () => { $('titleScr').hidden = true; demo = false; mode = 'map'; openMenu(); });

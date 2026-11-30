@@ -152,3 +152,4 @@ Bisher wird headless getestet: Chrome mit Playwright und einem Three.js-Mock.
 
 Visuelle Feinheiten wie Shader, Pixel-Look und Klang lassen sich nur im echten Browser beurteilen.
 - v114: HQ abgeschwächt: Kanone Reichweite 9 (vorher 11), Schaden 50 (70), Multiplikatoren gegen Fahrzeuge/Schiffe/Infanterie um ca. 0,2 gesenkt; HQ-Flak Reichweite 9, Schaden 24 (30), gegen Jets ×2,0 (2,4).
+- v115: Versteckter Dev-Modus (`devView`, `cycleDevView`): F9 oder 5× schnell auf die Versionsnummer (`[data-version]`, z. B. in den Einstellungen) tippen. Stufen: aus → Karte für den Spieler aufgedeckt (`revealAll`, KI bleibt im Nebel) → je KI deren Sicht (`updateFog` nutzt `memories[side]`, Bodennebel aus `memory.exploredAt`, sichtbar sind eigene Einheiten, Verbündete der KI und was die KI sieht; `explored` des Spielers bleibt unberührt, kein Autopause bei Sichtung). Hinweis: `visNow` gilt im KI-Modus aus Sicht der KI.
