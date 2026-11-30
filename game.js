@@ -1599,6 +1599,9 @@ function createController(player, memory, roster) {
     return false;
   }
   // Kampfkraft und Bedrohungskarte aus dem Gedächtnis
+  const domOf = list => list.length && list.every(u => u.def.dom === 'air') ? 'air' : list.length && list.every(u => u.def.dom === 'sea') ? 'sea' : 'ground';
+  const fails = () => (state.failT ||= []).filter(t => simTime - t < 300).length; // gescheiterte Landangriffe der letzten 5 Minuten
+  const noteFail = op => { if (op.failed || op.dom !== 'ground' || op.phase === 'gather') return; op.failed = true; (state.failT ||= []).push(simTime); };
   const POWER = t => { const d = TYPES[t]; return d.range > 0 ? d.dmg / d.cd * Math.sqrt(d.hp / 100) : 0; };
   function threatMap(dom = 'ground') {
     const m = new Float32Array(N * N);
@@ -1616,10 +1619,11 @@ function createController(player, memory, roster) {
   function pickTarget(force, from, tm) {
     const cands = [];
     const navalForce = force.length > 0 && force.every(u => u.def.dom === 'sea');
-    for (const [f, m] of memory.seen) if (VALUE[m.type]) cands.push({ x: m.x, z: m.z, ref: f, value: VALUE[m.type], type: m.type });
-    for (const d of derricks) if (!!d.water === navalForce && memory.towers.get(d) && !allied(id, memory.towers.get(d))) cands.push({ x: d.pos.x, z: d.pos.z, derrick: d, value: 42, type: 'derrick' });
-    if (!cands.some(c => c.type === 'hq')) for (const [x, z] of guesses) { const c = icell(x, z); if (c >= 0 && memory.exploredAt[c] < 0) cands.push({ x, z, value: 70, type: 'guess' }); }
-    if (!cands.length) cands.push({ x: guesses[0][0], z: guesses[0][1], value: 60, type: 'guess' });
+    for (const [f, m] of memory.seen) if (VALUE[m.type] && !navalForce) cands.push({ x: m.x, z: m.z, ref: f, value: VALUE[m.type], type: m.type });
+    for (const d of derricks) if (!!d.water === navalForce && (navalForce || memory.towers.get(d)) && !allied(id, memory.towers.get(d))) cands.push({ x: d.pos.x, z: d.pos.z, derrick: d, value: 42, type: 'derrick' });
+    if (navalForce && !cands.length) return null;
+    if (!navalForce && !cands.some(c => c.type === 'hq')) for (const [x, z] of guesses) { const c = icell(x, z); if (c >= 0 && memory.exploredAt[c] < 0) cands.push({ x, z, value: 70, type: 'guess' }); }
+    if (!cands.length && !navalForce) cands.push({ x: guesses[0][0], z: guesses[0][1], value: 60, type: 'guess' });
     const power = forcePower(force), tac = AI.tactics; let best = null, bs = -1e9;
     const hqKnown = [...memory.seen.values()].some(m => m.type === 'hq' && !allied(m.team, id)), hqGuess = hqKnown ? [] : guesses.filter(([x, z]) => { const c = icell(x, z); return c >= 0 && memory.exploredAt[c] < 0; });
     for (const c of cands) {
@@ -1653,12 +1657,12 @@ function createController(player, memory, roster) {
   // Neue Operation: sammeln, Weg wählen (Land oder See), angreifen, ggf. zurückziehen
   function launchOp(force) {
     const hq = units.find(u => u.team === id && u.type === 'hq'); if (!hq) return false;
-    const tm = threatMap('ground'), target = pickTarget(force, hq.pos, tm); if (!target) return false;
+    const dom = domOf(force), tm = threatMap(dom), target = pickTarget(force, hq.pos, tm); if (!target) return false;
     const anchors = units.filter(u => u.team === id && u.alive && (u.type === 'hq' || (u.type === 'outpost' && u.built >= 1)));
     const front = anchors.reduce((a, o) => Math.hypot(o.pos.x - target.x, o.pos.z - target.z) < Math.hypot(a.pos.x - target.x, a.pos.z - target.z) ? o : a, hq);
     const dx = target.x - front.pos.x, dz = target.z - front.pos.z, d = Math.hypot(dx, dz) || 1;
     const probe = { type: 'soldier', def: TYPES.soldier }, rp = findTile(front.pos.x + dx / d * 4, front.pos.z + dz / d * 4, k => tileOk(probe, k), 8);
-    const op = { id: ++orders.opId, units: force, target, phase: 'gather', rally: { x: rp[0], z: rp[1] }, t0: simTime - (force.length <= 4 ? 35 : 0), start: forcePower(force), tm, transports: [] };
+    const op = { id: ++orders.opId, dom, born: simTime, units: force, target, phase: 'gather', rally: { x: rp[0], z: rp[1] }, t0: simTime - (force.length <= 4 ? 35 : 0), start: forcePower(force), tm, transports: [] };
     for (const u of force) { if (u.state === 'parked') startTakeoff(u); u.wave = true; u.group = id + op.id; u.op = op; u.attack = null; u.retreat = false; u.board = null;
       if (u.def.dom === 'air') { u.anchor.set(op.rally.x, 0, op.rally.z); u.anchorUnit = null; u.wps = []; } else if (u.def.dom === 'ground') u.path = findPath(u, op.rally.x, op.rally.z); }
     orders.ops.push(op); state.wave++; return true;
@@ -1669,10 +1673,11 @@ function createController(player, memory, roster) {
     const land = tactPath(lead, op.target.x, op.target.z, op.rally.x, op.rally.z, tm), landOk = reached(land, op.target.x, op.target.z);
     const landThreat = landOk ? pathThreat(tm, land) : Infinity;
     const ships = units.filter(t => t.team === id && t.alive && t.type === 'transport' && !t.op && !cargoOf(t).length);
-    if (ships.length && (!landOk || rnd() < AI.naval)) {
+    const f = fails();
+    if (ships.length && (!landOk || rnd() < Math.max(AI.naval, f >= 2 ? 0.85 : 0))) {
       const L = findLanding(op.target, ships[0], lead, tm);
       const straight = Math.hypot(op.target.x - op.rally.x, op.target.z - op.rally.z);
-      if (L && (!landOk || L.threat < landThreat * 0.6 - 2 || (land.length > straight * 2.2 && L.threat <= landThreat))) {
+      if (L && (!landOk || f >= 2 || L.threat < landThreat * 0.6 - 2 || (land.length > straight * 2.2 && L.threat <= landThreat))) {
         op.landing = L; let cap = 0; const bySize = [...ground].sort((a, b) => SLOT[b.type] - SLOT[a.type]);
         for (const t of ships) { if (cap >= ground.reduce((n, u) => n + SLOT[u.type], 0)) break; t.op = op; op.transports.push(t); cap += CARGO; }
         // Sammelpunkt am Wasser: Schiffe fahren zum nächsten Ufer beim Sammelpunkt
@@ -1689,7 +1694,7 @@ function createController(player, memory, roster) {
   function nextTarget(op) {
     const alive = op.units.filter(u => u.alive); if (!alive.length) return;
     const c = alive.reduce((a, u) => (a.x += u.pos.x / alive.length, a.z += u.pos.z / alive.length, a), { x: 0, z: 0 });
-    op.tm = threatMap('ground'); const t = pickTarget(alive, c, op.tm); if (!t) return;
+    op.tm = threatMap(domOf(alive)); const t = pickTarget(alive, c, op.tm); if (!t) { if (op.dom === 'sea') op.done = true; return; }
     op.target = t; for (const u of alive) { u.attack = null; if (u.def.dom === 'ground') u.path = tactPath(u, t.x, t.z, undefined, undefined, op.tm); else if (u.def.dom === 'air') { u.anchor.set(t.x, 0, t.z); u.wps = []; } }
   }
   function targetDone(t) { if (t.ref) return !memory.seen.has(t.ref); if (t.derrick) return allied(id, memory.towers.get(t.derrick)); return false; }
@@ -1697,13 +1702,14 @@ function createController(player, memory, roster) {
     const hq = units.find(u => u.team === id && u.type === 'hq');
     for (const op of orders.ops) {
       op.units = op.units.filter(u => u.alive); const ground = op.units.filter(u => u.def.dom === 'ground'), air = op.units.filter(u => u.def.dom === 'air');
-      if (!op.units.length) { op.done = true; continue; }
+      if (!op.units.length) { noteFail(op); op.done = true; continue; }
       // Rückzug, wenn die Welle zu stark geschwächt ist
       if (AI.retreat > 0 && op.phase !== 'gather' && op.phase !== 'retreat' && forcePower(op.units) < op.start * AI.retreat) {
-        op.phase = 'retreat'; op.t0 = simTime;
+        noteFail(op); op.phase = 'retreat'; op.t0 = simTime;
         for (const u of op.units) { u.retreat = true; u.attack = null; u.board = null; if (u.def.dom === 'air') { if (u.home && u.home.alive) returnToBase(u); else if (hq) u.anchor.set(hq.pos.x, 0, hq.pos.z); } else if (hq && u.state !== 'cargo') u.path = findPath(u, hq.pos.x, hq.pos.z); }
         for (const t of op.transports) if (t.alive) { t.autoUnload = false; if (hq) { const g = goalTiles([t], hq.pos.x, hq.pos.z).get(t); if (g) t.path = findPath(t, g[0], g[1]); t.retreatHome = true; } }
       }
+      if (op.dom === 'air' && op.phase === 'go' && simTime - op.born > 200) { for (const u of op.units) if (u.home && u.home.alive) returnToBase(u); op.done = true; continue; }
       // Kriegsschiffe begleiten die Operation auf dem Wasser
       for (const u of op.units) if (u.def.dom === 'sea' && !u.attack && !(u.path && u.path.length)) {
         const goal = op.phase === 'retreat' ? hq?.pos : op.phase === 'gather' ? op.rally : (op.landing ? { x: op.landing.water[0], z: op.landing.water[1] } : op.target);
@@ -1713,7 +1719,7 @@ function createController(player, memory, roster) {
         const near = ground.filter(u => Math.hypot(u.pos.x - op.rally.x, u.pos.z - op.rally.z) < 6).length;
         for (const u of ground) if (!u.attack && !(u.path && u.path.length) && Math.hypot(u.pos.x - op.rally.x, u.pos.z - op.rally.z) > 4) u.path = findPath(u, op.rally.x, op.rally.z);
         if (near >= ground.length * 0.8 || simTime - op.t0 > 35) {
-          op.tm = threatMap('ground'); const t = pickTarget(op.units, op.rally, op.tm); if (t) op.target = t;
+          op.tm = threatMap(domOf(op.units)); const t = pickTarget(op.units, op.rally, op.tm); if (t) op.target = t;
           op.phase = planRoute(op); op.t0 = simTime;
           for (const u of air) { u.anchor.set(op.target.x, 0, op.target.z); u.wps = []; }
         }
@@ -1800,7 +1806,7 @@ function createController(player, memory, roster) {
     const planeFirst = P.airFirst && air && air.built >= 1 && def.plane > 0 ? 130 : 0; // Flieger-Charakter kauft zuerst Jets
     if (!fac && groundLink && (!P.airFirst || air) && state.oil >= 200) aiPlace('factory');
     else if (!air && (fac || !groundLink || P.airFirst) && state.oil >= 220 + sReserve && simTime > (P.airFirst ? 12 : groundLink ? 50 : 10)) aiPlace('airfield');
-    const yardTime = groundLink ? 90 - AI.naval * 30 : 40, wantYard = !yard && (fac || !groundLink) && simTime > yardTime && nearSeaSpot(hq);
+    const nf = fails(), yardTime = groundLink && nf < 2 ? 90 - AI.naval * 30 : 40, wantYard = !yard && (fac || !groundLink) && simTime > yardTime && nearSeaSpot(hq);
     if (wantYard && (fac || air) && state.oil >= 250 + sReserve) aiPlace('yard');
     const reserve = P.airFirst && !air ? 220 : !fac && groundLink ? 200 : !air && !P.noReserve ? 220 : wantYard ? 250 : 0;
     const myInf = mine.filter(u => u.type === 'soldier').length;
@@ -1822,6 +1828,12 @@ function createController(player, memory, roster) {
       if (to && state.oil >= TYPES[to].cost + sReserve && canKeep(id, to) && startUpgrade(plain, to)) state.oil -= TYPES[to].cost;
     }
     if (fac && simTime > (P.bunkT || 90) && myBunk < (2 + outs.length) * AI.defense && state.oil >= (P.bunkOil || 300)) { const o = [hq, ...outs][Math.floor(rnd() * (outs.length + 1))]; const dx = goal.x - o.pos.x, dz = goal.z - o.pos.z, d = Math.hypot(dx, dz) || 1; aiPlace('bunker', o.pos.x + dx / d * 5, o.pos.z + dz / d * 5, 4); }
+    // Müßige Kriegsschiffe sichern Bohrinseln (frei oder gegnerisch), jede Insel nur von einem Schiff
+    { const claimed = new Set(mine.map(m => m.capt).filter(Boolean)), enemyHqs = [...memory.seen.values()].filter(m => m.type === 'hq' && !allied(m.team, id));
+      for (const u of mine) { if (!u.alive || u.def.dom !== 'sea' || u.type === 'transport' || u.type === 'carrier' || u.op || u.resupply || u.attack || (u.path && u.path.length)) continue;
+        if (u.capt && !allied(id, memory.towers.get(u.capt)) && hd(u, { pos: u.capt.pos }) < 4.5) continue;
+        let best = null, bd = 1e9; for (const d of derricks) if (d.water && !allied(id, memory.towers.get(d)) && !claimed.has(d) && !enemyHqs.some(m => Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 13)) { const dd = Math.hypot(d.pos.x - u.pos.x, d.pos.z - u.pos.z); if (dd < bd) { bd = dd; best = d; } }
+        if (best) { const pth = findPath(u, best.pos.x, best.pos.z); if (reached(pth, best.pos.x, best.pos.z, 5)) { u.path = pth; u.capt = best; claimed.add(best); } } } }
     // Nachschub: leere Fahrzeuge und Schiffe ohne Einsatz fahren zum nächsten Depot
     for (const u of mine) { const sp = SUPPLY[u.type]; if (!u.alive || !sp || u.resupply || u.state === 'cargo' || u.op || u.sup > sp.sup * 0.2) continue;
       const sea = u.def.dom === 'sea', dep = mine.filter(b => b.alive && b.built >= 1 && (sea ? b.type === 'yard' : ['hq', 'outpost', 'factory'].includes(b.type))).sort((a, b) => hd(u, a) - hd(u, b))[0];
@@ -1838,7 +1850,7 @@ function createController(player, memory, roster) {
     if (yard && yard.built >= 1 && !yard.queue.length) {
       const nTr = mine.filter(u => u.type === 'transport' && u.alive).length;
       const nDes = mine.filter(u => u.type === 'destroyer' && u.alive).length;
-      const t = nTr < (groundLink ? 1 : 2) && rnd() < AI.naval + (groundLink ? 0 : 0.5) ? 'transport' : !car && state.oil >= 300 && rnd() < 0.4 ? 'carrier' : nDes < 2 + Math.round(3 * AI.naval) + known.destroyer ? 'destroyer' : null;
+      const t = nTr < (groundLink ? 1 + (nf >= 2 ? 1 : 0) : 2) && rnd() < AI.naval + (groundLink ? 0 : 0.5) + (nf >= 2 ? 0.5 : 0) ? 'transport' : !car && state.oil >= 300 && rnd() < 0.4 ? 'carrier' : nDes < 2 + Math.round(3 * AI.naval) + known.destroyer + (nf >= 2 ? 2 : 0) ? 'destroyer' : null;
       if (t && state.oil >= TYPES[t].cost) queueUnit(yard, t);
     }
     if (car && !car.queue.length && state.oil >= 120 && def.plane > -0.1) queueUnit(car, 'plane');
@@ -1849,8 +1861,9 @@ function createController(player, memory, roster) {
     if (simTime < 120) return;
     const { known } = wantMix(), enemyN = known.soldier + known.tank + known.aa + known.plane;
     const dom = ['soldier', 'tank', 'aa', 'plane'].reduce((a, t) => known[t] > known[a] ? t : a, 'soldier'), main = MAIN[state.char];
-    let next = null;
-    if (main && enemyN >= 4 && known[BEATS[main]] >= 3 && known[BEATS[main]] >= enemyN * 0.45) next = COUNTER[BEATS[main]] || 'balanced'; // Mein Schwerpunkt wird vom Gegner gekontert
+    let next = null; const nf = fails();
+    if (nf >= 3 && state.char !== 'air' && simTime - (state.failSwitchT ?? -999) > 400) { next = 'air'; state.failSwitchT = simTime; } // Landweg scheitert immer wieder: Luft und See
+    else if (main && enemyN >= 4 && known[BEATS[main]] >= 3 && known[BEATS[main]] >= enemyN * 0.45) next = COUNTER[BEATS[main]] || 'balanced'; // Mein Schwerpunkt wird vom Gegner gekontert
     else if (state.lost >= 4 && state.lost > 1.8 * (state.kills + 1)) next = enemyN >= 4 ? COUNTER[dom] : 'defense'; // Verluste ohne Erfolg: Gegenstück zum Gegner oder erst sammeln
     else if (simTime - state.charSince > 240 && state.kills === 0 && state.lost === 0 && ['defense', 'scout'].includes(state.char)) next = ['armor', 'air', 'infantry'][Math.floor(Math.random() * 3)]; // keine Berührung: aktiver werden
     if (!next || next === state.char) return;
@@ -1862,13 +1875,19 @@ function createController(player, memory, roster) {
     const keep = free.filter(u => u.type === 'soldier').slice(0, Math.ceil(1 + AI.defense));
     const ships = groundLink || units.some(t => t.team === id && t.alive && t.type === 'transport' && !t.op);
     const candidates = free.filter(u => !keep.includes(u) && (ships || u.def.dom !== 'ground'));
+    const hq0 = units.find(u => u.team === id && u.type === 'hq' && u.alive); if (!hq0) return false;
+    // Andere Wege neben dem Landangriff: Jet-Schläge und Schiffe gegen Bohrinseln; nach Fehlschlägen bevorzugt
+    const nf = fails(), airs = free.filter(u => u.def.dom === 'air' && u.hp > u.def.hp * 0.6 && (u.fuel ?? 99) > u.def.fuel * 0.6), seas = free.filter(u => u.def.dom === 'sea' && !u.resupply);
+    if (airs.length >= (nf >= 2 ? 2 : 3) && (nf >= 2 || rnd() < 0.5)) { const tm = threatMap('air'), tg = pickTarget(airs, hq0.pos, tm), pw = forcePower(airs); if (tg && pw / (pw + (tg.threat || 0) * 1.2 + 1) > 0.5) return launchOp(airs); }
+    if (seas.length >= (nf >= 2 ? 1 : 2) && rnd() < 0.7) { const tg = pickTarget(seas, hq0.pos, threatMap('sea')); if (tg) return launchOp(seas); }
     if (candidates.length < 2) return false;
-    const hq = units.find(u => u.team === id && u.type === 'hq' && u.alive); if (!hq) return false;
+    const hq = hq0;
     const tm = threatMap('ground'), target = pickTarget(candidates, hq.pos, tm); if (!target) return false;
     const power = forcePower(candidates), threat = Math.max(0, target.threat || threatAt(tm, target.x, target.z));
     const odds = power / (power + threat * 1.2 + 1);
     const massReady = candidates.length >= Math.max(5, AI.waveMin + 1) && power >= 3.2 / Math.max(0.75, AI.tactics + 0.4);
     const gap = odds > (AI.tactics > 0.8 ? 0.48 : 0.58) && (target.value >= 42 || threat < 0.8);
+    if (nf >= 2) { const land = candidates.filter(u => u.def.dom === 'ground'); if (land.length && !(massReady && odds > 0.7 && land.length >= 8) && !units.some(t => t.team === id && t.alive && t.type === 'transport' && !t.op)) return false; } // Landweg blockiert: ohne Schiffe nur noch riesige Wellen
     if (massReady && odds > 0.42) return launchOp(candidates); // auch große Wellen nur, wenn das Ziel zu knacken ist
     // Schnelle Vorstöße nutzen schwach verteidigte Ziele; keine lange Sammelphase.
     if (gap && candidates.length >= 2 && power >= 1.1) {
@@ -1902,7 +1921,7 @@ function createController(player, memory, roster) {
       orders.ops.push(op);
     }
   }
-  return { state, tick, saveOrders, restoreOrders, applyChar };
+  return { state, tick, saveOrders, restoreOrders, applyChar, orders };
 }
 let demoT = 0;
 function demoTick(dt) {
