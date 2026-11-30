@@ -589,7 +589,8 @@ const MODELS = {
     const tur = new THREE.Group(); tur.position.y = 0.52; g.add(tur); part(tur, B(0.62, 0.22, 0.62), TEAM[t].dark, 0, 0.11); part(tur, barrel(0.95, 0.06), '#2d2f33', 0, 0.16, 0.2); part(tur, B(0.2, 0.14, 0.12), '#3a3d42', 0, 0.16, 0.2); return { g, tur }; },
   flak(t) { const g = new THREE.Group(); part(g, B(1.4, 0.16, 1.4), '#8f8676', 0, 0.08); for (const [x, z] of [[-0.62, 0], [0.62, 0], [0, -0.62], [0, 0.62]]) part(g, B(x ? 0.16 : 1.4, 0.24, z ? 0.16 : 1.4), '#b8a77e', x, 0.28, z);
     const tur = new THREE.Group(); tur.position.y = 0.2; g.add(tur); part(tur, B(0.5, 0.2, 0.5), TEAM[t].main, 0, 0.1); for (const s of [-1, 1]) { const b = part(tur, barrel(0.7, 0.035), '#3a3d42', s * 0.12, 0.25, 0.08); b.rotation.x = -0.85; } return { g, tur }; },
-  hq(t) { const g = new THREE.Group(); part(g, B(1.8, 0.8, 1.8), '#d2cab6', 0, 0.4); part(g, B(2.0, 0.12, 2.0), TEAM[t].dark, 0, 0.86); part(g, B(0.05, 1.0, 0.05), '#3a3d42', 0.7, 1.4, 0.7); part(g, B(0.4, 0.25, 0.03), TEAM[t].main, 0.5, 1.75, 0.7); const tur = new THREE.Group(); tur.position.set(-0.45, 0.92, -0.45); g.add(tur); part(tur, B(0.6, 0.26, 0.6), TEAM[t].dark, 0, 0.13); part(tur, barrel(1.05, 0.07), '#2d2f33', 0, 0.17, 0.22); return { g, tur }; }
+  hq(t) { const g = new THREE.Group(); part(g, B(1.8, 0.8, 1.8), '#d2cab6', 0, 0.4); part(g, B(2.0, 0.12, 2.0), TEAM[t].dark, 0, 0.86); part(g, B(0.05, 1.0, 0.05), '#3a3d42', 0.7, 1.4, 0.7); part(g, B(0.4, 0.25, 0.03), TEAM[t].main, 0.5, 1.75, 0.7); const tur = new THREE.Group(); tur.position.set(-0.45, 0.92, -0.45); g.add(tur); part(tur, B(0.6, 0.26, 0.6), TEAM[t].dark, 0, 0.13); part(tur, barrel(1.05, 0.07), '#2d2f33', 0, 0.17, 0.22);
+    const tur2 = new THREE.Group(); tur2.position.set(0.45, 0.92, -0.4); g.add(tur2); part(tur2, B(0.46, 0.14, 0.46), '#8f8676', 0, 0.07); part(tur2, B(0.34, 0.18, 0.34), TEAM[t].main, 0, 0.2); for (const s of [-1, 1]) { const b = part(tur2, barrel(0.62, 0.035), '#3a3d42', s * 0.09, 0.27, 0.06); b.rotation.x = -0.85; } return { g, tur, tur2 }; }
 };
 // Was wo entsteht
 // Transportschiff: begrenzter Laderaum
@@ -631,8 +632,8 @@ const freeLand = k => TH[k] > 0 && !WALL[k] && !occupied.has(k) && (occupied.add
 function setBlock(x, z, r, v) { for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { const k = tileAt(x + di, z + dj); if (k >= 0) BLOCK[k] = Math.max(0, BLOCK[k] + v); } }
 const footprint = type => type === 'outpost' || type === 'bunker' || type === 'cannon' || type === 'flak' ? 0 : 1;
 function spawn(type, team, x, z, heading = team === 'blue' ? Math.PI / 2 : -Math.PI / 2) {
-  const def = TYPES[type], model = MODELS[type](team), g = model.g, tur = model.tur;
-  const u = { type, team, def, hp: def.hp, g, tur, heading, pos: new THREE.Vector3(x, def.dom === 'air' ? 8 : def.dom === 'ground' ? surfAt(x, z) : 0, z), path: null, attack: null, cd: rnd() * def.cd, repath: 0, alive: true, ring: null, anchor: new THREE.Vector3(x, 0, z), anchorUnit: null, ang: rnd() * 6.28, roll: 0, moving: false, state: def.dom === 'air' ? 'fly' : null, home: null, tT: 0, baseY: 0, wave: false, group: 0, seen: false, visNow: allied(team, 'blue'), queue: [], prodT: 0, built: 1, rally: null };
+  const def = TYPES[type], model = MODELS[type](team), g = model.g, tur = model.tur, tur2 = model.tur2;
+  const u = { type, team, def, hp: def.hp, g, tur, tur2, heading, pos: new THREE.Vector3(x, def.dom === 'air' ? 8 : def.dom === 'ground' ? surfAt(x, z) : 0, z), path: null, attack: null, cd: rnd() * def.cd, repath: 0, alive: true, ring: null, anchor: new THREE.Vector3(x, 0, z), anchorUnit: null, ang: rnd() * 6.28, roll: 0, moving: false, state: def.dom === 'air' ? 'fly' : null, home: null, tT: 0, baseY: 0, wave: false, group: 0, seen: false, visNow: allied(team, 'blue'), queue: [], prodT: 0, built: 1, rally: null };
   u.members = model.members || null; if (def.fuel) u.fuel = def.fuel; if (SUPPLY[type]) u.sup = SUPPLY[type].sup;
   g.position.copy(u.pos); g.rotation.y = heading; scene.add(g); units.push(u);
   if (def.dom === 'ground' && !def.building && def.speed) { const sb = new THREE.Group(), R = def.r + 0.12; for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, m = part(sb, B(0.22, 0.1, 0.12), '#b8a77e', Math.cos(a) * R, 0.05, Math.sin(a) * R); m.rotation.y = -a; } sb.visible = false; g.add(sb); u.sandbags = sb; }
@@ -907,7 +908,8 @@ function updateUnits(dt, time, realDt) {
     if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo && !u.off) fire(u, tgt);
     if (d.aux && u.built >= 1 && !u.off && (u.cd2 = (u.cd2 ?? 0) - dt) <= 0) { // Zweitwaffe (Flak am Hauptquartier)
       let best = null, bd = d.aux.range + 1e-3; for (const f of foes) if (f.alive && !stowed(f) && d.aux.hits.includes(f.def.dom) && seenBy(u, f)) { const dd = hd(u, f); if (dd < bd) { bd = dd; best = f; } }
-      if (best) fire(u, best, d.aux); }
+      u.auxTgt = best; if (best) fire(u, best, d.aux); }
+    if (u.tur2) { const t2 = u.auxTgt && u.auxTgt.alive ? u.auxTgt : null, want = t2 ? Math.atan2(t2.pos.x - u.pos.x, t2.pos.z - u.pos.z) - u.heading : u.tur2.rotation.y + dt * 0.4; u.tur2.rotation.y += angDiff(u.tur2.rotation.y, want) * Math.min(1, dt * 8); }
     if (u.tur) { const want = tgt ? Math.atan2(tgt.pos.x - u.pos.x, tgt.pos.z - u.pos.z) - u.heading : 0; u.tur.rotation.y += angDiff(u.tur.rotation.y, want) * Math.min(1, dt * 6); }
     if (updateAircraft(u, dt, foes, ownHq, enemyHq, demo)) continue;
     if (!d.speed) continue;
@@ -2031,7 +2033,7 @@ function drawOverlay() {
       const sheet = document.querySelector('#menu .sheet').getBoundingClientRect(), side = innerWidth >= innerHeight;
       const w = side ? Math.max(0, sheet.left - 16) : innerWidth, h = side ? innerHeight : Math.max(0, sheet.top - 16);
       ctx.fillStyle = '#182235'; ctx.fillRect(0, 0, w, h);
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `600 ${Math.min(200, Math.max(100, Math.min(w, h) * 0.42))}px "Pixelify Sans", sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `600 ${Math.min(200, Math.max(100, Math.min(w, h) * 0.42))}px "Silkscreen", "Pixelify Sans", sans-serif`;
       ctx.lineWidth = 8; ctx.strokeStyle = '#0d1626'; ctx.strokeText('?', w / 2, h / 2); ctx.fillStyle = '#ffe14d'; ctx.fillText('?', w / 2, h / 2); ctx.textAlign = 'start';
     }
     // Startplätze bleiben intern für den Spielstart reserviert, werden in der Vorschau aber nicht markiert.
@@ -2107,7 +2109,7 @@ function drawOverlay() {
     const [x, y] = toScreen(tmp.copy(d.pos).setY(d.pos.y + 2.1)); const bw = 12 * Math.max(k, 2), bh = Math.max(k, 2) * 1.5, x0 = Math.round(x - bw / 2), y0 = Math.round(y);
     ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - 2, y0 - 2, bw + 4, bh + 4); ctx.fillStyle = '#3a4252'; ctx.fillRect(x0, y0, bw, bh);
     ctx.fillStyle = d.claim ? TEAM[d.claim].main : '#9aa1a8'; ctx.fillRect(x0, y0, Math.round(d.prog * bw), bh);
-    if (d.fight) { ctx.font = '600 12px "Pixelify Sans", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#0d1626'; ctx.strokeText('umkämpft', x, y0 - 8); ctx.fillStyle = '#ff8a7a'; ctx.fillText('umkämpft', x, y0 - 8); ctx.textAlign = 'start'; }
+    if (d.fight) { ctx.font = '600 12px "Silkscreen", "Pixelify Sans", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#0d1626'; ctx.strokeText('umkämpft', x, y0 - 8); ctx.fillStyle = '#ff8a7a'; ctx.fillText('umkämpft', x, y0 - 8); ctx.textAlign = 'start'; }
 
   }
   // Gruppen gleicher, nah beieinander stehender Einheiten zusammenfassen (nur in der Symbolansicht)
@@ -2120,7 +2122,7 @@ function drawOverlay() {
     else groups.push({ team: u.team, type: u.type, def: u.def, us: [u], sx: x, sy: y, x, y, ic });
   }
   iconGroups = groups.filter(c => c.ic);
-  ctx.font = '600 12px "Pixelify Sans", sans-serif'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  ctx.font = '600 12px "Silkscreen", "Pixelify Sans", sans-serif'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   for (const g of groups) {
     const { x, y, us } = g, n = us.length, sel = us.some(u => u.ring), iconMode = g.ic;
     const hp = us.reduce((a, u) => a + Math.max(0, u.hp), 0), max = n * g.def.hp;
@@ -2162,7 +2164,7 @@ function drawOverlay() {
     ctx.fillStyle = '#0d1626'; ctx.fillRect(ix - 3, iy - 3, 34, 17);
     ctx.fillStyle = TEAM[h.team].main;
     icon.forEach((row, r) => { for (let c = 0; c < row.length; c++) if (row[c] === '#') ctx.fillRect(ix + c * s, iy + r * s, s, s); });
-    ctx.font = '600 12px "Pixelify Sans", sans-serif'; ctx.textAlign = 'left'; ctx.lineWidth = 3; ctx.strokeStyle = '#0d1626'; ctx.strokeText('×' + count, ix + 13, iy + 5);
+    ctx.font = '600 12px "Silkscreen", "Pixelify Sans", sans-serif'; ctx.textAlign = 'left'; ctx.lineWidth = 3; ctx.strokeStyle = '#0d1626'; ctx.strokeText('×' + count, ix + 13, iy + 5);
     ctx.fillStyle = '#fff'; ctx.fillText('×' + count, ix + 13, iy + 5); ctx.textAlign = 'start';
   }
 }
@@ -2719,10 +2721,10 @@ function renderEnd() {
 function drawGraph(c, X, Y, Wd, Ht, key) {
   const S = stats.samples, ids = Object.keys(players), L = 44, B = 22, T = 12, R = 10;
   c.fillStyle = '#0d1626'; c.fillRect(X, Y, Wd, Ht);
-  if (S.length < 2) { c.fillStyle = '#a0a5ad'; c.font = '14px "Pixelify Sans", sans-serif'; c.fillText('Zu kurz für einen Verlauf', X + 16, Y + Ht / 2); return; }
+  if (S.length < 2) { c.fillStyle = '#a0a5ad'; c.font = '14px "Silkscreen", "Pixelify Sans", sans-serif'; c.fillText('Zu kurz für einen Verlauf', X + 16, Y + Ht / 2); return; }
   const tMax = S[S.length - 1].t || 1, vMax = Math.max(1, ...S.flatMap(r => ids.map(id => r[id]?.[key] || 0))) * 1.08;
   const px = t => X + L + (Wd - L - R) * t / tMax, py = v => Y + Ht - B - (Ht - B - T) * v / vMax;
-  c.font = '11px "Pixelify Sans", sans-serif'; c.textBaseline = 'middle';
+  c.font = '11px "Silkscreen", "Pixelify Sans", sans-serif'; c.textBaseline = 'middle';
   for (let i = 0; i <= 4; i++) { const v = vMax / 1.08 * i / 4, y = Math.round(py(v)) + 0.5; c.strokeStyle = 'rgba(44,68,104,.6)'; c.beginPath(); c.moveTo(X + L, y); c.lineTo(X + Wd - R, y); c.stroke(); c.fillStyle = '#a0a5ad'; c.textAlign = 'right'; c.fillText(v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(Math.round(v * 10) / 10), X + L - 6, y); }
   c.textAlign = 'center'; for (let i = 0; i <= 4; i++) { const t = tMax * i / 4; c.fillText(fmtT(t), px(t), Y + Ht - B / 2); }
   for (const id of ids) { c.strokeStyle = TEAM[id].main; c.lineWidth = id === 'blue' ? 3 : 2; c.beginPath(); S.forEach((r, i) => { const x = px(r.t), y = py(r[id]?.[key] || 0); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke(); }
@@ -2732,10 +2734,10 @@ function drawGraph(c, X, Y, Wd, Ht, key) {
 function shareImage() {
   const cv = document.createElement('canvas'), ids = endRows(); cv.width = 1080; cv.height = 300 + ids.length * 44 + 330; const c = cv.getContext('2d');
   c.fillStyle = '#16253f'; c.fillRect(0, 0, cv.width, cv.height); c.strokeStyle = '#ffe14d'; c.lineWidth = 8; c.strokeRect(4, 4, cv.width - 8, cv.height - 8);
-  c.fillStyle = '#ffe14d'; c.font = '600 64px "Pixelify Sans", sans-serif'; c.textAlign = 'center'; c.fillText(stats.win ? 'Sieg!' : 'Niederlage', cv.width / 2, 100);
-  c.fillStyle = '#f4f7fb'; c.font = '28px "Pixelify Sans", sans-serif'; c.fillText(`Pixel-RTS · ${MAP_NAMES[mapInfo.type]} ${W}×${D} · Seed ${mapOpts.seed}`, cv.width / 2, 160);
-  c.fillStyle = '#c9d3e0'; c.font = '24px "Pixelify Sans", sans-serif'; c.fillText(`Dauer ${fmtT(simTime)}`, cv.width / 2, 200);
-  c.textAlign = 'left'; c.font = '26px "Pixelify Sans", sans-serif'; let y = 260;
+  c.fillStyle = '#ffe14d'; c.font = '600 64px "Silkscreen", "Pixelify Sans", sans-serif'; c.textAlign = 'center'; c.fillText(stats.win ? 'Sieg!' : 'Niederlage', cv.width / 2, 100);
+  c.fillStyle = '#f4f7fb'; c.font = '28px "Silkscreen", "Pixelify Sans", sans-serif'; c.fillText(`Pixel-RTS · ${MAP_NAMES[mapInfo.type]} ${W}×${D} · Seed ${mapOpts.seed}`, cv.width / 2, 160);
+  c.fillStyle = '#c9d3e0'; c.font = '24px "Silkscreen", "Pixelify Sans", sans-serif'; c.fillText(`Dauer ${fmtT(simTime)}`, cv.width / 2, 200);
+  c.textAlign = 'left'; c.font = '26px "Silkscreen", "Pixelify Sans", sans-serif'; let y = 260;
   for (const id of ids) { const s = stT(id); c.fillStyle = TEAM[id].main; c.fillRect(60, y - 14, 20, 20); c.fillStyle = '#f4f7fb'; c.fillText(teamLabel(id), 96, y + 2);
     c.textAlign = 'right'; c.fillStyle = '#ffe14d'; c.fillText(`${scoreOf(id).toLocaleString('de-DE')} P`, 1020, y + 2); c.fillStyle = '#c9d3e0'; c.fillText(`${s.killN + s.killB} zerstört · ${s.lostN} verloren`, 840, y + 2); c.textAlign = 'left'; y += 44; }
   drawGraph(c, 40, y + 10, 1000, 300, endGraphKey);
@@ -2752,7 +2754,7 @@ $('endShare').addEventListener('click', async () => {
   if (blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'pixel-rts-ergebnis.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
   try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Bild gespeichert, Text mit Link kopiert'); } catch (_) { toast('Bild gespeichert'); }
 });
-$('endReplay').addEventListener('click', () => { $('end').hidden = true; lobby = Object.values(players).map(({ site, ...p }) => p); closeMenu(); });
+$('endReplay').addEventListener('click', () => { $('end').hidden = true; const ps = Object.values(players); lobby = ps.map(({ site, ...p }) => p); if (ps.every(p => p.site >= 0)) previewSlots = ps.map(p => p.site); else previewSlots = chooseStarts(lobby) || previewSlots; closeMenu(); }); // gleiche Startplätze, auch nach geladenem Spielstand
 // Nachspiel-Link: ?seed=…&type=…&size=…&format=…&p=blue:1:,red:2:normal öffnet die Kartenwahl mit diesen Einstellungen
 function readReplayLink() {
   const q = new URLSearchParams(location.search); if (!q.has('seed')) return false;
