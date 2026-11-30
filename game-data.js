@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '51';
+export const VERSION = '52';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, transport: 7 };
 
 export const AI_LEVELS = {
@@ -23,7 +23,7 @@ export const TYPES = {
   destroyer: { name: 'Zerstörer', info: 'Allrounder auf dem Wasser, schwach gegen Jets', cost: 160, bt: 20, dom: 'sea', hp: 300, speed: 1.4, range: 10, dmg: 14, cd: 1.2, hits: ['ground', 'sea', 'air'], r: 1.4, top: 0.8, icon: [' ##### ', '#######', ' ##### '] },
   carrier: { name: 'Flugzeugträger', info: 'baut und startet Jets, selbst wehrlos', cost: 300, bt: 35, dom: 'sea', hp: 500, speed: 0.85, range: 0, dmg: 0, cd: 1, hits: [], r: 2.8, top: 1.1, icon: ['#########', '#########', '#########'] },
   transport: { name: 'Transportschiff', info: 'bringt Truppen und Fahrzeuge übers Wasser: 6 Plätze (Trupp 1, Fahrzeug 2), selbst wehrlos', cost: 140, bt: 16, dom: 'sea', hp: 260, speed: 1.5, range: 0, dmg: 0, cd: 1, hits: [], r: 1.2, top: 0.7, icon: ['  ###  ', '#######', ' ##### '] },
-  plane: { name: 'Jet', info: 'stark gegen Panzer und Schiffe, schwach gegen Flak-Panzer', cost: 120, bt: 12, dom: 'air', hp: 90, speed: 4.2, range: 6, dmg: 10, cd: 1.0, hits: ['ground', 'sea'], r: 0.6, top: 0.3, icon: ['  #  ', ' ### ', '#####', '  #  '] },
+  plane: { name: 'Jet', info: 'stark gegen Panzer und Schiffe, schwach gegen Flak-Panzer; Tank für etwa 60 s Flug, tankt im Hangar', fuel: 60, cost: 120, bt: 12, dom: 'air', hp: 90, speed: 4.2, range: 6, dmg: 10, cd: 1.0, hits: ['ground', 'sea'], r: 0.6, top: 0.3, icon: ['  #  ', ' ### ', '#####', '  #  '] },
   hq: { name: 'Hauptquartier', info: 'bildet Infanterie aus, baut Gebäude', cost: 0, bt: 1, building: true, dom: 'ground', hp: 600, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.4, top: 2, icon: ['#######', '#     #', '# ### #', '# ### #', '# ### #', '#     #', '#######'] },
   factory: { name: 'Panzerfabrik', info: 'baut Panzer und Flak-Panzer', cost: 200, bt: 20, building: true, dom: 'ground', hp: 450, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.3, top: 1.4, icon: ['#######', '## # ##', '#######', '#######'] },
   outpost: { name: 'Außenposten', info: 'erweitert den Baubereich, bildet Infanterie aus; an fremden Küsten in Reichweite eines eigenen Transportschiffs baubar', cost: 150, bt: 15, building: true, dom: 'ground', hp: 300, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.0, top: 1.6, icon: ['  #  ', ' ### ', '#####', '#####'] },

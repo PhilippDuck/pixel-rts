@@ -633,7 +633,7 @@ const footprint = type => type === 'outpost' || type === 'bunker' || type === 'c
 function spawn(type, team, x, z, heading = team === 'blue' ? Math.PI / 2 : -Math.PI / 2) {
   const def = TYPES[type], model = MODELS[type](team), g = model.g, tur = model.tur;
   const u = { type, team, def, hp: def.hp, g, tur, heading, pos: new THREE.Vector3(x, def.dom === 'air' ? 8 : def.dom === 'ground' ? surfAt(x, z) : 0, z), path: null, attack: null, cd: rnd() * def.cd, repath: 0, alive: true, ring: null, anchor: new THREE.Vector3(x, 0, z), anchorUnit: null, ang: rnd() * 6.28, roll: 0, moving: false, state: def.dom === 'air' ? 'fly' : null, home: null, tT: 0, baseY: 0, wave: false, group: 0, seen: false, visNow: allied(team, 'blue'), queue: [], prodT: 0, built: 1, rally: null };
-  u.members = model.members || null;
+  u.members = model.members || null; if (def.fuel) u.fuel = def.fuel;
   g.position.copy(u.pos); g.rotation.y = heading; scene.add(g); units.push(u);
   if (def.dom === 'ground' && !def.building && def.speed) { const sb = new THREE.Group(), R = def.r + 0.12; for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, m = part(sb, B(0.22, 0.1, 0.12), '#b8a77e', Math.cos(a) * R, 0.05, Math.sin(a) * R); m.rotation.y = -a; } sb.visible = false; g.add(sb); u.sandbags = sb; }
   if (def.building) setBlock(x, z, footprint(type), 1); return u;
@@ -1141,7 +1141,7 @@ const isIdle = u => !u.def.building && !u.attack && !(u.path && u.path.length) &
 function unitStatus(u) {
   if (u.off) return 'abgeschaltet'; if (u.starved) return 'ohne Treibstoff';
   if (u.def.building) return u.built < 1 ? `im Bau ${Math.floor(u.built * 100)} %` : u.upTo ? `Ausbau ${Math.floor(u.upT / TYPES[u.upTo].bt * 100)} %` : u.queue?.length ? `baut ${TYPES[u.queue[0]].name}${u.queue.length > 1 ? ` (+${u.queue.length - 1})` : ''}` : HANGAR[u.type] ? `Hangar ${hangarUse(u)}/${HANGAR[u.type]}` : PRODUCE[u.type] ? 'Leerlauf' : 'bereit';
-  if (u.state === 'cargo') return 'an Bord'; if (u.def.dom === 'air' && u.state === 'parked') return 'im Hangar';
+  if (u.state === 'cargo') return 'an Bord'; if (u.def.dom === 'air' && u.state === 'parked') return u.fuel < u.def.fuel ? `tankt ${Math.floor(u.fuel / u.def.fuel * 100)} %` : 'im Hangar, bereit'; if (u.bingo && u.state !== 'fly') return 'fliegt zum Tanken';
   return u.attack ? 'im Kampf' : u.path && u.path.length || u.moving ? 'unterwegs' : entrenched(u) ? 'verschanzt' : 'wartet';
 }
 function armyMatch(u) {
@@ -1217,11 +1217,12 @@ function runway(h) {
   return { x: h.pos.x - 1.25, y: surfAt(h.pos.x, h.pos.z) + 0.15, z: h.pos.z + 0.45, dx: 1, dz: 0 };
 }
 function startTakeoff(u) {
-  if (u.starved && u.state === 'parked') return;
+  if (u.starved && u.state === 'parked') return false;
+  if (u.state === 'parked' && u.def.fuel && u.fuel < u.def.fuel * 0.5) return false; // erst halb voll tanken
   const h = u.home; if (!h || !h.alive) { u.state = 'fly'; return; }
   if (h.type === 'carrier') { u.heading = h.heading; u.pos.set(h.pos.x - Math.sin(h.heading) * 2, 0.6, h.pos.z - Math.cos(h.heading) * 2); }
   else { u.heading = Math.PI / 2; u.pos.set(h.pos.x - 1.1, surfAt(h.pos.x, h.pos.z) + 0.15, h.pos.z + 0.45); }
-  u.baseY = u.pos.y; u.tT = 0; u.state = 'takeoff'; u.g.rotation.x = 0;
+  u.baseY = u.pos.y; u.tT = 0; u.state = 'takeoff'; u.g.rotation.x = 0; u.bingo = false; return true;
 }
 function returnToBase(u) { if (u.home && u.home.alive && u.state !== 'parked') { u.state = 'rtb'; u.attack = null; u.wps = []; } }
 const updateAircraft = createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, toast, seenBy, canHit, stowed });
@@ -1273,13 +1274,28 @@ function produce(b, type) {
   const p = def.dom === 'air' ? [b.pos.x, b.pos.z] : freeSpot(b.pos.x, b.pos.z + (def.dom === 'ground' ? 2 : 0), type, def.dom === 'sea' ? 12 : 8, false);
   if (!p) return null;
   const u = spawn(type, b.team, p[0], p[1]); if (!demo) { const s = stT(b.team); s.builtN++; s.builtV += def.cost; } if (!allied(b.team, 'blue')) u.g.visible = false; if (b.team === 'blue') uiSfx('ready');
-  if (def.dom === 'air') { if (b.type === 'carrier') u.anchorUnit = b; else u.anchor.set(b.pos.x, 0, b.pos.z); if (HANGAR[b.type]) { u.home = b; startTakeoff(u); } }
+  if (def.dom === 'air') { if (b.type === 'carrier') u.anchorUnit = b; else u.anchor.set(b.pos.x, 0, b.pos.z); if (HANGAR[b.type]) { u.home = b; u.state = 'parked'; if (b.team === 'blue') toast('Jet im Hangar bereit – „Starten“ am Flugplatz'); } }
   if (b.rally) { if (def.dom === 'air') { u.anchor.copy(b.rally); u.anchorUnit = null; } else u.path = findPath(u, b.rally.x, b.rally.z); }
   else if (!demo && b.team !== 'blue' && def.dom !== 'air' && type !== 'transport' && rnd() < (econ[b.team] && econ[b.team].income - econ[b.team].need < 1.5 ? 1 : AI_LEVELS[players[b.team].level].capture)) { // Nächsten passenden Bohrturm anlaufen
     let best = null, bd = 1e9; for (const d of derricks) if (!!d.water === (def.dom === 'sea') && !allied(b.team, memories[players[b.team].side].towers.get(d))) { const dd = Math.hypot(d.pos.x - u.pos.x, d.pos.z - u.pos.z); if (dd < bd) { bd = dd; best = d; } }
     if (best) u.path = findPath(u, best.pos.x, best.pos.z);
   }
   return u;
+}
+// Treibstoff der Jets: leert sich im Flug, rechtzeitig zurück zum Hangar (direkter Weg), dort volltanken; ohne Hangar Absturz bei leerem Tank
+function updateFuel(dt) {
+  for (const u of units) {
+    if (!u.alive || !u.def.fuel) continue; const max = u.def.fuel;
+    if (u.state === 'parked') { if (!u.starved && u.fuel < max) { u.fuel = Math.min(max, u.fuel + max / 8 * dt); if (u.fuel >= max && u.team === 'blue' && u.bingoMsg) { u.bingoMsg = false; toast('Jet vollgetankt'); } } continue; }
+    if (u.state === 'cargo') continue;
+    u.fuel = Math.max(0, u.fuel - dt);
+    if (!u.home || !u.home.alive) { u.home = units.find(o => o.alive && o.team === u.team && HANGAR[o.type] && o.built >= 1 && hangarUse(o) < HANGAR[o.type]) || null; if (u.home && u.bingo) returnToBase(u); }
+    if (u.state === 'fly' && u.home && u.home.alive) {
+      const rw = runway(u.home), back = Math.hypot(rw.x - rw.dx * 12 - u.pos.x, rw.z - rw.dz * 12 - u.pos.z) / u.def.speed + 12 / (u.def.speed * 0.6) + 9;
+      if (u.fuel <= back) { u.bingo = true; returnToBase(u); if (u.team === 'blue' && !u.bingoMsg) { u.bingoMsg = true; toast('Jet fliegt zum Tanken'); } }
+    }
+    if (u.fuel <= 0 && (u.state === 'fly' || !u.home || !u.home.alive)) { if (u.team === 'blue') autoPause('Jet ohne Treibstoff abgestürzt', 'lost'); kill(u); }
+  }
 }
 function updateHealing(dt) {
   const anchors = units.filter(a => a.alive && !inactive(a) && (a.type === 'hq' || (a.type === 'outpost' && a.built >= 1)));
@@ -1290,7 +1306,7 @@ function updateHealing(dt) {
   }
 }
 function updateProduction(dt) {
-  updateHealing(dt); if (waitList.length) updateWaitList(); renderWait();
+  updateFuel(dt); updateHealing(dt); if (waitList.length) updateWaitList(); renderWait();
   for (const b of units) {
     if (!b.alive) continue;
     if (b.built < 1) { b.built = Math.min(1, b.built + dt / b.def.bt); b.g.scale.y = 0.15 + 0.85 * b.built; if (b.built >= 1 && b.team === 'blue') toast(`${b.def.name} fertig`, 'built'); continue; }
@@ -1335,7 +1351,7 @@ function renderCmd(force) {
   if (placing) { $('cmdName').textContent = `${TYPES[placing].name} platzieren`; btns.push('<button data-cancel="1">Abbrechen</button>'); }
   else if (!b) {
     // Einheiten: Infos, Befehle, Platz für spätere Upgrades
-    if (one) { const d = one.def; $('cmdName').textContent = d.name; btns.push(`<div class="uinfo">${d.info}<br>Schaden ${d.dmg} · Reichweite ${d.range}${d.building ? (one.built < 1 ? ` · im Bau ${Math.floor(one.built * 100)} %` : '') : ` · Tempo ${d.speed}`} · Sicht ${SIGHT[one.type] || 6} · Unterhalt ${UPKEEP[one.type] || 0} Öl/s${one.starved ? ' · <b class="bad">ohne Treibstoff</b>' : ''}${one.off ? ' · <b class="bad">abgeschaltet</b>' : ''}${d.veh ? ' · kommt nicht durch Wald' : ''}${one.type === 'soldier' ? ' · im Wald getarnt, 40 % weniger Schaden' : ''}</div>`); }
+    if (one) { const d = one.def; $('cmdName').textContent = d.name; btns.push(`<div class="uinfo">${d.info}<br>Schaden ${d.dmg} · Reichweite ${d.range}${d.building ? (one.built < 1 ? ` · im Bau ${Math.floor(one.built * 100)} %` : '') : ` · Tempo ${d.speed}`} · Sicht ${SIGHT[one.type] || 6} ${one.def.fuel ? ` · Tank ${Math.ceil(one.fuel)} / ${one.def.fuel} s` : ''} · Unterhalt ${UPKEEP[one.type] || 0} Öl/s${one.starved ? ' · <b class="bad">ohne Treibstoff</b>' : ''}${one.off ? ' · <b class="bad">abgeschaltet</b>' : ''}${d.veh ? ' · kommt nicht durch Wald' : ''}${one.type === 'soldier' ? ' · im Wald getarnt, 40 % weniger Schaden' : ''}</div>`); }
     else { const c = {}; for (const u of sel) c[u.type] = (c[u.type] || 0) + 1; $('cmdName').textContent = `${sel.length} Einheiten`;
       for (const [t, n] of Object.entries(c)) btns.push(`<button class="chip" data-only="${t}" aria-label="Nur ${TYPES[t].name} auswählen"><img src="${thumb(t)}" alt="">${n}× ${TYPES[t].name}</button>`); }
     if (!(one && one.def.building)) btns.push('<button data-stop="1">Stopp<small>Befehl abbrechen</small></button>');
@@ -1374,7 +1390,7 @@ $('cmdBtns').addEventListener('click', e => {
     for (const u of list) { let best = null, bd = 1e9; for (const t of units) if (t.alive && t.team === 'blue' && t.type === 'transport') { const free = CARGO - cargoUse(t) - list.filter(o => o.board === t).reduce((a, o) => a + SLOT[o.type], 0); if (free < SLOT[u.type]) continue; const dd = hd(u, t); if (dd < bd) { bd = dd; best = t; } } if (best) n += boardOrder([u], best); }
     if (n) { uiSfx('move'); toast(`${n} Einheiten steigen ein`); } else toast('Kein Transportschiff mit freiem Platz', 'error'); return; }
   if (btn.dataset.rtb) { for (const u of selected) if (u.def.dom === 'air') returnToBase(u); uiSfx('move'); clearSel(); updateUi(); return; }
-  if (btn.dataset.launch && cmdFor) { for (const p of parkedAt(cmdFor)) startTakeoff(p); uiSfx('ready'); updateCmd(); return; }
+  if (btn.dataset.launch && cmdFor) { let n = 0, wait = 0; for (const p of parkedAt(cmdFor)) { if (startTakeoff(p)) { n++; if (cmdFor.rally) { p.anchor.copy(cmdFor.rally); p.anchorUnit = null; } } else wait++; } if (n) uiSfx('ready'); if (wait) toast(`${wait} Jet${wait > 1 ? 's' : ''} tankt noch`); updateCmd(); return; }
   if (btn.dataset.up) { const u = [...selected][0], t = btn.dataset.up; if (u && eco.oil >= TYPES[t].cost && startUpgrade(u, t)) { eco.oil -= TYPES[t].cost; uiSfx('ready'); } updateCmd(); return; }
   if (btn.dataset.dismiss) { let r = 0, n = 0; for (const u of [...selected]) { if (u.team !== 'blue' || u.def.building) continue; if (u.type === 'transport' && cargoOf(u).length) { toast('Erst entladen', 'error'); continue; } r += refundOf(u); kill(u, true); n++; } eco.oil += r; if (n) { uiSfx('select'); toast(`${n} Einheiten entlassen, +${r} Öl`); } clearSel(); updateUi(); renderCmd(true); return; }
   if (btn.dataset.toggle) { const b = cmdFor || [...selected][0]; if (b) { b.off = !b.off; if (b.off) b.starved = false; toast(`${b.def.name} ${b.off ? 'abgeschaltet' : 'eingeschaltet'}`); uiSfx('select'); } renderCmd(true); return; }
@@ -1708,6 +1724,10 @@ function createController(player, memory, roster) {
       if (to && state.oil >= TYPES[to].cost + sReserve && canKeep(id, to) && startUpgrade(plain, to)) state.oil -= TYPES[to].cost;
     }
     if (fac && simTime > (P.bunkT || 90) && myBunk < (2 + outs.length) * AI.defense && state.oil >= (P.bunkOil || 300)) { const o = [hq, ...outs][Math.floor(rnd() * (outs.length + 1))]; const dx = goal.x - o.pos.x, dz = goal.z - o.pos.z, d = Math.hypot(dx, dz) || 1; aiPlace('bunker', o.pos.x + dx / d * 5, o.pos.z + dz / d * 5, 4); }
+    // Jets: vollgetankte im Hangar starten, wenn sie zu einem laufenden Einsatz gehören oder Gegner nahe der Basis sind
+    { const threat = [...memory.visible].some(f => f.alive && !allied(f.team, id) && Math.hypot(f.pos.x - hq.pos.x, f.pos.z - hq.pos.z) < 24);
+      for (const p of mine) if (p.alive && p.type === 'plane' && p.state === 'parked' && p.fuel >= p.def.fuel * 0.95 && (p.op || threat))
+        if (startTakeoff(p)) { if (p.op) p.anchor.set(p.op.target.x, 0, p.op.target.z); else p.anchor.set(hq.pos.x, 0, hq.pos.z); } }
     // Produktion nach Bedarf
     if (P.spam) for (const o of outs) if (o.built >= 1 && !o.queue.length && state.oil >= 90 + (fac ? 0 : 60)) queueUnit(o, 'soldier');
     if (!hq.queue.length && ((myInf < 2 + AI.defense && state.oil >= 90 + reserve) || (P.spam && state.oil >= 90 + sReserve) || (def.soldier > 0.05 && state.oil >= 90 + reserve) || state.oil > 450 + reserve)) queueUnit(hq, 'soldier');
@@ -2082,6 +2102,10 @@ function drawOverlay() {
       ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - k, y0 - k, bw + 2 * k, bh + 2 * k);
       ctx.fillStyle = f > 0.6 ? '#7cdc5a' : f > 0.3 ? '#ffd23f' : '#ff5a4a'; ctx.fillRect(x0, y0, Math.max(k, Math.round(bw * f / k) * k), bh);
     }
+    // Tankanzeige für eigene Jets (unter dem Symbol bzw. Modell)
+    if (g.def.fuel && allied(g.team, 'blue')) { const fu = us.reduce((a, u) => a + u.fuel, 0) / (n * g.def.fuel); if (sel || fu < 0.999) {
+      const bw = 10 * k, x0 = Math.round(x - bw / 2), y0 = Math.round(iconMode ? y + 2 : y + 6); ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - k, y0 - k, bw + 2 * k, 3 * k);
+      ctx.fillStyle = fu > 0.35 ? '#5cc8ff' : '#ff8a3d'; ctx.fillRect(x0, y0, Math.max(k, Math.round(bw * fu / k) * k), k); } }
   }
   // Stillgelegt (Ölmangel: rotes Kanister-Symbol) oder abgeschaltet (grauer Schalter)
   { const CAN = [' ### ', '#####', '## ##', '#####', '#####'], PWR = ['  #  ', '# # #', '#   #', '#   #', ' ### '];
@@ -2529,7 +2553,7 @@ function snapshot() {
     controllers: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id, {...c.state}])),
     wait: waitList.filter(w => idx.has(w.b)).map(w => ({ b: idx.get(w.b), type: w.type })),
     stats, simTime, sighted: [...sightedGroups], explored: explored.slice(),
-    units: list.map(u => ({ type: u.type, team: u.team, x: u.pos.x, y: u.pos.y, z: u.pos.z, hp: u.hp, heading: u.heading, built: u.built, off: !!u.off, starved: !!u.starved, upTo: u.upTo || null, upT: u.upT || 0, queue: [...u.queue], prodT: u.prodT, rally: u.rally ? [u.rally.x, u.rally.y, u.rally.z] : null,
+    units: list.map(u => ({ type: u.type, team: u.team, x: u.pos.x, y: u.pos.y, z: u.pos.z, hp: u.hp, heading: u.heading, built: u.built, fuel: u.fuel, off: !!u.off, starved: !!u.starved, upTo: u.upTo || null, upT: u.upT || 0, queue: [...u.queue], prodT: u.prodT, rally: u.rally ? [u.rally.x, u.rally.y, u.rally.z] : null,
       wave: u.wave, retreat: u.retreat, scoutWps: u.scoutWps, autoUnload: u.autoUnload, board: idx.get(u.board), group: u.group, seen: u.seen, anchor: [u.anchor.x, u.anchor.z], state: u.state, homeIdx: u.home && u.home.alive ? idx.get(u.home) ?? -1 : -1, wps: u.wps ? u.wps.map(p => [p.x, p.z]) : null, anchorIdx: u.anchorUnit && u.anchorUnit.alive ? idx.get(u.anchorUnit) ?? -1 : -1, carrierIdx: u.state === 'cargo' && u.carrier && u.carrier.alive ? idx.get(u.carrier) ?? -1 : -1, path: u.path ? u.path.map(p => [p.x, p.y]) : null })),
     derricks: derricks.map(d => ({ owner: d.owner, claim: d.claim, prog: d.prog, x: d.pos.x, z: d.pos.z, site: d.site, water: d.water })),
     memories: Object.fromEntries(Object.entries(memories).map(([side,m]) => [side, {
@@ -2556,7 +2580,7 @@ async function continueGame() {
   if (s.stats) stats = s.stats;
   const list = s.units.map(d => {
     const u = spawn(d.type, d.team, d.x, d.z, d.heading);
-    Object.assign(u, { hp: d.hp, built: d.built, off: !!d.off, starved: !!d.starved, upTo: d.upTo || null, upT: d.upT || 0, queue: d.queue, prodT: d.prodT, wave: d.wave && (s.v >= 2 || d.team === 'blue'), retreat: d.retreat, scoutWps: d.scoutWps, autoUnload: d.autoUnload, group: d.group, seen: d.seen }); updateMembers(u); u.pos.y = d.y; u.g.position.copy(u.pos);
+    Object.assign(u, { hp: d.hp, built: d.built, ...(d.fuel !== undefined ? { fuel: d.fuel } : {}), off: !!d.off, starved: !!d.starved, upTo: d.upTo || null, upT: d.upT || 0, queue: d.queue, prodT: d.prodT, wave: d.wave && (s.v >= 2 || d.team === 'blue'), retreat: d.retreat, scoutWps: d.scoutWps, autoUnload: d.autoUnload, group: d.group, seen: d.seen }); updateMembers(u); u.pos.y = d.y; u.g.position.copy(u.pos);
     u.anchor.set(d.anchor[0], 0, d.anchor[1]); if (d.wps) u.wps = d.wps.map(p => new THREE.Vector3(p[0], 0, p[1])); if (d.rally) u.rally = new THREE.Vector3(...d.rally); if (d.path) u.path = d.path.map(p => new THREE.Vector2(p[0], p[1]));
     if (u.def.building) u.g.scale.y = 0.15 + 0.85 * u.built; if (!allied(u.team, 'blue')) { u.g.visible = false; u.visNow = false; }
     return u;
