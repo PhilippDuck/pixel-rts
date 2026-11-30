@@ -1,12 +1,12 @@
 // Spielregeln und statische Daten
-export const VERSION = '70';
+export const VERSION = '71';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, transport: 7 };
 
 export const AI_LEVELS = {
-  easy: { name: 'Leicht', refund: 0.75, income: 0.8, firstWave: 240, waveGap: 110, waveMin: 3, think: 5, sight: false, counter: 0.2, capture: 0.5, defense: 0.5, retreat: 0, tactics: 0.2, naval: 0.25, scout: 0.4 },
-  normal: { name: 'Normal', refund: 0.5, income: 1.0, firstWave: 180, waveGap: 85, waveMin: 4, think: 3, sight: false, counter: 0.6, capture: 1, defense: 1, retreat: 0.35, tactics: 0.7, naval: 0.6, scout: 1 },
-  hard: { name: 'Schwer', refund: 0.35, income: 1.25, firstWave: 140, waveGap: 70, waveMin: 5, think: 2, sight: false, counter: 0.9, capture: 1, defense: 1.3, retreat: 0.45, tactics: 1, naval: 0.9, scout: 1.5 },
-  brutal: { name: 'Brutal', refund: 0.2, income: 1.5, firstWave: 110, waveGap: 60, waveMin: 6, think: 1.5, sight: true, counter: 1, capture: 1, defense: 1.5, retreat: 0.45, tactics: 1, naval: 1, scout: 1.5 }
+  easy: { name: 'Leicht', refund: 0.75, income: 0.8, firstWave: 240, waveGap: 110, waveMin: 3, think: 5, sight: false, counter: 0.2, capture: 0.5, defense: 0.5, retreat: 0, tactics: 0.2, naval: 0.25, scout: 0.4, explore: 0.1, arty: 0, react: 0 },
+  normal: { name: 'Normal', refund: 0.5, income: 1.0, firstWave: 180, waveGap: 85, waveMin: 4, think: 3, sight: false, counter: 0.6, capture: 1, defense: 1, retreat: 0.35, tactics: 0.7, naval: 0.6, scout: 1, explore: 0.2, arty: 2, react: 0.6 },
+  hard: { name: 'Schwer', refund: 0.35, income: 1.25, firstWave: 140, waveGap: 70, waveMin: 5, think: 2, sight: false, counter: 0.9, capture: 1, defense: 1.3, retreat: 0.45, tactics: 1, naval: 0.9, scout: 1.5, explore: 0.3, arty: 3, react: 1 },
+  brutal: { name: 'Brutal', refund: 0.2, income: 1.5, firstWave: 110, waveGap: 60, waveMin: 6, think: 1.5, sight: true, counter: 1, capture: 1, defense: 1.5, retreat: 0.45, tactics: 1, naval: 1, scout: 1.5, explore: 0.3, arty: 4, react: 1 }
 };
 
 export const HANGAR = { airfield: 4, carrier: 6 };
@@ -91,9 +91,9 @@ export const SHOT = {
 // airFirst = Flugplatz vor der Fabrik, spam = Infanterie auch aus Außenposten, outpost*/bunk* = frühere Außenposten und Bunker, noReserve = Panzer ohne Sparreserve
 export const AI_CHARS = {
   balanced: { name: 'Ausgewogen', mix: { tank: 0.42, aa: 0.13, soldier: 0.2, plane: 0.25 } },
-  air: { name: 'Flieger', mix: { tank: 0.15, aa: 0.2, soldier: 0.1, plane: 0.55 }, airFirst: true, mul: { scout: 1.3, firstWave: 0.9 } },
-  scout: { name: 'Späher', mix: { tank: 0.3, aa: 0.1, soldier: 0.35, plane: 0.25 }, outpostT: 45, outpostOil: 200, maxOutposts: 4, mul: { scout: 2.5, firstWave: 0.8 }, add: { tactics: 0.3, waveMin: -1 } },
-  infantry: { name: 'Infanterie', mix: { tank: 0.15, aa: 0.1, soldier: 0.6, plane: 0.15 }, spam: true, outpostT: 40, outpostOil: 180, maxOutposts: 4, add: { waveMin: 1 } },
-  armor: { name: 'Panzer', mix: { tank: 0.62, aa: 0.15, soldier: 0.08, plane: 0.15 }, noReserve: true, mul: { firstWave: 0.95 }, add: { waveMin: 1 } },
-  defense: { name: 'Verteidiger', mix: { tank: 0.3, aa: 0.2, soldier: 0.3, plane: 0.2 }, bunkT: 40, bunkOil: 200, mul: { defense: 1.8, firstWave: 1.4, waveGap: 1.3 }, add: { retreat: 0.2, tactics: -0.15 } }
+  air: { name: 'Flieger', plans: { air: 1.8, naval: 1.2, land: 0.7 }, mix: { tank: 0.15, aa: 0.2, soldier: 0.1, plane: 0.55 }, airFirst: true, mul: { scout: 1.3, firstWave: 0.9 } },
+  scout: { name: 'Späher', plans: { amphib: 1.3, naval: 1.2 }, mix: { tank: 0.3, aa: 0.1, soldier: 0.35, plane: 0.25 }, outpostT: 45, outpostOil: 200, maxOutposts: 4, mul: { scout: 2.5, firstWave: 0.8 }, add: { tactics: 0.3, waveMin: -1 } },
+  infantry: { name: 'Infanterie', plans: { land: 1.3 }, mix: { tank: 0.15, aa: 0.1, soldier: 0.6, plane: 0.15 }, spam: true, outpostT: 40, outpostOil: 180, maxOutposts: 4, add: { waveMin: 1 } },
+  armor: { name: 'Panzer', plans: { land: 1.3, siege: 1.3 }, mix: { tank: 0.62, aa: 0.15, soldier: 0.08, plane: 0.15 }, noReserve: true, mul: { firstWave: 0.95 }, add: { waveMin: 1 } },
+  defense: { name: 'Verteidiger', plans: { siege: 1.4, land: 0.8 }, mix: { tank: 0.3, aa: 0.2, soldier: 0.3, plane: 0.2 }, bunkT: 40, bunkOil: 200, mul: { defense: 1.8, firstWave: 1.4, waveGap: 1.3 }, add: { retreat: 0.2, tactics: -0.15 } }
 };
