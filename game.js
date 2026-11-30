@@ -640,6 +640,7 @@ function spawn(type, team, x, z, heading = team === 'blue' ? Math.PI / 2 : -Math
   if (def.building) setBlock(x, z, footprint(type), 1); return u;
 }
 function clearGame() {
+  revealAll = false; $('endBack').hidden = true;
   $('army').hidden = true;
   waitList = []; renderWait();
   $('build').hidden = true; $('bBuild').setAttribute('aria-expanded', false);
@@ -1017,8 +1018,9 @@ function buildFog() {
 let sightedGroups = new Set(), fogTex = null, fogData = new Uint8Array(4), visTile = new Uint8Array(1);
 function resetFog() { buildFog(); sightedGroups = new Set(); }
 function knownHQ(u) { return !allied(u.team, 'blue') && u.type === 'hq' && u.seen; }
+let revealAll = false; // nach Spielende: ganze Karte ohne Nebel ansehen
 function updateFog(instant) {
-  if (demo || mode !== 'game') { post.uniforms.uFogOn.value = 0; for (const u of units) { u.visNow = true; u.g.visible = true; } return; }
+  if (demo || mode !== 'game' || revealAll) { if (revealAll && clouds) clouds.visible = fogClouds.visible = false; post.uniforms.uFogOn.value = 0; for (const u of units) { u.visNow = true; u.g.visible = !(revealAll && stowed(u)); } return; }
   post.uniforms.uFogOn.value = 1;
   const memory = memories[players.blue.side];
   const eyes = teamEyes(players.blue.side);
@@ -2765,6 +2767,8 @@ $('endShare').addEventListener('click', async () => {
   if (blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'pixel-rts-ergebnis.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
   try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Bild gespeichert, Text mit Link kopiert'); } catch (_) { toast('Bild gespeichert'); }
 });
+$('endReveal').addEventListener('click', () => { revealAll = true; $('end').hidden = true; $('endBack').hidden = false; updateFog(true); toast('Ganze Karte aufgedeckt'); });
+$('endBack').addEventListener('click', () => { $('endBack').hidden = true; $('end').hidden = false; });
 $('endReplay').addEventListener('click', () => { $('end').hidden = true; const ps = Object.values(players); lobby = ps.map(({ site, ...p }) => p); if (ps.every(p => p.site >= 0)) previewSlots = ps.map(p => p.site); else previewSlots = chooseStarts(lobby) || previewSlots; closeMenu(); }); // gleiche Startplätze, auch nach geladenem Spielstand
 // Nachspiel-Link: ?seed=…&type=…&size=…&format=…&p=blue:1:,red:2:normal öffnet die Kartenwahl mit diesen Einstellungen
 function readReplayLink() {

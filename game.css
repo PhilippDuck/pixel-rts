@@ -152,3 +152,6 @@ button:disabled{opacity:.45}
 .arow .hp{height:5px;background:#0d1626;border-radius:2px;overflow:hidden}.arow .hp i{display:block;height:100%}
 .arow small{color:#c9d3e0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.arow.bad small{color:#ff8a7a}.arow.off{opacity:.6}
 .aempty{color:#a0a5ad;padding:16px;text-align:center}
+
+#endBack{position:fixed;top:calc(64px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:24;background:#16253f;border:2px solid #ffe14d}
+#endBack[hidden]{display:none}
