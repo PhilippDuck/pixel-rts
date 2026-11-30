@@ -15,7 +15,10 @@ const params = { pixLvl: ZSCALE === 2 ? 1 : 2, px: ZSCALE, icons: true, paused: 
 // Feine Zoomstufen (Pixel pro Kachel); dazwischen wird weich übergeblendet, im Stillstand bleibt das Bild pixelgenau
 const ZOOMS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32], Z_DEFAULT = 9;
 // ab dieser Stufe (Pixel pro Kachel) und weiter draußen: Symbole statt 3D-Einheiten
-const ICON_ZOOM = 7; let zi = Z_DEFAULT, T = 1 / ZOOMS[zi], Tt = T;
+const ICON_ZOOM = 7; // Einheiten werden ab dieser Zoomstufe zu Symbolen; große Modelle (Träger, Schiffe) erst viel weiter draußen, Infanterie zuerst
+const iconZoom = u => u.def.building ? ICON_ZOOM : ICON_ZOOM * 0.42 / Math.max(0.42, u.def.r);
+const iconFor = u => params.icons && ZOOMS[zi] <= iconZoom(u);
+let zi = Z_DEFAULT, T = 1 / ZOOMS[zi], Tt = T;
 
 // ---------- Renderer ----------
 const renderer = new THREE.WebGLRenderer({ antialias: false });
@@ -1884,14 +1887,14 @@ function drawOverlay() {
   for (const u of units) {
     if ((!u.visNow && !knownHQ(u)) || stowed(u)) continue;
     const [x, y] = toScreen(tmp.copy(u.pos).setY(u.pos.y + u.def.top)); if (x < -40 || y < -40 || x > innerWidth + 40 || y > innerHeight + 40) continue;
-    const g = iconMode ? groups.find(c => c.team === u.team && c.type === u.type && Math.hypot(c.x - x, c.y - y) < 24) : null;
+    const ic = iconFor(u), g = ic ? groups.find(c => c.ic && c.team === u.team && c.type === u.type && Math.hypot(c.x - x, c.y - y) < 24) : null;
     if (g) { g.us.push(u); g.sx += x; g.sy += y; g.x = g.sx / g.us.length; g.y = g.sy / g.us.length; }
-    else groups.push({ team: u.team, type: u.type, def: u.def, us: [u], sx: x, sy: y, x, y });
+    else groups.push({ team: u.team, type: u.type, def: u.def, us: [u], sx: x, sy: y, x, y, ic });
   }
-  iconGroups = iconMode ? groups : [];
+  iconGroups = groups.filter(c => c.ic);
   ctx.font = '600 12px "Pixelify Sans", sans-serif'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   for (const g of groups) {
-    const { x, y, us } = g, n = us.length, sel = us.some(u => u.ring);
+    const { x, y, us } = g, n = us.length, sel = us.some(u => u.ring), iconMode = g.ic;
     const hp = us.reduce((a, u) => a + Math.max(0, u.hp), 0), max = n * g.def.hp;
     let top = y;
     if (iconMode) {
@@ -1928,8 +1931,7 @@ function drawOverlay() {
 function marker(p, color) { const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide })); m.position.set(p.x, surfAt(p.x, p.z) + 0.05, p.z); scene.add(m); booms.push({ m, t: 0, dur: 0.6, size: 1.2, marker: true }); }
 function pickUnit(cx, cy) {
   let best = null, bd = 32;
-  const iconMode = params.icons && ZOOMS[zi] <= ICON_ZOOM;
-  for (const u of units) { if (!u.visNow || stowed(u)) continue; const [sx, sy] = toScreen(tmp.copy(u.pos).setY(u.pos.y + (iconMode ? u.def.top : 0.2))); const d = Math.hypot(sx - cx, sy - (iconMode ? cy + 8 : cy)) / (1 + u.def.r * 0.4); if (d < bd) { bd = d; best = u; } }
+  for (const u of units) { if (!u.visNow || stowed(u)) continue; const iconMode = iconFor(u); const [sx, sy] = toScreen(tmp.copy(u.pos).setY(u.pos.y + (iconMode ? u.def.top : 0.2))); const d = Math.hypot(sx - cx, sy - (iconMode ? cy + 8 : cy)) / (1 + u.def.r * 0.4); if (d < bd) { bd = d; best = u; } }
   return best;
 }
 function clearSel() { rallyPlacing = null; for (const u of [...selected]) setSelected(u, false); }
@@ -2475,7 +2477,7 @@ renderer.setAnimationLoop(() => {
   if (placeMat) placeMat.opacity = 0.7 + Math.sin(performance.now() / 260) * 0.15; updateGhost(performance.now() / 1000);
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').hidden = true;
   if (!$('cmd').hidden) updatePortrait(dt);
-  { const hideModels = params.icons && ZOOMS[zi] <= ICON_ZOOM && !demo; for (const u of units) u.g.visible = !stowed(u) && (u.team === 'blue' || u.visNow || knownHQ(u) || demo) && !(hideModels && !u.def.building); }
+  { for (const u of units) u.g.visible = !stowed(u) && (u.team === 'blue' || u.visNow || knownHQ(u) || demo) && !(!demo && !u.def.building && iconFor(u)); }
   if (T !== Tt) { T = Math.exp(Math.log(T) + (Math.log(Tt) - Math.log(T)) * Math.min(1, dt * 14)); if (Math.abs(T / Tt - 1) < 0.004) T = Tt; }
   updateCamera();
   renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
