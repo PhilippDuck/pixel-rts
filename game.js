@@ -40,19 +40,20 @@ const tc = i => i - HALF + 0.5, ti = x => Math.floor(x + HALF);
 const tileAt = (x, z) => { const i = ti(x), j = ti(z); return inMap(i, j) ? j * N + i : -1; };
 const hAt = (x, z) => { const k = tileAt(x, z); return k < 0 ? -1 : TH[k]; };
 // Geländehöhe mit Rampen: jede Kachelecke hat die gemittelte Höhe der angrenzenden festen Kacheln (Felswände bleiben Klippen)
+const RELIEF = 1.7; // Höhenüberhöhung nur in der Darstellung: Rampen und Felswände wirken plastischer
 let VH = null;
 function buildVH() {
   VH = new Float32Array((N + 1) * (N + 1));
   for (let b = 0; b <= N; b++) for (let a = 0; a <= N; a++) {
     let sum = 0, cnt = 0;
     for (let dj = -1; dj <= 0; dj++) for (let di = -1; di <= 0; di++) { const i = a + di, j = b + dj; if (!inMap(i, j)) continue; const k = j * N + i; if (TH[k] > 0 && !WALL[k]) { sum += TH[k]; cnt++; } }
-    VH[b * (N + 1) + a] = cnt ? sum / cnt : 0;
+    VH[b * (N + 1) + a] = cnt ? sum / cnt * RELIEF : 0;
   }
 }
 const cornerH = (i, j) => { const w = N + 1; return [VH[j * w + i], VH[j * w + i + 1], VH[(j + 1) * w + i + 1], VH[(j + 1) * w + i]]; }; // c00, c10, c11, c01
 const tileTop = (i, j) => Math.max(...cornerH(i, j));
 const surfAt = (x, z) => {
-  const k = tileAt(x, z); if (k < 0 || TH[k] <= 0) return 0; if (WALL[k] || !VH) return TH[k];
+  const k = tileAt(x, z); if (k < 0 || TH[k] <= 0) return 0; if (WALL[k] || !VH) return TH[k] * RELIEF;
   const i = k % N, j = (k / N) | 0, u = Math.min(1, Math.max(0, x - (i - HALF))), v = Math.min(1, Math.max(0, z - (j - HALF))), [c00, c10, c11, c01] = cornerH(i, j);
   return u >= v ? c00 + u * (c10 - c00) + v * (c11 - c10) : c00 + u * (c11 - c01) + v * (c01 - c00);
 };
@@ -436,18 +437,18 @@ function buildWorld() {
   const pos = [], col = [], tint = new THREE.Color();
   // Hangschattierung: Flächen zur Sonne hin heller, abgewandte dunkler, damit die Rampen räumlich wirken
   const SUN = [-0.4, 0.8, 0.36], shaded = new THREE.Color();
-  const tri = (p, q, r, cc, relief = false) => {
+  const tri = (p, q, r, cc, relief = false, vm = null) => {
     pos.push(...p, ...q, ...r); let f = 1;
     if (relief) { const ax = q[0] - p[0], ay = q[1] - p[1], az = q[2] - p[2], bx = r[0] - p[0], by = r[1] - p[1], bz = r[2] - p[2];
       let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const l = Math.hypot(nx, ny, nz) || 1; if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
-      f = Math.min(1.3, Math.max(0.55, 1 + ((nx * SUN[0] + ny * SUN[1] + nz * SUN[2]) / l - 0.8) * 1.5)); }
-    shaded.copy(cc).multiplyScalar(f); for (let n = 0; n < 3; n++) col.push(shaded.r, shaded.g, shaded.b);
+      f = Math.min(1.35, Math.max(0.5, 1 + ((nx * SUN[0] + ny * SUN[1] + nz * SUN[2]) / l - 0.8) * 2.1)); }
+    for (let n = 0; n < 3; n++) { const m = f * (vm ? vm[n] : 1); col.push(cc.r * m, cc.g * m, cc.b * m); }
   };
   for (let j = Z0, li = 0, wi = 0; j < Z1; j++) for (let i = X0; i < X1; i++) {
     const k = j * N + i, h = TH[k], x = tc(i), z = tc(j);
     if (h > 0) {
       if (WALL[k]) {
-        m4.makeScale(1, h + 2.5, 1); m4.setPosition(x, h, z); land.setMatrixAt(li, m4);
+        m4.makeScale(1, h * RELIEF + 2.5, 1); m4.setPosition(x, h * RELIEF, z); land.setMatrixAt(li, m4);
         c.set(hash(i, j) > 0.5 ? '#857a70' : '#776d64'); c.offsetHSL(0, 0, (hash(i, j + 99) - 0.5) * 0.04); land.setColorAt(li++, c);
         continue;
       }
@@ -456,7 +457,10 @@ function buildWorld() {
       // Oberfläche als zwei Dreiecke mit den Eckhöhen
       const [c00, c10, c11, c01] = cornerH(i, j), x0 = x - 0.5, x1 = x + 0.5, z0 = z - 0.5, z1 = z + 0.5;
       const P00 = [x0, c00, z0], P10 = [x1, c10, z0], P11 = [x1, c11, z1], P01 = [x0, c01, z1];
-      tri(P00, P11, P10, c, true); tri(P00, P01, P11, c, true);
+      // Stufenkanten: am Fuß einer Stufe dunkler, an der Oberkante heller (weiche Konturen)
+      const cf = [1, 1, 1, 1], edge = (a, b, ni, nj, v0, v1) => { if (!inMap(ni, nj)) return; const nk = nj * N + ni; if (TH[nk] <= 0 || WALL[nk] || Math.abs(TH[nk] - h) < 0.5) return; const m = TH[nk] > h ? 0.78 : 1.1; cf[v0] *= m; cf[v1] *= m; };
+      edge(0, 0, i, j - 1, 0, 1); edge(0, 0, i + 1, j, 1, 2); edge(0, 0, i, j + 1, 3, 2); edge(0, 0, i - 1, j, 0, 3);
+      tri(P00, P11, P10, c, true, [cf[0], cf[2], cf[1]]); tri(P00, P01, P11, c, true, [cf[0], cf[3], cf[2]]);
       // Seitenwände zum Wasser bzw. Kartenrand, damit unter der Küste kein Loch bleibt
       tint.copy(c).multiplyScalar(0.72);
       const open = (a, b) => !inMap(a, b) || TH[b * N + a] <= 0;
@@ -1555,7 +1559,7 @@ function groundHit(cx, cy) {
   const o = post.uniforms.uOffset.value; ndc.set((cx / params.px + o.x) / tW * 2 - 1, ((innerHeight - cy) / params.px + o.y) / tH * 2 - 1); ray.setFromCamera(ndc, cam);
   // Strahl durch die Kacheln laufen lassen: erste Kachel, deren Oberkante getroffen wird
   const p = new THREE.Vector3();
-  for (let h = 4.5; h >= 0; h -= 0.25) { groundPlane.set(THREE.Object3D.DEFAULT_UP, -h); if (ray.ray.intersectPlane(groundPlane, p) && surfAt(p.x, p.z) >= h) return p; }
+  for (let h = 4.5 * RELIEF; h >= 0; h -= 0.25) { groundPlane.set(THREE.Object3D.DEFAULT_UP, -h); if (ray.ray.intersectPlane(groundPlane, p) && surfAt(p.x, p.z) >= h) return p; }
   groundPlane.set(THREE.Object3D.DEFAULT_UP, 0); return ray.ray.intersectPlane(groundPlane, p);
 }
 
