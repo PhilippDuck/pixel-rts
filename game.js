@@ -2315,12 +2315,13 @@ function createController(player, memory, roster) {
     for (const u of mine) if (u.capt && u.def.dom === 'ground' && (!u.capt || allied(id, u.capt.owner))) u.capt = null;
     if (simTime > 25 && simTime > (state.expandT || 0)) { state.expandT = simTime + 15;
       const eh = [...memory.seen.values()].filter(m => m.type === 'hq' && !allied(m.team, id));
-      const free = derricks.filter(d => !d.water && memory.towers.has(d) && !memory.towers.get(d) && !(d.site >= 0 && d.owner && !allied(d.owner, id) && memory.towers.has(d)) && !mine.some(u => u.alive && u.capt === d) && !orders.ops.some(o => o.target.derrick === d) && !eh.some(m => Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 13) && !(memory.towers.get(d) === undefined && guesses.some(([x, z]) => Math.hypot(x - d.pos.x, z - d.pos.z) < 15))).sort((a, b) => hd({ pos: a.pos }, hq) - hd({ pos: b.pos }, hq));
+      const tmX = threatMap('ground'), foeRig = d => !!memory.towers.get(d) && !allied(id, memory.towers.get(d)), thr = d => threatAt(tmX, d.pos.x, d.pos.z);
+      const free = derricks.filter(d => !d.water && memory.towers.has(d) && (!memory.towers.get(d) || (foeRig(d) && thr(d) < 1)) && !(d.site >= 0 && d.owner && !allied(d.owner, id) && memory.towers.has(d)) && !mine.some(u => u.alive && u.capt === d) && !orders.ops.some(o => o.target.derrick === d) && !eh.some(m => Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 13) && !(memory.towers.get(d) === undefined && guesses.some(([x, z]) => Math.hypot(x - d.pos.x, z - d.pos.z) < 15))).sort((a, b) => (foeRig(a) ? 1 : 0) + thr(a) * 2 + hd({ pos: a.pos }, hq) / 60 - ((foeRig(b) ? 1 : 0) + thr(b) * 2 + hd({ pos: b.pos }, hq) / 60)); // erst freie, dann die am schwächsten verteidigten gegnerischen Bohrtürme
       for (const d of free) {
         const idle = mine.filter(u => u.alive && u.type === 'soldier' && !u.op && !u.scouting && !u.capt && !u.board && u.state !== 'cargo' && !(u.path && u.path.length));
         if (idle.length < 2) break; idle.sort((a, b) => hd(a, { pos: d.pos }) - hd(b, { pos: d.pos }));
         const pth = findPath(idle[0], d.pos.x, d.pos.z);
-        if (reached(pth, d.pos.x, d.pos.z, 3)) { idle[0].path = pth; idle[0].capt = d; continue; }
+        if (reached(pth, d.pos.x, d.pos.z, 3)) { idle[0].path = pth; idle[0].capt = d; if (foeRig(d)) { const p2 = findPath(idle[1], d.pos.x, d.pos.z); if (reached(p2, d.pos.x, d.pos.z, 3)) idle[1].path = p2; } continue; }
         if (units.some(t => t.team === id && t.alive && t.type === 'transport' && !t.op && !cargoOf(t).length) && idle.length >= 2) { launchOp(idle.slice(0, 2), { plan: 'expand', pref: 'sea', fast: true, target: { x: d.pos.x, z: d.pos.z, derrick: d, value: 34, type: 'derrick' } }); break; }
       } }
     // Pioniere: bauen (ab Normal), reparieren an der Basis, räumen Wracks im eigenen Gebiet, verminen Stellen mit vielen Verlusten (ab Schwer)
