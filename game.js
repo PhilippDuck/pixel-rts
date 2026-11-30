@@ -1177,7 +1177,43 @@ const placeMat = new THREE.MeshBasicMaterial({ map: placeTex, transparent: true,
 // Geisterbild des Gebäudes am Mauszeiger (nur mit Maus), grün = Bauplatz frei, rot = nicht möglich
 let ghost = null, ghostType = null;
 function dropGhost() { if (ghost) { scene.remove(ghost); ghost.traverse(o => { if (o.isMesh && o.material) o.material.dispose(); }); ghost = null; ghostType = null; } }
+const pionGhost = { mine: null, trap: null };
+function pionHover(t) {
+  const m = pionMode && !pionMode.pending && (pionMode.m === 'mine' || pionMode.m === 'trap' || ((pionMode.m === 'bridge' || pionMode.m === 'canal') && pionMode.first != null)) ? pionMode.m : null;
+  for (const [k, g] of Object.entries(pionGhost)) if (g && k !== m) g.visible = false;
+  if (!m || !mouseIn || pts.size || $('cmd').matches(':hover')) { for (const g of Object.values(pionGhost)) if (g) g.visible = false; if (m === 'bridge' || m === 'canal') pionHoverLine = null; return; }
+  const p = groundHit(mouseX, mouseY); if (!p) return; const k = tileAt(p.x, p.z); if (k < 0) return;
+  if (m === 'bridge' || m === 'canal') { if (pionHoverLine === k) return; pionHoverLine = k; const keep = pionMark; pionMark = null;
+    const pl = m === 'bridge' ? planBridge(pionMode.first, k) : planCanal(pionMode.first, k); if (pionPrev) { scene.remove(pionPrev); pionPrev = null; }
+    if (!pl.err) { const g0 = pionMark; pionPreview(m, m === 'bridge' ? pl.water : pl.tiles, m === 'bridge' ? bridgeYs(pl) : null, true); } pionMark = keep; return; }
+  let g = pionGhost[m]; if (!g) { g = m === 'mine' ? new THREE.Mesh(mineGeo, new THREE.MeshBasicMaterial({ color: '#9dff8a', transparent: true, opacity: 0.7 })) : placeTrap('blue', 0, 0).g; if (m === 'trap') { traps.pop(); g.traverse(o => { if (o.isMesh) { o.material = new THREE.MeshBasicMaterial({ color: '#9dff8a', transparent: true, opacity: 0.6 }); } }); } scene.add(g); pionGhost[m] = g; }
+  const ok = m === 'mine' ? TH[k] > 0 && !WALL[k] && !BRIDGE[k] && explored[k] : TH[k] > 0 && !WALL[k] && !BLOCK[k] && !TRAP[k] && !BRIDGE[k] && !FOREST[k] && explored[k];
+  const [x, z] = m === 'mine' ? [p.x, p.z] : tileXZ(k); g.visible = true; g.position.set(x, surfAt(x, z) + 0.04 + Math.sin(t * 5) * 0.03, z); g.scale.set(1, 1, 1);
+  g.traverse(o => { if (o.isMesh) o.material.color.set(ok ? '#9dff8a' : '#ff6a5a'); });
+}
+let pionHoverLine = null;
+// Aufträge des gewählten Pioniers anzeigen: Bäume zum Fällen, Räumbereiche, geplante Minen, Sperren, Kanal- und Brückenfelder
+let jobOverlay = null, jobOvT = 0;
+const ovMat = c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide });
+function updateJobOverlay(t) {
+  if (t - jobOvT < 0.3) return; jobOvT = t;
+  if (jobOverlay) { scene.remove(jobOverlay); jobOverlay.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); jobOverlay = null; }
+  const ps = [...selected].filter(u => u.def.pion && u.team === 'blue' && u.jobs && u.jobs.length); if (!ps.length) return;
+  const g = new THREE.Group(), add = (geo, c, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, ovMat(c)); m.position.set(x, y, z); m.rotation.x = rx; m.renderOrder = 6; g.add(m); return m; };
+  let n = 0;
+  for (const u of ps) for (const j of u.jobs) {
+    if (j.kind === 'cut') for (const k of rectTiles(j.r)) if (FOREST[k] && n++ < 300) { const [x, z] = tileXZ(k), y = surfAt(x, z) + 1.25; add(new THREE.BoxGeometry(0.5, 0.06, 0.1), '#ff9a3a', x, y, z).rotation.y = 0.785; add(new THREE.BoxGeometry(0.5, 0.06, 0.1), '#ff9a3a', x, y, z).rotation.y = -0.785; }
+    if (j.kind === 'clear' || j.kind === 'dismantle' || j.kind === 'cut') { const x0 = j.r.i0 - HALF, x1 = j.r.i1 + 1 - HALF, z0 = j.r.j0 - HALF, z1 = j.r.j1 + 1 - HALF, y = surfAt((x0 + x1) / 2, (z0 + z1) / 2) + 0.08, c = j.kind === 'cut' ? '#ff9a3a' : j.kind === 'clear' ? '#ffe14d' : '#9fd3ff';
+      for (const [cx, cz, w, d] of [[(x0 + x1) / 2, z0, x1 - x0, 0.06], [(x0 + x1) / 2, z1, x1 - x0, 0.06], [x0, (z0 + z1) / 2, 0.06, z1 - z0], [x1, (z0 + z1) / 2, 0.06, z1 - z0]]) add(new THREE.BoxGeometry(w, 0.04, d), c, cx, y, cz); }
+    if (j.kind === 'mine' && !j.done) add(new THREE.RingGeometry(0.2, 0.3, 12), '#ff5a4a', j.x, surfAt(j.x, j.z) + 0.06, j.z, -Math.PI / 2);
+    if (j.kind === 'trap' && !j.done) { const [x, z] = tileXZ(j.k); add(new THREE.BoxGeometry(0.8, 0.04, 0.8), '#ffd166', x, surfAt(x, z) + 0.06, z); }
+    if (j.kind === 'canal') for (const k of j.tiles) if (TH[k] > 0 || WD[k] < 2) { const [x, z] = tileXZ(k); add(new THREE.BoxGeometry(0.9, 0.04, 0.9), '#58b0e3', x, Math.max(0.05, surfAt(x, z)) + 0.06, z); }
+    if (j.kind === 'bridge' && j.b && !j.b.dead) for (let i = j.b.built; i < j.b.tiles.length; i++) { const [x, z] = tileXZ(j.b.tiles[i]); add(new THREE.BoxGeometry(0.9, 0.08, 0.9), j.b.ys[i] >= PION.clearance ? '#9dff8a' : '#ffd166', x, j.b.ys[i], z); }
+  }
+  scene.add(g); jobOverlay = g;
+}
 function updateGhost(t) {
+  pionHover(t); updateJobOverlay(t);
   if (!placing || !mouseIn || demo || menuOpen || pts.size || $('cmd').matches(':hover')) { if (ghost) ghost.visible = false; if (!placing) dropGhost(); return; }
   if (ghostType !== placing) {
     dropGhost(); ghost = MODELS[placing]('blue').g; ghostType = placing;
@@ -1291,7 +1327,7 @@ function placeAt(cx, cy) {
 // ---------- Hangar: Kapazität, Start, Landung ----------
 const hangarUse = b => units.filter(p => p.alive && p.home === b).length + b.queue.filter(t => t === 'plane').length;
 const parkedAt = b => units.filter(p => p.alive && p.home === b && p.state === 'parked');
-let planeSig = '', uidSeq = 0, demoArm = null;
+let planeSig = '', uidSeq = 0, demoArm = null, dismissArm = 0;
 const hangarPlanes = b => units.filter(p => p.alive && p.home === b && p.def.dom === 'air').map(p => (p.uid ??= ++uidSeq, p));
 const PLANE_STATE = { parked: 'im Hangar', takeoff: 'startet', rtb: 'fliegt zurück', final: 'im Landeanflug', roll: 'landet', fly: 'im Einsatz' };
 function landPoint(h) { return h.type === 'carrier' ? [h.pos.x, 0.6, h.pos.z] : [h.pos.x - 1.0, surfAt(h.pos.x, h.pos.z) + 0.15, h.pos.z + 0.45]; }
@@ -1478,9 +1514,10 @@ function planBridge(a, b) {
   if (water.length > PION.bridgeMax) return { err: `Zu weit (höchstens ${PION.bridgeMax} Felder Wasser)` };
   return { a, b: end, water, dir: [di, dj] };
 }
+function bridgeYs(plan) { const L = plan.water.length, peak = bridgePeak(L), ya = Math.max(0.18, surfAt(...tileXZ(plan.a))), yb = Math.max(0.18, surfAt(...tileXZ(plan.b)));
+  return plan.water.map((k, n) => { const t = (n + 1) / (L + 1); return ya + (yb - ya) * t + (peak - Math.max(ya, yb) * 0.5) * Math.sin(Math.PI * t); }); }
 function makeBridge(team, plan) {
-  const L = plan.water.length, peak = bridgePeak(L), ya = Math.max(0.18, surfAt(...tileXZ(plan.a))), yb = Math.max(0.18, surfAt(...tileXZ(plan.b)));
-  const ys = plan.water.map((k, n) => { const t = (n + 1) / (L + 1); return ya + (yb - ya) * t + (peak - Math.max(ya, yb) * 0.5) * Math.sin(Math.PI * t); });
+  const ya = Math.max(0.18, surfAt(...tileXZ(plan.a))), yb = Math.max(0.18, surfAt(...tileXZ(plan.b))), ys = bridgeYs(plan);
   const b = { id: ++bridgeSeq, team, a: plan.a, b: plan.b, tiles: plan.water, dir: plan.dir, ys, ya, yb, built: 0, prog: 0, hp: PION.bridgeHp, g: new THREE.Group(), parts: [] };
   scene.add(b.g); bridges.push(b); return b;
 }
@@ -1502,7 +1539,7 @@ function destroyBridge(b) {
 // Splitterschaden trifft auch Brücken (Artillerie, schwere Kanonen)
 function damageBridges(x, z, r, dmg) { for (const b of [...bridges]) for (let n = 0; n < b.built; n++) { const [bx, bz] = tileXZ(b.tiles[n]); if (Math.hypot(bx - x, bz - z) < r + 0.5) { b.hp -= dmg; if (b.hp <= 0) destroyBridge(b); break; } } }
 // ---- Aufträge des Pioniers ----
-const JOB_NAME = { clear: 'räumt', cut: 'fällt Wald', mine: 'legt Mine', trap: 'baut Sperre', bridge: 'baut Brücke', canal: 'hebt Kanal aus' };
+const JOB_NAME = { dismantle: 'baut ab', clear: 'räumt', cut: 'fällt Wald', mine: 'legt Mine', trap: 'baut Sperre', bridge: 'baut Brücke', canal: 'hebt Kanal aus' };
 function rectTiles(r) { const out = []; for (let j = r.j0; j <= r.j1; j++) for (let i = r.i0; i <= r.i1; i++) if (inMap(i, j)) out.push(j * N + i); return out; }
 function nextWork(u, job) {
   const dist = k => { const [x, z] = tileXZ(k); return Math.hypot(x - u.pos.x, z - u.pos.z); };
@@ -1513,6 +1550,7 @@ function nextWork(u, job) {
     const ms = mines.filter(m => !allied(m.team, u.team) && m.seen.has(players[u.team].side) && !bad.has(m) && tileAt(m.x, m.z) >= 0 && rectTiles(job.r).includes(tileAt(m.x, m.z))).map(m => ({ mine: m, k: tileAt(m.x, m.z) }));
     return [...ws, ...ts, ...ms].sort((a, b) => dist(a.k) - dist(b.k))[0] || null;
   }
+  if (job.kind === 'dismantle') { const rt = rectTiles(job.r); return [...traps.filter(t => allied(t.team, u.team) && !bad.has(t) && rt.includes(t.k)).map(t => ({ trap: t, k: t.k, own: true })), ...mines.filter(m => allied(m.team, u.team) && !bad.has(m) && rt.includes(tileAt(m.x, m.z))).map(m => ({ mine: m, k: tileAt(m.x, m.z), own: true }))].sort((a, b) => dist(a.k) - dist(b.k))[0] || null; }
   if (job.kind === 'cut') return rectTiles(job.r).filter(k => FOREST[k] && !bad.has(k)).sort((a, b) => dist(a) - dist(b)).map(k => ({ k }))[0] || null;
   if (job.kind === 'canal') { const k = job.tiles.filter(k => (TH[k] > 0 || WD[k] < 2) && !bad.has(k)).sort((a, b) => dist(a) - dist(b))[0]; return k !== undefined ? { k } : null; }
   if (job.kind === 'bridge') return job.b.dead || job.b.built >= job.b.tiles.length ? null : { k: job.b.tiles[job.b.built], bridge: true };
@@ -1520,13 +1558,13 @@ function nextWork(u, job) {
   if (job.kind === 'trap') return job.done || TRAP[job.k] ? null : { k: job.k, trapNew: true };
   return null;
 }
-const workTime = (job, w) => w.w ? PION.clearT : w.trap || w.mine && job.kind === 'clear' ? 2 : { cut: PION.cutT, canal: PION.canalT, bridge: PION.bridgeT, mine: PION.mineT, trap: PION.trapT }[job.kind];
+const workTime = (job, w) => w.w ? PION.clearT : w.trap || w.mine && (job.kind === 'clear' || job.kind === 'dismantle') ? 2 : { cut: PION.cutT, canal: PION.canalT, bridge: PION.bridgeT, mine: PION.mineT, trap: PION.trapT }[job.kind];
 function payJob(u, job) { const c = { bridge: PION.bridgeCost, canal: PION.canalCost, mine: PION.mineCost, trap: PION.trapCost }[job.kind] || 0; if (!c) return true; const w = wallet(u.team); if (!w || w.oil < c) return false; w.oil -= c; return true; }
 function finishWork(u, job, w) {
   const wl = wallet(u.team);
   if (w.w) { removeWreck(w.w); const r = Math.round(TYPES[w.w.type].cost * PION.clearRefund); if (wl) wl.oil += r; if (u.team === 'blue') toast(`Wrack geräumt, +${r} Öl`); }
-  else if (w.trap) removeTrap(w.trap);
-  else if (w.mine && job.kind === 'clear') removeMine(w.mine);
+  else if (w.trap) { removeTrap(w.trap); if (w.own && wl) wl.oil += Math.round(PION.trapCost / 2); }
+  else if (w.mine && (job.kind === 'clear' || job.kind === 'dismantle')) { removeMine(w.mine); if (w.own && wl) wl.oil += Math.round(PION.mineCost / 2); }
   else if (job.kind === 'cut') { cutForest(w.k); if (wl) wl.oil += PION.cutWood; }
   else if (job.kind === 'canal') digCanal(w.k);
   else if (job.kind === 'bridge') finishBridgeTile(job.b, job.b.built);
@@ -1595,6 +1633,8 @@ function renderCmd(force) {
   const rallyButton = $('bRally'); rallyButton.hidden = !(b && PRODUCE[b.type]); rallyButton.setAttribute('aria-pressed', rallyPlacing === b); rallyButton.setAttribute('aria-label', rallyPlacing === b ? 'Sammelpunkt-Platzierung abbrechen' : 'Sammelpunkt setzen');
   const mg = !placing && one && one.def.building && one.team === 'blue' && one.type !== 'hq' ? one : null, tg = $('bToggle'), dm = $('bDemo');
   tg.hidden = dm.hidden = !mg;
+  const ownU = !placing && sel.length && sel.every(u => u.team === 'blue' && !u.def.building); $('bStop').hidden = $('bDismiss').hidden = !ownU;
+  if (ownU) { const r = sel.reduce((a, u) => a + refundOf(u), 0); $('bDismiss').title = $('bDismiss').ariaLabel = `Entlassen: +${r} Öl, spart ${Math.round(sel.reduce((a, u) => a + (UPKEEP[u.type] || 0), 0) * 10) / 10} Öl/s`; }
   if (mg) { tg.setAttribute('aria-pressed', !!mg.off); tg.classList.toggle('off', !!mg.off); tg.title = tg.ariaLabel = mg.off ? `Einschalten (kostet ${UPKEEP[mg.type]} Öl/s)` : `Abschalten (spart ${UPKEEP[mg.type]} Öl/s)`; dm.title = dm.ariaLabel = `Abreißen (+${refundOf(mg)} Öl)`; }
   const key = placing ? 'place:' + placing : one || (sel.length ? 'multi:' + sel.map(u => u.type).sort().join(',') : inspect ? inspect : null);
   if (!force && key === cmdKey) return updateCmd();
@@ -1614,14 +1654,14 @@ function renderCmd(force) {
     if (one) { const d = one.def; $('cmdName').textContent = d.name; btns.push(`<div class="uinfo">${d.info}<br>Schaden ${d.dmg} · Reichweite ${d.range}${d.building ? (one.built < 1 ? ` · im Bau ${Math.floor(one.built * 100)} %` : '') : ` · Tempo ${d.speed}`} · Sicht ${SIGHT[one.type] || 6} ${one.def.fuel ? ` · Tank ${Math.ceil(one.fuel)} / ${one.def.fuel} s` : ''}${SUPPLY[one.type] ? ` · Nachschub ${Math.round(one.sup / SUPPLY[one.type].sup * 100)} %` : ''} · Unterhalt ${UPKEEP[one.type] || 0} Öl/s${one.starved ? ' · <b class="bad">ohne Treibstoff</b>' : ''}${one.off ? ' · <b class="bad">abgeschaltet</b>' : ''}${d.veh ? ' · kommt nicht durch Wald' : ''}${one.type === 'soldier' ? ' · im Wald getarnt, schwerer zu treffen' : ''}</div>`); }
     else { const c = {}; for (const u of sel) c[u.type] = (c[u.type] || 0) + 1; $('cmdName').textContent = `${sel.length} Einheiten`;
       for (const [t, n] of Object.entries(c)) btns.push(`<button class="chip" data-only="${t}" aria-label="Nur ${TYPES[t].name} auswählen"><img src="${thumb(t)}" alt="">${n}× ${TYPES[t].name}</button>`); }
-    if (sel.some(u => u.def.pion)) for (const [m, t, sm] of [['clear', 'Räumen', 'Wracks, Sperren, Minen · Öl zurück'], ['cut', 'Abholzen', `+${PION.cutWood} Öl je Feld`], ['bridge', 'Brücke', `${PION.bridgeCost} Öl je Feld · max ${PION.bridgeMax}`], ['canal', 'Kanal', `${PION.canalCost} Öl je Feld · max ${PION.canalMax}`], ['mine', 'Minen', `${PION.mineCost} Öl · ${teamCount(mines, 'blue')}/${PION.mineMax}`], ['trap', 'Panzersperre', `${PION.trapCost} Öl · ${teamCount(traps, 'blue')}/${PION.trapMax}`]])
-      btns.push(`<button data-pion="${m}" aria-pressed="${pionMode && pionMode.m === m}">${pionMode && pionMode.m === m ? 'Abbrechen' : t}<small>${sm}</small></button>`);
+    if (sel.some(u => u.def.pion && u.team === 'blue')) { const pm = pionMode && pionMode.m;
+      btns.push(`<div class="ptools">${PION_TOOLS.map(([m, t, ic]) => `<button class="ptool" data-pion="${m}" aria-pressed="${pm === m}" aria-label="${t}" title="${t} – ${pionCost(m)}"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="${ic}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`).join('')}</div>`);
+      if (pionMode && pionMode.pending) { const pd = pionMode.pending; btns.push(`<div class="uinfo">${pd.text}</div><button data-pconfirm="1" class="primary">Bauen<small>${pd.cost} Öl</small></button><button data-pcancel="1">Abbrechen</button>`); }
+      else if (pm) btns.push(`<div class="uinfo"><b>${PION_TOOLS.find(t => t[0] === pm)[1]}</b> · ${PION_HINT[pm]} · ${pionCost(pm)}</div>`); }
     if (sel.some(u => u.def.arty)) btns.push(bombPlacing ? '<button data-bomb="1" aria-pressed="true">Abbrechen<small>Ziel antippen oder hier tippen</small></button>' : '<button data-bomb="1">Bombardieren<small>Ziel auf erkundeter Karte markieren</small></button>');
-    if (!(one && one.def.building)) btns.push('<button data-stop="1">Stopp<small>Befehl abbrechen</small></button>');
     if (one && one.type === 'transport') btns.push('<button data-unload="1">Entladen<small>an der nächsten Küste</small></button>');
     if (sel.some(u => canBoard(u)) && units.some(t => t.alive && t.team === 'blue' && t.type === 'transport')) btns.push('<button data-board="1">Einsteigen<small>nächstes Transportschiff</small></button>');
     if (sel.some(u => u.def.dom === 'air' && u.home && u.home.alive)) btns.push('<button data-rtb="1">Landen<small>reparieren im Hangar</small></button>');
-    if (sel.every(u => u.team === 'blue' && !u.def.building)) { const r = sel.reduce((a, u) => a + refundOf(u), 0); btns.push(`<button data-dismiss="1">Entlassen<small>+${r} Öl · spart ${Math.round(sel.reduce((a, u) => a + (UPKEEP[u.type] || 0), 0) * 10) / 10}/s</small></button>`); }
     if (one && one.team === 'blue' && UPGRADE[one.type]) for (const t of UPGRADE[one.type]) btns.push(`<button data-up="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>Ausbau · ${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`);
   }
   else {
@@ -1662,19 +1702,25 @@ const cmdClick = e => {
   if (btn.dataset.launch1 && cmdFor) { const p = units.find(o => o.uid === +btn.dataset.launch1 && o.alive); if (p && p.state === 'parked') { if (startTakeoff(p)) { if (cmdFor.rally) { p.anchor.copy(cmdFor.rally); p.anchorUnit = null; } uiSfx('ready'); } else toast('Jet tankt noch', 'error'); } updateCmd(); return; }
   if (btn.dataset.launch && cmdFor) { let n = 0, wait = 0; for (const p of parkedAt(cmdFor)) { if (startTakeoff(p)) { n++; if (cmdFor.rally) { p.anchor.copy(cmdFor.rally); p.anchorUnit = null; } } else wait++; } if (n) uiSfx('ready'); if (wait) toast(`${wait} Jet${wait > 1 ? 's' : ''} tankt noch`); updateCmd(); return; }
   if (btn.dataset.up) { const u = [...selected][0], t = btn.dataset.up; if (u && eco.oil >= TYPES[t].cost && startUpgrade(u, t)) { eco.oil -= TYPES[t].cost; uiSfx('ready'); } updateCmd(); return; }
-  if (btn.dataset.dismiss) { let r = 0, n = 0; for (const u of [...selected]) { if (u.team !== 'blue' || u.def.building) continue; if (u.type === 'transport' && cargoOf(u).length) { toast('Erst entladen', 'error'); continue; } r += refundOf(u); kill(u, true); n++; } eco.oil += r; if (n) { uiSfx('select'); toast(`${n} Einheiten entlassen, +${r} Öl`); } clearSel(); updateUi(); renderCmd(true); return; }
+  if (btn.dataset.dismiss && !(dismissArm && performance.now() - dismissArm < 3500)) { dismissArm = performance.now(); btn.classList.add('armed'); toast(`Nochmal tippen: ${selected.size} Einheit${selected.size > 1 ? 'en' : ''} entlassen`); setTimeout(() => btn.classList.remove('armed'), 3500); return; }
+  if (btn.dataset.dismiss) { dismissArm = 0; btn.classList.remove('armed'); let r = 0, n = 0; for (const u of [...selected]) { if (u.team !== 'blue' || u.def.building) continue; if (u.type === 'transport' && cargoOf(u).length) { toast('Erst entladen', 'error'); continue; } r += refundOf(u); kill(u, true); n++; } eco.oil += r; if (n) { uiSfx('select'); toast(`${n} Einheiten entlassen, +${r} Öl`); } clearSel(); updateUi(); renderCmd(true); return; }
   if (btn.dataset.toggle) { const b = cmdFor || [...selected][0]; if (b) { b.off = !b.off; if (b.off) b.starved = false; toast(`${b.def.name} ${b.off ? 'abgeschaltet' : 'eingeschaltet'}`); uiSfx('select'); } renderCmd(true); return; }
   if (btn.dataset.demolish) { const b = cmdFor || [...selected][0];
     if (b && b.type !== 'hq' && !(demoArm && demoArm.b === b && performance.now() - demoArm.t < 3500)) { demoArm = { b, t: performance.now() }; btn.classList.add('armed'); toast(`Nochmal tippen: ${b.def.name} abreißen (+${refundOf(b)} Öl)`); setTimeout(() => btn.classList.remove('armed'), 3500); return; }
     demoArm = null; btn.classList.remove('armed'); if (b && b.type !== 'hq') { const r = refundOf(b); eco.oil += r; kill(b, true); toast(`${b.def.name} abgerissen, +${r} Öl`); uiSfx('place'); } clearSel(); updateUi(); renderCmd(true); return; }
-  if (btn.dataset.pion) { const m = btn.dataset.pion; pionMode = pionMode && pionMode.m === m ? null : { m }; if (pionMode) toast(PION_HINT[m]); renderCmd(true); return; }
+  if (btn.dataset.pion) { const m = btn.dataset.pion; pionClearPreview(); pionMode = pionMode && pionMode.m === m ? null : { m }; renderCmd(true); return; }
+  if (btn.dataset.pconfirm && pionMode && pionMode.pending) { const pd = pionMode.pending; pionClearPreview();
+    if (pd.kind === 'bridge') { const pl = planBridge(pd.plan.a, pd.plan.b); if (pl.err) toast(pl.err, 'error'); else giveJob({ kind: 'bridge', b: makeBridge('blue', pl) }, false); }
+    else { const pl = planCanal(pd.a, pd.b); if (pl.err) toast(pl.err, 'error'); else giveJob({ kind: 'canal', tiles: pl.tiles }, false); }
+    pionMode = null; renderCmd(true); return; }
+  if (btn.dataset.pcancel) { pionClearPreview(); if (pionMode) pionMode = { m: pionMode.m }; renderCmd(true); return; }
   if (btn.dataset.bomb) { bombPlacing = !bombPlacing; if (bombPlacing) toast('Bombardierung: Ziel auf der erkundeten Karte antippen – Splitter treffen auch eigene Truppen'); renderCmd(true); return; }
   if (btn.dataset.stop) { for (const u of selected) { u.path = null; u.attack = null; u.bomb = null; u.jobs = []; u.work = null; u.wps = []; if (u.def.dom === 'air') { u.anchor.set(u.pos.x, 0, u.pos.z); u.anchorUnit = null; } } uiSfx('move'); return; }
   if (btn.dataset.q && cmdFor) enqueueOrWait(cmdFor, btn.dataset.q);
   if (btn.dataset.b) startPlace(btn.dataset.b);
   updateCmd();
 };
-$('cmdBtns').addEventListener('click', cmdClick); $('bToggle').addEventListener('click', cmdClick); $('bDemo').addEventListener('click', cmdClick);
+$('cmdBtns').addEventListener('click', cmdClick); for (const b of ['bToggle', 'bDemo', 'bStop', 'bDismiss']) $(b).addEventListener('click', cmdClick);
 $('wait').addEventListener('click', e => { const bt = e.target.closest('button[data-k]'); if (!bt) return; const w = waitEntries[+bt.dataset.k]; if (!w) return;
   if (w.kind === 'w') waitList.splice(w.i, 1);
   else { w.b.queue.splice(w.i, 1); eco.oil += TYPES[w.type].cost; if (w.i === 0) w.b.prodT = 0; toast(`${TYPES[w.type].name} abgebrochen, Öl erstattet`); }
@@ -2685,13 +2731,25 @@ function pickDerrick(cx, cy) {
   for (const d of derricks) { const k = tileAt(d.pos.x, d.pos.z); if (!d.g.visible || (k >= 0 && !explored[k] && !revealAll)) continue; const [sx, sy] = toScreen(tmp.copy(d.pos).setY(d.pos.y + 0.6)); const dd = Math.hypot(sx - cx, sy - cy); if (dd < bd) { bd = dd; best = d; } }
   return best;
 }
-function clearSel() { setInspect(null); rallyPlacing = null; bombPlacing = false; pionMode = null; if (pionMark) { scene.remove(pionMark); pionMark = null; } for (const u of [...selected]) setSelected(u, false); }
+function clearSel() { setInspect(null); rallyPlacing = null; bombPlacing = false; pionMode = null; pionClearPreview(); for (const u of [...selected]) setSelected(u, false); }
 // Tippen: eigene Einheit wählt nur diese aus, Leere hebt die Auswahl auf
 let pionMode = null, pionMark = null;
-const PION_HINT = { clear: 'Räumen: Bereich aufziehen oder Stelle antippen', cut: 'Abholzen: Bereich aufziehen oder Wald antippen', bridge: 'Brücke: erst Ufer, dann gegenüberliegendes Ufer antippen', canal: 'Kanal: Anfang und Ende am Wasser antippen', mine: 'Minen: Stellen antippen (bleibt aktiv)', trap: 'Panzersperren: Felder antippen (bleibt aktiv)' };
+const PION_HINT = { clear: 'Bereich aufziehen oder Stelle antippen', cut: 'Bereich aufziehen oder Wald antippen', bridge: 'erst Ufer, dann gegenüberliegendes Ufer antippen', canal: 'Anfang und Ende antippen', mine: 'Stellen antippen, bleibt aktiv', trap: 'Felder antippen, bleibt aktiv', dismantle: 'eigene Minen und Sperren: Bereich aufziehen oder antippen' };
+const PION_TOOLS = [['clear', 'Räumen', 'M3 13l6-6M7 3l6 6-2 2-6-6zM2 14h4'], ['cut', 'Abholzen', 'M3 14l8-8M9 2c3 0 5 2 5 5l-3 1-3-3z'], ['bridge', 'Brücke', 'M1 11h14M2 11c2-6 10-6 12 0M5 11V8M8 11V6M11 11V8'], ['canal', 'Kanal', 'M1 6c2-2 4 2 6 0s4-2 6 0 2 0 2 0M1 11c2-2 4 2 6 0s4-2 6 0'],
+  ['mine', 'Mine', 'M8 4.5a3.5 3.5 0 1 0 .01 0M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.5 3.5l1.4 1.4M11.1 11.1l1.4 1.4'], ['trap', 'Panzersperre', 'M3 13L13 3M3 3l10 10M2 14.5h12'], ['dismantle', 'Abbauen', 'M10 2a3 3 0 0 0-3 4L2 11l3 3 5-5a3 3 0 0 0 4-3l-2 1-2-2z']];
+const pionCost = m => ({ clear: 'kostenlos, Wracks bringen Öl', cut: `+${PION.cutWood} Öl je Feld`, bridge: `${PION.bridgeCost} Öl je Feld, max ${PION.bridgeMax}`, canal: `${PION.canalCost} Öl je Feld, max ${PION.canalMax}`, mine: `${PION.mineCost} Öl · ${teamCount(mines, 'blue')}/${PION.mineMax}`, trap: `${PION.trapCost} Öl · ${teamCount(traps, 'blue')}/${PION.trapMax}`, dismantle: 'halbe Kosten zurück' })[m];
+// Vorschau für Brücke und Kanal vor dem Bestätigen
+let pionPrev = null;
+function pionClearPreview() { if (pionPrev) { scene.remove(pionPrev); pionPrev = null; } if (pionMark) { scene.remove(pionMark); pionMark = null; } }
+function pionPreview(kind, tiles, ys, ok) {
+  pionClearPreview(); pionPrev = new THREE.Group();
+  tiles.forEach((k, n) => { const [x, z] = tileXZ(k), y = ys ? ys[n] : Math.max(0.05, surfAt(x, z)) + 0.05, m = new THREE.Mesh(new THREE.BoxGeometry(0.94, ys ? 0.1 : 0.04, 0.94), new THREE.MeshBasicMaterial({ color: !ok ? '#ff6a5a' : kind === 'canal' ? '#58b0e3' : ys && y >= PION.clearance ? '#9dff8a' : '#ffd166', transparent: true, opacity: 0.6, depthWrite: false }));
+    m.position.set(x, y, z); m.renderOrder = 5; pionPrev.add(m); });
+  scene.add(pionPrev);
+}
 const pions = () => [...selected].filter(u => u.def.pion && u.team === 'blue');
 function giveJob(job, shift) { const ps = pions(); if (!ps.length) return; const u = ps.length === 1 || job.kind === 'mine' || job.kind === 'trap' ? ps.reduce((a, b) => (a.jobs?.length || 0) <= (b.jobs?.length || 0) ? a : b) : ps[0];
-  for (const p of (job.kind === 'clear' || job.kind === 'cut') ? ps : [u]) { if (!shift && job.kind !== 'mine' && job.kind !== 'trap') { p.jobs = []; p.work = null; } (p.jobs ||= []).push(job.kind === 'clear' || job.kind === 'cut' ? { ...job } : job); p.attack = null; p.bomb = null; }
+  for (const p of ['clear', 'cut', 'dismantle'].includes(job.kind) ? ps : [u]) { if (!shift && job.kind !== 'mine' && job.kind !== 'trap') { p.jobs = []; p.work = null; } (p.jobs ||= []).push(['clear', 'cut', 'dismantle'].includes(job.kind) ? { ...job } : job); p.attack = null; p.bomb = null; }
   uiSfx('move'); renderCmd(true); updateCmd(); }
 function areaJob(kind, r, shift) { giveJob({ kind, r }, shift); }
 function pionRect(b, shift) {
@@ -2710,11 +2768,14 @@ function pionTap(cx, cy, shift) {
     if (TH[k] <= 0 || WALL[k] || BLOCK[k] || TRAP[k] || BRIDGE[k] || FOREST[k]) return toast('Hier passt keine Panzersperre', 'error'); if (teamCount(traps, 'blue') + queued >= PION.trapMax) return toast(`Höchstens ${PION.trapMax} Panzersperren`, 'error');
     giveJob({ kind: 'trap', k }, true); marker({ x: tc(k % N), z: tc((k / N) | 0) }, '#ffe14d'); return; }
   // Brücke und Kanal: zwei Punkte
+  if (pionMode.pending) return;
+  if (m === 'dismantle') { areaJob('dismantle', { i0: ti(p.x) - 2, i1: ti(p.x) + 2, j0: ti(p.z) - 2, j1: ti(p.z) + 2 }, shift); marker(p, '#ffe14d'); pionMode = null; renderCmd(true); return; }
   if (!pionMode.first) { pionMode.first = k; if (pionMark) scene.remove(pionMark); pionMark = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#ffe14d', side: THREE.DoubleSide })); pionMark.position.set(tc(k % N), surfAt(tc(k % N), tc((k / N) | 0)) + 0.06, tc((k / N) | 0)); pionMark.scale.setScalar(0.6); scene.add(pionMark); toast(m === 'bridge' ? 'Jetzt das gegenüberliegende Ufer antippen' : 'Jetzt das andere Ende antippen'); return; }
   const a = pionMode.first; if (pionMark) { scene.remove(pionMark); pionMark = null; } pionMode.first = null;
-  if (m === 'bridge') { const pl = planBridge(a, k); if (pl.err) return toast(pl.err, 'error'); const b = makeBridge('blue', pl), L = pl.water.length, ships = b.ys.some(y => y >= PION.clearance);
-    giveJob({ kind: 'bridge', b }, shift); toast(`Brücke über ${L} Felder · ${L * PION.bridgeCost} Öl · ${ships ? 'Schiffe passen in der Mitte durch' : 'zu niedrig für Schiffe'}`); pionMode = null; renderCmd(true); return; }
-  if (m === 'canal') { const pl = planCanal(a, k); if (pl.err) return toast(pl.err, 'error'); giveJob({ kind: 'canal', tiles: pl.tiles }, shift); for (const t of pl.tiles) marker({ x: tc(t % N), z: tc((t / N) | 0) }, '#58b0e3'); toast(`Kanal über ${pl.land} Felder Land${pl.tiles.length > pl.land ? ` + ${pl.tiles.length - pl.land} ausbaggern` : ''} · ${pl.tiles.length * PION.canalCost} Öl`); pionMode = null; renderCmd(true); }
+  if (m === 'bridge') { const pl = planBridge(a, k); if (pl.err) return toast(pl.err, 'error'); const L = pl.water.length, ys = bridgeYs(pl), pass = ys.filter(y => y >= PION.clearance).length;
+    pionPreview('bridge', pl.water, ys, true); pionMode.pending = { kind: 'bridge', plan: { a: pl.a, b: pl.b }, cost: L * PION.bridgeCost, text: `Brücke über ${L} Wasserfelder, Scheitel ${Math.max(...ys).toFixed(1)} · ${pass ? `Schiffe passen an ${pass} Feld${pass > 1 ? 'ern' : ''} durch (grün)` : 'zu niedrig für Schiffe (gelb)'}` }; renderCmd(true); return; }
+  if (m === 'canal') { const pl = planCanal(a, k); if (pl.err) return toast(pl.err, 'error'); pionPreview('canal', pl.tiles, null, true);
+    pionMode.pending = { kind: 'canal', a, b: k, cost: pl.tiles.length * PION.canalCost, text: `Kanal über ${pl.land} Felder Land${pl.tiles.length > pl.land ? ` und ${pl.tiles.length - pl.land} Felder ausbaggern` : ''} · befahrbar für Zerstörer und Transporter` }; renderCmd(true); }
 }
 function bombAt(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;
@@ -3008,7 +3069,7 @@ canvas.addEventListener('pointermove', e => {
 });
 canvas.addEventListener('pointerup', e => {
   cancelHold();
-  if (pts.size === 1 && down && !down.used) { if (box && pionMode && (pionMode.m === 'clear' || pionMode.m === 'cut')) pionRect(box, e.shiftKey); else if (box) boxSelect(box, e.shiftKey); else if (!down.moved) handleTap(e.clientX, e.clientY, e.pointerType === 'mouse', e.shiftKey); }
+  if (pts.size === 1 && down && !down.used) { if (box && pionMode && ['clear', 'cut', 'dismantle'].includes(pionMode.m)) pionRect(box, e.shiftKey); else if (box) boxSelect(box, e.shiftKey); else if (!down.moved) handleTap(e.clientX, e.clientY, e.pointerType === 'mouse', e.shiftKey); }
   box = null; pts.delete(e.pointerId);
   if (pts.size < 2) pinch0 = 0;
   if (pts.size === 0) down = null; else if (down) down.used = true;
