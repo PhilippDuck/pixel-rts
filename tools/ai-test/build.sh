@@ -1,0 +1,14 @@
+#!/bin/bash
+# Baut eine Testkopie des Spiels ohne Three.js (Mock) nach $OUT (Standard /tmp/pixel-rts-test)
+# und hängt die Hilfsfunktion window.__P.ev an, mit der Playwright Skripte im Modulbereich ausführt.
+set -e
+HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$HERE/../.."; OUT="${OUT:-/tmp/pixel-rts-test}"
+mkdir -p "$OUT"; cp "$ROOT"/*.js "$ROOT"/*.css "$ROOT"/index.html "$OUT"/; cp "$HERE/three-mock.js" "$OUT"/
+python3 - "$OUT" <<'PY'
+import sys
+p=sys.argv[1]+'/game.js'; s=open(p).read()
+s=s.replace("https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","./three-mock.js")
+s+="\nwindow.__P = { ev: (s, a) => eval(s)(a) };\n"
+open(p,'w').write(s)
+PY
+echo "Testkopie: $OUT"
