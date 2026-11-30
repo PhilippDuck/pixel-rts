@@ -3221,7 +3221,7 @@ document.addEventListener('contextmenu', e => e.preventDefault()); // Rechtsklic
   const place = e => { const r = tip.getBoundingClientRect(); tip.style.left = Math.max(4, Math.min(innerWidth - r.width - 4, e.clientX + 12)) + 'px'; tip.style.top = Math.max(4, Math.min(innerHeight - r.height - 4, e.clientY + 20 + r.height > innerHeight ? e.clientY - r.height - 10 : e.clientY + 20)) + 'px'; };
   const hide = () => { tip.hidden = true; cur = null; };
   document.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return hide(); const el = e.target.closest?.('[title],[data-tip],button[aria-label]'), t = el ? textOf(el) : ''; if (!t) return hide();
-    if (el !== cur || tip.dataset.t !== t) { cur = el; tip.dataset.t = t; tip.innerHTML = oilHtml(t); tip.hidden = false; } place(e); }, true);
+    if (el !== cur || tip.dataset.t !== t) { cur = el; tip.dataset.t = t; { const [a, ...r] = t.split('\n'); tip.innerHTML = oilHtml(a) + (r.length ? `<br><span class="tipc">${oilHtml(r.join(' '))}</span>` : ''); } tip.hidden = false; } place(e); }, true);
   for (const ev of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(ev, hide, true); document.addEventListener('pointerleave', hide, true);
   // eingebaute title-Tooltips (verzögert) komplett abschalten: jedes title wird sofort nach data-tip verschoben, auch bei späteren Änderungen
   const strip = el => { if (el.nodeType === 1) { if (el.hasAttribute('title')) { el.dataset.tip = el.getAttribute('title'); el.removeAttribute('title'); } for (const c of el.querySelectorAll('[title]')) { c.dataset.tip = c.getAttribute('title'); c.removeAttribute('title'); } } };
