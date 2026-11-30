@@ -45,9 +45,10 @@ let VH = null;
 function buildVH() {
   VH = new Float32Array((N + 1) * (N + 1));
   for (let b = 0; b <= N; b++) for (let a = 0; a <= N; a++) {
-    let sum = 0, cnt = 0;
-    for (let dj = -1; dj <= 0; dj++) for (let di = -1; di <= 0; di++) { const i = a + di, j = b + dj; if (!inMap(i, j)) continue; const k = j * N + i; if (TH[k] > 0 && !WALL[k]) { sum += TH[k]; cnt++; } }
-    VH[b * (N + 1) + a] = cnt ? sum / cnt * RELIEF : 0;
+    let sum = 0, cnt = 0, wet = false;
+    for (let dj = -1; dj <= 0; dj++) for (let di = -1; di <= 0; di++) { const i = a + di, j = b + dj; if (!inMap(i, j)) { wet = true; continue; } const k = j * N + i; if (TH[k] > 0 && !WALL[k]) { sum += TH[k]; cnt++; } else if (TH[k] <= 0) wet = true; }
+    // Ufer läuft flach ins Wasser aus statt als hohe Kante
+    VH[b * (N + 1) + a] = cnt ? (wet ? Math.min(sum / cnt * RELIEF, 0.18) : sum / cnt * RELIEF) : 0;
   }
 }
 const cornerH = (i, j) => { const w = N + 1; return [VH[j * w + i], VH[j * w + i + 1], VH[(j + 1) * w + i + 1], VH[(j + 1) * w + i]]; }; // c00, c10, c11, c01
