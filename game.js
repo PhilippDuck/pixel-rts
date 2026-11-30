@@ -3183,7 +3183,15 @@ canvas.addEventListener('pointerdown', e => {
       down.used = true; if (lastTap) { clearTimeout(lastTap.timer); lastTap = null; } setInspect(null); for (const o of [...selected]) if (o.def.building) setSelected(o, false); setSelected(u, !u.ring); uiSfx('select'); navigator.vibrate?.(15); updateUi(); }, 450); }
   } else if (pts.size === 2) { cancelHold(); box = null; if (down) down.used = true; pinch0 = pdist(); ang0 = pang(); mid0 = pmid(); }
 });
-canvas.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('contextmenu', e => e.preventDefault()); // Rechtsklick ist Befehl, nie das Browsermenü
+// Sofort-Tooltips beim Überfahren mit der Maus (das eingebaute title erscheint erst nach einer Wartezeit)
+{ const tip = document.createElement('div'); tip.id = 'tip'; tip.hidden = true; document.body.append(tip); let cur = null;
+  const textOf = el => { if (el.title) { el.dataset.tip = el.title; el.removeAttribute('title'); } return el.dataset.tip || (el.matches('button') && !el.textContent.trim() ? el.getAttribute('aria-label') : '') || ''; };
+  const place = e => { const r = tip.getBoundingClientRect(); tip.style.left = Math.max(4, Math.min(innerWidth - r.width - 4, e.clientX + 12)) + 'px'; tip.style.top = Math.max(4, Math.min(innerHeight - r.height - 4, e.clientY + 20 + r.height > innerHeight ? e.clientY - r.height - 10 : e.clientY + 20)) + 'px'; };
+  const hide = () => { tip.hidden = true; cur = null; };
+  document.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return hide(); const el = e.target.closest?.('[title],[data-tip],button[aria-label]'), t = el ? textOf(el) : ''; if (!t || el.disabled) return hide();
+    if (el !== cur || tip.textContent !== t) { cur = el; tip.textContent = t; tip.hidden = false; } place(e); }, true);
+  for (const ev of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(ev, hide, true); document.addEventListener('pointerleave', hide, true); }
 canvas.addEventListener('pointermove', e => {
   const p = pts.get(e.pointerId); if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
