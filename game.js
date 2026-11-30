@@ -1225,7 +1225,7 @@ function updateJobOverlay(t) {
   scene.add(g); jobOverlay = g;
 }
 function updateGhost(t) {
-  pionHover(t); updateJobOverlay(t);
+  pionHover(t); updateJobOverlay(t); updateConfirm();
   if (!placing || !mouseIn || demo || menuOpen || pts.size || $('cmd').matches(':hover')) { if (ghost) ghost.visible = false; if (!placing) dropGhost(); return; }
   if (ghostType !== placing) {
     dropGhost(); ghost = MODELS[placing]('blue').g; ghostType = placing;
@@ -1492,26 +1492,32 @@ function removeTrap(t) { t.dead = true; scene.remove(t.g); TRAP[t.k] = 0; traps 
 function cutForest(k) { if (!FOREST[k]) return; FOREST[k] = 0; forestCut.push(k); terrainDirty = true; }
 // ---- Kanäle: flaches Land wird zu befahrbarem Wasser ----
 const canalOk = k => k >= 0 && TH[k] > 0 && TH[k] <= 1.5 && !WALL[k] && !BLOCK[k] && !BRIDGE[k] && !derricks.some(d => tileAt(d.pos.x, d.pos.z) === k);
-function digCanal(k) {
-  if (TH[k] <= 0) { WD[k] = 2; canalTiles.push(k); terrainDirty = true; return; }
-  TH[k] = -0.5; WD[k] = 2; FOREST[k] = 0; terrainEdits.set(k, TH[k]); canalTiles.push(k); WRECK[k] = 0;
+function digCanal(k, depth = 2) {
+  if (TH[k] <= 0) { WD[k] = Math.max(WD[k], depth); canalTiles.push([k, depth]); terrainDirty = true; return; }
+  TH[k] = -0.5; WD[k] = depth; FOREST[k] = 0; terrainEdits.set(k, TH[k]); canalTiles.push([k, depth]); WRECK[k] = 0;
   for (const u of units) if (u.alive && u.def.dom === 'ground' && !u.def.building && tileAt(u.pos.x, u.pos.z) === k) { const p = findTile(u.pos.x, u.pos.z, n => tileOk(u, n), 4, false); if (p) { u.pos.x = p[0]; u.pos.z = p[1]; u.path = null; } else kill(u); }
   buildVH(); terrainDirty = true;
 }
-// Kanal planen: Linie zwischen zwei Wasserflächen; flaches Land wird ausgehoben, seichtes Ufer ausgebaggert (Schiffe brauchen Tiefe 2)
-function planCanal(a, b) {
+// Kanal planen: Mittellinie zwischen zwei Wasserflächen, Breite 1 (Tiefe 2: Zerstörer, Transporter) oder 3 (Tiefe 3: auch Flugzeugträger).
+// Flaches Land wird ausgehoben, zu seichtes Wasser an den Enden ausgebaggert.
+function planCanal(a, b, w = 1) {
   const ai = a % N, aj = (a / N) | 0, bi = b % N, bj = (b / N) | 0, n = Math.max(Math.abs(bi - ai), Math.abs(bj - aj)), line = [];
   for (let s = 0; s <= n; s++) { const k = Math.round(aj + (bj - aj) * s / (n || 1)) * N + Math.round(ai + (bi - ai) * s / (n || 1)); if (!line.includes(k)) line.push(k); }
   const land = line.filter(k => TH[k] > 0);
   if (!land.length) return { err: 'Hier ist schon Wasser' };
   if (land.length > PION.canalMax) return { err: `Kanal zu lang (höchstens ${PION.canalMax} Felder Land)` };
-  if (land.some(k => !canalOk(k))) return { err: 'Nur flaches, freies Land lässt sich ausheben' };
-  const si = Math.sign(bi - ai), sj = Math.sign(bj - aj), out = [...land];
-  // an beiden Enden weiter bis zu tiefem Wasser; seichte Felder werden mit ausgebaggert
-  for (const [k0, di, dj] of [[land[0], -si, -sj], [land[land.length - 1], si, sj]]) { let i = k0 % N, j = (k0 / N) | 0, ok = false;
-    for (let t = 0; t < 4; t++) { i += di; j += dj; if (!inMap(i, j)) break; const k = j * N + i; if (TH[k] > 0) break; if (WD[k] >= 2) { ok = true; break; } out.push(k); }
-    if (!ok) return { err: 'Ein Kanal muss zwei Wasserflächen verbinden' }; }
-  return { tiles: out.sort((x, y) => (TH[y] > 0) - (TH[x] > 0)).reverse(), land: land.length };
+  const need = w >= 3 ? 3 : 2, half = (w - 1) / 2, horiz = Math.abs(bi - ai) >= Math.abs(bj - aj), perp = horiz ? [0, 1] : [1, 0], si = Math.sign(bi - ai), sj = Math.sign(bj - aj);
+  const out = new Map(); // Feld → Spur (Versatz zur Mittellinie)
+  const addLane = (k, o) => { const i = k % N + perp[0] * o, j = ((k / N) | 0) + perp[1] * o; if (!inMap(i, j)) return 'Zu nah am Kartenrand'; const t = j * N + i; if (TH[t] > 0 ? !canalOk(t) : WD[t] >= need) return TH[t] > 0 ? 'Nur flaches, freies Land lässt sich ausheben' : null; out.set(t, o); return null; };
+  const first = line.indexOf(land[0]), last = line.indexOf(land[land.length - 1]);
+  for (let q = first; q <= last; q++) for (let o = -half; o <= half; o++) { const e = addLane(line[q], o); if (e) return { err: e }; }
+  // an beiden Enden jede Spur bis zu ausreichend tiefem Wasser verlängern
+  for (const [k0, di, dj] of [[land[0], -si, -sj], [land[land.length - 1], si, sj]]) for (let o = -half; o <= half; o++) {
+    let i = k0 % N + perp[0] * o, j = ((k0 / N) | 0) + perp[1] * o, ok = false;
+    for (let t = 0; t < 5; t++) { i += di; j += dj; if (!inMap(i, j)) break; const k = j * N + i; if (TH[k] <= 0 && WD[k] >= need) { ok = true; break; } if (TH[k] > 0 && !canalOk(k)) break; out.set(k, o); }
+    if (!ok) return { err: w >= 3 ? 'Zu wenig tiefes Wasser für einen breiten Kanal' : 'Ein Kanal muss zwei Wasserflächen verbinden' }; }
+  const tiles = [...out.keys()], landN = tiles.filter(k => TH[k] > 0).length, mid = line[Math.floor((first + last) / 2)];
+  return { tiles, lanes: out, land: landN, w, need, half, perp, mid: tileXZ(mid) };
 }
 // ---- Brücken: Höhe wächst mit der Länge; Schiffe passen dort durch, wo der Bogen hoch genug ist ----
 function bridgePeak(L) { return Math.min(2.2, 0.5 + 0.3 * L); }
@@ -1582,7 +1588,7 @@ function nextWork(u, job) {
   }
   if (job.kind === 'dismantle') { const rt = rectTiles(job.r); return [...traps.filter(t => allied(t.team, u.team) && !bad.has(t) && rt.includes(t.k)).map(t => ({ trap: t, k: t.k, own: true })), ...mines.filter(m => allied(m.team, u.team) && !bad.has(m) && rt.includes(tileAt(m.x, m.z))).map(m => ({ mine: m, k: tileAt(m.x, m.z), own: true }))].sort((a, b) => dist(a.k) - dist(b.k))[0] || null; }
   if (job.kind === 'cut') return rectTiles(job.r).filter(k => FOREST[k] && !bad.has(k)).sort((a, b) => dist(a) - dist(b)).map(k => ({ k }))[0] || null;
-  if (job.kind === 'canal') { const k = job.tiles.filter(k => (TH[k] > 0 || WD[k] < 2) && !bad.has(k)).sort((a, b) => dist(a) - dist(b))[0]; return k !== undefined ? { k } : null; }
+  if (job.kind === 'canal') { const lane = k => job.side && job.lanes ? (job.lanes[k] ?? 0) * job.side : 0; const k = job.tiles.filter(k => (TH[k] > 0 || WD[k] < (job.depth || 2)) && !bad.has(k)).sort((a, b) => (lane(a) - lane(b)) * 20 + dist(a) - dist(b))[0]; /* ferne Spur zuerst, damit nichts als Insel stehen bleibt */ return k !== undefined ? { k } : null; }
   if (job.kind === 'bridge') return job.b.dead || job.b.built >= job.b.tiles.length ? null : { k: job.b.tiles[job.b.built], bridge: true };
   if (job.kind === 'mine') return job.done ? null : { k: tileAt(job.x, job.z), mine: true };
   if (job.kind === 'trap') return job.done || TRAP[job.k] ? null : { k: job.k, trapNew: true };
@@ -1596,7 +1602,7 @@ function finishWork(u, job, w) {
   else if (w.trap) { removeTrap(w.trap); if (w.own && wl) wl.oil += Math.round(PION.trapCost / 2); }
   else if (w.mine && (job.kind === 'clear' || job.kind === 'dismantle')) { removeMine(w.mine); if (w.own && wl) wl.oil += Math.round(PION.mineCost / 2); }
   else if (job.kind === 'cut') { cutForest(w.k); if (wl) wl.oil += PION.cutWood; }
-  else if (job.kind === 'canal') digCanal(w.k);
+  else if (job.kind === 'canal') digCanal(w.k, job.depth || 2);
   else if (job.kind === 'bridge') finishBridgeTile(job.b, job.b.built);
   else if (job.kind === 'mine') { placeMine(u.team, job.x, job.z); job.done = true; }
   else if (job.kind === 'trap') { const t = traps.find(t => t.k === job.k && !t.dead) || placeTrap(u.team, job.k, 0); t.built = 1; t.g.scale.y = 1; TRAP[job.k] = 1; job.done = true; }
@@ -1612,13 +1618,16 @@ function updatePioneers(dt) {
     if (!u.work) {
       const w = nextWork(u, job); if (!w) { u.jobs.shift(); if (u.team === 'blue' && !u.jobs.length) toast(`Pionier: Auftrag erledigt`); continue; }
       const [x, z] = w.w ? [w.w.pos.x, w.w.pos.z] : w.mine && job.kind === 'mine' ? [job.x, job.z] : tileXZ(w.k);
-      const stand = job.kind === 'mine' ? 0.8 : job.kind === 'bridge' ? 1.2 : job.kind === 'canal' ? 2.3 : 1.6, path = reachNear(u, x, z, stand);
+      let stand = job.kind === 'mine' ? 0.8 : job.kind === 'bridge' ? 1.2 : job.kind === 'canal' ? 3.3 + 2 * (job.half || 0) : 1.6, px = x, pz = z, path = null;
+      if (job.kind === 'canal' && TH[w.k] <= 0) stand = 8; // Ausbaggern geht auch vom Ufer aus etwas weiter draußen
+      else if (job.kind === 'canal' && job.side) { const o = job.lanes ? job.lanes[w.k] ?? 0 : 0, d = job.side * ((job.half || 0) + 1) - o; px = x + job.perp[0] * d; pz = z + job.perp[1] * d; path = reachNear(u, px, pz, 0.8); if (path) stand = 1.2; else { px = x; pz = z; } }
+      if (!path) path = reachNear(u, x, z, stand);
       if (!path) { (job.bad ||= new Set()).add(w.w || w.trap || w.mine || w.k); if (job.kind === 'bridge' || job.kind === 'mine' || job.kind === 'trap') { u.jobs.shift(); if (u.team === 'blue') toast('Pionier kommt nicht hin', 'error'); } continue; }
-      u.path = path; u.work = { job, w, x, z, t: 0, paid: false, stand };
+      u.path = path; u.work = { job, w, x, z, px, pz, t: 0, paid: false, stand };
     }
     const wk = u.work;
     if (u.path && u.path.length) continue;
-    if (Math.hypot(wk.x - u.pos.x, wk.z - u.pos.z) > wk.stand + 0.4) { u.work = null; continue; }
+    if (Math.hypot(wk.px - u.pos.x, wk.pz - u.pos.z) > wk.stand + 0.4) { u.work = null; continue; }
     if (!wk.paid) { if (!payJob(u, job)) { if (u.team === 'blue' && simTime - (u.noOilT || -99) > 8) { u.noOilT = simTime; toast('Pionier wartet: nicht genug Öl', 'error'); } continue; } wk.paid = true; if (job.kind === 'trap' && !traps.some(t => t.k === job.k && !t.dead)) placeTrap(u.team, job.k, 0); }
     u.heading += angDiff(u.heading, Math.atan2(wk.x - u.pos.x, wk.z - u.pos.z)) * Math.min(1, dt * 6);
     wk.t += dt * (u.starved ? 0.5 : 1); const T = workTime(job, wk.w);
@@ -1686,7 +1695,7 @@ function renderCmd(force) {
       for (const [t, n] of Object.entries(c)) btns.push(`<button class="chip" data-only="${t}" aria-label="Nur ${TYPES[t].name} auswählen"><img src="${thumb(t)}" alt="">${n}× ${TYPES[t].name}</button>`); }
     if (sel.some(u => u.def.pion && u.team === 'blue')) { const pm = pionMode && pionMode.m;
       btns.push(`<div class="ptools">${PION_TOOLS.map(([m, t, ic]) => `<button class="ptool" data-pion="${m}" aria-pressed="${pm === m}" aria-label="${t}" title="${t} – ${pionCost(m)}"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="${ic}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`).join('')}</div>`);
-      if (pionMode && pionMode.pending) { const pd = pionMode.pending; btns.push(`<div class="uinfo">${pd.text}</div><button data-pconfirm="1" class="primary">Bauen<small>${pd.cost} Öl</small></button><button data-pcancel="1">Abbrechen</button>`); }
+      if (pionMode && pionMode.pending) { const pd = pionMode.pending; btns.push(`<div class="uinfo">${pd.text} · ${pd.cost} Öl – bestätigen oder abbrechen direkt auf der Karte</div>`); }
       else if (pm) btns.push(`<div class="uinfo"><b>${PION_TOOLS.find(t => t[0] === pm)[1]}</b> · ${PION_HINT[pm]} · ${pionCost(pm)}</div>`); }
     if (sel.some(u => u.def.arty)) btns.push(bombPlacing ? '<button data-bomb="1" aria-pressed="true">Abbrechen<small>Ziel antippen oder hier tippen</small></button>' : '<button data-bomb="1">Bombardieren<small>Ziel auf erkundeter Karte markieren</small></button>');
     if (one && one.type === 'transport') btns.push('<button data-unload="1">Entladen<small>an der nächsten Küste</small></button>');
@@ -1739,11 +1748,6 @@ const cmdClick = e => {
     if (b && b.type !== 'hq' && !(demoArm && demoArm.b === b && performance.now() - demoArm.t < 3500)) { demoArm = { b, t: performance.now() }; btn.classList.add('armed'); toast(`Nochmal tippen: ${b.def.name} abreißen (+${refundOf(b)} Öl)`); setTimeout(() => btn.classList.remove('armed'), 3500); return; }
     demoArm = null; btn.classList.remove('armed'); if (b && b.type !== 'hq') { const r = refundOf(b); eco.oil += r; kill(b, true); toast(`${b.def.name} abgerissen, +${r} Öl`); uiSfx('place'); } clearSel(); updateUi(); renderCmd(true); return; }
   if (btn.dataset.pion) { const m = btn.dataset.pion; pionClearPreview(); pionMode = pionMode && pionMode.m === m ? null : { m }; renderCmd(true); return; }
-  if (btn.dataset.pconfirm && pionMode && pionMode.pending) { const pd = pionMode.pending; pionClearPreview();
-    if (pd.kind === 'bridge') { const pl = planBridge(pd.plan.a, pd.plan.b); if (pl.err) toast(pl.err, 'error'); else giveJob({ kind: 'bridge', b: makeBridge('blue', pl) }, false); }
-    else { const pl = planCanal(pd.a, pd.b); if (pl.err) toast(pl.err, 'error'); else giveJob({ kind: 'canal', tiles: pl.tiles }, false); }
-    pionMode = null; renderCmd(true); return; }
-  if (btn.dataset.pcancel) { pionClearPreview(); if (pionMode) pionMode = { m: pionMode.m }; renderCmd(true); return; }
   if (btn.dataset.bomb) { bombPlacing = !bombPlacing; if (bombPlacing) toast('Bombardierung: Ziel auf der erkundeten Karte antippen – Splitter treffen auch eigene Truppen'); renderCmd(true); return; }
   if (btn.dataset.stop) { for (const u of selected) { u.path = null; u.attack = null; u.bomb = null; u.jobs = []; u.work = null; u.wps = []; if (u.def.dom === 'air') { u.anchor.set(u.pos.x, 0, u.pos.z); u.anchorUnit = null; } } uiSfx('move'); return; }
   if (btn.dataset.q && cmdFor) enqueueOrWait(cmdFor, btn.dataset.q);
@@ -2761,7 +2765,7 @@ function pickDerrick(cx, cy) {
   for (const d of derricks) { const k = tileAt(d.pos.x, d.pos.z); if (!d.g.visible || (k >= 0 && !explored[k] && !revealAll)) continue; const [sx, sy] = toScreen(tmp.copy(d.pos).setY(d.pos.y + 0.6)); const dd = Math.hypot(sx - cx, sy - cy); if (dd < bd) { bd = dd; best = d; } }
   return best;
 }
-function clearSel() { setInspect(null); rallyPlacing = null; bombPlacing = false; pionMode = null; pionClearPreview(); for (const u of [...selected]) setSelected(u, false); }
+function clearSel() { setInspect(null); rallyPlacing = null; bombPlacing = false; pionMode = null; pionClearPreview(); $('pconf').hidden = true; for (const u of [...selected]) setSelected(u, false); }
 // Tippen: eigene Einheit wählt nur diese aus, Leere hebt die Auswahl auf
 let pionMode = null, pionMark = null;
 const PION_HINT = { clear: 'Bereich aufziehen oder Stelle antippen', cut: 'Bereich aufziehen oder Wald antippen', bridge: 'erst Ufer, dann gegenüberliegendes Ufer antippen', canal: 'Anfang und Ende antippen', mine: 'Stellen antippen, bleibt aktiv', trap: 'Felder antippen, bleibt aktiv', dismantle: 'eigene Minen und Sperren: Bereich aufziehen oder antippen' };
@@ -2770,6 +2774,33 @@ const PION_TOOLS = [['clear', 'Räumen', 'M3 13l6-6M7 3l6 6-2 2-6-6zM2 14h4'], [
 const pionCost = m => ({ clear: 'kostenlos, Wracks bringen Öl', cut: `+${PION.cutWood} Öl je Feld`, bridge: `${PION.bridgeCost} Öl je Feld, max ${PION.bridgeMax}`, canal: `${PION.canalCost} Öl je Feld, max ${PION.canalMax}`, mine: `${PION.mineCost} Öl · ${teamCount(mines, 'blue')}/${PION.mineMax}`, trap: `${PION.trapCost} Öl · ${teamCount(traps, 'blue')}/${PION.trapMax}`, dismantle: 'halbe Kosten zurück' })[m];
 // Vorschau für Brücke und Kanal vor dem Bestätigen
 let pionPrev = null;
+// Kanal-Vorschau mit Breite und Seite neu berechnen; Seite = wo der Pionier arbeitet und am Ende steht
+function canalPending() {
+  const pd = pionMode.pending, pl = planCanal(pd.a, pd.b, pd.w);
+  if (pl.err) { toast(pl.err, 'error'); if (pd.w > 1) { pd.w = 1; return canalPending(); } return false; }
+  Object.assign(pd, { plan: pl, cost: pl.tiles.length * PION.canalCost, mid: pl.mid, midY: 0.2, text: `Kanal, Breite ${pl.w}: ${pl.land} Felder Land${pl.tiles.length > pl.land ? `, ${pl.tiles.length - pl.land} ausbaggern` : ''} · ${pl.w >= 3 ? 'auch für Flugzeugträger' : 'für Zerstörer und Transporter'}` });
+  pionPreview('canal', pl.tiles, null, true);
+  const d = pd.side * (pl.half + 1.4), mk = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.5, 4), new THREE.MeshBasicMaterial({ color: '#ffe14d' })), mx = pl.mid[0] + pl.perp[0] * d, mz = pl.mid[1] + pl.perp[1] * d;
+  mk.position.set(mx, surfAt(mx, mz) + 0.5, mz); mk.rotation.x = Math.PI; pionPrev.add(mk); return true;
+}
+function pionConfirm() {
+  const pd = pionMode && pionMode.pending; if (!pd) return; pionClearPreview();
+  if (pd.kind === 'bridge') { const pl = planBridge(pd.plan.a, pd.plan.b); if (pl.err) toast(pl.err, 'error'); else giveJob({ kind: 'bridge', b: makeBridge('blue', pl) }, false); }
+  else { const pl = planCanal(pd.a, pd.b, pd.w); if (pl.err) toast(pl.err, 'error'); else giveJob({ kind: 'canal', tiles: pl.tiles, depth: pl.need, half: pl.half, perp: pl.perp, side: pd.side, lanes: Object.fromEntries(pl.lanes) }, false); }
+  pionMode = null; renderCmd(true); updateConfirm();
+}
+function pionCancel() { pionClearPreview(); if (pionMode) pionMode = { m: pionMode.m }; renderCmd(true); updateConfirm(); }
+// Bestätigen direkt auf der Karte: schwebt über der Mitte von Brücke bzw. Kanal
+function updateConfirm() {
+  const el = $('pconf'), pd = pionMode && pionMode.pending; el.hidden = !pd; if (!pd) return;
+  if (el.dataset.key !== JSON.stringify([pd.kind, pd.cost, pd.w, pd.side])) { el.dataset.key = JSON.stringify([pd.kind, pd.cost, pd.w, pd.side]);
+    el.innerHTML = `<button data-pc="ok" class="ok" aria-label="Bauen für ${pd.cost} Öl"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M2 8.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>${pd.cost}</button>` + (pd.kind === 'canal' ? `<button data-pc="w" aria-label="Breite wechseln">↔ ${pd.w}</button><button data-pc="side" aria-label="Seite des Pioniers wechseln">Seite ⇅</button>` : '') + `<button data-pc="no" class="no" aria-label="Abbrechen"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2.4"/></svg></button>`;
+    el.title = pd.text; }
+  const [sx, sy] = toScreen(tmp.set(pd.mid[0], (pd.midY || 0.2) + 0.6, pd.mid[1])); el.style.left = Math.round(sx) + 'px'; el.style.top = Math.round(sy) + 'px';
+}
+$('pconf').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !pionMode || !pionMode.pending) return; const pd = pionMode.pending;
+  if (b.dataset.pc === 'ok') return pionConfirm(); if (b.dataset.pc === 'no') return pionCancel();
+  if (b.dataset.pc === 'w') { pd.w = pd.w === 1 ? 3 : 1; canalPending(); } if (b.dataset.pc === 'side') { pd.side = -pd.side; canalPending(); } renderCmd(true); updateConfirm(); });
 function pionClearPreview() { if (pionPrev) { scene.remove(pionPrev); pionPrev = null; } if (pionMark) { scene.remove(pionMark); pionMark = null; } }
 function pionPreview(kind, tiles, ys, ok) {
   pionClearPreview(); pionPrev = new THREE.Group();
@@ -2803,9 +2834,8 @@ function pionTap(cx, cy, shift) {
   if (!pionMode.first) { pionMode.first = k; if (pionMark) scene.remove(pionMark); pionMark = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#ffe14d', side: THREE.DoubleSide })); pionMark.position.set(tc(k % N), surfAt(tc(k % N), tc((k / N) | 0)) + 0.06, tc((k / N) | 0)); pionMark.scale.setScalar(0.6); scene.add(pionMark); toast(m === 'bridge' ? 'Jetzt das gegenüberliegende Ufer antippen' : 'Jetzt das andere Ende antippen'); return; }
   const a = pionMode.first; if (pionMark) { scene.remove(pionMark); pionMark = null; } pionMode.first = null;
   if (m === 'bridge') { const pl = planBridge(a, k); if (pl.err) return toast(pl.err, 'error'); const L = pl.water.length, ys = bridgeYs(pl), pass = ys.filter(y => y >= PION.clearance).length;
-    pionPreview('bridge', pl.water, ys, true); pionMode.pending = { kind: 'bridge', plan: { a: pl.a, b: pl.b }, cost: L * PION.bridgeCost, text: `Brücke über ${L} Wasserfelder, Scheitel ${Math.max(...ys).toFixed(1)} · ${pass ? `Schiffe passen an ${pass} Feld${pass > 1 ? 'ern' : ''} durch (grün)` : 'zu niedrig für Schiffe (gelb)'}` }; renderCmd(true); return; }
-  if (m === 'canal') { const pl = planCanal(a, k); if (pl.err) return toast(pl.err, 'error'); pionPreview('canal', pl.tiles, null, true);
-    pionMode.pending = { kind: 'canal', a, b: k, cost: pl.tiles.length * PION.canalCost, text: `Kanal über ${pl.land} Felder Land${pl.tiles.length > pl.land ? ` und ${pl.tiles.length - pl.land} Felder ausbaggern` : ''} · befahrbar für Zerstörer und Transporter` }; renderCmd(true); }
+    pionPreview('bridge', pl.water, ys, true); pionMode.pending = { kind: 'bridge', plan: { a: pl.a, b: pl.b }, mid: tileXZ(pl.water[Math.floor(L / 2)]), midY: Math.max(...ys), cost: L * PION.bridgeCost, text: `Brücke über ${L} Wasserfelder, Scheitel ${Math.max(...ys).toFixed(1)} · ${pass ? `Schiffe passen an ${pass} Feld${pass > 1 ? 'ern' : ''} durch (grün)` : 'zu niedrig für Schiffe (gelb)'}` }; renderCmd(true); return; }
+  if (m === 'canal') { pionMode.pending = { kind: 'canal', a, b: k, w: 1, side: 1 }; if (!canalPending()) pionMode.pending = null; renderCmd(true); }
 }
 function bombAt(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;
@@ -3256,7 +3286,7 @@ async function continueGame() {
   const s = await store.get('save'); if (!s) return;
   demo = false; mode = 'game'; Object.assign(mapOpts, s.opts); generateWorld(s.startCount, false, s.derricks?.[0]?.x !== undefined ? s.derricks : null);
   if (s.terrain && s.terrain.length || s.flat && s.flat.length) { for (const [k, h] of s.terrain || []) { TH[k] = h; terrainEdits.set(k, h); } terrainFlat.push(...(s.flat || [])); buildVH(); buildWorld(); }
-  if (s.pion) { const P = s.pion; for (const k of P.canal) { WD[k] = 2; FOREST[k] = 0; canalTiles.push(k); } for (const k of P.cut) { FOREST[k] = 0; forestCut.push(k); } if (P.cut.length || P.canal.length) { buildVH(); buildWorld(); }
+  if (s.pion) { const P = s.pion; for (const e of P.canal) { const [k, d] = Array.isArray(e) ? e : [e, 2]; WD[k] = Math.max(WD[k] === 255 ? 0 : WD[k], d); if (TH[k] > 0) TH[k] = -0.5; FOREST[k] = 0; canalTiles.push([k, d]); } for (const k of P.cut) { FOREST[k] = 0; forestCut.push(k); } if (P.cut.length || P.canal.length) { buildVH(); buildWorld(); }
     for (const d of P.bridges) { const b = makeBridge(d.team, { a: d.a, b: d.b, water: d.tiles, dir: d.dir }); Object.assign(b, { id: d.id, ys: d.ys, ya: d.ya, yb: d.yb, hp: d.hp }); bridgeSeq = Math.max(bridgeSeq, d.id); for (let n = 0; n < d.built; n++) finishBridgeTile(b, n); }
     for (const d of P.mines) { const m = placeMine(d.team, d.x, d.z); m.seen = new Set(d.seen); } for (const d of P.traps) placeTrap(d.team, d.k, d.built); }
   for (const d of s.wrecks || []) restoreWreck(d);
