@@ -72,7 +72,7 @@ Abschnitte sind mit `// ---------- Name ----------` markiert und stehen in diese
    - `PRODUCE` sagt, was ein Gebäude ausbildet; `BUILD` sagt, was gebaut werden darf
    - `MULT` ist die Schadenstabelle Angreifer → Ziel
    - `SIGHT` legt die Sichtweite fest; `DMG_SCALE` ist der globale Schadensfaktor
-5. **Spielzustand:** in `game.js` (Projektile je Einheit: Tabelle `SHOT` in `game-data.js`, `fire`, `puff`/`impactFx` für Mündungsfeuer, Spuren, Einschläge)
+5. **Spielzustand:** in `game.js` (Wracks: `spawnWreck`/`updateWrecks`, Fahrzeugwracks sperren Fahrzeuge über `WRECK` in `pathfinding.js`; Wracks werden nicht gespeichert) (Projektile je Einheit: Tabelle `SHOT` in `game-data.js`, `fire`, `puff`/`impactFx` für Mündungsfeuer, Spuren, Einschläge)
    - Daten in `units`, `shots`, `derricks` und `eco` (Öl, Wellen)
    - `spawn`, `kill`, `fire` und `updateUnits(dt)`: Bewegung, Zielwahl und Laderaum; Flugzustände liegen in `aircraft.js`
 6. **Verteidigung:**

@@ -30,7 +30,7 @@ const ov = $('ov'), ctx = ov.getContext('2d');
 // ---------- Rauschen ----------
 const rnd = Math.random;
 // ---------- Kartengenerator ----------
-let BLOCK = new Uint8Array(1), FOREST = new Uint8Array(1);
+let BLOCK = new Uint8Array(1), FOREST = new Uint8Array(1), WRECK = new Uint8Array(1);
 let N = 72, HALF = 36, W = 72, D = 72, HX = 36, HZ = 36, X0 = 0, X1 = 72, Z0 = 0, Z1 = 72, TH = new Float32Array(1), WD = new Uint8Array(1), WALL = new Uint8Array(1);
 const VOID = -99;
 const mapOpts = { size: 72, format: 1, type: 'continents', ai: 'normal', seed: (Math.random() * 1e6) | 0 };
@@ -62,7 +62,7 @@ const surfAt = (x, z) => {
   return u >= v ? c00 + u * (c10 - c00) + v * (c11 - c10) : c00 + u * (c11 - c01) + v * (c01 - c00);
 };
 const { tileOk, stepOk, findPath, goalTiles } = createPathfindingSystem({
-  getMap: () => ({ N, TH, WD, WALL, BLOCK, FOREST }), inMap, tileAt, tc, ti,
+  getMap: () => ({ N, TH, WD, WALL, BLOCK, FOREST, WRECK }), inMap, tileAt, tc, ti,
   getUnits: () => units, Vector2: THREE.Vector2
 });
 const walkable = (a, b) => TH[b] > 0 && !WALL[b] && Math.abs(TH[a] - TH[b]) <= 0.5;
@@ -303,7 +303,7 @@ function generateMap(startCount = 0, previewOnly = false) {
   // Breite W (x) ist die lange Seite; Tiefe D so gewählt, dass der Rand auf das 3er-Wolkenraster fällt
   W = mapOpts.size; D = W - 6 * Math.round(W * (1 - 1 / mapOpts.format) / 6); N = W; HALF = N / 2; HX = W / 2; HZ = D / 2;
   X0 = 0; X1 = W; Z0 = (N - D) / 2; Z1 = Z0 + D;
-  TH = new Float32Array(N * N).fill(VOID); WD = new Uint8Array(N * N).fill(255); WALL = new Uint8Array(N * N); BLOCK = new Uint8Array(N * N); FOREST = new Uint8Array(N * N);
+  TH = new Float32Array(N * N).fill(VOID); WD = new Uint8Array(N * N).fill(255); WALL = new Uint8Array(N * N); BLOCK = new Uint8Array(N * N); FOREST = new Uint8Array(N * N); WRECK = new Uint8Array(N * N);
   const necks = []; for (let t = 0, nn = 1 + (R() < 0.5) + (W >= 120 && R() < 0.6); t < nn; t++) necks.push([(R() * 1.3 - 0.65) * HZ, D * (0.03 + R() * 0.035)]);
   const F = 0.054 * Math.sqrt(72 / W), ox = R() * 500, oz = R() * 500, ox2 = R() * 500, oz2 = R() * 500;
   if (!startCount || type !== 'islands') for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) {
@@ -573,7 +573,7 @@ function unload(t) {
 
 
 // ---------- Spielzustand ----------
-let units = [], shots = [], booms = [], decals = [], derricks = [], puffs = [];
+let units = [], shots = [], booms = [], decals = [], derricks = [], puffs = [], wrecks = [];
 const eco = { oil: 150, income: 1, over: false };
 let lastAutoPause = -99, toastT = 0;
 function toast(msg, sfx) { if (demo) return; if (sfx) uiSfx(sfx); const t = $('toast'); t.textContent = msg; t.hidden = false; toastT = 3; }
@@ -604,7 +604,7 @@ function clearGame() {
     scene.remove(d.g);
     d.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
   }
-  units = []; shots = []; booms = []; decals = []; derricks = []; for (const p of puffs) scene.remove(p.m); puffs = []; selected.clear(); occupied.clear();
+  units = []; shots = []; booms = []; decals = []; derricks = []; for (const p of puffs) scene.remove(p.m); puffs = []; for (const w of wrecks) { scene.remove(w.g); if (w.pool) { scene.remove(w.pool); w.pool.material.dispose(); } } wrecks = []; selected.clear(); occupied.clear();
 }
 // Karte erzeugen: Gelände, Bohrtürme (an allen möglichen Standorten + umkämpfte) – noch keine Basen
 function generateWorld(startCount = 0, previewOnly = false) {
@@ -673,10 +673,72 @@ function visibleAt(pos) {
   const k = tileAt(pos.x, pos.z);
   return k >= 0 && !!visTile[k];
 }
+// ---------- Wracks ----------
+// Panzer: brennen, bleiben liegen und sperren Fahrzeugen den Weg. Schiffe sinken (im Flachen bleibt das Wrack), Flugzeuge rauchen, stürzen brennend ab.
+// Infanterie kippt um, hinterlässt eine Blutlache und verschwindet nach kurzer Zeit.
+const WRECK_CAP = 30, poolGeo = new THREE.CircleGeometry(0.5, 10);
+function spawnWreck(u) {
+  const d = u.def; if (d.building || u.state === 'cargo') return;
+  const g = u.g; g.position.copy(u.pos); scene.add(g); if (u.sandbags) u.sandbags.visible = false;
+  const dark = d.dom === 'sea' ? 0.45 : d.dom === 'air' ? 0.25 : u.type === 'soldier' ? 1 : 0.3;
+  if (dark !== 1) g.traverse(o => { if (o.isMesh && o.material && o.material.color) o.material.color.multiplyScalar(dark); });
+  const k = tileAt(u.pos.x, u.pos.z), w = { g, type: u.type, t: 0, k, pos: u.pos.clone(), kind: 'tank', fx: 0 };
+  if (u.type === 'soldier') {
+    w.kind = 'man'; const pool = new THREE.Mesh(poolGeo, new THREE.MeshBasicMaterial({ color: '#6e1010', transparent: true, opacity: 0.85, depthWrite: false })); pool.rotation.x = -Math.PI / 2; pool.position.set(u.pos.x, surfAt(u.pos.x, u.pos.z) + 0.03, u.pos.z); pool.scale.setScalar(0.01); scene.add(pool); w.pool = pool;
+  } else if (d.dom === 'sea') { w.kind = 'ship'; w.shallow = k >= 0 && WD[k] <= 2; w.roll = (Math.random() < 0.5 ? -1 : 1) * (0.3 + Math.random() * 0.3); }
+  else if (d.dom === 'air') {
+    if (u.pos.y > surfAt(u.pos.x, u.pos.z) + 0.6 && u.state !== 'parked') { w.kind = 'crash'; const sp = (d.speed || 6) * 0.7; w.vx = Math.sin(u.heading) * sp; w.vz = Math.cos(u.heading) * sp; w.vy = 0; w.spin = (Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * 2); }
+    else w.kind = 'burn';
+  } else { if (d.veh && k >= 0) { WRECK[k]++; w.blocks = true; } g.rotation.z += (Math.random() - 0.5) * 0.12; if (u.tur) u.tur.rotation.y += (Math.random() - 0.5) * 1.2; }
+  wrecks.push(w);
+  const tw = wrecks.filter(x => x.blocks); if (tw.length > WRECK_CAP) removeWreck(tw[0]);
+}
+function removeWreck(w) { scene.remove(w.g); if (w.pool) { scene.remove(w.pool); w.pool.material.dispose(); } if (w.blocks && w.k >= 0) WRECK[w.k] = Math.max(0, WRECK[w.k] - 1); w.done = true; }
+const jit = () => (Math.random() - 0.5) * 0.3, fp = new THREE.Vector3();
+function burnFx(w, dt, fireT, smokeT) { // Feuer, danach Rauch
+  if (w.t > smokeT || (w.fx -= dt) > 0) return; const p = fp.set(w.pos.x + jit(), w.g.position.y + 0.3, w.pos.z + jit());
+  if (w.t < fireT) { w.fx = 0.14; puff(p, Math.random() < 0.5 ? '#ff7a2a' : '#ffc34a', 0.2, 0.45, 0.9, 0.3); puff(fp.setY(p.y + 0.15), '#2b2b2b', 0.28, 1.1, 0.9, 1.3); } else { w.fx = 0.3; puff(p, '#7a7a80', 0.22, 1.3, 0.6, 1.2); }
+}
+function updateWrecks(dt) {
+  for (const w of wrecks) {
+    w.t += dt; const vis = demo || mode !== 'game' || visibleAt(w.pos); w.g.visible = vis && !w.hidden; if (w.pool) w.pool.visible = vis;
+    if (w.kind === 'man') {
+      const e = Math.min(1, w.t / 0.45); w.g.rotation.x = -Math.PI / 2 * e * (2 - e); w.pool.scale.setScalar(Math.max(0.01, Math.min(1, w.t / 0.9)) * 0.9);
+      if (w.t > 5) w.g.position.y = w.pos.y - (w.t - 5) * 0.2;
+      if (w.t > 9 && !w.hidden) { w.hidden = true; w.g.visible = false; }
+      if (w.t > 8) w.pool.material.opacity = 0.85 * Math.max(0, 1 - (w.t - 8) / 6);
+      if (w.t > 14) removeWreck(w);
+    } else if (w.kind === 'tank') { if (vis) burnFx(w, dt, 22, 50); }
+    else if (w.kind === 'burn') { if (vis) burnFx(w, dt, 25, 45); if (w.t > 50) removeWreck(w); }
+    else if (w.kind === 'ship') {
+      const dur = w.shallow ? 5 : 9, e = Math.min(1, w.t / dur), ty = w.shallow ? -0.5 : -3.6;
+      w.g.position.y = w.pos.y + (ty - w.pos.y) * e; w.g.rotation.z = w.roll * e; w.g.rotation.x = 0.25 * e;
+      if (vis && w.t < dur && (w.fx -= dt) <= 0) { w.fx = 0.2; puff(fp.set(w.pos.x + jit() * 2, 0.05, w.pos.z + jit() * 2), '#e8f6ff', 0.14, 0.7, 0.4, 0.8); }
+      if (vis && w.shallow && w.t > dur) burnFx(w, dt, 0, 18);
+      if (!w.shallow && e >= 1) removeWreck(w);
+    } else if (w.kind === 'crash' || w.kind === 'sink') {
+      if (w.kind === 'sink') { const e = Math.min(1, w.t / 2.5); w.g.position.y = w.pos.y - 1.6 * e; if (e >= 1) removeWreck(w); continue; }
+      w.vy -= 9 * dt; w.pos.x += w.vx * dt; w.pos.z += w.vz * dt; w.pos.y += w.vy * dt; w.g.position.copy(w.pos); w.g.rotation.x = Math.min(1.2, w.t * 1.1); w.g.rotation.z += w.spin * dt;
+      if (vis && (w.fx -= dt) <= 0) { w.fx = 0.04; puff(w.pos, Math.random() < 0.5 ? '#ff7a2a' : '#ffc34a', 0.22, 0.4, 0.2, 0.3); puff(fp.copy(w.pos), '#2b2b2b', 0.3, 1, 0.3, 1.2); }
+      const gy = surfAt(w.pos.x, w.pos.z);
+      if (w.pos.y <= gy + 0.1) {
+        if (gy > 0) { w.kind = 'burn'; w.t = 0; w.pos.y = gy + 0.1; w.g.position.copy(w.pos); w.g.rotation.set(0.4, w.g.rotation.y, 0.3); if (vis) { boom(w.pos.clone().setY(gy + 0.3), 0.9, true); sfxBoom(w.pos, 0.9); } }
+        else { w.kind = 'sink'; w.t = 0; w.pos.y = 0; if (vis) for (let i = 0; i < 6; i++) puff(fp.set(w.pos.x + jit(), 0.05, w.pos.z + jit()), i % 2 ? '#ffffff' : '#bfe4f7', 0.18, 0.6, 1.6, 0.6); }
+      }
+    }
+  }
+  wrecks = wrecks.filter(w => !w.done);
+  for (const u of units) { // schwer beschädigte Flugzeuge rauchen, kurz vor dem Ende brennen sie
+    if (!u.alive || u.def.dom !== 'air' || u.state === 'parked' || u.hp > u.def.hp * 0.4) continue;
+    if ((u.smokeT = (u.smokeT || 0) - dt) > 0) continue; const low = u.hp < u.def.hp * 0.2; u.smokeT = low ? 0.05 : 0.09;
+    if (!(allied(u.team, 'blue') || visibleAt(u.pos))) continue;
+    puff(u.pos, '#55585c', 0.22, 0.9, 0.2, 1); if (low) puff(u.pos, '#ff7a2a', 0.13, 0.3, 0.2, 0.3);
+  }
+}
 function kill(u) {
   if (!u.alive) return;
   const observed = allied(u.team, 'blue') || visibleAt(u.pos);
-  u.alive = false; setSelected(u, false); scene.remove(u.g); if (u.def.building) setBlock(u.pos.x, u.pos.z, footprint(u.type), -1); if (observed) { boom(u.pos.clone().setY(u.pos.y + 0.3), u.def.r * 1.3 + 0.4, u.def.dom === 'ground'); sfxBoom(u.pos, u.def.r * 1.3 + 0.4); }
+  u.alive = false; setSelected(u, false); scene.remove(u.g); spawnWreck(u); if (u.def.building) setBlock(u.pos.x, u.pos.z, footprint(u.type), -1); if (observed) { boom(u.pos.clone().setY(u.pos.y + 0.3), u.def.r * 1.3 + 0.4, u.def.dom === 'ground'); sfxBoom(u.pos, u.def.r * 1.3 + 0.4); }
   if (u.type === 'transport') { const lost = cargoOf(u); for (const c of lost) { c.alive = false; setSelected(c, false); scene.remove(c.g); } if (lost.length && u.team === 'blue') { autoPause(`Transportschiff mit ${lost.length} Einheiten versenkt`, 'lost'); return; } }
   if (HANGAR[u.type]) for (const p of units) if (p.alive && p.home === u) {
     if (p.state === 'parked') kill(p);
@@ -699,7 +761,7 @@ const shotGeo = t => shotGeos[t] ||= B(SHOT[t].size, SHOT[t].size, SHOT[t].len),
 const farZoom = () => params.icons && ZOOMS[zi] <= ICON_ZOOM && !demo;
 // Kleine Effektwölkchen (Mündungsfeuer, Spuren, Staub, Gischt): geteilte Geometrie, schrumpfen bis zum Ende
 function puff(pos, color, size, life, vy = 0, grow = 0) {
-  if (puffs.length > 160 || farZoom()) return;
+  if (puffs.length > 320 || farZoom()) return;
   const m = new THREE.Mesh(puffGeo, puffMats[color] ||= new THREE.MeshBasicMaterial({ color })); m.position.copy(pos); m.scale.setScalar(size); scene.add(m); puffs.push({ m, t: 0, life, size, vy, grow });
 }
 function impactFx(sp, pos, onWater) {
@@ -827,7 +889,7 @@ function updateUnits(dt, time, realDt) {
   }
   booms = booms.filter(b => !b.done);
   for (const p of puffs) { p.t += dt / p.life; const k = Math.min(1, p.t); p.m.scale.setScalar(p.size * (1 + p.grow * k) * (1 - k * k)); p.m.position.y += p.vy * dt; if (p.t >= 1) { scene.remove(p.m); p.done = true; } }
-  puffs = puffs.filter(p => !p.done);
+  puffs = puffs.filter(p => !p.done); updateWrecks(dt);
   units = units.filter(u => u.alive);
   // Glitzern
   if (deepTiles.length) sparkLife.forEach((s, i) => {
