@@ -597,6 +597,7 @@ function spawn(type, team, x, z, heading = team === 'blue' ? Math.PI / 2 : -Math
   if (def.building) setBlock(x, z, footprint(type), 1); return u;
 }
 function clearGame() {
+  $('build').hidden = true; $('bBuild').setAttribute('aria-expanded', false);
   for (const u of units) scene.remove(u.g);
   for (const o of [...decals, ...shots.map(s => s.m), ...booms.map(b => b.m)]) scene.remove(o);
   for (const d of derricks) {
@@ -964,7 +965,14 @@ function refreshPlaceTiles() {
   list.forEach(([x, y, z], n) => { m4.makeTranslation(x, y + 0.04, z); placeMesh.setMatrixAt(n, m4); }); placeMesh.count = list.length;
   scene.add(placeMesh);
 }
-function startPlace(type) { if (eco.oil < TYPES[type].cost) return toast('Nicht genug Öl', 'error'); placing = type; toast(`${TYPES[type].name}: blaues Feld antippen`); renderCmd(true); refreshPlaceTiles(); }
+// ---------- Baumenü ----------
+const BUILD_LIST = BUILD.hq; // später nach Kategorien unterteilbar
+function renderBuild() { $('buildBtns').innerHTML = BUILD_LIST.map(t => `<button data-b="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · ${TYPES[t].bt} s</small></button>`).join(''); updateBuild(); }
+function updateBuild() { if ($('build').hidden) return; for (const btn of $('buildBtns').querySelectorAll('button')) btn.disabled = eco.oil < TYPES[btn.dataset.b].cost; }
+function toggleBuild(open = $('build').hidden) { $('build').hidden = !open; $('bBuild').setAttribute('aria-expanded', open); if (open) { if (placing) cancelPlace(); renderBuild(); } }
+$('bBuild').addEventListener('click', () => toggleBuild());
+$('buildBtns').addEventListener('click', e => { const btn = e.target.closest('button[data-b]'); if (btn && !btn.disabled) startPlace(btn.dataset.b); });
+function startPlace(type) { if (eco.oil < TYPES[type].cost) return toast('Nicht genug Öl', 'error'); toggleBuild(false); placing = type; toast(`${TYPES[type].name}: blaues Feld antippen`); renderCmd(true); refreshPlaceTiles(); }
 function cancelPlace() { placing = null; dropGhost(); renderCmd(true); refreshPlaceTiles(); }
 function placeAt(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;
@@ -1056,7 +1064,6 @@ function renderCmd(force) {
     $('cmdName').textContent = b.def.name;
     for (const t of PRODUCE[b.type] || []) btns.push(`<button data-q="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · ${TYPES[t].bt} s</small></button>`);
     if (HANGAR[b.type]) btns.push('<button data-launch="1">Starten<small>Jets aus dem Hangar</small></button>');
-    for (const t of BUILD[b.type] || []) btns.push(`<button data-b="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>bauen · ${TYPES[t].cost} Öl</small></button>`);
   }
   $('cmdBtns').innerHTML = btns.join(''); updateCmd();
 }
@@ -2024,7 +2031,7 @@ addEventListener('keydown', e => {
     else if (e.shiftKey) { groups[n] = [...new Set([...(groups[n] || []), ...selected])]; toast(`Zu Gruppe ${n} hinzugefügt`); }
     else recallGroup(n);
     return; }
-  if (e.key === 'Escape') { if (placing) cancelPlace(); else { clearSel(); updateUi(); } }
+  if (e.key === 'Escape') { if (!$('build').hidden) toggleBuild(false); else if (placing) cancelPlace(); else { clearSel(); updateUi(); } }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); clearSel(); for (const u of units) if (u.team === 'blue' && !u.def.building && !stowed(u)) setSelected(u, true); updateUi(); return; }
   if (e.key.toLowerCase() === 'p') setPaused(!params.paused);
 });
@@ -2033,7 +2040,7 @@ let mouseX = -1, mouseY = -1, mouseIn = false;
 addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mouseX = e.clientX; mouseY = e.clientY; mouseIn = true; } });
 document.documentElement.addEventListener('mouseleave', () => mouseIn = false);
 addEventListener('blur', () => mouseIn = false);
-addEventListener('keydown', e => { if (mode !== 'game') return; const k = e.key.toLowerCase(); keys.add(k); if (k === ' ') { e.preventDefault(); setPaused(!params.paused); } if (k === 'q') rotate(1); if (k === 'e') rotate(-1); if (k === '+') setZoom(zi + 1); if (k === '-') setZoom(zi - 1); });
+addEventListener('keydown', e => { if (mode !== 'game') return; const k = e.key.toLowerCase(); keys.add(k); if (k === ' ') { e.preventDefault(); setPaused(!params.paused); } if (k === 'b' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleBuild(); if (k === 'q') rotate(1); if (k === 'e') rotate(-1); if (k === '+') setZoom(zi + 1); if (k === '-') setZoom(zi - 1); });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 $('bPause').addEventListener('click', () => setPaused(!params.paused));
 $('bDesel').addEventListener('click', () => { clearSel(); updateUi(); });
@@ -2251,7 +2258,7 @@ renderer.setAnimationLoop(() => {
   const sdt = params.paused || eco.over || menuOpen ? 0 : dt * (demo ? 1 : params.speed * GAME_SPEED); simTime += sdt;
   updateUnits(sdt, simTime, dt); updateMission(sdt, simTime);
   if ((fogT += dt) > 0.2) { fogT = 0; updateFog(false); } updateClouds(dt); updateAudio();
-  if ((uiT += dt) > 0.3) { uiT = 0; updateUi(); }
+  if ((uiT += dt) > 0.3) { uiT = 0; updateUi(); updateBuild(); }
   if (terrainDirty && (terrT += dt) > 0.15) { terrT = 0; terrainDirty = false; buildWorld(); }
   if (placing && (placeT += dt) > 0.5) { placeT = 0; refreshPlaceTiles(); }
   if (placeMat) placeMat.opacity = 0.7 + Math.sin(performance.now() / 260) * 0.15; updateGhost(performance.now() / 1000);

@@ -95,3 +95,11 @@ button:disabled{opacity:.45}
 #end div{background:#16253f;border:3px solid #ffe14d;border-radius:10px;padding:22px 28px;text-align:center;display:grid;gap:14px}
 #endT{font-size:34px;font-weight:600}
 #msg{position:fixed;inset:0;display:grid;place-items:center;font-size:18px}
+
+/* Baumenü: jederzeit über den Knopf "Bauen" erreichbar */
+#brow{display:flex;justify-content:flex-end;pointer-events:none}
+#bBuild{pointer-events:auto;min-height:44px;padding:0 16px;font-size:15px;touch-action:manipulation}
+#bBuild[aria-expanded="true"]{outline:2px solid #ffd166}
+#build{pointer-events:auto;touch-action:manipulation}
+#build[hidden]{display:none}
+#buildBtns{justify-content:flex-start}

@@ -81,7 +81,7 @@ Abschnitte sind mit `// ---------- Name ----------` markiert und stehen in diese
 7. **Nebel des Krieges:**
    - `updateFog` für das Spielteam; Unerforschtes ist schwarz, Gesehenes ohne Sicht abgedunkelt
    - Im Post-Shader über `fogTex` umgesetzt
-8. **Gebäude und Produktion:**
+8. **Gebäude und Produktion:** (Bauen läuft über das Baumenü `#build` mit Knopf `#bBuild` bzw. Taste B; Basis und Außenposten bilden nur Infanterie aus)
    - Baubereich `ZONE` um HQ und Außenposten, Außenposten innerhalb `REACH`
    - `canPlace`, `placeBuilding`, `queueUnit`, `produce`, `updateProduction`
 9. **Hangar:** Hangarlogik in `game.js`, Flugzustände in `aircraft.js`
