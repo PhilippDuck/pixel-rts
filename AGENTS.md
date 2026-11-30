@@ -93,6 +93,7 @@ Abschnitte sind mit `// ---------- Name ----------` markiert und stehen in diese
     - Funktionen `boardOrder`, `loadUnit`, `unload`
 11. **KI:**
     - `AI_LEVELS` mit den Profilen easy, normal, hard und brutal
+    - Bunker sind universell: `UPGRADE` (game-data.js) erlaubt den Ausbau zur Kanonen-Stellung (`cannon`, gegen Panzer/Schiffe) oder Flak-Stellung (`flak`); `startUpgrade`/`morph` in game.js, Zustand `upTo`/`upT` im Spielstand; die KI baut Bunker und baut sie je nach gesehenem Gegner aus
     - `AI_CHARS` (game-data.js): sechs Charaktere (balanced, air, scout, infantry, armor, defense), pro KI zufällig gewählt; `state.char` wird mitgespeichert
     - `applyChar()` baut aus Level und Charakter das wirksame Profil (`mul`/`add`); `wantMix` mischt das Charakter-Mix mit dem Konter zur gesehenen Gegner-Armee
     - `reviewStrategy()` (alle 40 s) wechselt den Charakter, wenn der Gegner die Hauptwaffe kontert oder Verluste ohne Abschüsse auftreten (`state.lost`/`kills`)
