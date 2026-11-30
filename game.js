@@ -719,7 +719,18 @@ function startGame() {
 }
 function setSelected(u, on) {
   if (on && !u.ring) { u.ring = new THREE.Mesh(ringGeo, ringMat); u.ring.scale.setScalar(u.def.r + 0.25); u.ring.position.y = 0.04; u.g.add(u.ring); selected.add(u); }
+  if (on && u.def.arty && !u.rangeRing) { const g = new THREE.Group(); for (const [R, o] of [[u.def.range, 0.55], [u.def.minRange, 0.3]]) { const m = new THREE.Mesh(new THREE.RingGeometry(R - 0.07, R, 72), new THREE.MeshBasicMaterial({ color: o > 0.4 ? '#ffe14d' : '#ff6a5a', transparent: true, opacity: o, side: THREE.DoubleSide, depthTest: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 5; g.add(m); } g.position.y = 0.12; u.g.add(g); u.rangeRing = g; }
+  if (!on && u.rangeRing) { u.g.remove(u.rangeRing); u.rangeRing = null; }
   if (!on && u.ring) { u.g.remove(u.ring); u.ring = null; selected.delete(u); }
+  if (!on) syncCross(u);
+}
+// Rotes Kreuz am Bombardierungsziel, solange die Artillerie gewählt ist
+const crossGeo = new THREE.BoxGeometry(1, 0.05, 0.14), crossMat = new THREE.MeshBasicMaterial({ color: '#ff3b30', depthTest: false });
+function syncCross(u) {
+  const want = u.alive && u.bomb && u.ring;
+  if (!want) { if (u.crossM) { scene.remove(u.crossM); u.crossM = null; } return; }
+  if (!u.crossM) { const g = new THREE.Group(); for (const a of [Math.PI / 4, -Math.PI / 4]) { const m = new THREE.Mesh(crossGeo, crossMat); m.rotation.y = a; m.renderOrder = 6; g.add(m); } scene.add(g); u.crossM = g; }
+  u.crossM.position.set(u.bomb.x, surfAt(u.bomb.x, u.bomb.z) + 0.15, u.bomb.z); u.crossM.scale.setScalar(1.1 + 0.15 * Math.sin(simTime * 6));
 }
 const canHit = (a, b) => a.def.hits.includes(b.def.dom);
 const hd = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
@@ -894,7 +905,7 @@ function fireArty(u, x, z) {
 }
 // Artillerie-Zielwahl: Bombardierungspunkt > befohlenes Ziel > nächster sichtbarer Feind (nie nahe eigener Truppen)
 function artyStep(u, foes) {
-  const d = u.def; u.artyAim = null; if (u.built < 1 || u.off || u.upTo) return;
+  const d = u.def; u.artyAim = null; syncCross(u); if (u.built < 1 || u.off || u.upTo) return;
   let tx = null, tz = null, auto = false;
   if (u.bomb) { tx = u.bomb.x; tz = u.bomb.z; }
   else if (u.attack && u.attack.alive && seenBy(u, u.attack)) { tx = u.attack.pos.x; tz = u.attack.pos.z; }
@@ -1274,6 +1285,9 @@ function placeAt(cx, cy) {
 // ---------- Hangar: Kapazität, Start, Landung ----------
 const hangarUse = b => units.filter(p => p.alive && p.home === b).length + b.queue.filter(t => t === 'plane').length;
 const parkedAt = b => units.filter(p => p.alive && p.home === b && p.state === 'parked');
+let planeSig = '', uidSeq = 0;
+const hangarPlanes = b => units.filter(p => p.alive && p.home === b && p.def.dom === 'air').map(p => (p.uid ??= ++uidSeq, p));
+const PLANE_STATE = { parked: 'im Hangar', takeoff: 'startet', rtb: 'fliegt zurück', final: 'im Landeanflug', roll: 'landet', fly: 'im Einsatz' };
 function landPoint(h) { return h.type === 'carrier' ? [h.pos.x, 0.6, h.pos.z] : [h.pos.x - 1.0, surfAt(h.pos.x, h.pos.z) + 0.15, h.pos.z + 0.45]; }
 // Landebahn: Aufsetzpunkt und Richtung (Flugplatz entlang +x, Träger entlang seines Kurses vom Heck zum Bug)
 function runway(h) {
@@ -1442,7 +1456,7 @@ function renderCmd(force) {
   else {
     $('cmdName').textContent = b.def.name;
     for (const t of PRODUCE[b.type] || []) btns.push(`<button data-q="${t}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} Öl · −${UPKEEP[t]}/s · ${TYPES[t].bt} s</small></button>`);
-    if (HANGAR[b.type]) btns.push('<button data-launch="1">Starten<small>Jets aus dem Hangar</small></button>');
+    if (HANGAR[b.type]) { btns.push('<button data-launch="1">Alle starten<small>Jets aus dem Hangar</small></button>'); const ps = hangarPlanes(b); planeSig = ps.map(p => p.uid).join(','); ps.forEach((p, i) => btns.push(`<div class="prow" data-pid="${p.uid}"><img src="${thumb('plane')}" alt=""><b>Jet ${i + 1}</b><span class="pst"></span><button data-launch1="${p.uid}">Starten</button></div>`)); }
     if (b.team === 'blue') btns.push(...bldMgmt(b));
   }
   $('cmdBtns').innerHTML = btns.join(''); updateCmd();
@@ -1455,6 +1469,9 @@ function updateCmd() {
   if (placing || !b) { $('cmdState').textContent = placing ? 'Bauplatz antippen' : ''; return; }
   $('cmdState').textContent = b.built < 1 ? `im Bau ${Math.floor(b.built * 100)} %` : b.queue.length ? `${TYPES[b.queue[0]].name} ${Math.floor(b.prodT / TYPES[b.queue[0]].bt * 100)} % · ${b.queue.length} in Auftrag` : (b.rally ? 'Sammelpunkt gesetzt' : 'Gelände antippen: Sammelpunkt');
   for (const btn of $('cmdBtns').querySelectorAll('button[data-q],button[data-b]')) { const t = btn.dataset.q || btn.dataset.b; btn.disabled = (btn.dataset.b && eco.oil < TYPES[t].cost) || b.built < 1 || (t === 'plane' && HANGAR[b.type] && hangarUse(b) >= HANGAR[b.type]); }
+  if (HANGAR[b.type] && b.built >= 1) { const ps = hangarPlanes(b); if (ps.map(p => p.uid).join(',') !== planeSig) return renderCmd(true);
+    for (const p of ps) { const row = $('cmdBtns').querySelector(`[data-pid="${p.uid}"]`); if (!row) continue; const low = p.state === 'parked' && p.fuel < p.def.fuel * 0.5, st = p.state === 'parked' ? (p.starved ? 'ohne Treibstoff' : low ? 'tankt' : 'startklar') : (PLANE_STATE[p.state] || p.state);
+      row.querySelector('.pst').innerHTML = `${st} · LP ${Math.round(p.hp / p.def.hp * 100)} % · Tank ${Math.round((p.fuel ?? 0) / p.def.fuel * 100)} %`; const lb1 = row.querySelector('button'); lb1.disabled = p.state !== 'parked' || low || !!p.starved; lb1.hidden = p.state !== 'parked'; } }
   if (HANGAR[b.type] && b.built >= 1) { const n = parkedAt(b).length; $('cmdState').textContent += ` · Hangar ${hangarUse(b)}/${HANGAR[b.type]}`; const lb = $('cmdBtns').querySelector('[data-launch]'); if (lb) { lb.disabled = !n; lb.firstChild.textContent = `Starten (${n})`; } }
 }
 $('cmdBtns').addEventListener('click', e => {
@@ -1466,6 +1483,7 @@ $('cmdBtns').addEventListener('click', e => {
     for (const u of list) { let best = null, bd = 1e9; for (const t of units) if (t.alive && t.team === 'blue' && t.type === 'transport') { const free = CARGO - cargoUse(t) - list.filter(o => o.board === t).reduce((a, o) => a + SLOT[o.type], 0); if (free < SLOT[u.type]) continue; const dd = hd(u, t); if (dd < bd) { bd = dd; best = t; } } if (best) n += boardOrder([u], best); }
     if (n) { uiSfx('move'); toast(`${n} Einheiten steigen ein`); } else toast('Kein Transportschiff mit freiem Platz', 'error'); return; }
   if (btn.dataset.rtb) { for (const u of selected) if (u.def.dom === 'air') returnToBase(u); uiSfx('move'); clearSel(); updateUi(); return; }
+  if (btn.dataset.launch1 && cmdFor) { const p = units.find(o => o.uid === +btn.dataset.launch1 && o.alive); if (p && p.state === 'parked') { if (startTakeoff(p)) { if (cmdFor.rally) { p.anchor.copy(cmdFor.rally); p.anchorUnit = null; } uiSfx('ready'); } else toast('Jet tankt noch', 'error'); } updateCmd(); return; }
   if (btn.dataset.launch && cmdFor) { let n = 0, wait = 0; for (const p of parkedAt(cmdFor)) { if (startTakeoff(p)) { n++; if (cmdFor.rally) { p.anchor.copy(cmdFor.rally); p.anchorUnit = null; } } else wait++; } if (n) uiSfx('ready'); if (wait) toast(`${wait} Jet${wait > 1 ? 's' : ''} tankt noch`); updateCmd(); return; }
   if (btn.dataset.up) { const u = [...selected][0], t = btn.dataset.up; if (u && eco.oil >= TYPES[t].cost && startUpgrade(u, t)) { eco.oil -= TYPES[t].cost; uiSfx('ready'); } updateCmd(); return; }
   if (btn.dataset.dismiss) { let r = 0, n = 0; for (const u of [...selected]) { if (u.team !== 'blue' || u.def.building) continue; if (u.type === 'transport' && cargoOf(u).length) { toast('Erst entladen', 'error'); continue; } r += refundOf(u); kill(u, true); n++; } eco.oil += r; if (n) { uiSfx('select'); toast(`${n} Einheiten entlassen, +${r} Öl`); } clearSel(); updateUi(); renderCmd(true); return; }
@@ -2231,7 +2249,7 @@ function bombAt(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;
   const k = tileAt(p.x, p.z); if (k < 0 || !explored[k]) return toast('Dieses Gelände ist noch nicht erkundet', 'error');
   const list = [...selected].filter(u => u.def.arty && u.team === 'blue'); bombPlacing = false;
-  for (const u of list) { u.bomb = { x: p.x, z: p.z }; u.attack = null; u.board = null; u.path = null; u.repath = 0; }
+  for (const u of list) { u.bomb = { x: p.x, z: p.z }; syncCross(u); u.attack = null; u.board = null; u.path = null; u.repath = 0; }
   marker(p, '#ff5a4a'); uiSfx('attack'); renderCmd(true); updateCmd();
 }
 function tap(cx, cy, mouse) {
