@@ -694,7 +694,7 @@ function generateWorld(startCount = 0, previewOnly = false, fixed = null) {
   if (fixed) { spots = fixed.map(d => [d.x, d.z, d.site ?? -1, !!d.water]); waterSpots.length = 0; } // Spielstand: Bohrtürme genau dort, wo sie waren
   spots.push(...waterSpots);
   for (const [x, z, site, water = false] of spots) {
-    const { g, arm, flag } = MODELS.derrick(water); g.position.set(x, surfAt(x, z), z); g.visible = !previewOnly; // Vorschau zeigt keine Bohrtürme, nur ihre Anzahl scene.add(g);
+    const { g, arm, flag } = MODELS.derrick(water); g.position.set(x, surfAt(x, z), z); g.visible = !previewOnly; /* Vorschau zeigt keine Bohrtürme, nur ihre Anzahl */ scene.add(g);
     derricks.push({ pos: new THREE.Vector3(x, surfAt(x, z), z), owner: null, prog: 0, site, water, g, arm, flag }); if (!water) setBlock(x, z, 0, 1);
   }
   Object.assign(eco, { over: false });
