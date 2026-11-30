@@ -1,6 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { store } from './storage.js';
-import { VERSION, TEAM, colorNames, TYPES, PRODUCE, BUILD, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
+import { VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
 import { hash, vnoise, fbm, smooth, seeded, makeHeap, N4 } from './math.js';
 import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
@@ -573,7 +573,7 @@ function unload(t) {
 
 
 // ---------- Spielzustand ----------
-let units = [], shots = [], booms = [], decals = [], derricks = [];
+let units = [], shots = [], booms = [], decals = [], derricks = [], puffs = [];
 const eco = { oil: 150, income: 1, over: false };
 let lastAutoPause = -99, toastT = 0;
 function toast(msg, sfx) { if (demo) return; if (sfx) uiSfx(sfx); const t = $('toast'); t.textContent = msg; t.hidden = false; toastT = 3; }
@@ -604,7 +604,7 @@ function clearGame() {
     scene.remove(d.g);
     d.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
   }
-  units = []; shots = []; booms = []; decals = []; derricks = []; selected.clear(); occupied.clear();
+  units = []; shots = []; booms = []; decals = []; derricks = []; for (const p of puffs) scene.remove(p.m); puffs = []; selected.clear(); occupied.clear();
 }
 // Karte erzeugen: Gelände, Bohrtürme (an allen möglichen Standorten + umkämpfte) – noch keine Basen
 function generateWorld(startCount = 0, previewOnly = false) {
@@ -694,7 +694,22 @@ function kill(u) {
   else if (u.team === 'blue') autoPause(`${u.def.name} verloren`, 'lost');
 }
 function endGame(win) { if (eco.over || demo) return; eco.over = true; $('endT').textContent = win ? 'Sieg!' : 'Niederlage'; $('end').hidden = false; store.del('save'); }
-const shotGeo = B(0.12, 0.12, 0.12), shotMat = new THREE.MeshBasicMaterial({ color: '#fff27a' });
+const shotGeos = {}, shotMats = {}, puffGeo = new THREE.IcosahedronGeometry(1, 0), puffMats = {};
+const shotGeo = t => shotGeos[t] ||= B(SHOT[t].size, SHOT[t].size, SHOT[t].len), shotMat = c => shotMats[c] ||= new THREE.MeshBasicMaterial({ color: c });
+const farZoom = () => params.icons && ZOOMS[zi] <= ICON_ZOOM && !demo;
+// Kleine Effektwölkchen (Mündungsfeuer, Spuren, Staub, Gischt): geteilte Geometrie, schrumpfen bis zum Ende
+function puff(pos, color, size, life, vy = 0, grow = 0) {
+  if (puffs.length > 160 || farZoom()) return;
+  const m = new THREE.Mesh(puffGeo, puffMats[color] ||= new THREE.MeshBasicMaterial({ color })); m.position.copy(pos); m.scale.setScalar(size); scene.add(m); puffs.push({ m, t: 0, life, size, vy, grow });
+}
+function impactFx(sp, pos, onWater) {
+  const p = new THREE.Vector3(); const r = () => (Math.random() - 0.5) * 0.3;
+  if (onWater) { for (let i = 0; i < 5; i++) puff(p.set(pos.x + r(), pos.y, pos.z + r()), i % 2 ? '#ffffff' : '#bfe4f7', 0.16, 0.5, 1.4 + Math.random()); return; }
+  if (sp.impact === 'dust') for (let i = 0; i < 4; i++) puff(p.set(pos.x + r(), pos.y, pos.z + r()), '#8a7a62', 0.2, 0.55, 0.5, 0.5);
+  else if (sp.impact === 'air') for (let i = 0; i < 3; i++) puff(p.set(pos.x + r(), pos.y + 0.1, pos.z + r()), '#7c7f86', 0.18, 0.5, 0.3, 0.6);
+  else if (sp.impact === 'blast') for (let i = 0; i < 6; i++) puff(p.set(pos.x + r(), pos.y, pos.z + r()), i % 2 ? '#ff8a3d' : '#4a4540', 0.26, 0.7, 0.8, 0.7);
+  else for (let i = 0; i < 2; i++) puff(p.set(pos.x + r() * 0.5, pos.y, pos.z + r() * 0.5), '#ffd84a', 0.07, 0.18, 0.8);
+}
 function updateMembers(u) { if (!u.members) return; const n = Math.max(1, Math.ceil(u.hp / u.def.hp * u.members.length)); u.members.forEach((m, i) => m.visible = i < n); }
 // Verteidigungsvorteile: Höhe, Verschanzen, Heilung nahe eigener Stützpunkte
 const ENTRENCH_TIME = 5, HEAL_RANGE = 10;
@@ -702,7 +717,18 @@ const groundH = u => u.def.dom === 'ground' ? surfAt(u.pos.x, u.pos.z) : u.def.d
 function heightEdge(u, t) { const a = groundH(u), b = groundH(t); if (a === null || b === null) return 0; return a - b >= 0.5 ? 1 : b - a >= 0.5 ? -1 : 0; }
 const effRange = (u, t) => u.def.range * (heightEdge(u, t) > 0 ? 1.25 : 1);
 const entrenched = u => u.def.dom === 'ground' && !u.def.building && u.def.speed && (u.stillT || 0) >= ENTRENCH_TIME;
-function fire(u, t) { if (allied(u.team, 'blue') || u.visNow || demo) sfxShot(u); u.firedAt = performance.now(); const m = new THREE.Mesh(shotGeo, shotMat), from = u.pos.clone().setY(u.pos.y + 0.35); m.position.copy(from); m.visible = allied(u.team, 'blue') || visibleAt(from); scene.add(m); shots.push({ m, from, team: u.team, t: 0, dur: Math.max(0.15, hd(u, t) / 22), target: t, dmg: u.def.dmg * (MULT[u.type]?.[t.type] ?? 1) * DMG_SCALE * [0.8, 1, 1.25][heightEdge(u, t) + 1] }); u.cd = u.def.cd * (0.8 + rnd() * 0.4); }
+function fire(u, t) {
+  if (allied(u.team, 'blue') || u.visNow || demo) sfxShot(u); u.firedAt = performance.now();
+  const sp = SHOT[u.type] || SHOT.tank, from = u.pos.clone().setY(u.pos.y + 0.35), dist = hd(u, t), vis = allied(u.team, 'blue') || visibleAt(from);
+  const dmg = u.def.dmg * (MULT[u.type]?.[t.type] ?? 1) * DMG_SCALE * [0.8, 1, 1.25][heightEdge(u, t) + 1];
+  const dx = t.pos.x - u.pos.x, dz = t.pos.z - u.pos.z, l = Math.hypot(dx, dz) || 1, dir = new THREE.Vector3(dx / l, 0, dz / l);
+  for (let n = 0; n < sp.count; n++) {
+    const m = new THREE.Mesh(shotGeo(u.type in SHOT ? u.type : 'tank'), shotMat(sp.color)); m.position.copy(from); m.visible = false; scene.add(m);
+    const off = n ? new THREE.Vector3((Math.random() - 0.5) * 2 * sp.spread, (Math.random() - 0.5) * sp.spread, (Math.random() - 0.5) * 2 * sp.spread) : new THREE.Vector3();
+    shots.push({ m, from: from.clone(), dir, team: u.team, t: 0, delay: n * (sp.stagger || 0), started: false, vis, dur: Math.max(0.15, dist / sp.speed), arc: sp.arc * Math.min(1, dist / 6), off, sp, target: t, dmg: n ? 0 : dmg, trailT: 0 });
+  }
+  u.cd = u.def.cd * (0.8 + rnd() * 0.4);
+}
 
 function updateUnits(dt, time, realDt) {
   const factions = new Set(units.map(u => u.team));
@@ -781,10 +807,16 @@ function updateUnits(dt, time, realDt) {
     u.g.rotation.y = u.heading;
   }
   for (const s of shots) {
-    s.t += dt / s.dur; const to = s.target.pos.clone().setY(s.target.pos.y + 0.3);
-    s.m.position.lerpVectors(s.from, to, Math.min(1, s.t));
+    if (s.delay > 0) { s.delay -= dt; if (s.delay > 0) continue; }
+    if (!s.started) { s.started = true; if (s.vis && s.sp.flash) puff(tmp.copy(s.from).addScaledVector(s.dir, 0.5), '#fff2a0', s.sp.flash, 0.09); }
+    s.t += dt / s.dur; const k = Math.min(1, s.t), to = s.target.pos.clone().setY(s.target.pos.y + 0.3).add(s.off);
+    s.m.position.lerpVectors(s.from, to, k); if (s.arc) s.m.position.y += Math.sin(k * Math.PI) * s.arc; s.m.lookAt(to);
     s.m.visible = allied(s.team, 'blue') || visibleAt(s.m.position);
-    if (s.t >= 1) { scene.remove(s.m); s.done = true; if (s.target.alive) { if (!(demo && s.target.def.building)) { s.target.hp -= s.dmg * (entrenched(s.target) ? 0.7 : 1) * (inCover(s.target) ? 0.6 : 1); s.target.hitAt = simTime; updateMembers(s.target); } if (visibleAt(to)) { boom(to, 0.3, false); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
+    if (s.m.visible && s.sp.trail && (s.trailT -= dt) <= 0) { s.trailT = s.sp.trail === 'smoke' ? 0.05 : 0.025; if (s.sp.trail === 'smoke') puff(s.m.position, '#8c8c90', 0.14, 0.6, 0.25, 0.9); else puff(s.m.position, '#ff9d3a', 0.05, 0.16); }
+    if (s.t >= 1) { scene.remove(s.m); s.done = true;
+      const onWater = s.target.def.dom === 'sea';
+      if (!s.dmg) { if (s.m.visible && s.target.alive) impactFx(s.sp, to, onWater); continue; }
+      if (s.target.alive) { if (!(demo && s.target.def.building)) { s.target.hp -= s.dmg * (entrenched(s.target) ? 0.7 : 1) * (inCover(s.target) ? 0.6 : 1); s.target.hitAt = simTime; updateMembers(s.target); } if (visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
   }
   shots = shots.filter(s => !s.done);
   for (const b of booms) {
@@ -794,6 +826,8 @@ function updateUnits(dt, time, realDt) {
     if (b.t >= 1) { scene.remove(b.m); if (!b.marker) b.m.geometry.dispose(); b.m.material.dispose(); b.done = true; }
   }
   booms = booms.filter(b => !b.done);
+  for (const p of puffs) { p.t += dt / p.life; const k = Math.min(1, p.t); p.m.scale.setScalar(p.size * (1 + p.grow * k) * (1 - k * k)); p.m.position.y += p.vy * dt; if (p.t >= 1) { scene.remove(p.m); p.done = true; } }
+  puffs = puffs.filter(p => !p.done);
   units = units.filter(u => u.alive);
   // Glitzern
   if (deepTiles.length) sparkLife.forEach((s, i) => {

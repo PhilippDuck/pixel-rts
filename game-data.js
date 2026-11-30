@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '34';
+export const VERSION = '35';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, flak: 10, transport: 7 };
 
 export const AI_LEVELS = {
@@ -53,3 +53,15 @@ export const MULT = {
 };
 
 export const MAP_NAMES = { continents: 'Kontinente', islands: 'Inseln', pangaea: 'Pangäa', mountains: 'Gebirge' };
+
+// Projektile je Einheit: kind = Form, count = Geschosse pro Schuss (nur Optik, Schaden bleibt ein Treffer), stagger = Abstand in s,
+// speed = Flugtempo, arc = Bogenhöhe, trail = Spur (streak/smoke), impact = Einschlag (dust/spark/air/blast)
+export const SHOT = {
+  tank: { size: 0.16, len: 0.38, color: '#ffd28a', speed: 21, arc: 0, count: 1, flash: 0.55, trail: 'streak', impact: 'dust', boom: 0.34 },
+  soldier: { size: 0.05, len: 0.3, color: '#fff7b0', speed: 34, arc: 0, count: 3, stagger: 0.07, spread: 0.18, flash: 0.16, impact: 'spark', boom: 0.12 },
+  aa: { size: 0.07, len: 0.36, color: '#ffa94d', speed: 30, arc: 0, count: 4, stagger: 0.11, spread: 0.22, flash: 0.28, trail: 'streak', impact: 'air', boom: 0.22 },
+  flak: { size: 0.07, len: 0.36, color: '#ffa94d', speed: 30, arc: 0, count: 4, stagger: 0.11, spread: 0.22, flash: 0.3, trail: 'streak', impact: 'air', boom: 0.22 },
+  bunker: { size: 0.05, len: 0.3, color: '#ffe566', speed: 36, arc: 0, count: 6, stagger: 0.075, spread: 0.25, flash: 0.2, impact: 'spark', boom: 0.12 },
+  destroyer: { size: 0.24, len: 0.34, color: '#ffe9b0', speed: 13, arc: 1.6, count: 1, flash: 0.8, trail: 'smoke', impact: 'blast', boom: 0.5 },
+  plane: { size: 0.05, len: 0.32, color: '#fff2a0', speed: 42, arc: 0, count: 8, stagger: 0.042, spread: 0.3, flash: 0.14, impact: 'spark', boom: 0.12 }
+};
