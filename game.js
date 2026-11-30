@@ -1122,9 +1122,9 @@ function renderArmy() {
   if (!shown.length) { list.innerHTML = `<div class="aempty">${pool.length ? 'Nichts passt zum Filter.' : bld ? 'Keine Gebäude.' : 'Keine Einheiten.'}</div>`; return; }
   list.innerHTML = types.filter(t => shown.some(u => u.type === t)).map(t => {
     const us = shown.filter(u => u.type === t), up = us.reduce((a, u) => a + upkeepOf(u), 0);
-    return `<div class="agrp"><div class="agh"><img src="${thumb(t)}" alt=""><b>${TYPES[t].name} ×${us.length}</b>${up ? '<span class="up">−' + f(up) + '/s</span>' : '<span>kein Unterhalt</span>'}${bld ? '' : `<button data-all="${t}">Alle wählen</button>`}</div><div class="arows">${us.map(u => {
+    return `<div class="agrp"><div class="agh"><img src="${thumb(t)}" alt=""><b>${TYPES[t].name} ×${us.length}</b>${up ? '<span class="up">−' + f(up) + '/s</span>' : '<span>kein Unterhalt</span>'}${bld ? '' : `<button data-all="${t}">Alle wählen</button>`}</div><div class="arows">${us.map((u, n) => {
       const hp = Math.max(0, u.hp / u.def.hp), i = units.indexOf(u);
-      return `<button class="arow${u.starved ? ' bad' : ''}${u.off ? ' off' : ''}" data-u="${i}" aria-label="${TYPES[t].name}, ${unitStatus(u)}"><span class="hp"><i style="width:${Math.round(hp * 100)}%;background:${hp > 0.6 ? '#7cdc5a' : hp > 0.3 ? '#ffd23f' : '#ff5a4a'}"></i></span><small>${unitStatus(u)}${UPKEEP[t] ? ' · −' + f(upkeepOf(u)) + '/s' : ''}</small></button>`;
+      return `<button class="arow${u.starved ? ' bad' : ''}${u.off ? ' off' : ''}" data-u="${i}" aria-label="${TYPES[t].name} ${n + 1}, ${unitStatus(u)}"><img src="${thumb(t)}" alt=""><span class="an">${TYPES[t].name} ${n + 1}</span><small>${unitStatus(u)}</small><span class="hp" title="${Math.ceil(Math.max(0, u.hp))} / ${u.def.hp} LP"><i style="width:${Math.round(hp * 100)}%;background:${hp > 0.6 ? '#7cdc5a' : hp > 0.3 ? '#ffd23f' : '#ff5a4a'}"></i></span><span class="lp">${Math.ceil(Math.max(0, u.hp))} LP</span><span class="au">${UPKEEP[t] ? '−' + f(upkeepOf(u)) + '/s' : ''}</span></button>`;
     }).join('')}</div></div>`;
   }).join('');
 }
