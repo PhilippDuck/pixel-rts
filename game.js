@@ -16,7 +16,7 @@ const params = { pixLvl: ZSCALE === 2 ? 1 : 2, px: ZSCALE, icons: true, paused: 
 const ZOOMS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32], Z_DEFAULT = 9;
 // ab dieser Stufe (Pixel pro Kachel) und weiter draußen: Symbole statt 3D-Einheiten
 const ICON_ZOOM = 7; // Einheiten werden ab dieser Zoomstufe zu Symbolen; große Modelle (Träger, Schiffe) erst viel weiter draußen, Infanterie zuerst
-const iconZoom = u => u.def.building ? ICON_ZOOM : ICON_ZOOM * 0.42 / Math.max(0.42, u.def.r);
+const iconZoom = u => { if (u.def.building) return ICON_ZOOM; const z = ICON_ZOOM * 0.42 / Math.max(0.42, u.def.r); return u.type === 'soldier' || u.type === 'plane' ? ZOOMS.find(s => s > z) ?? z : z; }; // Infanterie und Jets eine Stufe früher
 const iconFor = u => params.icons && ZOOMS[zi] <= iconZoom(u);
 let zi = Z_DEFAULT, T = 1 / ZOOMS[zi], Tt = T;
 
