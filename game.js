@@ -642,7 +642,7 @@ function spawn(type, team, x, z, heading = team === 'blue' ? Math.PI / 2 : -Math
   if (def.building) setBlock(x, z, footprint(type), 1); return u;
 }
 function clearGame() {
-  revealAll = false; $('endBack').hidden = true;
+  revealAll = false; $('endBack').hidden = true; inspect = null; inspRing = null;
   $('army').hidden = true;
   waitList = []; renderWait();
   $('build').hidden = true; $('bBuild').setAttribute('aria-expanded', false);
@@ -1431,11 +1431,18 @@ function renderCmd(force) {
   const mg = !placing && one && one.def.building && one.team === 'blue' && one.type !== 'hq' ? one : null, tg = $('bToggle'), dm = $('bDemo');
   tg.hidden = dm.hidden = !mg;
   if (mg) { tg.setAttribute('aria-pressed', !!mg.off); tg.classList.toggle('off', !!mg.off); tg.title = tg.ariaLabel = mg.off ? `Einschalten (kostet ${UPKEEP[mg.type]} Öl/s)` : `Abschalten (spart ${UPKEEP[mg.type]} Öl/s)`; dm.title = dm.ariaLabel = `Abreißen (+${refundOf(mg)} Öl)`; }
-  const key = placing ? 'place:' + placing : one || (sel.length ? 'multi:' + sel.map(u => u.type).sort().join(',') : null);
+  const key = placing ? 'place:' + placing : one || (sel.length ? 'multi:' + sel.map(u => u.type).sort().join(',') : inspect ? inspect : null);
   if (!force && key === cmdKey) return updateCmd();
   cmdKey = key; cmdFor = b; const el = $('cmd');
   if (!key) { el.hidden = true; return; }
   el.hidden = false; const btns = [];
+  if (!placing && !sel.length && inspect) {
+    const o = inspect;
+    if (o.def) { const own = players[o.team]; $('cmdName').innerHTML = `${o.def.name} <small style="color:${TEAM[o.team].main}">${colorNames[o.team]}${own && !allied(o.team, 'blue') ? ' · Gegner' : ''}</small>`;
+      btns.push(`<div class="uinfo">${o.def.info}<br>Schaden ${o.def.dmg} · Reichweite ${o.def.range}${o.def.speed ? ` · Tempo ${o.def.speed}` : ''} · Sicht ${SIGHT[o.type] || 6}</div>`); }
+    else { $('cmdName').textContent = o.water ? 'Bohrinsel' : 'Bohrturm'; btns.push(`<div class="uinfo">${o.water ? 'Ölförderung auf dem Wasser, wird von Schiffen eingenommen' : 'Ölförderung an Land, wird von Bodentruppen eingenommen'}; bringt dem Besitzer +2 Öl/s. Einnehmen: eigene Truppen danebenstellen, solange keine gegnerischen in der Nähe sind.</div>`); }
+    $('cmdBtns').innerHTML = btns.join(''); updateCmd(); return;
+  }
   if (placing) { $('cmdName').textContent = `${TYPES[placing].name} platzieren`; btns.push('<button data-cancel="1">Abbrechen</button>'); }
   else if (!b) {
     // Einheiten: Infos, Befehle, Platz für spätere Upgrades
@@ -1460,6 +1467,12 @@ function renderCmd(force) {
 }
 function updateCmd() {
   const b = cmdFor;
+  if (!placing && !selected.size && inspect) { const o = inspect;
+    if (o.def ? (!o.alive || !(o.visNow || knownHQ(o) || revealAll)) : false) { setInspect(null); renderCmd(true); return; }
+    if (o.def) $('cmdState').textContent = `${Math.ceil(Math.max(0, o.hp))} / ${o.def.hp} LP${o.def.building && o.built < 1 ? ' · im Bau' : ''}${entrenched(o) ? ' · verschanzt' : ''}`;
+    else { const k = tileAt(o.pos.x, o.pos.z), vis = revealAll || (k >= 0 && visTile[k]), ow = vis ? o.owner : memories[players.blue?.side]?.towers.get(o) ?? null;
+      $('cmdState').textContent = (ow ? (allied(ow, 'blue') ? 'eigener' : colorNames[ow]) : 'frei') + (vis && o.prog > 0 && o.prog < 1 && o.claim ? ` · wird eingenommen ${Math.floor(o.prog * 100)} %` : '') + (vis && o.fight ? ' · umkämpft' : '') + (vis ? '' : ' · zuletzt gesehen'); }
+    return; }
   if (!placing && !b && selected.size) { let hp = 0, max = 0; for (const u of selected) { hp += Math.max(0, u.hp); max += u.def.hp; } $('cmdState').textContent = selected.size === 1 ? `${Math.ceil(hp)} / ${max} LP${entrenched([...selected][0]) ? ' · verschanzt' : ''}${simTime - ([...selected][0].healing ?? -99) < 0.5 ? ' · heilt' : ''}${[...selected][0].type === 'transport' ? ` · Ladung ${cargoUse([...selected][0])}/${CARGO}` : ''}${[...selected][0].board ? ' · steigt ein' : ''}${[...selected][0].bomb ? ' · bombardiert' : ''}` : `${Math.round(hp / max * 100)} % LP`;
     if (selected.size === 1) { const u = [...selected][0]; if (u.upTo) $('cmdState').textContent = `Ausbau ${Math.floor(u.upT / TYPES[u.upTo].bt * 100)} %`; for (const btn of $('cmdBtns').querySelectorAll('button[data-up]')) btn.disabled = !!u.upTo || u.built < 1 || eco.oil < TYPES[btn.dataset.up].cost; }
     const ub = $('cmdBtns').querySelector('[data-unload]'); if (ub) ub.disabled = ![...selected].some(t => t.type === 'transport' && cargoOf(t).length); return; }
@@ -1534,7 +1547,7 @@ function thumb(type) {
 }
 let portraitFor = null, portraitT = 0;
 function updatePortrait(dt) {
-  const cv = $('portrait'), one = !placing && selected.size === 1 ? [...selected][0] : null;
+  const cv = $('portrait'), one = !placing && selected.size === 1 ? [...selected][0] : !placing && !selected.size && inspect && inspect.def ? inspect : null;
   cv.hidden = !one; if (!one) { portraitFor = null; return; }
   if (one !== portraitFor) { portraitFor = one; try { miniDraw(one.type, one.team, 0, cv); } catch (e) { console.warn('Porträt', e); } }
 }
@@ -2443,7 +2456,18 @@ function pickUnit(cx, cy) {
   for (const u of units) { if (!u.visNow || stowed(u)) continue; const iconMode = iconFor(u); const [sx, sy] = toScreen(tmp.copy(u.pos).setY(u.pos.y + (iconMode ? u.def.top : 0.2))); const d = Math.hypot(sx - cx, sy - (iconMode ? cy + 8 : cy)) / (1 + u.def.r * 0.4); if (d < bd) { bd = d; best = u; } }
   return best;
 }
-function clearSel() { rallyPlacing = null; bombPlacing = false; for (const u of [...selected]) setSelected(u, false); }
+// Info-Auswahl: gegnerische Einheit oder Bohrturm nur ansehen (roter bzw. weißer Ring, keine Befehle)
+let inspect = null, inspRing = null;
+function setInspect(o) {
+  if (inspRing) { inspRing.parent?.remove(inspRing); inspRing = null; } inspect = o || null;
+  if (o) { inspRing = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: o.def ? '#ff5a4a' : '#e8e8e8', side: THREE.DoubleSide })); inspRing.scale.setScalar(o.def ? o.def.r + 0.25 : 1.3); inspRing.position.y = 0.06; o.g.add(inspRing); uiSfx('select'); }
+}
+function pickDerrick(cx, cy) {
+  let best = null, bd = 30;
+  for (const d of derricks) { const k = tileAt(d.pos.x, d.pos.z); if (!d.g.visible || (k >= 0 && !explored[k] && !revealAll)) continue; const [sx, sy] = toScreen(tmp.copy(d.pos).setY(d.pos.y + 0.6)); const dd = Math.hypot(sx - cx, sy - cy); if (dd < bd) { bd = dd; best = d; } }
+  return best;
+}
+function clearSel() { setInspect(null); rallyPlacing = null; bombPlacing = false; for (const u of [...selected]) setSelected(u, false); }
 // Tippen: eigene Einheit wählt nur diese aus, Leere hebt die Auswahl auf
 function bombAt(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;
@@ -2464,6 +2488,9 @@ function tap(cx, cy, mouse) {
   }
   if (u && u.team === 'blue' && u.type === 'transport' && [...selected].some(s => s !== u && canBoard(s))) return order(cx, cy);
   if (u && u.team === 'blue') { clearSel(); setSelected(u, true); uiSfx(u.def.building ? 'building' : 'select'); return updateUi(); }
+  const own = [...selected].some(s => s.team === 'blue' && !s.def.building);
+  if (u && !allied(u.team, 'blue') && !own) { clearSel(); setInspect(u); return updateUi(); }
+  if (!u && !own) { const d = pickDerrick(cx, cy); if (d) { clearSel(); setInspect(d); return updateUi(); } }
   if (mouse) { clearSel(); return updateUi(); } // Maus: Linksklick ins Leere hebt auf, Befehle per Rechtsklick
   if (selected.size === 1 && [...selected][0].def.building) { clearSel(); return updateUi(); }
   if (selected.size) order(cx, cy);
@@ -2511,7 +2538,9 @@ function handleTap(x, y, mouse, shift) {
       lastClick = null; return selectType(u, shift);
     }
     lastClick = { t: now, u };
-    if (u && u.team === 'blue') { if (shift && !u.def.building) setSelected(u, !u.ring); else { clearSel(); setSelected(u, true); } uiSfx(u.def.building ? 'building' : 'select'); return updateUi(); }
+    if (u && u.team === 'blue') { if (shift && !u.def.building) { setInspect(null); for (const o of [...selected]) if (o.def.building) setSelected(o, false); setSelected(u, !u.ring); } else { clearSel(); setSelected(u, true); } uiSfx(u.def.building ? 'building' : 'select'); return updateUi(); }
+    if (u && !shift) { clearSel(); setInspect(u); return updateUi(); }
+    const dk = !u && !shift && pickDerrick(x, y); if (dk) { clearSel(); setInspect(dk); return updateUi(); }
     if (!shift) { clearSel(); updateUi(); }
     return;
   }
@@ -2709,6 +2738,8 @@ canvas.addEventListener('pointerdown', e => {
     if (mode === 'map') { if (e.pointerType === 'mouse') down.pan = true; } // Kartenvorschau: Maus zieht die Karte
     else if (e.button === 2) { down.used = true; if (placing) cancelPlace(); else order(e.clientX, e.clientY, e.shiftKey); }
     else if (e.button === 1) down.pan = true;
+    else if (e.pointerType !== 'mouse' && mode === 'game') { const x = e.clientX, y = e.clientY; holdTimer = setTimeout(() => { holdTimer = 0; if (!down || down.moved) return; const u = pickUnit(x, y); if (!u || u.team !== 'blue' || u.def.building) return; // Lang drücken: Einheit zur Auswahl hinzufügen oder entfernen
+      down.used = true; if (lastTap) { clearTimeout(lastTap.timer); lastTap = null; } setInspect(null); for (const o of [...selected]) if (o.def.building) setSelected(o, false); setSelected(u, !u.ring); uiSfx('select'); navigator.vibrate?.(15); updateUi(); }, 450); }
   } else if (pts.size === 2) { cancelHold(); box = null; if (down) down.used = true; pinch0 = pdist(); ang0 = pang(); mid0 = pmid(); }
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
