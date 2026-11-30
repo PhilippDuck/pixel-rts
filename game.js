@@ -1950,7 +1950,8 @@ canvas.addEventListener('pointerdown', e => {
   canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pts.size === 1) {
     down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, btn: e.button, used: false, mouse: e.pointerType === 'mouse' };
-    if (e.button === 2) { down.used = true; if (placing) cancelPlace(); else order(e.clientX, e.clientY, e.shiftKey); }
+    if (mode === 'map') { if (e.pointerType === 'mouse') down.pan = true; } // Kartenvorschau: Maus zieht die Karte
+    else if (e.button === 2) { down.used = true; if (placing) cancelPlace(); else order(e.clientX, e.clientY, e.shiftKey); }
     else if (e.button === 1) down.pan = true;
   } else if (pts.size === 2) { cancelHold(); box = null; if (down) down.used = true; pinch0 = pdist(); ang0 = pang(); mid0 = pmid(); }
 });
@@ -1979,7 +1980,7 @@ canvas.addEventListener('pointerup', e => {
 canvas.addEventListener('pointercancel', e => { cancelHold(); pts.delete(e.pointerId); pinch0 = 0; box = null; if (!pts.size) down = null; });
 let rotAcc = 0;
 canvas.addEventListener('wheel', e => {
-  e.preventDefault(); if (mode !== 'game') return;
+  e.preventDefault(); if (mode !== 'game' && mode !== 'map') return;
   if (e.ctrlKey) { rotAcc += e.deltaY; if (Math.abs(rotAcc) > 100) { rotate(rotAcc < 0 ? 1 : -1); rotAcc = 0; } return; } // Strg + Mausrad: drehen
   wheelAcc += e.deltaY; if (Math.abs(wheelAcc) > 60) { setZoom(zi + (wheelAcc < 0 ? 1 : -1)); wheelAcc = 0; }
 }, { passive: false });
