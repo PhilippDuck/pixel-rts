@@ -2285,6 +2285,18 @@ function createController(player, memory, roster) {
         if (AI.react >= 1 && teamCount(mines, id) < 6 && state.oil >= PION.mineCost + 150) { let best = null, bv = 1.5; for (let c = 0; c < lossMap.length; c++) if (lossMap[c] > bv) { const [x, z] = icenter(c); if (near(x, z, ZONE + 10) && !near(x, z, 4)) { bv = lossMap[c]; best = [x, z]; } }
           if (best) { const f = findTile(best[0] + (rnd() - 0.5) * 4, best[1] + (rnd() - 0.5) * 4, k => tileOk(p, k) && !mines.some(m => tileAt(m.x, m.z) === k), 4, false); if (f && threatAt(tmG, f[0], f[1]) < 1) { p.jobs = [{ kind: 'mine', x: f[0], z: f[1] }]; continue; } } }
         const home = bases[0]; if (home && hd(p, home) > 6) { const g = findTile(home.pos.x + 2, home.pos.z + 3, k => tileOk(p, k), 4, false); if (g) p.path = findPath(p, g[0], g[1]); } } }
+    // Bergungsschiff legt Sonarbojen: bei gesehenem U-Boot, ab Schwer auch vorsorglich an den Zufahrten zum eigenen Hafen (zum Gegner hin zuerst)
+    { if ([...memory.visible].some(f => f.alive && f.type === 'sub' && !allied(f.team, id))) state.subSeenT = simTime;
+      const hot = state.subSeenT !== undefined && simTime - state.subSeenT < 300, cap = hot ? (AI.naval >= 0.9 ? 6 : 3) : AI.naval >= 0.9 ? 4 : 0, yd = has('yard');
+      if (cap > 0 && yd && yd.built >= 1 && simTime > 120) for (const u of mine) {
+        if (!u.alive || u.type !== 'salvage' || u.state === 'cargo' || (u.jobs && u.jobs.length) || (u.path && u.path.length) || u.op || u.resupply) continue;
+        const own = buoys.filter(b => b.team === id).concat(mine.flatMap(m => (m.jobs || []).filter(j => j.buoy)));
+        if (own.length >= cap || state.oil < PION.buoyCost + 90) continue;
+        const gx = goal.x - yd.pos.x, gz = goal.z - yd.pos.z, ga = Math.atan2(gz, gx); let best = null, bs = -1e9;
+        for (const R of [8, 13]) for (let i = 0; i < 12; i++) { const an = i * Math.PI / 6, x = yd.pos.x + Math.cos(an) * R, z = yd.pos.z + Math.sin(an) * R, k = tileAt(x, z); if (k < 0 || TH[k] > 0 || WD[k] < 2 || WRECK[k] || BRIDGE[k]) continue;
+          if (own.some(b => Math.hypot((b.x ?? b.pos?.x) - x, (b.z ?? b.pos?.z) - z) < 5)) continue;
+          const d = Math.abs(Math.atan2(Math.sin(an - ga), Math.cos(an - ga))); const sc = -d * 3 - R * 0.05 + rnd(); if (sc > bs) { bs = sc; best = [x, z]; } }
+        if (best) { const pth = findPath(u, best[0], best[1]); if (reached(pth, best[0], best[1], 2)) u.jobs = [{ kind: 'mine', x: best[0], z: best[1], sea: true, buoy: true }]; } } }
     // Träger ohne Auftrag kehren zur Werft zurück
     { const yd = has('yard'); if (yd && yd.built >= 1) for (const u of mine) if (u.alive && u.type === 'carrier' && !u.op && !(u.path && u.path.length) && hd(u, yd) > 10) { const g = goalTiles([u], yd.pos.x, yd.pos.z).get(u); if (g) u.path = findPath(u, g[0], g[1]); } }
     // Nachschub: leere Fahrzeuge und Schiffe ohne Einsatz fahren zum nächsten Depot
@@ -2308,7 +2320,7 @@ function createController(player, memory, roster) {
       const nTr = mine.filter(u => u.type === 'transport' && u.alive).length;
       const nDes = mine.filter(u => u.type === 'destroyer' && u.alive).length;
       const nSub = mine.filter(u => u.type === 'sub' && u.alive).length, nSalv = mine.filter(u => u.type === 'salvage' && u.alive).length, nCru = mine.filter(u => u.type === 'cruiser' && u.alive).length;
-      const wantSalv = nSalv === 0 && nDes >= 2 && wrecks.some(w => w.kind === 'ship' && clearable(w) && Math.hypot(w.pos.x - hq.pos.x, w.pos.z - hq.pos.z) < 45), wantCru = AI.naval > 0 && nDes >= 3 && nCru < 1 + (nf >= 2 ? 1 : 0) && canKeep(id, 'cruiser');
+      const wantSalv = nSalv === 0 && nDes >= 2 && (AI.naval >= 0.9 || (state.subSeenT !== undefined && simTime - state.subSeenT < 300) || wrecks.some(w => w.kind === 'ship' && clearable(w) && Math.hypot(w.pos.x - hq.pos.x, w.pos.z - hq.pos.z) < 45)), wantCru = AI.naval > 0 && nDes >= 3 && nCru < 1 + (nf >= 2 ? 1 : 0) && canKeep(id, 'cruiser');
       const freeRig = derricks.some(d => d.water && memory.towers.has(d) && !allied(id, memory.towers.get(d)));
       const wantDes = 2 + Math.round(3 * AI.naval) + Math.ceil(navFoe) + (navAlarm ? 2 : 0) + (nf >= 2 ? 2 : 0);
       // Feindliche Flotte oder Beschuss vom Meer: zuerst eigene Kriegsschiffe (Zerstörer mit Flak und Kanone), ab drei Zerstörern ein Kreuzer
