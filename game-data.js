@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '52';
+export const VERSION = '53';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, transport: 7 };
 
 export const AI_LEVELS = {
@@ -40,6 +40,8 @@ export const BUILD = { hq: ['factory', 'airfield', 'yard', 'outpost', 'bunker'],
 export const UPGRADE = { bunker: ['cannon', 'flak'] };
 
 // Unterhalt in Öl pro Sekunde (fertige, aktive Einheiten und Gebäude)
+// Nachschub: sup = Vorrat, move = Verbrauch pro Sekunde Fahrt, shot = Verbrauch pro Schuss; leer = langsam und seltenes Feuer
+export const SUPPLY = { tank: { sup: 100, move: 0.6, shot: 3 }, aa: { sup: 100, move: 0.6, shot: 2 }, destroyer: { sup: 300, move: 1, shot: 1.5 }, carrier: { sup: 300, move: 1, shot: 0 }, transport: { sup: 300, move: 1, shot: 0 } };
 export const UPKEEP = { soldier: 0.1, tank: 0.3, aa: 0.3, plane: 0.5, transport: 0.3, destroyer: 0.6, carrier: 1.0, hq: 0, outpost: 0.2, factory: 0.4, airfield: 0.4, yard: 0.5, bunker: 0.15, cannon: 0.3, flak: 0.3 };
 // Reihenfolge beim Ölmangel: kleinere Stufe wird zuerst stillgelegt; nicht aufgeführte Typen (Infanterie, HQ, Außenposten) nie
 export const STARVE = { yard: 0, airfield: 0, factory: 0, carrier: 1, destroyer: 1, transport: 1, plane: 2, tank: 3, aa: 3, cannon: 4, flak: 4, bunker: 4 };
