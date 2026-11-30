@@ -1980,7 +1980,7 @@ function createController(player, memory, roster) {
       if (w < 0) continue; cands.push({ k, w, score: tm[k] * 3 + r * 0.8 + rnd() });
     }
     cands.sort((p, q) => p.score - q.score);
-    for (const c of cands.slice(0, 5)) {
+    for (const c of cands.slice(0, 24)) {
       const wx = tc(c.w % N), wz = tc((c.w / N) | 0), lx = tc(c.k % N), lz = tc((c.k / N) | 0);
       const sea = findPath(ship, wx, wz); if (!reached(sea, wx, wz, 1.6)) continue;
       const land = findPath(lead, target.x, target.z, lx, lz); if (!reached(land, target.x, target.z)) continue;
@@ -1995,16 +1995,26 @@ function createController(player, memory, roster) {
     const anchors = units.filter(u => u.team === id && u.alive && (u.type === 'hq' || (u.type === 'outpost' && u.built >= 1)));
     const front = anchors.reduce((a, o) => Math.hypot(o.pos.x - target.x, o.pos.z - target.z) < Math.hypot(a.pos.x - target.x, a.pos.z - target.z) ? o : a, hq);
     const dx = target.x - front.pos.x, dz = target.z - front.pos.z, d = Math.hypot(dx, dz) || 1;
-    const probe = { type: 'soldier', def: TYPES.soldier }, rp = findTile(front.pos.x + dx / d * 4, front.pos.z + dz / d * 4, k => tileOk(probe, k), 8);
+    const probe = force.find(u => u.def.dom === 'ground' && u.def.veh) || { type: 'soldier', def: TYPES.soldier }, rp = findTile(front.pos.x + dx / d * 4, front.pos.z + dz / d * 4, k => tileOk(probe, k), 8);
     const op = { id: ++orders.opId, dom, plan: opts.plan || 'land', pref: opts.pref, siege: opts.siege, fleet: opts.fleet, taken: 0, born: simTime, units: force, target, phase: 'gather', rally: { x: rp[0], z: rp[1] }, t0: simTime - (force.length <= 4 || opts.fast ? 35 : 0), fixed: !!opts.target && !opts.siege && !opts.fleet, start: forcePower(force), tm, transports: [] };
     for (const u of force) { if (u.state === 'parked') startTakeoff(u); u.wave = true; u.group = id + op.id; u.op = op; u.attack = null; u.retreat = false; u.board = null;
       if (u.def.dom === 'air') { u.anchor.set(op.rally.x, 0, op.rally.z); u.anchorUnit = null; u.wps = []; } else if (u.def.dom === 'ground') u.path = findPath(u, op.rally.x, op.rally.z); }
     orders.ops.push(op); state.wave++; return true;
   }
+  // Sperren Fahrzeugwracks den Landweg (z. B. an einer Landenge nach einem Gefecht)? Dann merkt sich die KI die Wracks auf dem Weg ohne Wracks;
+  // ihre Pioniere räumen sie bevorzugt (auch außerhalb des eigenen Gebiets), und es wird ein Pionier gebaut, falls keiner da ist.
+  function noteWreckBlock(lead, tgt) {
+    if (!WRECK.some(Boolean)) return; const keep = WRECK.slice(); WRECK.fill(0); let p; try { p = findPath(lead, tgt.x, tgt.z); } finally { WRECK.set(keep); }
+    if (!reached(p, tgt.x, tgt.z)) return;
+    const ks = new Set(); for (const q of p) { const i = ti(q.x), j = ti(q.y); for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) ks.add((j + dj) * N + i + di); }
+    const bl = wrecks.filter(w => clearable(w) && w.k >= 0 && ks.has(w.k) && keep[w.k]);
+    if (bl.length) { state.blockW = { t: simTime, list: bl }; state.blockN = (state.blockN || 0) + 1; }
+  }
   function planRoute(op) {
     const ground = op.units.filter(u => u.alive && u.def.dom === 'ground'); if (!ground.length) return 'go';
     const lead = ground.find(u => u.def.veh) || ground[0], tm = op.tm;
-    const land = tactPath(lead, op.target.x, op.target.z, op.rally.x, op.rally.z, tm), landOk = reached(land, op.target.x, op.target.z);
+    let land = tactPath(lead, op.target.x, op.target.z, op.rally.x, op.rally.z, tm), landOk = reached(land, op.target.x, op.target.z);
+    if (!landOk) { land = tactPath(lead, op.target.x, op.target.z, lead.pos.x, lead.pos.z, tm); landOk = reached(land, op.target.x, op.target.z); } // Sammelpunkt unpassend (z. B. im Wald): Weg von der Position des Anführers
     const landThreat = landOk ? pathThreat(tm, land) + pathLoss(land) : Infinity;
     const ships = units.filter(t => t.team === id && t.alive && t.type === 'transport' && !t.op && !cargoOf(t).length);
     const f = fails(), wantSea = op.pref === 'sea';
@@ -2021,6 +2031,7 @@ function createController(player, memory, roster) {
         op.units = op.units.filter(u => u.op === op); return 'board';
       }
     }
+    if (!landOk && !wantSea) noteWreckBlock(lead, op.target); // Fahrzeugwracks als Sperre? Dann einen Pionier zum Räumen schicken
     if (!landOk || wantSea) { for (const u of ground) { u.wave = false; u.op = null; } op.units = op.units.filter(u => u.op === op); }
     for (const u of ground) if (u.op === op) u.path = tactPath(u, op.target.x, op.target.z, undefined, undefined, tm);
     return 'go';
@@ -2169,7 +2180,7 @@ function createController(player, memory, roster) {
     const sReserve = !resOn ? 0 : Math.max(P.outpostT && simTime > P.outpostT && outs0.length < (P.maxOutposts || 3) ? P.outpostOil : 0, P.bunkT && simTime > P.bunkT && bunk0 < (2 + outs0.length) * AI.defense ? P.bunkOil : 0);
     const planeFirst = P.airFirst && air && air.built >= 1 && def.plane > 0 ? 130 : 0; // Flieger-Charakter kauft zuerst Jets
     if (!fac && GL() && (!P.airFirst || air) && state.oil >= 200) aiPlace('factory');
-    else if (!air && (fac || !GL() || P.airFirst) && state.oil >= 220 + sReserve && simTime > (P.airFirst ? 12 : GL() ? 50 : 10)) aiPlace('airfield');
+    else if (!air && (fac || !GL() || P.airFirst) && state.oil >= 220 + (simTime > 120 ? 0 : sReserve) && simTime > (P.airFirst ? 12 : GL() ? 50 : 10)) aiPlace('airfield');
     const nf = fails(), yardTime = GL() && nf < 2 ? 90 - AI.naval * 30 : 40, coast = [hq, ...mine.filter(u => u.type === 'outpost' && u.alive && u.built >= 1)].find(b => nearSeaSpot(b)), wantYard = !yard && (fac || !GL()) && simTime > yardTime && !!coast;
     // Insel ohne Küstenbauplatz: Außenposten an die nächste Küste setzen, damit eine Werft möglich wird
     if (!GL() && !yard && !coast && simTime > 30 && state.oil >= TYPES.outpost.cost && !mine.some(u => u.type === 'outpost' && u.alive && u.built < 1) && simTime > (state.coastT || 0)) {
@@ -2177,7 +2188,7 @@ function createController(player, memory, roster) {
       for (let r = 6; r <= 30 && !best; r += 2) for (let a = 0; a < 24; a++) { const x = hq.pos.x + Math.cos(a / 24 * 6.283) * r, z = hq.pos.z + Math.sin(a / 24 * 6.283) * r, k = tileAt(x, z); if (k < 0 || !tileOk(probe, k) || !nearSea(x, z) || !groundConnected(k, tileAt(hq.pos.x, hq.pos.z))) continue; if (r < bd) { bd = r; best = [x, z]; } }
       if (best) aiPlace('outpost', best[0], best[1], 4); }
     if (wantYard && (fac || air || !GL()) && state.oil >= 250 + sReserve) aiPlace('yard', coast.pos.x, coast.pos.z, ZONE);
-    const reserve = P.airFirst && !air ? 220 : !fac && GL() ? 200 : !air && !P.noReserve ? 220 : wantYard ? 250 : 0;
+    const reserve = P.airFirst && !air ? 220 : !fac && GL() ? 200 : !air && !P.noReserve && simTime < 160 ? 220 : wantYard ? 250 : 0; // Sparen für den Flugplatz nur begrenzt: sonst liegt das Öl minutenlang brach
     const myInf = mine.filter(u => u.type === 'soldier').length, needBoat = !GL() && yard && yard.built >= 1 && !mine.some(u => u.type === 'transport' && u.alive) && myInf >= 2, boatRes = needBoat ? 150 : 0;
     const outs = mine.filter(u => u.type === 'outpost'), knownHq = [...memory.seen.entries()].find(([, m]) => m.type === 'hq')?.[1];
     const goal = knownHq || { x: guesses[0][0], z: guesses[0][1] };
@@ -2222,14 +2233,16 @@ function createController(player, memory, roster) {
         if (units.some(t => t.team === id && t.alive && t.type === 'transport' && !t.op && !cargoOf(t).length) && idle.length >= 3) { launchOp(idle.slice(0, 2), { plan: 'expand', pref: 'sea', fast: true, target: { x: d.pos.x, z: d.pos.z, derrick: d, value: 34, type: 'derrick' } }); break; }
       } }
     // Pioniere: bauen (ab Normal), reparieren an der Basis, räumen Wracks im eigenen Gebiet, verminen Stellen mit vielen Verlusten (ab Schwer)
-    { const pi = mine.filter(u => u.alive && u.def.pion && u.def.dom !== 'sea'), maxP = AI.arty >= 3 ? 2 : AI.arty >= 2 ? 1 : 0;
-      if (fac && fac.built >= 1 && !fac.queue.length && pi.length < maxP && simTime > 140 && state.oil >= TYPES.pioneer.cost + 80 + boatRes && canKeep(id, 'pioneer')) queueUnit(fac, 'pioneer');
+    { const pi = mine.filter(u => u.alive && u.def.pion && u.def.dom !== 'sea'), maxP = Math.max(AI.arty >= 3 ? 2 : AI.arty >= 2 ? 1 : 0, state.blockW && simTime - state.blockW.t < 150 ? 1 : 0);
+      { const blk = state.blockW && simTime - state.blockW.t < 150; if (fac && fac.built >= 1 && (blk ? fac.queue.length < 2 : !fac.queue.length) && pi.length < maxP && (blk || simTime > 140) && state.oil >= TYPES.pioneer.cost + (blk ? 0 : 80 + boatRes) && canKeep(id, 'pioneer')) { if (blk && fac.queue.length) fac.queue.unshift(...[]); queueUnit(fac, 'pioneer'); } }
       const bases = mine.filter(b => b.alive && (b.type === 'hq' || b.type === 'outpost'));
       for (const p of pi) { if (p.state === 'cargo' || (p.jobs && p.jobs.length) || (p.path && p.path.length)) continue;
         const near = (x, z, r) => bases.some(b => Math.hypot(b.pos.x - x, b.pos.z - z) < r), tmG = threatMap('ground');
         const dmg = mine.filter(o => o.alive && o !== p && (o.def.veh || o.def.building) && o.built >= 1 && o.hp < o.def.hp * 0.7 && near(o.pos.x, o.pos.z, ZONE + 6) && threatAt(tmG, o.pos.x, o.pos.z) < 1).sort((a, b) => a.hp / a.def.hp - b.hp / b.def.hp)[0];
         if (dmg && hd(p, dmg) > PION.repairR) { const g = findTile(dmg.pos.x, dmg.pos.z, k => tileOk(p, k), 3, false); if (g) { p.path = findPath(p, g[0], g[1]); continue; } }
         if (dmg) continue;
+        if (state.blockW && simTime - state.blockW.t < 150) { const bw = state.blockW.list.filter(w => clearable(w) && w.k >= 0 && WRECK[w.k] && threatAt(tmG, w.pos.x, w.pos.z) < 3).sort((a, b) => hd(p, a) - hd(p, b))[0];
+          if (bw) { const i = ti(bw.pos.x), j = ti(bw.pos.z); p.jobs = [{ kind: 'clear', r: { i0: i - 3, i1: i + 3, j0: j - 3, j1: j + 3 } }]; continue; } }
         const w = wrecks.filter(w => clearable(w) && w.k >= 0 && near(w.pos.x, w.pos.z, ZONE + 8) && threatAt(tmG, w.pos.x, w.pos.z) < 1).sort((a, b) => hd(p, a) - hd(p, b))[0];
         if (w) { const i = ti(w.pos.x), j = ti(w.pos.z); p.jobs = [{ kind: 'clear', r: { i0: i - 2, i1: i + 2, j0: j - 2, j1: j + 2 } }]; continue; }
         if (AI.react >= 1 && teamCount(mines, id) < 6 && state.oil >= PION.mineCost + 150) { let best = null, bv = 1.5; for (let c = 0; c < lossMap.length; c++) if (lossMap[c] > bv) { const [x, z] = icenter(c); if (near(x, z, ZONE + 10) && !near(x, z, 4)) { bv = lossMap[c]; best = [x, z]; } }
@@ -2250,7 +2263,7 @@ function createController(player, memory, roster) {
     if (!hq.queue.length && !needBoat && ((myInf < 2 + AI.defense && state.oil >= 90 + reserve) || (P.spam && state.oil >= 90 + sReserve + (wantYard ? 250 : 0)) || (def.soldier > 0.05 && state.oil >= 90 + reserve) || state.oil > 450 + reserve)) queueUnit(hq, 'soldier');
     if (fac && fac.built >= 1 && !fac.queue.length) { const myArty = mine.filter(u => u.type === 'arty' && u.alive).length, nTank = mine.filter(u => u.type === 'tank' && u.alive).length, fortK = (enemyProfile().bunker || 0) + (enemyProfile().cannon || 0) * 1.5 + (enemyProfile().flak || 0);
       if (AI.arty > 0 && myArty < AI.arty && simTime > 150 && nTank >= 3 + myArty * 3 && (fortK >= 2 || fails() >= 1 || state.char === 'armor' || state.char === 'defense') && rnd() < 0.5 && canKeep(id, 'arty') && state.oil >= TYPES.arty.cost + sReserve) queueUnit(fac, 'arty'); }
-    if (fac && fac.built >= 1 && !fac.queue.length) { const myAa = mine.filter(u => u.type === 'aa' && u.alive).length, t = def.aa > def.tank && myAa < Math.max(2, Math.ceil(known.plane * 1.2) + 1) ? 'aa' : 'tank'; if (state.oil >= TYPES[t].cost + sReserve + planeFirst + (!air && simTime > 50 && !P.noReserve ? 220 : 0)) queueUnit(fac, t); }
+    if (fac && fac.built >= 1 && !fac.queue.length) { const myAa = mine.filter(u => u.type === 'aa' && u.alive).length, t = def.aa > def.tank && myAa < Math.max(2, Math.ceil(known.plane * 1.2) + 1) ? 'aa' : 'tank'; if (state.oil >= TYPES[t].cost + sReserve + planeFirst + (!air && simTime > 50 && simTime < 160 && !P.noReserve ? 220 : 0)) queueUnit(fac, t); }
     if (air && air.built >= 1 && !air.queue.length && !mine.some(u => u.type === 'plane' && u.alive) && derricks.length - memory.towers.size >= 2 && state.oil >= 120 + boatRes) queueUnit(air, 'plane'); // Aufklärer
     else if (air && air.built >= 1 && !air.queue.length && state.oil >= 120 + sReserve + boatRes + (wantYard && !P.airFirst ? 250 : 0) && (def.plane > -0.05 || state.oil > 400)) queueUnit(air, 'plane');
     if (yard && yard.built >= 1 && !yard.queue.length) {
@@ -2277,7 +2290,7 @@ function createController(player, memory, roster) {
     const { known } = wantMix(), enemyN = known.soldier + known.tank + known.aa + known.plane;
     const dom = ['soldier', 'tank', 'aa', 'plane'].reduce((a, t) => known[t] > known[a] ? t : a, 'soldier'), main = MAIN[state.char];
     let next = null; const nf = fails();
-    if (nf >= 3 && state.char !== 'air' && simTime - (state.failSwitchT ?? -999) > 400) { next = 'air'; state.failSwitchT = simTime; } // Landweg scheitert immer wieder: Luft und See
+    if (nf >= 3 && state.char !== 'air' && known.aa < 2 && simTime - (state.failSwitchT ?? -999) > 400) { next = 'air'; state.failSwitchT = simTime; } // Landweg scheitert immer wieder: Luft und See
     else if (main && enemyN >= 4 && known[BEATS[main]] >= 3 && known[BEATS[main]] >= enemyN * 0.45) next = COUNTER[BEATS[main]] || 'balanced'; // Mein Schwerpunkt wird vom Gegner gekontert
     else if (state.lost >= 4 && state.lost > 1.8 * (state.kills + 1)) next = enemyN >= 4 ? COUNTER[dom] : 'defense'; // Verluste ohne Erfolg: Gegenstück zum Gegner oder erst sammeln
     else if (simTime - state.charSince > 240 && state.kills === 0 && state.lost === 0 && ['defense', 'scout'].includes(state.char)) next = ['armor', 'air', 'infantry'][Math.floor(Math.random() * 3)]; // keine Berührung: aktiver werden
