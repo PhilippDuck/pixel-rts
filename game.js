@@ -860,9 +860,29 @@ function canPlace(team, type, x, z, bases) {
   return null;
 }
 function placeBuilding(team, type, x, z) { const b = spawn(type, team, x, z, 0); b.built = 0; b.g.scale.y = 0.15; if (!allied(team, 'blue')) b.g.visible = false; return b; }
-// Bebaubare Felder beim Platzieren grün markieren (eigene Ebene, ohne Kantenerkennung)
+// Bebaubare Felder beim Platzieren blau umrandet markieren (eigene Ebene, ohne Kantenerkennung)
 const placeGeo = new THREE.PlaneGeometry(0.9, 0.9); placeGeo.rotateX(-Math.PI / 2);
-const placeMat = new THREE.MeshBasicMaterial({ color: '#7cdc5a', transparent: true, opacity: 0.4, depthWrite: false });
+// Kachelrahmen mit hellem Rand und blauer Füllung: hebt sich von Gras, Sand und Fels ab
+const placeTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d');
+  x.fillStyle = 'rgba(40,190,255,0.5)'; x.fillRect(0, 0, 32, 32); x.strokeStyle = '#ffffff'; x.lineWidth = 4; x.strokeRect(2, 2, 28, 28);
+  const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; return t; })();
+const placeMat = new THREE.MeshBasicMaterial({ map: placeTex, transparent: true, opacity: 0.85, depthWrite: false });
+// Geisterbild des Gebäudes am Mauszeiger (nur mit Maus), grün = Bauplatz frei, rot = nicht möglich
+let ghost = null, ghostType = null;
+function dropGhost() { if (ghost) { scene.remove(ghost); ghost.traverse(o => { if (o.isMesh && o.material) o.material.dispose(); }); ghost = null; ghostType = null; } }
+function updateGhost(t) {
+  if (!placing || !mouseIn || demo || menuOpen || pts.size || $('cmd').matches(':hover')) { if (ghost) ghost.visible = false; if (!placing) dropGhost(); return; }
+  if (ghostType !== placing) {
+    dropGhost(); ghost = MODELS[placing]('blue').g; ghostType = placing;
+    ghost.traverse(o => { o.layers.set(1); o.castShadow = o.receiveShadow = false; if (o.isMesh) { o.material = o.material.clone(); o.userData.base = o.material.color ? o.material.color.clone().multiplyScalar(0.45) : null; Object.assign(o.material, { transparent: true, opacity: 0.55, depthWrite: false }); o.renderOrder = 4; } });
+    scene.add(ghost);
+  }
+  const p = groundHit(mouseX, mouseY); if (!p) { ghost.visible = false; return; }
+  const x = tc(ti(p.x)), z = tc(ti(p.z)), ok = !canPlace('blue', placing, x, z);
+  ghost.visible = true; ghost.scale.y = 1; ghost.position.set(x, surfAt(x, z) + 0.12 + Math.sin(t * 5) * 0.05, z); ghost.rotation.y = Math.PI / 2;
+  const tint = ok ? 0x9dff8a : 0xff6a5a;
+  ghost.traverse(o => { if (o.isMesh && o.userData.base) o.material.color.setHex(tint).multiplyScalar(0.55).add(o.userData.base); });
+}
 let placeMesh = null;
 function refreshPlaceTiles() {
   if (placeMesh) { scene.remove(placeMesh); placeMesh.dispose(); placeMesh = null; }
@@ -880,15 +900,15 @@ function refreshPlaceTiles() {
   list.forEach(([x, y, z], n) => { m4.makeTranslation(x, y + 0.04, z); placeMesh.setMatrixAt(n, m4); }); placeMesh.count = list.length;
   scene.add(placeMesh);
 }
-function startPlace(type) { if (eco.oil < TYPES[type].cost) return toast('Nicht genug Öl', 'error'); placing = type; toast(`${TYPES[type].name}: grünes Feld antippen`); renderCmd(true); refreshPlaceTiles(); }
-function cancelPlace() { placing = null; renderCmd(true); refreshPlaceTiles(); }
+function startPlace(type) { if (eco.oil < TYPES[type].cost) return toast('Nicht genug Öl', 'error'); placing = type; toast(`${TYPES[type].name}: blaues Feld antippen`); renderCmd(true); refreshPlaceTiles(); }
+function cancelPlace() { placing = null; dropGhost(); renderCmd(true); refreshPlaceTiles(); }
 function placeAt(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;
   const x = tc(ti(p.x)), z = tc(ti(p.z)), why = canPlace('blue', placing, x, z);
   if (why) return toast(why, 'error');
   if (eco.oil < TYPES[placing].cost) { cancelPlace(); return toast('Nicht genug Öl', 'error'); }
   eco.oil -= TYPES[placing].cost; const b = placeBuilding('blue', placing, x, z); marker(b.pos, '#7cdc5a'); uiSfx('place');
-  placing = null; refreshPlaceTiles(); clearSel(); setSelected(b, true); updateUi(); renderCmd(true);
+  placing = null; dropGhost(); refreshPlaceTiles(); clearSel(); setSelected(b, true); updateUi(); renderCmd(true);
 }
 // ---------- Hangar: Kapazität, Start, Landung ----------
 const hangarUse = b => units.filter(p => p.alive && p.home === b).length + b.queue.filter(t => t === 'plane').length;
@@ -2167,6 +2187,7 @@ renderer.setAnimationLoop(() => {
   if ((fogT += dt) > 0.2) { fogT = 0; updateFog(false); } updateClouds(dt); updateAudio();
   if ((uiT += dt) > 0.3) { uiT = 0; updateUi(); }
   if (placing && (placeT += dt) > 0.5) { placeT = 0; refreshPlaceTiles(); }
+  if (placeMat) placeMat.opacity = 0.7 + Math.sin(performance.now() / 260) * 0.15; updateGhost(performance.now() / 1000);
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').hidden = true;
   if (!$('cmd').hidden) updatePortrait(dt);
   { const hideModels = params.icons && ZOOMS[zi] <= ICON_ZOOM && !demo; for (const u of units) u.g.visible = !stowed(u) && (u.team === 'blue' || u.visNow || knownHQ(u) || demo) && !(hideModels && !u.def.building); }
