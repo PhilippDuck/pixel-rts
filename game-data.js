@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '37';
+export const VERSION = '38';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, flak: 10, transport: 7 };
 
 export const AI_LEVELS = {
@@ -64,4 +64,15 @@ export const SHOT = {
   bunker: { size: 0.05, len: 0.3, color: '#ffe566', speed: 36, arc: 0, count: 6, stagger: 0.075, spread: 0.25, flash: 0.2, impact: 'spark', boom: 0.12 },
   destroyer: { size: 0.24, len: 0.34, color: '#ffe9b0', speed: 13, arc: 1.6, count: 1, flash: 0.8, trail: 'smoke', impact: 'blast', boom: 0.5 },
   plane: { size: 0.05, len: 0.32, color: '#fff2a0', speed: 42, arc: 0, count: 8, stagger: 0.042, spread: 0.3, flash: 0.14, impact: 'spark', boom: 0.12 }
+};
+
+// KI-Charaktere: werden pro Gegner zufällig vergeben. mix = Wunschanteile der Truppen, mul/add = Änderungen am Schwierigkeitsprofil,
+// airFirst = Flugplatz vor der Fabrik, spam = Infanterie auch aus Außenposten, outpost*/bunk* = frühere Außenposten und Bunker, noReserve = Panzer ohne Sparreserve
+export const AI_CHARS = {
+  balanced: { name: 'Ausgewogen', mix: { tank: 0.42, aa: 0.13, soldier: 0.2, plane: 0.25 } },
+  air: { name: 'Flieger', mix: { tank: 0.15, aa: 0.2, soldier: 0.1, plane: 0.55 }, airFirst: true, mul: { scout: 1.3, firstWave: 0.9 } },
+  scout: { name: 'Späher', mix: { tank: 0.3, aa: 0.1, soldier: 0.35, plane: 0.25 }, outpostT: 45, outpostOil: 200, maxOutposts: 4, mul: { scout: 2.5, firstWave: 0.8 }, add: { tactics: 0.3, waveMin: -1 } },
+  infantry: { name: 'Infanterie', mix: { tank: 0.15, aa: 0.1, soldier: 0.6, plane: 0.15 }, spam: true, outpostT: 40, outpostOil: 180, maxOutposts: 4, add: { waveMin: 1 } },
+  armor: { name: 'Panzer', mix: { tank: 0.62, aa: 0.15, soldier: 0.08, plane: 0.15 }, noReserve: true, mul: { firstWave: 0.95 }, add: { waveMin: 1 } },
+  defense: { name: 'Verteidiger', mix: { tank: 0.3, aa: 0.2, soldier: 0.3, plane: 0.2 }, bunkT: 40, bunkOil: 200, mul: { defense: 1.8, firstWave: 1.4, waveGap: 1.3 }, add: { retreat: 0.2, tactics: -0.15 } }
 };

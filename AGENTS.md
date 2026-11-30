@@ -93,6 +93,10 @@ Abschnitte sind mit `// ---------- Name ----------` markiert und stehen in diese
     - Funktionen `boardOrder`, `loadUnit`, `unload`
 11. **KI:**
     - `AI_LEVELS` mit den Profilen easy, normal, hard und brutal
+    - `AI_CHARS` (game-data.js): sechs Charaktere (balanced, air, scout, infantry, armor, defense), pro KI zufällig gewählt; `state.char` wird mitgespeichert
+    - `applyChar()` baut aus Level und Charakter das wirksame Profil (`mul`/`add`); `wantMix` mischt das Charakter-Mix mit dem Konter zur gesehenen Gegner-Armee
+    - `reviewStrategy()` (alle 40 s) wechselt den Charakter, wenn der Gegner die Hauptwaffe kontert oder Verluste ohne Abschüsse auftreten (`state.lost`/`kills`)
+    - `sReserve` spart Öl für Außenposten/Bunker, läuft aber nach 70 s ohne Fortschritt ab
     - `intel` ist das Gedächtnis: gesehene Einheiten, Erkundungsraster, Bohrturm-Besitzer; `redSense` sammelt die Sicht
     - `threatMap` bewertet bekannte Abwehr, `pickTarget` wählt Ziele, `findLanding` sucht Seelandungen
     - `launchOp` und `opTick` steuern eine Operation in den Phasen `gather`, `board`, `sail`, `go` und `retreat`

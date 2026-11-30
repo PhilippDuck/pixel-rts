@@ -1,6 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { store } from './storage.js';
-import { VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
+import { VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, AI_CHARS, SIGHT, MAP_NAMES } from './game-data.js';
 import { hash, vnoise, fbm, smooth, seeded, makeHeap, N4 } from './math.js';
 import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
@@ -744,7 +744,8 @@ function updateWrecks(dt) {
 function kill(u) {
   if (!u.alive) return;
   const observed = allied(u.team, 'blue') || visibleAt(u.pos);
-  u.alive = false; setSelected(u, false); scene.remove(u.g); spawnWreck(u); if (u.def.building) setBlock(u.pos.x, u.pos.z, footprint(u.type), -1); if (observed) { boom(u.pos.clone().setY(u.pos.y + 0.3), u.def.r * 1.3 + 0.4, u.def.dom === 'ground'); sfxBoom(u.pos, u.def.r * 1.3 + 0.4); }
+  u.alive = false; setSelected(u, false); scene.remove(u.g); spawnWreck(u);
+  if (!u.def.building) { if (controllers[u.team]) controllers[u.team].state.lost++; for (const [cid, c] of Object.entries(controllers)) if (cid !== u.team && !allied(cid, u.team)) c.state.kills++; } if (u.def.building) setBlock(u.pos.x, u.pos.z, footprint(u.type), -1); if (observed) { boom(u.pos.clone().setY(u.pos.y + 0.3), u.def.r * 1.3 + 0.4, u.def.dom === 'ground'); sfxBoom(u.pos, u.def.r * 1.3 + 0.4); }
   if (u.type === 'transport') { const lost = cargoOf(u); for (const c of lost) { c.alive = false; setSelected(c, false); scene.remove(c.g); } if (lost.length && u.team === 'blue') { autoPause(`Transportschiff mit ${lost.length} Einheiten versenkt`, 'lost'); return; } }
   if (HANGAR[u.type]) for (const p of units) if (p.alive && p.home === u) {
     if (p.state === 'parked') kill(p);
@@ -1268,8 +1269,16 @@ function setupMatch(roster) {
   }
 }
 function createController(player, memory, roster) {
-  const id = player.id, AI = AI_LEVELS[player.level];
-  const state = { oil: 300, nextWave: AI.firstWave, wave: 0, buildT: 3, nextScout: 35, warned: false, decisionT: AI.firstWave };
+  const id = player.id, keys = Object.keys(AI_CHARS);
+  const state = { oil: 300, wave: 0, buildT: 3, warned: false, char: keys[Math.floor(Math.random() * keys.length)], charSince: 0, lost: 0, kills: 0, reviewT: 60 };
+  // Wirksames Profil = Schwierigkeitsstufe, verändert durch den aktuellen Charakter
+  let AI = AI_LEVELS[player.level];
+  function applyChar() {
+    const c = AI_CHARS[state.char] || AI_CHARS.balanced, base = AI_LEVELS[player.level]; AI = { ...base };
+    for (const [k, f] of Object.entries(c.mul || {})) AI[k] = base[k] * f;
+    for (const [k, v] of Object.entries(c.add || {})) AI[k] = Math.max(0, base[k] + v);
+  }
+  applyChar(); Object.assign(state, { nextWave: AI.firstWave, nextScout: 35 / Math.max(0.5, AI.scout / AI_LEVELS[player.level].scout), decisionT: AI.firstWave });
   const orders = { ops: [], scout: null, opId: 0 };
   const home = sites()[player.site];
   const groundLink = roster.some(p => p.side !== player.side && groundConnected(tileAt(...home), tileAt(...sites()[p.site])));
@@ -1448,16 +1457,18 @@ function createController(player, memory, roster) {
     cells.sort((a, b) => b.score - a.score); const pick = cells.slice(0, s.def.dom === 'air' ? 4 : 2);
     // Reihenfolge: jeweils nächstgelegenen Punkt anfliegen
     const route = []; let px = s.pos.x, pz = s.pos.z; while (pick.length) { let bi = 0, bd = 1e9; pick.forEach((c, i) => { const d = Math.hypot(c.x - px, c.z - pz); if (d < bd) { bd = d; bi = i; } }); const c = pick.splice(bi, 1)[0]; route.push([c.x, c.z]); px = c.x; pz = c.z; }
-    s.scouting = true; orders.scout = s; state.nextScout = simTime + 70 / AI.scout;
+    s.scouting = true; orders.scout = s; state.nextScout = simTime + 70 / Math.max(0.2, AI.scout);
     if (s.def.dom === 'air') { if (s.state === 'parked') startTakeoff(s); s.attack = null; s.anchorUnit = null; s.anchor.set(route[0][0], 0, route[0][1]); s.wps = route.slice(1).map(([x, z]) => new THREE.Vector3(x, 0, z)); }
     else { s.scoutWps = route.slice(1); s.path = findPath(s, route[0][0], route[0][1]); s.attack = null; }
   }
   // Bekannte gegnerische Einheiten zählen und das Gegenstück bauen (Schere-Stein-Papier)
   function wantMix() {
     const k = { soldier: 0, tank: 0, aa: 0, plane: 0, destroyer: 0 }; for (const [, m] of memory.seen) if (k[m.type] !== undefined) k[m.type]++;
-    const base = { tank: 0.42, aa: 0.13, soldier: 0.2, plane: 0.25 }, tot = k.soldier + k.tank + k.aa + k.plane + k.destroyer;
+    const base = { ...(AI_CHARS[state.char] || AI_CHARS.balanced).mix }, tot = k.soldier + k.tank + k.aa + k.plane + k.destroyer;
     const ctr = { tank: k.soldier + k.aa * 0.6, plane: k.tank + k.destroyer, aa: k.plane * 1.4, soldier: k.aa + k.tank * 0.15 }, cs = ctr.tank + ctr.plane + ctr.aa + ctr.soldier || 1;
-    const c = AI.counter * Math.min(1, tot / 4), mix = {}; for (const t in base) mix[t] = base[t] * (1 - c) + ctr[t] / cs * c;
+    const c = Math.min(0.7, AI.counter * Math.min(1, tot / 4)), mix = {};
+    // Charakter bleibt erkennbar, passt sich aber an den sichtbaren Gegner an
+    for (const t in base) mix[t] = base[t] * (1 - c) + ctr[t] / cs * c;
     const mine = units.filter(u => u.team === id && u.alive && base[u.type] !== undefined), n = mine.length || 1, def = {};
     for (const t in base) def[t] = mix[t] - mine.filter(u => u.type === t).length / n;
     return { def, known: k };
@@ -1470,16 +1481,24 @@ function createController(player, memory, roster) {
     scoutTick();
     for (const t of mine) if (t.type === 'transport' && t.alive && !t.op && !(t.path && t.path.length) && cargoOf(t).length) unload(t);
     const fac = has('factory'), yard = has('yard'), car = has('carrier'), air = has('airfield');
-    const { def, known } = wantMix();
-    if (!fac && groundLink && state.oil >= 200) aiPlace('factory');
-    else if (!air && (fac || !groundLink) && state.oil >= 220 && simTime > (groundLink ? 50 : 10)) aiPlace('airfield');
+    const { def, known } = wantMix(), P = AI_CHARS[state.char] || AI_CHARS.balanced;
+    // Charaktere mit frühen Bauten (Außenposten, Bunker) sparen dafür Öl, statt alles in Truppen zu stecken
+    const outs0 = mine.filter(u => u.type === 'outpost'), bunk0 = mine.filter(u => u.type === 'bunker').length;
+    // Sparen nur begrenzt: findet sich 70 s lang kein Platz, wird die Reserve freigegeben
+    const cnt = outs0.length * 100 + bunk0;
+    if (state.resCnt !== cnt) { state.resCnt = cnt; state.resT = simTime; }
+    const resOn = simTime - Math.max(state.resT || 0, Math.max(P.outpostT || 0, P.bunkT || 0)) < 70;
+    const sReserve = !resOn ? 0 : Math.max(P.outpostT && simTime > P.outpostT && outs0.length < (P.maxOutposts || 3) ? P.outpostOil : 0, P.bunkT && simTime > P.bunkT && bunk0 < (2 + outs0.length) * AI.defense ? P.bunkOil : 0);
+    const planeFirst = P.airFirst && air && air.built >= 1 && def.plane > 0 ? 130 : 0; // Flieger-Charakter kauft zuerst Jets
+    if (!fac && groundLink && (!P.airFirst || air) && state.oil >= 200) aiPlace('factory');
+    else if (!air && (fac || !groundLink || P.airFirst) && state.oil >= 220 + sReserve && simTime > (P.airFirst ? 12 : groundLink ? 50 : 10)) aiPlace('airfield');
     const yardTime = groundLink ? 90 - AI.naval * 30 : 40, wantYard = !yard && (fac || !groundLink) && simTime > yardTime && nearSeaSpot(hq);
-    if (wantYard && (fac || air) && state.oil >= 250) aiPlace('yard');
-    const reserve = !fac && groundLink ? 200 : !air ? 220 : wantYard ? 250 : 0;
+    if (wantYard && (fac || air) && state.oil >= 250 + sReserve) aiPlace('yard');
+    const reserve = P.airFirst && !air ? 220 : !fac && groundLink ? 200 : !air && !P.noReserve ? 220 : wantYard ? 250 : 0;
     const myInf = mine.filter(u => u.type === 'soldier').length;
     const outs = mine.filter(u => u.type === 'outpost'), knownHq = [...memory.seen.entries()].find(([, m]) => m.type === 'hq')?.[1];
     const goal = knownHq || { x: guesses[0][0], z: guesses[0][1] };
-    if (fac && outs.length < 3 && outs.every(o => o.built >= 1) && state.oil >= 320 && simTime > 120) {
+    if ((fac || P.spam) && outs.length < (P.maxOutposts || 3) && outs.every(o => o.built >= 1) && state.oil >= (P.outpostOil || 320) && simTime > (P.outpostT || 120)) {
       const front = [hq, ...outs].reduce((a, o) => Math.hypot(o.pos.x - goal.x, o.pos.z - goal.z) < Math.hypot(a.pos.x - goal.x, a.pos.z - goal.z) ? o : a);
       const dx = goal.x - front.pos.x, dz = goal.z - front.pos.z, d = Math.hypot(dx, dz) || 1;
       if (d > 22) aiPlace('outpost', front.pos.x + dx / d * 13, front.pos.z + dz / d * 13, 4);
@@ -1487,11 +1506,12 @@ function createController(player, memory, roster) {
     // Verteidigung nach Profil: Flak gegen bekannte Jets, Bunker Richtung Gegner
     const myFlak = mine.filter(u => u.type === 'flak').length, myBunk = mine.filter(u => u.type === 'bunker').length;
     if (fac && known.plane >= 2 && myFlak < Math.min(3, known.plane / 2 + 1) * AI.defense && state.oil >= 130 + reserve) aiPlace('flak', undefined, undefined, 7);
-    else if (fac && simTime > 90 && myBunk < (2 + outs.length) * AI.defense && state.oil >= 300) { const o = [hq, ...outs][Math.floor(rnd() * (outs.length + 1))]; const dx = goal.x - o.pos.x, dz = goal.z - o.pos.z, d = Math.hypot(dx, dz) || 1; aiPlace('bunker', o.pos.x + dx / d * 5, o.pos.z + dz / d * 5, 4); }
+    else if (fac && simTime > (P.bunkT || 90) && myBunk < (2 + outs.length) * AI.defense && state.oil >= (P.bunkOil || 300)) { const o = [hq, ...outs][Math.floor(rnd() * (outs.length + 1))]; const dx = goal.x - o.pos.x, dz = goal.z - o.pos.z, d = Math.hypot(dx, dz) || 1; aiPlace('bunker', o.pos.x + dx / d * 5, o.pos.z + dz / d * 5, 4); }
     // Produktion nach Bedarf
-    if (!hq.queue.length && ((myInf < 2 + AI.defense && state.oil >= 90 + reserve) || (def.soldier > 0.05 && state.oil >= 90 + reserve) || state.oil > 450 + reserve)) queueUnit(hq, 'soldier');
-    if (fac && fac.built >= 1 && !fac.queue.length) { const t = def.aa > def.tank ? 'aa' : 'tank'; if (state.oil >= TYPES[t].cost + (!air && simTime > 50 ? 220 : 0)) queueUnit(fac, t); }
-    if (air && air.built >= 1 && !air.queue.length && state.oil >= 120 + (wantYard ? 250 : 0) && (def.plane > -0.05 || state.oil > 400 || !groundLink)) queueUnit(air, 'plane');
+    if (P.spam) for (const o of outs) if (o.built >= 1 && !o.queue.length && state.oil >= 90 + (fac ? 0 : 60)) queueUnit(o, 'soldier');
+    if (!hq.queue.length && ((myInf < 2 + AI.defense && state.oil >= 90 + reserve) || (P.spam && state.oil >= 90 + sReserve) || (def.soldier > 0.05 && state.oil >= 90 + reserve) || state.oil > 450 + reserve)) queueUnit(hq, 'soldier');
+    if (fac && fac.built >= 1 && !fac.queue.length) { const t = def.aa > def.tank ? 'aa' : 'tank'; if (state.oil >= TYPES[t].cost + sReserve + planeFirst + (!air && simTime > 50 && !P.noReserve ? 220 : 0)) queueUnit(fac, t); }
+    if (air && air.built >= 1 && !air.queue.length && state.oil >= 120 + sReserve + (wantYard && !P.airFirst ? 250 : 0) && (def.plane > -0.05 || state.oil > 400 || !groundLink)) queueUnit(air, 'plane');
     if (yard && yard.built >= 1 && !yard.queue.length) {
       const nTr = mine.filter(u => u.type === 'transport' && u.alive).length;
       const nDes = mine.filter(u => u.type === 'destroyer' && u.alive).length;
@@ -1499,6 +1519,19 @@ function createController(player, memory, roster) {
       if (t && state.oil >= TYPES[t].cost) queueUnit(yard, t);
     }
     if (car && !car.queue.length && state.oil >= 120 && def.plane > -0.1) queueUnit(car, 'plane');
+  }
+  // Strategie prüfen: erkennbar schlechte Paarung oder erfolglose Linie führen zum Wechsel des Charakters
+  const COUNTER = { tank: 'air', soldier: 'armor', aa: 'infantry', plane: 'defense' }, MAIN = { air: 'plane', armor: 'tank', infantry: 'soldier' }, BEATS = { plane: 'aa', tank: 'plane', soldier: 'tank' };
+  function reviewStrategy() {
+    if (simTime < 120) return;
+    const { known } = wantMix(), enemyN = known.soldier + known.tank + known.aa + known.plane;
+    const dom = ['soldier', 'tank', 'aa', 'plane'].reduce((a, t) => known[t] > known[a] ? t : a, 'soldier'), main = MAIN[state.char];
+    let next = null;
+    if (main && enemyN >= 4 && known[BEATS[main]] >= 3 && known[BEATS[main]] >= enemyN * 0.45) next = COUNTER[BEATS[main]] || 'balanced'; // Mein Schwerpunkt wird vom Gegner gekontert
+    else if (state.lost >= 4 && state.lost > 1.8 * (state.kills + 1)) next = enemyN >= 4 ? COUNTER[dom] : 'defense'; // Verluste ohne Erfolg: Gegenstück zum Gegner oder erst sammeln
+    else if (simTime - state.charSince > 240 && state.kills === 0 && state.lost === 0 && ['defense', 'scout'].includes(state.char)) next = ['armor', 'air', 'infantry'][Math.floor(Math.random() * 3)]; // keine Berührung: aktiver werden
+    if (!next || next === state.char) return;
+    state.char = next; state.charSince = simTime; state.lost = state.kills = 0; applyChar(); state.decisionT = Math.min(state.decisionT, 15);
   }
   // Plant situativ: kleine Überfälle bei erkannten Lücken, sonst Kräfte sammeln.
   function chooseStrategy() {
@@ -1525,7 +1558,7 @@ function createController(player, memory, roster) {
   }
   function tick(dt, towers) {
     state.oil += (1.2 + 2 * towers) * dt * AI.income;
-    state.buildT -= dt;
+    state.buildT -= dt; if ((state.reviewT -= dt) <= 0) { state.reviewT = 40; reviewStrategy(); }
     if (state.buildT <= 0) { state.buildT = AI.think; manageBase(); opTick(); }
     state.decisionT = (state.decisionT ?? state.nextWave ?? AI.firstWave) - dt;
     if (state.decisionT <= 0) { chooseStrategy(); state.decisionT = Math.max(12, AI.waveGap * (0.65 + rnd() * 0.55)); }
@@ -1547,7 +1580,7 @@ function createController(player, memory, roster) {
       orders.ops.push(op);
     }
   }
-  return { state, tick, saveOrders, restoreOrders };
+  return { state, tick, saveOrders, restoreOrders, applyChar };
 }
 let demoT = 0;
 function demoTick(dt) {
@@ -2268,6 +2301,7 @@ async function continueGame() {
   for (const [id,c] of Object.entries(controllers)) Object.assign(c.state, s.controllers?.[id] || {
     oil: s.eco.redOil, nextWave: s.eco.nextWave, wave: s.eco.wave, buildT: s.eco.redBuild, nextScout: s.intel?.nextScout ?? 35
   });
+  for (const c of Object.values(controllers)) c.applyChar();
   const list = s.units.map(d => {
     const u = spawn(d.type, d.team, d.x, d.z, d.heading);
     Object.assign(u, { hp: d.hp, built: d.built, queue: d.queue, prodT: d.prodT, wave: d.wave && (s.v >= 2 || d.team === 'blue'), retreat: d.retreat, scoutWps: d.scoutWps, autoUnload: d.autoUnload, group: d.group, seen: d.seen }); updateMembers(u); u.pos.y = d.y; u.g.position.copy(u.pos);
