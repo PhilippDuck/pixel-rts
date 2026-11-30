@@ -1673,7 +1673,7 @@ function createController(player, memory, roster) {
     const front = anchors.reduce((a, o) => Math.hypot(o.pos.x - target.x, o.pos.z - target.z) < Math.hypot(a.pos.x - target.x, a.pos.z - target.z) ? o : a, hq);
     const dx = target.x - front.pos.x, dz = target.z - front.pos.z, d = Math.hypot(dx, dz) || 1;
     const probe = { type: 'soldier', def: TYPES.soldier }, rp = findTile(front.pos.x + dx / d * 4, front.pos.z + dz / d * 4, k => tileOk(probe, k), 8);
-    const op = { id: ++orders.opId, dom, plan: opts.plan || 'land', pref: opts.pref, siege: opts.siege, taken: 0, born: simTime, units: force, target, phase: 'gather', rally: { x: rp[0], z: rp[1] }, t0: simTime - (force.length <= 4 || opts.fast ? 35 : 0), fixed: !!opts.target && !opts.siege, start: forcePower(force), tm, transports: [] };
+    const op = { id: ++orders.opId, dom, plan: opts.plan || 'land', pref: opts.pref, siege: opts.siege, fleet: opts.fleet, taken: 0, born: simTime, units: force, target, phase: 'gather', rally: { x: rp[0], z: rp[1] }, t0: simTime - (force.length <= 4 || opts.fast ? 35 : 0), fixed: !!opts.target && !opts.siege && !opts.fleet, start: forcePower(force), tm, transports: [] };
     for (const u of force) { if (u.state === 'parked') startTakeoff(u); u.wave = true; u.group = id + op.id; u.op = op; u.attack = null; u.retreat = false; u.board = null;
       if (u.def.dom === 'air') { u.anchor.set(op.rally.x, 0, op.rally.z); u.anchorUnit = null; u.wps = []; } else if (u.def.dom === 'ground') u.path = findPath(u, op.rally.x, op.rally.z); }
     orders.ops.push(op); state.wave++; return true;
@@ -1718,7 +1718,7 @@ function createController(player, memory, roster) {
       const stale = op.phase === 'go' && op.dom !== 'air' && simTime - (op.lastProg ?? op.born) > 260; // kein Fortschritt: abbrechen und daraus lernen
       if (op.phase !== 'gather' && op.phase !== 'retreat' && (stale || (AI.retreat > 0 && forcePower(op.units) < op.start * AI.retreat))) {
         noteFail(op); op.phase = 'retreat'; op.t0 = simTime; for (const u of op.units) if (u.bomb) u.bomb = null;
-        for (const u of op.units) { u.retreat = true; u.attack = null; u.board = null; if (u.def.dom === 'air') { if (u.home && u.home.alive) returnToBase(u); else if (hq) u.anchor.set(hq.pos.x, 0, hq.pos.z); } else if (hq && u.state !== 'cargo') u.path = findPath(u, hq.pos.x, hq.pos.z); }
+        for (const u of op.units) { u.retreat = true; u.attack = null; u.board = null; if (u.def.dom === 'air') { if (u.home && u.home.alive) returnToBase(u); else if (hq) u.anchor.set(hq.pos.x, 0, hq.pos.z); } else if (hq && u.state !== 'cargo') { const g = u.def.dom === 'sea' ? goalTiles([u], hq.pos.x, hq.pos.z).get(u) : [hq.pos.x, hq.pos.z]; if (g) u.path = findPath(u, g[0], g[1]); } }
         for (const t of op.transports) if (t.alive) { t.autoUnload = false; if (hq) { const g = goalTiles([t], hq.pos.x, hq.pos.z).get(t); if (g) t.path = findPath(t, g[0], g[1]); t.retreatHome = true; } }
       }
       if (op.dom === 'air' && op.phase === 'go' && simTime - op.born > 200) { for (const u of op.units) if (u.home && u.home.alive) returnToBase(u); op.done = true; continue; }
@@ -1731,12 +1731,20 @@ function createController(player, memory, roster) {
         const near = ground.filter(u => Math.hypot(u.pos.x - op.rally.x, u.pos.z - op.rally.z) < 6).length;
         for (const u of ground) if (!u.attack && !(u.path && u.path.length) && Math.hypot(u.pos.x - op.rally.x, u.pos.z - op.rally.z) > 4) u.path = findPath(u, op.rally.x, op.rally.z);
         if (near >= ground.length * 0.8 || simTime - op.t0 > 35) {
-          if (op.siege) { op.phase = 'siegeMove'; op.t0 = simTime; const gt = goalTiles(ground, op.siege.stage.x, op.siege.stage.z); for (const u of ground) { const g = gt.get(u); if (g) u.path = findPath(u, g[0], g[1]); } }
+          if (op.fleet) { op.phase = 'fleetMove'; op.t0 = simTime; }
+          else if (op.siege) { op.phase = 'siegeMove'; op.t0 = simTime; const gt = goalTiles(ground, op.siege.stage.x, op.siege.stage.z); for (const u of ground) { const g = gt.get(u); if (g) u.path = findPath(u, g[0], g[1]); } }
           else {
           op.tm = threatMap(domOf(op.units)); const t = op.fixed ? null : pickTarget(op.units, op.rally, op.tm); if (t) op.target = t;
           op.phase = planRoute(op); op.t0 = simTime; }
           for (const u of air) { u.anchor.set(op.target.x, 0, op.target.z); u.wps = []; }
         }
+      } else if (op.phase === 'fleetMove') {
+        const car = op.units.find(u => u.type === 'carrier' && u.alive);
+        if (!car) fleetEnd(op); else if (Math.hypot(car.pos.x - op.fleet.station.x, car.pos.z - op.fleet.station.z) < 6 || simTime - op.t0 > 240) { op.phase = 'fleet'; op.t0 = simTime; op.sorties = 0; }
+      } else if (op.phase === 'fleet') {
+        const car = op.units.find(u => u.type === 'carrier' && u.alive), escorts = op.units.filter(u => u.alive && u.type !== 'carrier'), active = orders.ops.some(o => o.fleetOf === op && !o.done);
+        if (!car || car.hp < car.def.hp * 0.4 || (!escorts.length && simTime - op.t0 > 30) || simTime - op.t0 > 420 || (op.sorties >= 4 && !active)) fleetEnd(op);
+        else if (!active) { const planes = parkedAtCarrier(car); if (planes.length >= 2) { const T = pickTarget(planes, car.pos, threatMap('air')); if (T && T.type !== 'guess' && forcePower(planes) / (forcePower(planes) + (T.threat || 0) * 1.2 + 1) > 0.5 && launchOp(planes, { plan: 'air', target: T, fast: true })) { orders.ops[orders.ops.length - 1].fleetOf = op; op.sorties++; } } else if (!planes.length && simTime - op.t0 > 90) fleetEnd(op); }
       } else if (op.phase === 'siegeMove') {
         const arts = ground.filter(u => u.def.arty), st = op.siege.stage;
         if (!arts.length) siegeEnd(op);
@@ -1860,6 +1868,8 @@ function createController(player, memory, roster) {
         if (u.capt && !allied(id, memory.towers.get(u.capt)) && hd(u, { pos: u.capt.pos }) < 4.5) continue;
         let best = null, bd = 1e9; for (const d of derricks) if (d.water && !allied(id, memory.towers.get(d)) && !claimed.has(d) && !enemyHqs.some(m => Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 13)) { const dd = Math.hypot(d.pos.x - u.pos.x, d.pos.z - u.pos.z); if (dd < bd) { bd = dd; best = d; } }
         if (best) { const pth = findPath(u, best.pos.x, best.pos.z); if (reached(pth, best.pos.x, best.pos.z, 5)) { u.path = pth; u.capt = best; claimed.add(best); } } } }
+    // Träger ohne Auftrag kehren zur Werft zurück
+    { const yd = has('yard'); if (yd && yd.built >= 1) for (const u of mine) if (u.alive && u.type === 'carrier' && !u.op && !(u.path && u.path.length) && hd(u, yd) > 10) { const g = goalTiles([u], yd.pos.x, yd.pos.z).get(u); if (g) u.path = findPath(u, g[0], g[1]); } }
     // Nachschub: leere Fahrzeuge und Schiffe ohne Einsatz fahren zum nächsten Depot
     for (const u of mine) { const sp = SUPPLY[u.type]; if (!u.alive || !sp || u.resupply || u.state === 'cargo' || u.op || u.sup > sp.sup * 0.2) continue;
       const sea = u.def.dom === 'sea', dep = mine.filter(b => b.alive && b.built >= 1 && (sea ? b.type === 'yard' : ['hq', 'outpost', 'factory'].includes(b.type))).sort((a, b) => hd(u, a) - hd(u, b))[0];
@@ -1878,7 +1888,7 @@ function createController(player, memory, roster) {
     if (yard && yard.built >= 1 && !yard.queue.length) {
       const nTr = mine.filter(u => u.type === 'transport' && u.alive).length;
       const nDes = mine.filter(u => u.type === 'destroyer' && u.alive).length;
-      const t = nTr < (groundLink ? 1 + (nf >= 2 ? 1 : 0) : 2) && rnd() < AI.naval + (groundLink ? 0 : 0.5) + (nf >= 2 ? 0.5 : 0) ? 'transport' : !car && state.oil >= 300 && rnd() < 0.4 ? 'carrier' : nDes < 2 + Math.round(3 * AI.naval) + known.destroyer + (nf >= 2 ? 2 : 0) ? 'destroyer' : null;
+      const t = nTr < (groundLink ? 1 + (nf >= 2 ? 1 : 0) : 2) && rnd() < AI.naval + (groundLink ? 0 : 0.5) + (nf >= 2 ? 0.5 : 0) ? 'transport' : !car && state.oil >= 300 && rnd() < (Math.hypot(goal.x - hq.pos.x, goal.z - hq.pos.z) > 45 ? 0.7 : 0.4) ? 'carrier' : nDes < 2 + Math.round(3 * AI.naval) + known.destroyer + (nf >= 2 ? 2 : 0) ? 'destroyer' : null;
       if (t && state.oil >= TYPES[t].cost) queueUnit(yard, t);
     }
     if (car && !car.queue.length && state.oil >= 120 && def.plane > -0.1) queueUnit(car, 'plane');
@@ -1901,6 +1911,7 @@ function createController(player, memory, roster) {
   const planStat = n => ((state.plans ||= {})[n] ||= { avg: 0.5, n: 0, t: 0 });
   function enemyProfile() { const k = {}; for (const [, m] of memory.seen) if (!allied(m.team, id)) k[m.type] = (k[m.type] || 0) + 1; return k; }
   function finishOp(op) {
+    if (op.fleetOf) op.fleetOf.taken = (op.fleetOf.taken || 0) + (op.taken || 0);
     if (!op.plan) return; const alive = op.units.filter(u => u.alive), ret = op.start ? Math.min(1, forcePower(alive) / op.start) : 0;
     const score = Math.min(1.5, (op.taken || 0) * 0.45 + ret * 0.5 - 0.25 - (alive.length ? 0 : 0.1)), st = planStat(op.plan);
     st.avg = st.avg * 0.65 + score * 0.35; st.n++; st.t = simTime; const log = (state.planLog ||= []); log.push([Math.round(simTime), op.plan, +score.toFixed(2)]); if (log.length > 30) log.shift();
@@ -1932,17 +1943,19 @@ function createController(player, memory, roster) {
     const nf = fails(), ground = candidates.filter(u => u.def.dom === 'ground'), arty = free.filter(u => u.def.arty && u.hp > u.def.hp * 0.5);
     const airs = free.filter(u => u.def.dom === 'air' && u.hp > u.def.hp * 0.6 && (u.fuel ?? 99) > u.def.fuel * 0.6), seas = free.filter(u => u.def.dom === 'sea' && !u.resupply);
     const trans = units.filter(t => t.team === id && t.alive && t.type === 'transport' && !t.op && !cargoOf(t).length);
+    const fleetCarrier = units.find(t => t.team === id && t.alive && t.type === 'carrier' && t.built >= 1 && !t.op);
     const plans = [
       { n: 'land', ok: candidates.length >= 2, run: () => landPlan(candidates, hq0, nf) },
       { n: 'amphib', ok: trans.length > 0 && ground.length >= 3, run: () => launchOp(ground.slice(0, trans.length * 4), { plan: 'amphib', pref: 'sea' }) },
       { n: 'air', ok: airs.length >= 2, run: () => { const tg = pickTarget(airs, hq0.pos, threatMap('air')), pw = forcePower(airs); return !!tg && pw / (pw + (tg.threat || 0) * 1.2 + 1) > 0.5 && launchOp(airs, { plan: 'air' }); } },
       { n: 'naval', ok: seas.length >= 1, run: () => !!pickTarget(seas, hq0.pos, threatMap('sea')) && launchOp(seas, { plan: 'naval' }) },
-      { n: 'siege', ok: arty.length >= 1 && ground.length >= 3, run: () => siegeLaunch(arty, ground) }
+      { n: 'siege', ok: arty.length >= 1 && ground.length >= 3, run: () => siegeLaunch(arty, ground) },
+      { n: 'fleet', ok: !!fleetCarrier && seas.length >= 1 && parkedAtCarrier(fleetCarrier).length >= 2, run: () => fleetLaunch(fleetCarrier, seas) }
     ].filter(p => p.ok);
     if (!plans.length) return false;
     // Gegnerprofil verschiebt die Gewichte: befestigter Gegner -> Belagerung, viel Flak -> weniger Jets, Schiffe beim Gegner -> weniger See
     const prof = enemyProfile(), flak = (prof.flak || 0) + (prof.aa || 0) * 0.5, fort = (prof.bunker || 0) + (prof.cannon || 0) * 1.5 + (prof.flak || 0), bias = (AI_CHARS[state.char] || AI_CHARS.balanced).plans || {};
-    const mod = { land: fort >= 4 ? 0.8 : 1, air: flak >= 4 ? 0.5 : 1.2, siege: fort >= 2 ? 1.5 : 0.6, amphib: (prof.destroyer || 0) >= 2 ? 0.6 : 1.1, naval: (prof.destroyer || 0) >= 2 ? 0.6 : 1.1 };
+    const mod = { land: fort >= 4 ? 0.8 : 1, air: flak >= 4 ? 0.5 : 1.2, siege: fort >= 2 ? 1.5 : 0.6, fleet: (prof.destroyer || 0) >= 2 ? 0.6 : 1.1, amphib: (prof.destroyer || 0) >= 2 ? 0.6 : 1.1, naval: (prof.destroyer || 0) >= 2 ? 0.6 : 1.1 };
     for (const p of plans) { const st = planStat(p.n); p.w = (bias[p.n] ?? 1) * (mod[p.n] ?? 1) * Math.exp(2.5 * (st.avg - 0.5)); }
     for (const n of Object.keys(state.plans || {})) { const st = state.plans[n]; st.avg += (0.5 - st.avg) * 0.05; } // alte Erfahrungen verblassen
     let pool = [...plans]; const order = [];
@@ -1994,6 +2007,26 @@ function createController(player, memory, roster) {
       const at = foe ? foe[1] : est; if (!at || a.bomb) continue; const d = Math.hypot(at.x - a.pos.x, at.z - a.pos.z);
       if (d >= TYPES.arty.minRange + 1 && d <= TYPES.arty.range - 1) { a.bomb = { x: at.x, z: at.z, until: simTime + 30 }; a.attack = null; }
     }
+  }
+  // ---- Trägerverband: Träger fährt mit Zerstörern auf Sichtweite zum Feind und startet dort Jet-Schläge (spart Flugstrecke und Sprit) ----
+  const parkedAtCarrier = c => units.filter(p => p.alive && p.home === c && p.state === 'parked' && p.fuel >= p.def.fuel * 0.9 && p.hp > p.def.hp * 0.6);
+  function fleetLaunch(car, seas) {
+    const planes = parkedAtCarrier(car), tm = threatMap('air'), T = pickTarget(planes, car.pos, tm);
+    if (!T || T.type === 'guess' || Math.hypot(T.x - car.pos.x, T.z - car.pos.z) < 40) return false;
+    const pw = forcePower(planes); if (pw / (pw + (T.threat || 0) * 1.2 + 1) <= 0.5) return false; // gegen starke Flak lohnt kein Verband // nahe Ziele schafft der Flugplatz allein
+    const sea = threatMap('sea'); let best = null, bs = 1e9;
+    for (const r of [18, 22, 26]) {
+      const dx = car.pos.x - T.x, dz = car.pos.z - T.z, d = Math.hypot(dx, dz) || 1, p = findTile(T.x + dx / d * r, T.z + dz / d * r, k => tileOk(car, k), 8, false); if (!p) continue;
+      const th = threatAt(sea, p[0], p[1]); if (th >= bs) continue;
+      const path = findPath(car, p[0], p[1]); if (!reached(path, p[0], p[1], 3) || path.length > Math.hypot(p[0] - car.pos.x, p[1] - car.pos.z) * 2.6 + 10) continue; bs = th; best = p;
+    }
+    if (!best) return false;
+    return launchOp([car, ...seas.slice(0, 3)], { plan: 'fleet', fleet: { station: { x: best[0], z: best[1] } }, target: { x: best[0], z: best[1], type: 'stage', value: 0 }, fast: true });
+  }
+  function fleetEnd(op) {
+    const home = units.find(y => y.team === id && y.type === 'yard' && y.alive) || units.find(y => y.team === id && y.type === 'hq' && y.alive);
+    for (const u of op.units) if (u.alive && home) { const g = goalTiles([u], home.pos.x, home.pos.z).get(u); if (g) u.path = findPath(u, g[0], g[1]); }
+    op.done = true;
   }
   // ---- Belagerung: Artillerie bezieht Stellung außerhalb der Reichweite, Begleiter schützen sie, dann werden bekannte Stellungen beschossen ----
   const SIEGE_PRI = { arty: 4, cannon: 3.5, bunker: 2.5, flak: 2.2, hq: 2, outpost: 1.6, factory: 1.2, airfield: 1.2, yard: 1.2 };
