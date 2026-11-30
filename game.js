@@ -741,7 +741,7 @@ function startGame() {
 }
 function setSelected(u, on) {
   if (on && !u.ring) { u.ring = new THREE.Mesh(ringGeo, ringMat); u.ring.scale.setScalar(u.def.r + 0.25); u.ring.position.y = 0.04; u.g.add(u.ring); selected.add(u); }
-  if (on && u.def.arty && !u.rangeRing) { const g = new THREE.Group(); for (const [R, o] of [[u.def.range, 0.55], [u.def.minRange, 0.3]]) { const m = new THREE.Mesh(new THREE.RingGeometry(R - 0.07, R, 72), new THREE.MeshBasicMaterial({ color: o > 0.4 ? '#ffe14d' : '#ff6a5a', transparent: true, opacity: o, side: THREE.DoubleSide, depthTest: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 5; g.add(m); } g.position.y = 0.12; u.g.add(g); u.rangeRing = g; }
+  if (on && (u.def.arty || u.def.shell) && !u.rangeRing) { const aw = u.def.shell || u.def, g = new THREE.Group(); for (const [R, o] of [[aw.range, 0.55], [aw.minRange, 0.3]]) { const m = new THREE.Mesh(new THREE.RingGeometry(R - 0.07, R, 72), new THREE.MeshBasicMaterial({ color: o > 0.4 ? '#ffe14d' : '#ff6a5a', transparent: true, opacity: o, side: THREE.DoubleSide, depthTest: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 5; g.add(m); } g.position.y = 0.12; u.g.add(g); u.rangeRing = g; }
   if (!on && u.rangeRing) { u.g.remove(u.rangeRing); u.rangeRing = null; }
   if (!on && u.ring) { u.g.remove(u.ring); u.ring = null; selected.delete(u); }
   if (!on) syncCross(u);
@@ -915,28 +915,28 @@ function fire(u, t, w = null) {
 }
 
 // Artillerie: Granate auf einen Punkt; Splitter treffen jede Einheit und jedes Gebäude im Umkreis, auch eigene
-function fireArty(u, x, z) {
+function fireArty(u, x, z, w = null) { // w = Artilleriegeschütz eines Schiffs (Kreuzer `shell`), sonst die Landartillerie
   const sp = SHOT.arty, from = u.pos.clone().setY(u.pos.y + 0.5), dist = Math.hypot(x - u.pos.x, z - u.pos.z), sc = 0.35 + dist * 0.045, a = rnd() * 6.283, r = Math.sqrt(rnd()) * sc;
   const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, pt = { pos: new THREE.Vector3(px, surfAt(px, pz), pz), alive: true, def: { dom: 'ground', r: 0.1 } };
   if (allied(u.team, 'blue') || u.visNow || demo) sfxShot(u); u.firedAt = performance.now(); u.shotT = simTime;
   const dx = px - u.pos.x, dz = pz - u.pos.z, l = Math.hypot(dx, dz) || 1, dir = new THREE.Vector3(dx / l, 0, dz / l), vis = allied(u.team, 'blue') || visibleAt(from);
   const m = new THREE.Mesh(shotGeo('arty'), shotMat(sp.color)); m.position.copy(from); m.visible = false; scene.add(m);
-  shots.push({ m, from, dir, team: u.team, t: 0, delay: 0, started: false, vis, dur: Math.max(0.8, dist / sp.speed), arc: sp.arc * Math.min(1, 0.4 + dist / 24), off: new THREE.Vector3(), sp, target: pt, dmg: 0, trailT: 0, splash: { key: 'arty', per: u.def.dmg * DMG_SCALE, r: sp.splash, ff: true } });
-  const su = SUPPLY.arty; if (!demo) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot); }
-  u.cd = u.def.cd * (0.9 + rnd() * 0.2) * (u.starved ? 2 : 1) * (u.sup <= 0 ? 2.5 : 1);
+  shots.push({ m, from, dir, team: u.team, t: 0, delay: 0, started: false, vis, dur: Math.max(0.8, dist / sp.speed), arc: sp.arc * Math.min(1, 0.4 + dist / 24), off: new THREE.Vector3(), sp, target: pt, dmg: 0, trailT: 0, splash: { key: 'arty', per: (w || u.def).dmg * DMG_SCALE, r: sp.splash, ff: true } });
+  const su = w ? SUPPLY[u.type] : SUPPLY.arty; if (!demo) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot); }
+  const cdv = (w || u.def).cd * (0.9 + rnd() * 0.2) * (u.starved ? 2 : 1) * (u.sup <= 0 ? 2.5 : 1); if (w) u.cdB = cdv; else u.cd = cdv;
 }
 // Artillerie-Zielwahl: Bombardierungspunkt > befohlenes Ziel > nächster sichtbarer Feind (nie nahe eigener Truppen)
-function artyStep(u, foes) {
-  const d = u.def; u.artyAim = null; syncCross(u); if (u.built < 1 || u.off || u.upTo) return;
+function artyStep(u, foes, w = null) {
+  const d = w || u.def; u.artyAim = null; syncCross(u); if (u.built < 1 || u.off || u.upTo) return;
   let tx = null, tz = null, auto = false;
   if (u.bomb) { tx = u.bomb.x; tz = u.bomb.z; }
   else if (u.attack && u.attack.alive && seenBy(u, u.attack)) { tx = u.attack.pos.x; tz = u.attack.pos.z; }
   else { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f); if (dd >= d.minRange && dd <= d.range && dd < bd) { bd = dd; tx = f.pos.x; tz = f.pos.z; } } auto = tx !== null; }
   if (tx === null) return;
   const dist = Math.hypot(tx - u.pos.x, tz - u.pos.z); u.artyAim = { x: tx, z: tz };
-  if (u.moving || dist > d.range || dist < d.minRange || u.cd > 0) return;
+  if (u.moving || dist > d.range || dist < d.minRange || (w ? u.cdB : u.cd) > 0) return;
   if (auto && units.some(o => o.alive && o !== u && allied(o.team, u.team) && o.def.dom !== 'air' && o.state !== 'cargo' && Math.hypot(o.pos.x - tx, o.pos.z - tz) < SHOT.arty.splash + o.def.r + 0.5)) return;
-  fireArty(u, tx, tz);
+  fireArty(u, tx, tz, w);
   if (u.bomb && u.team === 'blue') marker({ x: tx, z: tz }, '#ff5a4a');
 }
 
@@ -970,6 +970,7 @@ function updateUnits(dt, time, realDt) {
     let tgt = u.attack && canHit(u, u.attack) && seenBy(u, u.attack) && hd(u, u.attack) <= effRange(u, u.attack) ? u.attack : null;
     if (!tgt && d.range > 0) { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f), sc = dd - (f.def.arty ? 4 : 0); if (dd <= effRange(u, f) && sc < bd) { bd = sc; tgt = f; } } }
     if (u.attack && stowed(u.attack)) u.attack = null;
+    if (d.shell) { u.cdB = (u.cdB ?? 0) - dt; artyStep(u, foes, d.shell); }
     if (d.arty) artyStep(u, foes); else if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo && !u.off) fire(u, tgt);
     if (d.aux && u.built >= 1 && !u.off && (u.cd2 = (u.cd2 ?? 0) - dt) <= 0) { // Zweitwaffe (Flak am Hauptquartier)
       let best = null, bd = d.aux.range + 1e-3; for (const f of foes) if (f.alive && !stowed(f) && d.aux.hits.includes(f.def.dom) && seenBy(u, f)) { const dd = hd(u, f); if (dd < bd) { bd = dd; best = f; } }
@@ -978,8 +979,8 @@ function updateUnits(dt, time, realDt) {
     if (u.tur) { const ap = d.arty ? u.artyAim : tgt && tgt.pos, want = ap ? Math.atan2(ap.x - u.pos.x, ap.z - u.pos.z) - u.heading : 0; u.tur.rotation.y += angDiff(u.tur.rotation.y, want) * Math.min(1, dt * 6); }
     if (updateAircraft(u, dt, foes, ownHq, enemyHq, demo)) continue;
     if (!d.speed) continue;
-    if (d.arty && u.bomb) {
-      if (Math.hypot(u.bomb.x - u.pos.x, u.bomb.z - u.pos.z) <= d.range * 0.95) { if (u.bomb.go) { u.path = null; u.bomb.go = false; } }
+    if ((d.arty || d.shell) && u.bomb) {
+      if (Math.hypot(u.bomb.x - u.pos.x, u.bomb.z - u.pos.z) <= (d.shell ? d.shell.range : d.range) * 0.95) { if (u.bomb.go) { u.path = null; u.bomb.go = false; } }
       else if (u.repath <= 0 && !(u.path && u.path.length)) { u.path = findPath(u, u.bomb.x, u.bomb.z); u.repath = 3; u.bomb.go = true; }
     }
     if (u.attack) {
@@ -1499,7 +1500,8 @@ function updateMines() {
     for (const u of units) if (u.alive && u.def.pion && players[u.team] && players[u.team].side !== side && Math.hypot(u.pos.x - m.x, u.pos.z - m.z) < 4) m.seen.add(players[u.team].side);
     const v = units.find(u => u.alive && u.def.dom === (m.sea ? 'sea' : 'ground') && !u.def.building && !u.def.pion && u.state !== 'cargo' && !allied(u.team, m.team) && Math.hypot(u.pos.x - m.x, u.pos.z - m.z) < (m.sea ? 0.9 : 0.55));
     if (v) { const p = new THREE.Vector3(m.x, surfAt(m.x, m.z), m.z); if (allied(m.team, 'blue') || visibleAt(p)) { boom(p.setY(p.y + 0.2), 0.9, true); sfxBoom(p, 0.9); }
-      for (const o of units) if (o.alive && o.def.dom === (m.sea ? 'sea' : 'ground') && !o.def.building && o.state !== 'cargo' && Math.hypot(o.pos.x - m.x, o.pos.z - m.z) < (m.sea ? 1.6 : 1.2)) { o.lastBy = m.team; o.hp -= PION.mineDmg * (o.def.veh || m.sea ? 1 : 0.5) * (o === v ? 1 : 0.4); o.hitAt = simTime; updateMembers(o); if (o.hp <= 0) kill(o); }
+      // Seemine versenkt das auslösende Schiff sofort, Schiffe daneben nehmen Splitterschaden
+      for (const o of units) if (o.alive && o.def.dom === (m.sea ? 'sea' : 'ground') && !o.def.building && o.state !== 'cargo' && Math.hypot(o.pos.x - m.x, o.pos.z - m.z) < (m.sea ? 1.6 : 1.2)) { o.lastBy = m.team; o.hp -= m.sea && o === v ? o.def.hp * 2 : PION.mineDmg * (o.def.veh || m.sea ? 1 : 0.5) * (o === v ? 1 : 0.4); o.hitAt = simTime; updateMembers(o); if (o.hp <= 0) kill(o); }
       if (controllers[v.team]) controllers[v.team].noteShell(m.x, m.z);
       removeMine(m); continue; }
     m.g.visible = !!players.blue && m.seen.has(players.blue.side) && (allied(m.team, 'blue') || visibleAt(m) || revealAll);
@@ -1746,7 +1748,7 @@ function renderCmd(force) {
       btns.push(`<div class="ptools">${PION_TOOLS.filter(t => !onlySea || ['clear', 'mine', 'dismantle'].includes(t[0])).map(([m, t, ic]) => `<button class="ptool" data-pion="${m}" aria-pressed="${pm === m}" aria-label="${t}" title="${t} – ${pionCost(m)}"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="${ic}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`).join('')}</div>`);
       if (pionMode && pionMode.pending) { const pd = pionMode.pending; btns.push(`<div class="uinfo">${pd.text} · ${pd.cost} ${OIL} – bestätigen oder abbrechen direkt auf der Karte</div>`); }
       else if (pm) btns.push(`<div class="uinfo"><b>${PION_TOOLS.find(t => t[0] === pm)[1]}</b> · ${PION_HINT[pm]} · ${pionCost(pm)}</div>`); }
-    if (sel.some(u => u.def.arty)) btns.push(bombPlacing ? '<button data-bomb="1" aria-pressed="true">Abbrechen<small>Ziel antippen oder hier tippen</small></button>' : '<button data-bomb="1">Bombardieren<small>Ziel auf erkundeter Karte markieren</small></button>');
+    if (sel.some(u => u.def.arty || u.def.shell)) btns.push(bombPlacing ? '<button data-bomb="1" aria-pressed="true">Abbrechen<small>Ziel antippen oder hier tippen</small></button>' : '<button data-bomb="1">Bombardieren<small>Ziel auf erkundeter Karte markieren</small></button>');
     if (one && one.type === 'transport') btns.push('<button data-unload="1">Entladen<small>an der nächsten Küste</small></button>');
     if (sel.some(u => canBoard(u)) && units.some(t => t.alive && t.team === 'blue' && t.type === 'transport')) btns.push('<button data-board="1">Einsteigen<small>nächstes Transportschiff</small></button>');
     if (sel.some(u => u.def.dom === 'air' && u.home && u.home.alive)) btns.push('<button data-rtb="1">Landen<small>reparieren im Hangar</small></button>');
@@ -2950,7 +2952,7 @@ function pionTap(cx, cy, shift) {
 function bombAt(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;
   const k = tileAt(p.x, p.z); if (k < 0 || !explored[k]) return toast('Dieses Gelände ist noch nicht erkundet', 'error');
-  const list = [...selected].filter(u => u.def.arty && u.team === 'blue'); bombPlacing = false;
+  const list = [...selected].filter(u => (u.def.arty || u.def.shell) && u.team === 'blue'); bombPlacing = false;
   for (const u of list) { u.bomb = { x: p.x, z: p.z }; syncCross(u); u.attack = null; u.board = null; u.path = null; u.repath = 0; }
   marker(p, '#ff5a4a'); uiSfx('attack'); renderCmd(true); updateCmd();
 }
