@@ -2131,9 +2131,11 @@ function createController(player, memory, roster) {
   function saveOrders(idx) {
     return { scout: idx.get(orders.scout), opId: orders.opId, ops: orders.ops.map(op => ({
       id: op.id, phase: op.phase, rally: op.rally, t0: op.t0, start: op.start, landing: op.landing,
+      plan: op.plan, pref: op.pref, taken: op.taken, born: op.born, lastProg: op.lastProg, fixed: op.fixed, siegeT: op.siegeT, idle: op.idle, sorties: op.sorties, fleet: op.fleet, fleetOf: op.fleetOf ? op.fleetOf.id : null, failed: op.failed,
+      siege: op.siege ? { stage: op.siege.stage, ref: idx.get(op.siege.ref) ?? -1 } : null,
       target: { ...op.target, ref: idx.get(op.target.ref), derrick: derricks.indexOf(op.target.derrick) },
       units: op.units.filter(u => idx.has(u)).map(u => idx.get(u)), transports: op.transports.filter(u => idx.has(u)).map(u => idx.get(u))
-    })) };
+    })), lossMap: Array.from(lossMap, v => Math.round(v * 100) / 100), shells: shells.slice(-6) };
   }
   function restoreOrders(saved, list) {
     orders.opId = saved.opId; orders.scout = list[saved.scout];
@@ -2141,11 +2143,15 @@ function createController(player, memory, roster) {
     for (const data of saved.ops) {
       const op = { ...data, target: { ...data.target, ref: list[data.target.ref], derrick: derricks[data.target.derrick] },
         tm: threatMap(), units: data.units.map(i => list[i]), transports: data.transports.map(i => list[i]) };
-      if (op.phase === 'siege' || op.phase === 'siegeMove') op.phase = 'go';
+      if (data.siege) op.siege = { stage: data.siege.stage, ref: list[data.siege.ref] }; else if (op.phase === 'siege' || op.phase === 'siegeMove') op.phase = 'go';
+      op.skip = new Set(); op.taken ??= 0; op.born ??= simTime;
       op.dom = domOf(op.units.filter(Boolean));
       for (const u of [...op.units, ...op.transports]) u.op = op;
       orders.ops.push(op);
     }
+    for (const op of orders.ops) if (op.fleetOf != null) op.fleetOf = orders.ops.find(o => o.id === op.fleetOf) || null;
+    if (saved.lossMap && saved.lossMap.length === lossMap.length) { lossMap.set(saved.lossMap); lossVer++; }
+    if (saved.shells) shells.push(...saved.shells);
   }
   return { state, tick, saveOrders, restoreOrders, applyChar, orders, noteLoss, noteShell };
 }
@@ -2932,7 +2938,7 @@ function snapshot() {
     wait: waitList.filter(w => idx.has(w.b)).map(w => ({ b: idx.get(w.b), type: w.type })),
     stats, simTime, sighted: [...sightedGroups], explored: explored.slice(),
     units: list.map(u => ({ type: u.type, team: u.team, x: u.pos.x, y: u.pos.y, z: u.pos.z, hp: u.hp, heading: u.heading, built: u.built, fuel: u.fuel, sup: u.sup, off: !!u.off, starved: !!u.starved, upTo: u.upTo || null, upT: u.upT || 0, queue: [...u.queue], prodT: u.prodT, rally: u.rally ? [u.rally.x, u.rally.y, u.rally.z] : null,
-      wave: u.wave, retreat: u.retreat, scoutWps: u.scoutWps, autoUnload: u.autoUnload, board: idx.get(u.board), group: u.group, seen: u.seen, anchor: [u.anchor.x, u.anchor.z], state: u.state, homeIdx: u.home && u.home.alive ? idx.get(u.home) ?? -1 : -1, wps: u.wps ? u.wps.map(p => [p.x, p.z]) : null, anchorIdx: u.anchorUnit && u.anchorUnit.alive ? idx.get(u.anchorUnit) ?? -1 : -1, carrierIdx: u.state === 'cargo' && u.carrier && u.carrier.alive ? idx.get(u.carrier) ?? -1 : -1, path: u.path ? u.path.map(p => [p.x, p.y]) : null })),
+      wave: u.wave, retreat: u.retreat, scoutWps: u.scoutWps, autoUnload: u.autoUnload, board: idx.get(u.board), group: u.group, seen: u.seen, anchor: [u.anchor.x, u.anchor.z], state: u.state, homeIdx: u.home && u.home.alive ? idx.get(u.home) ?? -1 : -1, wps: u.wps ? u.wps.map(p => [p.x, p.z]) : null, anchorIdx: u.anchorUnit && u.anchorUnit.alive ? idx.get(u.anchorUnit) ?? -1 : -1, carrierIdx: u.state === 'cargo' && u.carrier && u.carrier.alive ? idx.get(u.carrier) ?? -1 : -1, uid: u.uid, scouting: !!u.scouting, resupply: !!u.resupply, capt: u.capt ? derricks.indexOf(u.capt) : -1, bomb: u.bomb ? { x: u.bomb.x, z: u.bomb.z, unit: u.bomb.unit, until: u.bomb.until, ref: u.bomb.ref ? idx.get(u.bomb.ref) ?? -1 : -1 } : null, bombSince: u.bombSince, path: u.path ? u.path.map(p => [p.x, p.y]) : null })),
     derricks: derricks.map(d => ({ owner: d.owner, claim: d.claim, prog: d.prog, x: d.pos.x, z: d.pos.z, site: d.site, water: d.water })),
     memories: Object.fromEntries(Object.entries(memories).map(([side,m]) => [side, {
       seen: [...m.seen].map(([f,v]) => [idx.get(f) ?? -1, v]), exploredAt: Array.from(m.exploredAt),
@@ -2963,6 +2969,7 @@ async function continueGame() {
     if (u.def.building) u.g.scale.y = 0.15 + 0.85 * u.built; if (!allied(u.team, 'blue')) { u.g.visible = false; u.visNow = false; }
     return u;
   });
+  s.units.forEach((d, i) => { const u = list[i]; if (d.uid) { u.uid = d.uid; uidSeq = Math.max(uidSeq, d.uid); } u.scouting = !!d.scouting; u.resupply = !!d.resupply; if (d.capt >= 0 && derricks[d.capt]) u.capt = derricks[d.capt]; if (d.bomb) { u.bomb = { x: d.bomb.x, z: d.bomb.z, unit: d.bomb.unit, until: d.bomb.until, ref: d.bomb.ref >= 0 ? list[d.bomb.ref] : undefined }; u.bombSince = d.bombSince; } });
   s.units.forEach((d, i) => { if (d.board >= 0) list[i].board = list[d.board]; if (d.anchorIdx >= 0) list[i].anchorUnit = list[d.anchorIdx]; if (d.homeIdx >= 0) list[i].home = list[d.homeIdx]; if (d.state === 'cargo') { if (d.carrierIdx >= 0) { list[i].state = 'cargo'; list[i].carrier = list[d.carrierIdx]; list[i].g.visible = false; } } else if (d.state) { list[i].state = d.state === 'takeoff' ? 'fly' : d.state === 'final' || d.state === 'roll' ? 'rtb' : d.state; if (d.state === 'takeoff') list[i].pos.y = 8; } });
   waitList = (s.wait || []).filter(w => list[w.b]).map(w => ({ b: list[w.b], type: w.type })); renderWait();
   const savedMemories = s.memories || (s.intel ? {2:s.intel} : {});
