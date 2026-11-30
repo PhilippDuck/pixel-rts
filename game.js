@@ -856,7 +856,7 @@ function hitChance(u, t) {
   return Math.min(0.98, Math.max(0.15, a));
 }
 function fire(u, t) {
-  if (allied(u.team, 'blue') || u.visNow || demo) sfxShot(u); u.firedAt = performance.now();
+  if (allied(u.team, 'blue') || u.visNow || demo) sfxShot(u); u.firedAt = performance.now(); u.shotT = simTime;
   const sp = SHOT[u.type] || SHOT.tank, from = u.pos.clone().setY(u.pos.y + 0.35), dist = hd(u, t), vis = allied(u.team, 'blue') || visibleAt(from);
   const hit = demo || rnd() < hitChance(u, t); // Schaden ausgleichen: im Schnitt so viel wie vorher
   const dmg = hit ? u.def.dmg / Math.max(0.45, (ACC[u.type] ?? 0.8) - 0.12) * (MULT[u.type]?.[t.type] ?? 1) * DMG_SCALE * [0.9, 1, 1.1][heightEdge(u, t) + 1] : 0;
@@ -1892,7 +1892,9 @@ function updateMission(dt, time) {
   for (const d of derricks) {
     const nearby = units.filter(u => u.alive && !u.def.building && !stowed(u) && (d.water ? u.def.dom === 'sea' : u.def.dom !== 'air' && !['carrier','transport'].includes(u.type)) && hd(u, d) < (d.water ? 4.5 : u.def.dom === 'sea' ? 3.6 : 2.6));
     const present = nearby[0]?.team, before = d.owner;
-    if (present && nearby.every(u => allied(present, u.team))) {
+    const fighting = nearby.some(u => simTime - (u.shotT ?? -99) < 4 || simTime - (u.hitAt ?? -99) < 4); // im Gefecht wird nicht erobert
+    d.fight = fighting;
+    if (present && !fighting && nearby.every(u => allied(present, u.team))) {
       if (d.claim && !allied(d.claim, present)) {
         d.prog = Math.max(0, d.prog - dt * 0.15);
         if (!d.prog) d.owner = d.claim = null;
@@ -2099,6 +2101,7 @@ function drawOverlay() {
     const [x, y] = toScreen(tmp.copy(d.pos).setY(d.pos.y + 2.1)); const bw = 12 * Math.max(k, 2), bh = Math.max(k, 2) * 1.5, x0 = Math.round(x - bw / 2), y0 = Math.round(y);
     ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - 2, y0 - 2, bw + 4, bh + 4); ctx.fillStyle = '#3a4252'; ctx.fillRect(x0, y0, bw, bh);
     ctx.fillStyle = d.claim ? TEAM[d.claim].main : '#9aa1a8'; ctx.fillRect(x0, y0, Math.round(d.prog * bw), bh);
+    if (d.fight) { ctx.font = '600 12px "Pixelify Sans", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#0d1626'; ctx.strokeText('umkämpft', x, y0 - 8); ctx.fillStyle = '#ff8a7a'; ctx.fillText('umkämpft', x, y0 - 8); ctx.textAlign = 'start'; }
 
   }
   // Gruppen gleicher, nah beieinander stehender Einheiten zusammenfassen (nur in der Symbolansicht)
