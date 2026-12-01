@@ -39,6 +39,6 @@ async def main():
     fail = 0
     for (n, r, errs), (_, _, exp) in zip(res, sc):
         bad = check(r, exp, errs); fail += bool(bad)
-        print(('FEHLER ' if bad else 'ok     ') + n, {k: v for k, v in r.items() if k != 'log'}, bad or '')
+        print(('FEHLER ' if bad else 'ok     ') + n, {k: v for k, v in r.items() if k != 'log'}, bad or ''); [print('   ', l) for l in (r.get('log') or []) if 'ROT ' in str(l)] if os.environ.get('SHOWLOG') else None
     sys.exit(1 if fail else 0)
 asyncio.run(main())
