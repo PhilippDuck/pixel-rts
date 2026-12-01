@@ -478,7 +478,11 @@ export function createController(player, memory, roster) {
         if (startTakeoff(p)) { if (p.op) p.anchor.set(p.op.target.x, 0, p.op.target.z); else p.anchor.set(hq.pos.x, 0, hq.pos.z); } }
     // Produktion nach Bedarf
     if (P.spam) for (const o of outs) if (o.built >= 1 && !o.queue.length && state.oil >= 90 + (fac ? 0 : 60) + (wantYard ? 250 : 0) + boatRes) queueUnit(o, 'soldier');
-    if (!hq.queue.length && !needBoat && !(navSave && myInf >= 2) && !(landLock && myInf >= 4) && ((incomeNeed && (yard || GL()) && myInf < 4 && state.oil >= 90) || (myInf < 2 + AI.defense + (incomeNeed ? 2 : 0) && state.oil >= 90 + reserve) || (P.spam && state.oil >= 90 + sReserve + (wantYard ? 250 : 0)) || (def.soldier > 0.05 && state.oil >= 90 + reserve) || state.oil > 450 + reserve)) queueUnit(hq, 'soldier');
+    // Infanterie ist kein Ölauffangbecken: Nicht-Spam-Charaktere halten höchstens so viele untätige Trupps, wie sie sinnvoll einsetzen können (Landkarte: Wellen; Insel: nur was Transporter tragen) – das Öl geht dann an den dringlichsten Bedarf
+    const idleInf = mine.filter(u => u.alive && u.type === 'soldier' && !u.op && !u.capt && !u.scouting && u.state !== 'cargo').length, boats = mine.filter(u => u.type === 'transport' && u.alive).length;
+    const infCap = P.spam ? 99 : GL() ? 3 + Math.round(AI.defense * 2) : 5 + boats * 3, infOk = idleInf < infCap;
+    state.need = !infOk ? `Infanterie-Grenze ${idleInf}/${infCap}: Öl für anderes` : needBoat ? 'Transporter (Infanterie wartet)' : wantYard ? 'Werft' : (!fac && GL()) ? 'Panzerfabrik' : (!air && !P.noReserve && simTime < 160) ? 'Flugplatz' : null;
+    if (!hq.queue.length && !needBoat && !(navSave && myInf >= 2) && !(landLock && myInf >= 4) && ((incomeNeed && (yard || GL()) && myInf < 4 && state.oil >= 90) || (myInf < 2 + AI.defense + (incomeNeed ? 2 : 0) && state.oil >= 90 + reserve) || (P.spam && state.oil >= 90 + sReserve + (wantYard ? 250 : 0)) || (infOk && ((def.soldier > 0.05 && state.oil >= 90 + reserve) || state.oil > 450 + reserve)))) queueUnit(hq, 'soldier');
     if (fac && fac.built >= 1 && !fac.queue.length && !navSave && !landLock) { const myArty = mine.filter(u => u.type === 'arty' && u.alive).length, nTank = mine.filter(u => u.type === 'tank' && u.alive).length, fortK = (enemyProfile().bunker || 0) + (enemyProfile().cannon || 0) * 1.5 + (enemyProfile().flak || 0);
       if (AI.arty > 0 && myArty < AI.arty && simTime > 150 && nTank >= 3 + myArty * 3 && (fortK >= 2 || fails() >= 1 || state.char === 'armor' || state.char === 'defense') && rnd() < 0.5 && canKeep(id, 'arty') && state.oil >= TYPES.arty.cost + sReserve) queueUnit(fac, 'arty'); }
     if (fac && fac.built >= 1 && !fac.queue.length) { const myAa = mine.filter(u => u.type === 'aa' && u.alive).length, t = def.aa > def.tank && myAa < Math.max(2, Math.ceil(known.plane * 1.2) + 1) ? 'aa' : 'tank'; if (state.oil >= TYPES[t].cost + sReserve + ((wantYard || (rigSeaOpen && !yard && coast)) ? 250 : 0) + planeFirst + (!air && simTime > 50 && simTime < 160 && !P.noReserve ? 220 : 0)) queueUnit(fac, t); }
@@ -816,7 +820,7 @@ export function createController(player, memory, roster) {
   // Zusammenfassung für das Dev-Overlay
   function debug() {
     const t = state.tele || {}, pc = (a, b) => b ? Math.round(100 * (a || 0) / b) : 0;
-    return { id, char: (AI_CHARS[state.char] || AI_CHARS.balanced).name, level: player.level, oil: Math.round(state.oil), lastPlan: state.lastPlan, buys: state.buyLog || [], inc: state.incList || [],
+    return { id, char: (AI_CHARS[state.char] || AI_CHARS.balanced).name, level: player.level, oil: Math.round(state.oil), lastPlan: state.lastPlan, need: state.need, buys: state.buyLog || [], inc: state.incList || [],
       ops: orders.ops.map(o => { const al = o.units.filter(u => u.alive), c = al.reduce((a, u) => (a.x += u.pos.x / al.length, a.z += u.pos.z / al.length, a), { x: 0, z: 0 }); return { plan: o.plan, phase: o.phase, n: al.length, x: c.x, z: c.z, tx: o.target.x, tz: o.target.z, ttype: o.target.type, pow: +forcePower(al).toFixed(1), thr: +(o.target.threat || 0).toFixed(1) }; }),
       tele: { idleOil: pc(t.idleOil, t.time), idleArmy: pc(t.idleArmyT, t.armyT), rigs: pc(t.rigT, t.time), defN: t.defN || 0, defReact: t.defN ? +(t.defReact / t.defN).toFixed(1) : null } };
   }

@@ -2182,6 +2182,7 @@ function drawAiDebug() {
     for (const [x, z, n, type] of d.inc) { const [sx, sy] = scr(x, z); ctx.strokeStyle = '#ff5a4a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, 18, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 3; ctx.strokeStyle = '#0d1626'; ctx.strokeText(`! ${n}`, sx - 8, sy - 30); ctx.fillStyle = '#ff8a7a'; ctx.fillText(`! ${n}`, sx - 8, sy - 30); }
     const t = d.tele;
     lines.push([col, `${colorNames[id]} · ${d.char} · ${AI_LEVELS[d.level]?.name || ''} · Öl ${d.oil} · Plan ${PLAN_DE[d.lastPlan] || '–'}`]);
+    if (d.need) lines.push([col, `Bedarf: ${d.need}`]);
     lines.push([col, `Ops ${d.ops.map(o => (PLAN_DE[o.plan] || o.plan) + ':' + o.phase).join(', ') || '–'} · Bedrohungen ${d.inc.length}`]);
     lines.push([col, `Käufe ${d.buys.slice(-5).map(([tm, ty]) => (TYPES[ty]?.name || ty) + ' ' + tm + 's').join(', ') || '–'}`]);
     lines.push([col, `Öl brach ${t.idleOil}% · Armee untätig ${t.idleArmy}% · Türme Ø ${t.rigs}% · Abwehr ${t.defN}×${t.defReact != null ? ' Ø ' + t.defReact + 's' : ''}`]);
