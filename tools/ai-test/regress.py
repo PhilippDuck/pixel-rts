@@ -14,6 +14,7 @@ SCENARIOS = [
     ('pangaea-normal', dict(size=96, type='pangaea', seed=5, level='normal', T=900), dict(max_t=650)),
     ('islands-normal', dict(size=96, type='islands', seed=4, level='normal', T=900), dict(max_t=None)),
     ('islands-hard',   dict(size=96, type='islands', seed=7, level='hard', T=900), dict(max_t=None)),
+    ('raid-normal',    dict(size=72, type='continents', seed=5, level='normal', T=900, raid=True), dict(max_t=650)),
 ]
 async def run(name, cfg, port, bot):
     srv = subprocess.Popen(['python3', '-m', 'http.server', str(port)], cwd=OUT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)

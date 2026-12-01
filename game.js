@@ -2160,6 +2160,35 @@ function groundHit(cx, cy) {
 }
 
 // ---------- Overlay: Symbole und Lebensbalken ----------
+// Dev-Modus: Absichten der KI sichtbar machen – Operationen (Linie zum Ziel), erkannte Bedrohungen, Käufe und Messwerte
+const dbgV = new THREE.Vector3(), PLAN_DE = { land: 'Angriff', amphib: 'Landung', air: 'Luftschlag', naval: 'Flotte', siege: 'Belagerung', allin: 'Großer Schlag', rush: 'Sturm', fleet: 'Träger', strike: 'Gegenschlag', expand: 'Ausbreiten', defend: 'Abwehr' };
+function drawAiDebug() {
+  if (!devView || mode !== 'game' || demo) return;
+  const ids = devView >= 2 ? [devTeams()[devView - 2]] : devTeams(); if (!ids[0]) return;
+  const scr = (x, z) => toScreen(dbgV.set(x, surfAt(x, z) + 0.5, z));
+  ctx.save(); ctx.font = '600 10px ui-monospace, Menlo, monospace'; ctx.textBaseline = 'top';
+  const lines = [];
+  for (const id of ids) {
+    const c = controllers[id]; if (!c || !c.debug) continue; const d = c.debug(), col = TEAM[id].main;
+    for (const o of d.ops) {
+      if (!o.n) continue; const [ax, ay] = scr(o.x, o.z), [bx, by] = scr(o.tx, o.tz);
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash(o.plan === 'defend' ? [2, 3] : [6, 4]); ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeRect(bx - 4, by - 4, 8, 8);
+      const label = `${PLAN_DE[o.plan] || o.plan}·${o.phase} ${o.n}E K${o.pow}${o.thr ? ' B' + o.thr : ''}`;
+      ctx.lineWidth = 3; ctx.strokeStyle = '#0d1626'; ctx.strokeText(label, ax + 6, ay - 14); ctx.fillStyle = col; ctx.fillText(label, ax + 6, ay - 14);
+    }
+    for (const [x, z, n, type] of d.inc) { const [sx, sy] = scr(x, z); ctx.strokeStyle = '#ff5a4a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, 18, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 3; ctx.strokeStyle = '#0d1626'; ctx.strokeText(`! ${n}`, sx - 8, sy - 30); ctx.fillStyle = '#ff8a7a'; ctx.fillText(`! ${n}`, sx - 8, sy - 30); }
+    const t = d.tele;
+    lines.push([col, `${colorNames[id]} · ${d.char} · ${AI_LEVELS[d.level]?.name || ''} · Öl ${d.oil} · Plan ${PLAN_DE[d.lastPlan] || '–'}`]);
+    lines.push([col, `Ops ${d.ops.map(o => (PLAN_DE[o.plan] || o.plan) + ':' + o.phase).join(', ') || '–'} · Bedrohungen ${d.inc.length}`]);
+    lines.push([col, `Käufe ${d.buys.slice(-5).map(([tm, ty]) => (TYPES[ty]?.name || ty) + ' ' + tm + 's').join(', ') || '–'}`]);
+    lines.push([col, `Öl brach ${t.idleOil}% · Armee untätig ${t.idleArmy}% · Türme Ø ${t.rigs}% · Abwehr ${t.defN}×${t.defReact != null ? ' Ø ' + t.defReact + 's' : ''}`]);
+  }
+  const x0 = 8, y0 = 64, lh = 13, w = Math.min(innerWidth - 16, Math.max(...lines.map(([, l]) => ctx.measureText(l).width)) + 12);
+  ctx.fillStyle = 'rgba(13,22,38,.78)'; ctx.fillRect(x0, y0, w, lines.length * lh + 8);
+  lines.forEach(([col, l], i) => { ctx.fillStyle = i % 4 === 0 ? col : '#dfe6f0'; ctx.fillText(l, x0 + 6, y0 + 4 + i * lh, w - 12); });
+  ctx.restore();
+}
 function drawOverlay() {
   const dpr = renderer.getPixelRatio(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, innerWidth, innerHeight);
   if (menuOpen) {
@@ -3139,7 +3168,7 @@ renderer.setAnimationLoop(() => {
   cam.layers.disable(1); renderer.setRenderTarget(rtNormal); renderer.render(scene, cam); cam.layers.enable(1);
   scene.overrideMaterial = null; scene.background = SKY;
   renderer.setRenderTarget(null); renderer.render(postScene, postCam);
-  drawOverlay();
+  drawOverlay(); drawAiDebug();
 });
 $('msg').remove();
 try { if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !location.hostname.endsWith('claude.ai') && !location.hostname.endsWith('claudeusercontent.com')) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (_) {}

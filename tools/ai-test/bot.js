@@ -30,6 +30,9 @@
      // Verteidigung: Armee bleibt, wenn Feind nah
      const army=[...tanks,...aas,...arts].filter(u=>u.alive);
      if(near.length>=1 && !atk){ for(const u of army){ const tg=near[0]; if(!u.attack&&!(u.path&&u.path.length)){ u.path=findPath(u,Math.round(tg.pos.x),Math.round(tg.pos.z)); } } }
+     // Überfall-Modus (CFG.raid): alle 45 s drei Panzer zum nächsten roten Land-Bohrturm – prüft, ob die KI ihre Türme verteidigt
+     if(CFG.raid && !atk && t>150 && t>=(build.raidT||0)){ build.raidT=t+45; const rd=derricks.filter(d=>!d.water&&d.owner==='red').sort((a,b)=>Math.hypot(a.pos.x-bh.pos.x,a.pos.z-bh.pos.z)-Math.hypot(b.pos.x-bh.pos.x,b.pos.z-bh.pos.z))[0]; const sq=tanks.filter(u=>u.alive&&!u.raid&&!(u.path&&u.path.length)).slice(0,3); if(rd&&sq.length>=2){ for(const u of sq){ u.raid=true; const g=findTile(rd.pos.x,rd.pos.z,ok,3,false); if(g) u.path=findPath(u,g[0],g[1]); } L(t,'ÜBERFALL auf Bohrturm @'+Math.round(rd.pos.x)+','+Math.round(rd.pos.z)); } }
+     for(const u of tanks) if(u.raid&&!(u.path&&u.path.length)&&!u.attack&&!derricks.some(d=>d.owner==='red'&&Math.hypot(d.pos.x-u.pos.x,d.pos.z-u.pos.z)<4)) u.raid=false;
      // Angriff: ab 10 Panzern
      if(!atk && tanks.length>=CFG.rush){ atk=true; L(t,'ANGRIFF mit '+tanks.length+' Panzern, rote Einheiten='+en.length); }
      if(atk){ for(const u of army){ if(u.attack) continue; if(!(u.path&&u.path.length)){ const tgt=en.filter(e=>e.def.building||true).sort((a,b)=>Math.hypot(a.pos.x-u.pos.x,a.pos.z-u.pos.z)-Math.hypot(b.pos.x-u.pos.x,b.pos.z-u.pos.z))[0]; const g=tgt?findTile(tgt.pos.x,tgt.pos.z,ok,4,false):null; if(g) u.path=findPath(u,g[0],g[1]); } }
@@ -44,5 +47,6 @@
  { const bw=red.state.blockW; const pi=units.filter(u=>u.team==='red'&&u.alive&&u.type==='pioneer'); let w=[]; for(let k=0;k<N*N;k++) if(WRECK[k]) w.push(((k%N)-HALF)+','+(((k/N)|0)-HALF)); L(t,'BW '+(bw?('t='+Math.round(bw.t)+' n='+bw.list.length+' '+bw.list.map(x=>Math.round(x.pos.x)+','+Math.round(x.pos.z)+((x.done?'d':'o'))).join(' ')):'none')+' | pion '+pi.map(p=>Math.round(p.pos.x)+','+Math.round(p.pos.z)+' jobs='+(p.jobs?p.jobs.length:0)+' path='+(p.path?p.path.length:0)+' work='+!!p.work).join(' ; ')+' | WRECK '+w.join(' ')); }
  L(t,'blockN='+(red.state.blockN||0)+' '+dump.join('\n'));
 
- return JSON.stringify({over:eco.over, win:stats.win, t:Math.round(t), hpB:Math.round(bh.hp), hpR:Math.round(rh.hp), log});
+ const tele=red.debug?red.debug().tele:null; const rigB=derricks.filter(d=>d.owner==='blue').length, rigR=derricks.filter(d=>d.owner==='red').length;
+ return JSON.stringify({over:eco.over, win:stats.win, t:Math.round(t), hpB:Math.round(bh.hp), hpR:Math.round(rh.hp), rigs:rigR+':'+rigB, tele, log});
 }

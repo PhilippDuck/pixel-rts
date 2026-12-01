@@ -16,7 +16,7 @@ import {
   THREE, mapOpts, sites, TH, WALL, tc, N, landVer, simTime, allied, tileAt, inMap,
   walkable, HALF, IC, units, ti, canPlace, canKeep, placeBuilding, derricks, rnd, findPath, mines,
   tileOk, findTile, startTakeoff, WRECK, wrecks, clearable, cargoOf, goalTiles, returnToBase, unload, hd, groundConnected,
-  nearSea, queueUnit, startUpgrade, teamCount, buoys, WD, BRIDGE
+  nearSea, queueUnit as queueUnitRaw, startUpgrade, teamCount, buoys, WD, BRIDGE
 } from './game.js';
 
 export function createController(player, memory, roster) {
@@ -24,6 +24,9 @@ export function createController(player, memory, roster) {
   const pick = seeded(mapOpts.seed * 17 + [...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)); // Charakter aus dem Seed: gleiche Karte = gleiche Gegner
   const c0 = keys[Math.floor(pick() * keys.length)];
   const state = { oil: 300, wave: 0, buildT: 3, warned: false, char: c0, char0: c0, charSince: 0, lost: 0, kills: 0, reviewT: 60 };
+  // Kauf-Protokoll für das Dev-Overlay: was wurde wann gekauft (die letzten 8)
+  const logBuy = type => { const l = (state.buyLog ||= []); l.push([Math.round(simTime), type]); if (l.length > 8) l.shift(); };
+  const queueUnit = (b, type) => { const n = b.queue.length; const r = queueUnitRaw(b, type); if (b.queue.length > n) logBuy(type); return r; };
   // Wirksames Profil = Schwierigkeitsstufe, verändert durch den aktuellen Charakter
   let AI = AI_LEVELS[player.level];
   function applyChar() {
@@ -57,7 +60,7 @@ export function createController(player, memory, roster) {
     if (cx === undefined) { cx = hq.pos.x; cz = hq.pos.z; }
     for (let r = ['outpost', 'bunker', 'cannon', 'flak'].includes(type) ? 0 : 4; r <= maxR; r++) for (let a = 0; a < 16; a++) {
       const ang = a / 16 * Math.PI * 2, x = tc(ti(cx + Math.cos(ang) * r)), z = tc(ti(cz + Math.sin(ang) * r));
-      if (!canPlace(id, type, x, z)) { if (!canKeep(id, type) && type !== 'factory' && type !== 'yard') return false; state.oil -= TYPES[type].cost; placeBuilding(id, type, x, z); return true; }
+      if (!canPlace(id, type, x, z)) { if (!canKeep(id, type) && type !== 'factory' && type !== 'yard') return false; state.oil -= TYPES[type].cost; placeBuilding(id, type, x, z); logBuy(type); return true; }
     }
     return false;
   }
@@ -74,7 +77,7 @@ export function createController(player, memory, roster) {
   const pathLoss = path => { const lt = lossCost(); let mx = 0; if (lt && path) for (const p of path) { const k = tileAt(p.x, p.y); if (k >= 0) mx = Math.max(mx, lt[k]); } return mx * 3; };
   const domOf = list => list.length && list.every(u => u.def.dom === 'air') ? 'air' : list.length && list.every(u => u.def.dom === 'sea') ? 'sea' : 'ground';
   const fails = () => (state.failT ||= []).filter(t => simTime - t < 300).length; // gescheiterte Landangriffe der letzten 5 Minuten
-  const noteFail = op => { if (op.failed || op.dom !== 'ground' || op.phase === 'gather') return; op.failed = true; (state.failT ||= []).push(simTime); };
+  const noteFail = op => { if (op.failed || op.dom !== 'ground' || op.phase === 'gather' || op.plan === 'defend' || op.recalled) return; op.failed = true; (state.failT ||= []).push(simTime); };
   const POWER = t => { const d = TYPES[t]; return d.range > 0 ? d.dmg / d.cd * Math.sqrt(d.hp / 100) * (d.arty ? 0.3 : 1) : 0; };
   function threatMap(dom = 'ground') {
     const m = new Float32Array(N * N);
@@ -137,8 +140,13 @@ export function createController(player, memory, roster) {
     const probe = force.find(u => u.def.dom === 'ground' && u.def.veh) || { type: 'soldier', def: TYPES.soldier }, rp = findTile(front.pos.x + dx / d * 4, front.pos.z + dz / d * 4, k => tileOk(probe, k), 8);
     state.lastLaunchT = simTime;
     const op = { id: ++orders.opId, dom, plan: opts.plan || 'land', pref: opts.pref, siege: opts.siege, fleet: opts.fleet, taken: 0, born: simTime, units: force, target, phase: 'gather', rally: { x: rp[0], z: rp[1] }, t0: simTime - (force.length <= 4 || opts.fast ? 35 : 0), fixed: !!opts.target && !opts.siege && !opts.fleet, start: forcePower(force), tm, transports: [] };
-    for (const u of force) { if (u.state === 'parked') startTakeoff(u); u.wave = true; u.group = id + op.id; u.op = op; u.attack = null; u.retreat = false; u.board = null;
-      if (u.def.dom === 'air') { u.anchor.set(op.rally.x, 0, op.rally.z); u.anchorUnit = null; u.wps = []; } else if (u.def.dom === 'ground') u.path = findPath(u, op.rally.x, op.rally.z); }
+    if (opts.direct) { op.phase = 'go'; op.lastProg = simTime; } // Abwehr: ohne Sammeln direkt hin
+    const gt = opts.direct ? goalTiles(force.filter(u => u.def.dom === 'ground'), target.x, target.z) : null;
+    for (const u of force) { if (u.state === 'parked') startTakeoff(u); u.wave = true; u.group = id + op.id; u.op = op; u.attack = null; u.retreat = false; u.board = null; u.resupply = false;
+      const ax = opts.direct ? target.x : op.rally.x, az = opts.direct ? target.z : op.rally.z;
+      if (u.def.dom === 'air') { u.anchor.set(ax, 0, az); u.anchorUnit = null; u.wps = []; }
+      else if (u.def.dom === 'ground') { const g = gt && gt.get(u); u.path = g ? findPath(u, g[0], g[1]) : findPath(u, ax, az); }
+      else if (opts.direct) { const g = goalTiles([u], ax, az).get(u); if (g) u.path = findPath(u, g[0], g[1]); } }
     orders.ops.push(op); state.wave++; return true;
   }
   // Sperren Fahrzeugwracks den Landweg (z. B. an einer Landenge nach einem Gefecht)? Dann merkt sich die KI die Wracks auf dem Weg ohne Wracks;
@@ -189,7 +197,7 @@ export function createController(player, memory, roster) {
       op.units = op.units.filter(u => u.alive); const ground = op.units.filter(u => u.def.dom === 'ground'), air = op.units.filter(u => u.def.dom === 'air');
       if (!op.units.length) { noteFail(op); op.done = true; continue; }
       // Rückzug, wenn die Welle zu stark geschwächt ist
-      const cutOff = op.dom === 'ground' && op.phase === 'go' && !op.transports.length && simTime - (op.lcT ?? -99) > 10 && ((op.lcT = simTime), (() => { const l = op.units.find(u => u.alive && u.def.dom === 'ground' && u.state !== 'cargo'); return !!l && !GL(); })()); // Kanal oder zerstörte Brücke kappt den Landweg (nach Wissen der KI)
+      const cutOff = op.dom === 'ground' && op.phase === 'go' && op.plan !== 'defend' && !op.transports.length && simTime - (op.lcT ?? -99) > 10 && ((op.lcT = simTime), (() => { const l = op.units.find(u => u.alive && u.def.dom === 'ground' && u.state !== 'cargo'); return !!l && !GL(); })()); // Kanal oder zerstörte Brücke kappt den Landweg (nach Wissen der KI)
       const stale = cutOff || op.phase === 'go' && op.dom !== 'air' && simTime - (op.lastProg ?? op.born) > 260; // kein Fortschritt: abbrechen und daraus lernen
       if (op.phase !== 'gather' && op.phase !== 'retreat' && (stale || (AI.retreat > 0 && forcePower(op.units) < op.start * AI.retreat))) {
         noteFail(op); op.phase = 'retreat'; op.t0 = simTime; for (const u of op.units) if (u.bomb) u.bomb = null;
@@ -248,6 +256,7 @@ export function createController(player, memory, roster) {
           op.transports = []; op.phase = 'go';
           for (const u of op.units) if (u.def.dom === 'ground' && u.state !== 'cargo') u.path = tactPath(u, op.target.x, op.target.z, undefined, undefined, op.tm);
         }
+      } else if (op.phase === 'go' && op.plan === 'defend') { defendGo(op, ground);
       } else if (op.phase === 'go') {
         if ((op.plan === 'strike' || op.plan === 'expand') && (simTime - op.born > (op.plan === 'expand' ? 300 : 120) || targetDone(op.target) || (!op.target.ref && op.units.some(u => Math.hypot(u.pos.x - op.target.x, u.pos.z - op.target.z) < 5)))) { if (targetDone(op.target)) op.taken++; op.done = true; }
         else if (targetDone(op.target)) { op.taken = (op.taken || 0) + 1; op.lastProg = simTime; nextTarget(op); } else if (op.target.type === 'guess' && op.units.some(u => Math.hypot(u.pos.x - op.target.x, u.pos.z - op.target.z) < 4)) nextTarget(op);
@@ -356,7 +365,7 @@ export function createController(player, memory, roster) {
     if (wantYard && (fac || air || !GL()) && state.oil >= 250 + sReserve && !aiPlace('yard', coast.pos.x, coast.pos.z, ZONE) && simTime > (state.yardScanT || 0)) { // Rastersuche über alle Stützpunkte: die 16 Richtungen der Ringsuche finden an engen Küsten oft keinen Platz
       state.yardScanT = simTime + 20; let site = null, sd = 1e9;
       for (const b of [hq, ...mine.filter(u => u.type === 'outpost' && u.alive && u.built >= 1)]) for (let dj = -ZONE; dj <= ZONE; dj++) for (let di = -ZONE; di <= ZONE; di++) { const d = Math.hypot(di, dj); if (d > ZONE || d >= sd) continue; const x = tc(ti(b.pos.x) + di), z = tc(ti(b.pos.z) + dj); if (!nearSea(x, z) || canPlace(id, 'yard', x, z)) continue; sd = d; site = [x, z]; }
-      state.noYardSite = !site; if (site) { state.oil -= TYPES.yard.cost; placeBuilding(id, 'yard', site[0], site[1]); } }
+      state.noYardSite = !site; if (site) { state.oil -= TYPES.yard.cost; placeBuilding(id, 'yard', site[0], site[1]); logBuy('yard'); } }
     const reserve = (expNeed || rigSeaOpen) && !yard && coast ? 260 : P.airFirst && !air ? 220 : !fac && GL() ? 200 : !air && !P.noReserve && simTime < 160 ? 220 : wantYard ? 250 : 0; // Sparen für den Flugplatz nur begrenzt: sonst liegt das Öl minutenlang brach
     const myInf = mine.filter(u => u.type === 'soldier').length, needBoat = !GL() && yard && yard.built >= 1 && !mine.some(u => u.type === 'transport' && u.alive) && myInf >= 2, boatRes = needBoat ? 150 : 0;
     const outs = mine.filter(u => u.type === 'outpost'), knownHq = [...memory.seen.entries()].find(([, m]) => m.type === 'hq')?.[1];
@@ -491,7 +500,8 @@ export function createController(player, memory, roster) {
   function enemyProfile() { const k = {}; for (const [, m] of memory.seen) if (!allied(m.team, id)) k[m.type] = (k[m.type] || 0) + 1; return k; }
   function finishOp(op) {
     if (op.fleetOf) op.fleetOf.taken = (op.fleetOf.taken || 0) + (op.taken || 0);
-    if (!op.plan) return; const alive = op.units.filter(u => u.alive), ret = op.start ? Math.min(1, forcePower(alive) / op.start) : 0;
+    if (!op.plan || op.recalled) return; // zurückgerufen (Heimatabwehr): kein Urteil über den Plan
+    const alive = op.units.filter(u => u.alive), ret = op.start ? Math.min(1, forcePower(alive) / op.start) : 0;
     const score = Math.min(1.5, (op.taken || 0) * 0.45 + ret * 0.5 - 0.25 - (alive.length ? 0 : 0.1)), st = planStat(op.plan);
     st.avg = st.avg * 0.65 + score * 0.35; st.n++; st.t = simTime; const log = (state.planLog ||= []); log.push([Math.round(simTime), op.plan, +score.toFixed(2)]); if (log.length > 30) log.shift();
   }
@@ -691,16 +701,112 @@ export function createController(player, memory, roster) {
     op.units = op.units.filter(u => u.op === op); op.siege = null; op.phase = 'go'; op.t0 = simTime; op.lastProg = simTime;
     if (op.units.length) nextTarget(op);
   }
+  // ---- Verteidigung: Angriffe auf eigene Gebäude und Bohrtürme erkennen und mit passenden Truppen beantworten ----
+  // Grundlage ist nur, was die KI sieht (memory.visible) bzw. dass eigene Gebäude getroffen werden. Abwehr hat Vorrang vor Angriffen.
+  const DEF_VALUE = { hq: 100, factory: 70, airfield: 60, yard: 55, outpost: 50, derrick: 45, bunker: 25, cannon: 25, flak: 25 };
+  const canHitT = (t, dom) => !!TYPES[t].range && TYPES[t].hits.includes(dom);
+  // Kampfwert einer eigenen Einheit gegen eine bestimmte Gegnergruppe (Schere-Stein-Papier über MULT)
+  function effVs(u, foes) {
+    if (!foes.length) return 0; let m = 0;
+    for (const f of foes) m += canHitT(u.type, f.def.dom) ? (MULT[u.type]?.[f.type] ?? 1) : 0;
+    return POWER(u.type) * Math.max(0.1, u.hp / u.def.hp) * m / foes.length;
+  }
+  // Kampfwert der Gegnergruppe gegen das, was hier steht/kommt (grob: gegen Panzer bzw. gegen Jets)
+  const foePower = foes => foes.reduce((s, f) => s + POWER(f.type) * Math.max(0.1, f.hp / f.def.hp), 0);
+  function incidents() {
+    const assets = [];
+    for (const u of units) if (u.team === id && u.alive && u.def.building && DEF_VALUE[u.type]) assets.push({ x: u.pos.x, z: u.pos.z, r: 11, value: DEF_VALUE[u.type], type: u.type, key: 'b' + Math.round(u.pos.x) + ',' + Math.round(u.pos.z) });
+    for (const d of derricks) { const own = allied(id, d.owner) || allied(id, d.claim), lost = (state.rigLost?.[derricks.indexOf(d)] ?? -999) > simTime - 150;
+      if (!d.water && (own || lost)) assets.push({ x: d.pos.x, z: d.pos.z, r: 8, value: DEF_VALUE.derrick + (lost ? 10 : 0), type: 'derrick', derrick: d, key: 'd' + derricks.indexOf(d) }); }
+    const foes = [...memory.visible].filter(f => f.alive && !allied(f.team, id) && !f.def.building && f.def.speed && f.state !== 'cargo' && (f.def.range > 0 || f.def.dom === 'ground'));
+    const list = [];
+    for (const a of assets) { const near = foes.filter(f => Math.hypot(f.pos.x - a.x, f.pos.z - a.z) < a.r); if (near.length) list.push({ ...a, foes: near }); }
+    // nahe beieinanderliegende Vorfälle zusammenfassen (wertvollstes Objekt bleibt der Anker)
+    list.sort((p, q) => q.value - p.value); const out = [];
+    for (const I of list) { const o = out.find(J => Math.hypot(J.x - I.x, J.z - I.z) < 12); if (o) { for (const f of I.foes) if (!o.foes.includes(f)) o.foes.push(f); } else out.push(I); }
+    return out;
+  }
+  // Wer kann helfen? Freie Kampfeinheiten, die den Ort erreichen (Boden: gleiches Landstück)
+  function defenders(I) {
+    const k = tileAt(I.x, I.z), airFoe = I.foes.some(f => f.def.dom === 'air');
+    return units.filter(u => u.team === id && u.alive && u.def.speed && u.def.range > 0 && !u.def.arty && !u.def.pion && !u.op && !u.scouting && !u.resupply && u.state !== 'cargo' && !u.board
+      && !(u.capt && u.type === 'soldier') && !['carrier', 'transport'].includes(u.type)
+      && (u.def.dom === 'air' ? (u.state === 'parked' || u.state === 'fly') && (u.fuel ?? 99) > u.def.fuel * 0.5 && u.hp > u.def.hp * 0.5
+        : u.def.dom === 'ground' ? groundConnected(tileAt(u.pos.x, u.pos.z), k) && Math.hypot(u.pos.x - I.x, u.pos.z - I.z) < 55
+        : I.derrick ? false : Math.hypot(u.pos.x - I.x, u.pos.z - I.z) < 30) // Schiffe nur für nahe Küstenziele
+      && (airFoe || u.def.dom !== 'air' || I.foes.some(f => canHitT(u.type, f.def.dom))));
+  }
+  function defenseTick(hq) {
+    const inc = incidents(), seen = (state.incSeen ||= {}); state.incN = inc.length; state.incList = inc.map(I => [Math.round(I.x), Math.round(I.z), I.foes.length, I.type]);
+    for (const k of Object.keys(seen)) if (!inc.some(I => I.key === k) && simTime - seen[k] > 30) delete seen[k];
+    // Bohrturm-Verluste merken: was eben noch uns gehörte und jetzt dem Gegner, wird zurückgeholt
+    const rl = (state.rigLost ||= {}), own = (state.rigOwn ||= {});
+    derricks.forEach((d, i) => { const o = memory.towers.get(d); if (o && allied(id, o)) own[i] = 1; else if (own[i] && o && !allied(id, o)) { rl[i] = simTime; own[i] = 0; } else if (!o) own[i] = 0; });
+    for (const I of inc) {
+      seen[I.key] ??= simTime;
+      const need = foePower(I.foes) * (1.15 + 0.35 * AI.tactics);
+      // Was steht schon da? Eigene Stellungen in Reichweite und eine laufende Abwehr am selben Ort
+      const local = units.filter(u => u.team === id && u.alive && u.def.building && u.def.range > 0 && u.built >= 1 && Math.hypot(u.pos.x - I.x, u.pos.z - I.z) < u.def.range + 3).reduce((s, u) => s + effVs(u, I.foes), 0) * 0.8;
+      let op = orders.ops.find(o => o.plan === 'defend' && !o.done && Math.hypot(o.target.x - I.x, o.target.z - I.z) < 12);
+      const have = local + (op ? op.units.filter(u => u.alive).reduce((s, u) => s + effVs(u, I.foes), 0) : 0);
+      if (have >= need) continue;
+      const cand = defenders(I).map(u => ({ u, e: effVs(u, I.foes), t: Math.hypot(u.pos.x - I.x, u.pos.z - I.z) / (u.def.speed || 1) })).filter(c => c.e > 0.05).sort((a, b) => b.e / (1 + b.t / 25) - a.e / (1 + a.t / 25));
+      const pick = []; let sum = have;
+      for (const c of cand) { if (sum >= need * 1.1 || pick.length >= 10) break; pick.push(c.u); sum += c.e; }
+      // Aussichtslos und nicht lebenswichtig: niemanden opfern (Stellungen/Produktion regeln das)
+      if (sum < need * 0.6 && I.value < 60 && !op) continue;
+      // Hauptquartier oder Fabrik ernsthaft bedroht und zu wenig da: laufende Angriffe zurückrufen
+      if (sum < need && I.value >= 70 && I.foes.length >= 3) for (const o of orders.ops) if (!o.recalled && ['land', 'rush', 'amphib', 'siege'].includes(o.plan) && (o.phase === 'gather' || o.phase === 'go') && !o.transports.length) {
+        o.recalled = true; o.phase = 'retreat'; o.t0 = simTime; for (const u of o.units) if (u.alive && u.def.dom === 'ground') { u.retreat = true; u.attack = null; u.bomb = null; u.path = findPath(u, I.x, I.z); }
+      }
+      if (!pick.length) continue;
+      if (op) { for (const u of pick) { if (u.state === 'parked') startTakeoff(u); u.op = op; u.wave = true; u.group = id + op.id; u.attack = null; if (u.def.dom === 'air') { u.anchor.set(I.x, 0, I.z); u.wps = []; } else u.path = findPath(u, I.x, I.z); op.units.push(u); } op.start += pick.reduce((s, u) => s + POWER(u.type), 0); }
+      else if (launchOp(pick, { plan: 'defend', direct: true, fast: true, target: { x: I.x, z: I.z, type: 'defend', value: I.value, derrick: I.derrick } })) {
+        const t = (state.tele ||= {}); t.defN = (t.defN || 0) + 1; t.defReact = (t.defReact || 0) + (simTime - seen[I.key]);
+      }
+    }
+  }
+  // Abwehr-Op: zu den Eindringlingen, kämpfen, danach den Bohrturm (falls verloren) zurückerobern; Ende, wenn es ruhig ist
+  function defendGo(op, ground) {
+    const t = op.target, foes = [...memory.visible].filter(f => f.alive && !allied(f.team, id) && !f.def.building && f.state !== 'cargo' && Math.hypot(f.pos.x - t.x, f.pos.z - t.z) < 14);
+    if (foes.length) {
+      op.quietT = undefined; op.lastProg = simTime;
+      const c = foes.reduce((a, f) => (a.x += f.pos.x / foes.length, a.z += f.pos.z / foes.length, a), { x: 0, z: 0 });
+      for (const u of ground) if (!u.attack && !(u.path && u.path.length) && Math.hypot(u.pos.x - c.x, u.pos.z - c.z) > 5) u.path = findPath(u, c.x, c.z);
+      for (const u of op.units) if (u.def.dom === 'air') u.anchor.set(c.x, 0, c.z);
+      return;
+    }
+    op.quietT ??= simTime;
+    const d = t.derrick, retake = d && !allied(id, d.owner);
+    if (retake) { op.lastProg = simTime; for (const u of ground) if (!(u.path && u.path.length) && hd(u, { pos: d.pos }) > 2.2) u.path = findPath(u, d.pos.x, d.pos.z); }
+    if ((!retake && simTime - op.quietT > 8) || simTime - op.born > (retake ? 180 : 150)) { op.taken = (op.taken || 0) + (retake ? 0 : 1); op.done = true; for (const u of op.units) if (u.def.dom === 'air' && u.home && u.home.alive) returnToBase(u); }
+  }
+  // Messwerte je Partie (für Dev-Overlay und Regressionstest): brachliegendes Öl, untätige Armee, Bohrturm-Anteil, Abwehr-Reaktionszeit
+  function teleTick() {
+    const t = (state.tele ||= {}), dt = simTime - (t.at ?? simTime); t.at = simTime; if (dt <= 0) return;
+    t.time = (t.time || 0) + dt;
+    if (state.oil > 400) t.idleOil = (t.idleOil || 0) + dt;
+    const army = units.filter(u => u.team === id && u.alive && u.def.speed && u.def.range > 0 && !u.def.building);
+    t.armyT = (t.armyT || 0) + army.length * dt; t.idleArmyT = (t.idleArmyT || 0) + army.filter(u => !u.op && !u.scouting && !u.capt && !(u.path && u.path.length) && !u.attack).length * dt;
+    t.rigT = (t.rigT || 0) + derricks.filter(d => allied(id, d.owner)).length / Math.max(1, derricks.length) * dt;
+  }
+  // Zusammenfassung für das Dev-Overlay
+  function debug() {
+    const t = state.tele || {}, pc = (a, b) => b ? Math.round(100 * (a || 0) / b) : 0;
+    return { id, char: (AI_CHARS[state.char] || AI_CHARS.balanced).name, level: player.level, oil: Math.round(state.oil), lastPlan: state.lastPlan, buys: state.buyLog || [], inc: state.incList || [],
+      ops: orders.ops.map(o => { const al = o.units.filter(u => u.alive), c = al.reduce((a, u) => (a.x += u.pos.x / al.length, a.z += u.pos.z / al.length, a), { x: 0, z: 0 }); return { plan: o.plan, phase: o.phase, n: al.length, x: c.x, z: c.z, tx: o.target.x, tz: o.target.z, ttype: o.target.type, pow: +forcePower(al).toFixed(1), thr: +(o.target.threat || 0).toFixed(1) }; }),
+      tele: { idleOil: pc(t.idleOil, t.time), idleArmy: pc(t.idleArmyT, t.armyT), rigs: pc(t.rigT, t.time), defN: t.defN || 0, defReact: t.defN ? +(t.defReact / t.defN).toFixed(1) : null } };
+  }
   function tick(dt, towers) {
     state.buildT -= dt; if ((state.reviewT -= dt) <= 0) { state.reviewT = 40; reviewStrategy(); }
-    if (state.buildT <= 0) { state.buildT = AI.think; manageBase(); opTick(); }
+    if (state.buildT <= 0) { state.buildT = AI.think; const hq = units.find(u => u.team === id && u.type === 'hq' && u.alive); if (hq) defenseTick(hq); manageBase(); opTick(); teleTick(); }
     state.decisionT = (state.decisionT ?? state.nextWave ?? AI.firstWave) - dt;
     if (state.decisionT <= 0) { chooseStrategy(); state.decisionT = Math.max(12, AI.waveGap * (0.65 + rnd() * 0.55)); }
   }
   function saveOrders(idx) {
     return { scout: idx.get(orders.scout), scout2: idx.get(orders.scout2), opId: orders.opId, ops: orders.ops.map(op => ({
       id: op.id, phase: op.phase, rally: op.rally, t0: op.t0, start: op.start, landing: op.landing,
-      plan: op.plan, pref: op.pref, taken: op.taken, born: op.born, lastProg: op.lastProg, fixed: op.fixed, siegeT: op.siegeT, idle: op.idle, sorties: op.sorties, fleet: op.fleet, fleetOf: op.fleetOf ? op.fleetOf.id : null, failed: op.failed,
+      plan: op.plan, pref: op.pref, taken: op.taken, born: op.born, lastProg: op.lastProg, fixed: op.fixed, siegeT: op.siegeT, idle: op.idle, sorties: op.sorties, fleet: op.fleet, fleetOf: op.fleetOf ? op.fleetOf.id : null, failed: op.failed, recalled: op.recalled, quietT: op.quietT,
       siege: op.siege ? { stage: op.siege.stage, ref: idx.get(op.siege.ref) ?? -1 } : null,
       target: { ...op.target, ref: idx.get(op.target.ref), derrick: derricks.indexOf(op.target.derrick) },
       units: op.units.filter(u => idx.has(u)).map(u => idx.get(u)), transports: op.transports.filter(u => idx.has(u)).map(u => idx.get(u))
@@ -723,5 +829,5 @@ export function createController(player, memory, roster) {
     if (saved.lossMap && saved.lossMap.length === lossMap.length) { lossMap.set(saved.lossMap); lossVer++; }
     if (saved.shells) shells.push(...saved.shells);
   }
-  return { state, tick, saveOrders, restoreOrders, applyChar, orders, noteLoss, noteShell };
+  return { state, tick, saveOrders, restoreOrders, applyChar, orders, noteLoss, noteShell, debug };
 }
