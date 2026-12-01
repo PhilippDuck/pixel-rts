@@ -5,12 +5,13 @@
 // hier auf oberster Ebene nichts aus game.js benutzt wird (nur innerhalb von Funktionen, zur Laufzeit).
 //
 // Aufbau von createController (grob in Schichten):
-//   Strategie: chooseStrategy (Plan-Katalog mit gelernter Bewertung), reviewStrategy (Charakterwechsel), wantMix (Armee-Mischung)
+//   Lage: assess (Lagebild), needs (Bedürfnisse 0…1), economy (Einkauf nach Punktzahl mit einem Budget), Temperament statt fester Charaktere
+//   Strategie: chooseStrategy (Plan-Katalog mit gelernter Bewertung, Kräftevergleich), laufend geprüft statt nach Wellen-Takt
 //   Basis/Wirtschaft: manageBase (Bauen, Produktion, Expansion zu Bohrtürmen)
 //   Taktik: threatMap/pickTarget/planRoute, launchOp und die Op-Schleife (gather, board, sail, go, retreat, siege, fleet)
 //   Aufklärung und Abwehr: scoutTick, artyReact
 //   Spielstand: saveOrders/restoreOrders
-import { AI_CHARS, AI_LEVELS, TYPES, MULT, SLOT, CARGO, ZONE, PION, SUPPLY, SHOT } from './game-data.js';
+import { AI_LEVELS, TYPES, MULT, SLOT, CARGO, ZONE, PION, SUPPLY, SHOT } from './game-data.js';
 import { seeded, N4 } from './math.js';
 import {
   THREE, mapOpts, sites, TH, WALL, tc, N, landVer, simTime, allied, tileAt, inMap,
@@ -20,21 +21,25 @@ import {
 } from './game.js';
 
 export function createController(player, memory, roster) {
-  const id = player.id, keys = Object.keys(AI_CHARS);
-  const pick = seeded(mapOpts.seed * 17 + [...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)); // Charakter aus dem Seed: gleiche Karte = gleiche Gegner
-  const c0 = keys[Math.floor(pick() * keys.length)];
-  const state = { oil: 300, wave: 0, buildT: 3, warned: false, char: c0, char0: c0, charSince: 0, lost: 0, kills: 0, reviewT: 60 };
+  const id = player.id;
+  const pick = seeded(mapOpts.seed * 17 + [...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)); // Temperament aus dem Seed: gleiche Karte = gleiche Gegner
+  // Temperament: leichte Vorlieben (0,8 … 1,25) statt fester Charaktere. Es gewichtet nur Punktzahlen; was die Lage verlangt, setzt sich trotzdem durch
+  const T = {}; for (const k of ['air', 'sea', 'armor', 'inf', 'fort', 'risk']) T[k] = 0.8 + pick() * 0.45;
+  const TEMP_OF = { plane: 'air', carrier: 'air', airfield: 'air', destroyer: 'sea', cruiser: 'sea', sub: 'sea', speedboat: 'sea', transport: 'sea', salvage: 'sea', yard: 'sea', tank: 'armor', aa: 'armor', arty: 'armor', factory: 'armor', soldier: 'inf', outpost: 'inf', bunker: 'fort', cannon: 'fort', flak: 'fort' };
+  const TW = t => T[TEMP_OF[t]] ?? 1;
+  const TEMP_DE = { air: 'luftlastig', sea: 'seelastig', armor: 'panzerlastig', inf: 'infanterielastig', fort: 'bunkerfreudig' };
+  function tempName() { const top = ['air', 'sea', 'armor', 'inf', 'fort'].reduce((a, k) => T[k] > T[a] ? k : a, 'air'), p = [];
+    if (T[top] >= 1.05) p.push(TEMP_DE[top]); if (T.risk >= 1.1) p.push('draufgängerisch'); else if (T.risk <= 0.9) p.push('vorsichtig'); return p.join(', ') || 'ausgeglichen'; }
+  const state = { oil: 300, wave: 0, buildT: 3, warned: false, lost: 0, kills: 0 };
+  // Maps überleben das Speichern nicht (JSON): bei Bedarf neu anlegen
+  const mapState = k => state[k] instanceof Map ? state[k] : (state[k] = new Map());
   // Kauf-Protokoll für das Dev-Overlay: was wurde wann gekauft (die letzten 8)
   const logBuy = type => { const l = (state.buyLog ||= []); l.push([Math.round(simTime), type]); if (l.length > 8) l.shift(); };
   const queueUnit = (b, type) => { const n = b.queue.length; const r = queueUnitRaw(b, type); if (b.queue.length > n) logBuy(type); return r; };
-  // Wirksames Profil = Schwierigkeitsstufe, verändert durch den aktuellen Charakter
+  // Wirksames Profil = Schwierigkeitsstufe; Risikofreude des Temperaments verschiebt nur die Rückzugsschwelle
   let AI = AI_LEVELS[player.level];
-  function applyChar() {
-    const c = AI_CHARS[state.char] || AI_CHARS.balanced, base = AI_LEVELS[player.level]; AI = { ...base };
-    for (const [k, f] of Object.entries(c.mul || {})) AI[k] = base[k] * f;
-    for (const [k, v] of Object.entries(c.add || {})) AI[k] = Math.max(0, base[k] + v);
-  }
-  applyChar(); Object.assign(state, { nextWave: AI.firstWave, nextScout: 12 / Math.max(0.5, AI.scout / AI_LEVELS[player.level].scout), decisionT: AI.firstWave });
+  function applyChar() { const base = AI_LEVELS[player.level]; AI = { ...base, retreat: base.retreat * (2 - T.risk) }; }
+  applyChar(); Object.assign(state, { nextScout: 12 / Math.max(0.5, AI.scout / AI_LEVELS[player.level].scout), decisionT: 0 });
   const orders = { ops: [], scout: null, opId: 0 };
   const home = sites()[player.site];
   // Landweg zum Gegner nach eigenem Wissen: Karte wie zu Spielbeginn (Küstenlinie kennt jeder), Änderungen wie Kanäle oder Brücken
@@ -69,7 +74,7 @@ export function createController(player, memory, roster) {
   const lossMap = new Float32Array(memory.RC * memory.RC); let lossTile = null, lossVer = 0, lossBuilt = -1, lossAt = -99;
   // Wer beim Anlaufen eines Bohrturms fällt, sperrt ihn (und Türme in 8 Feldern Umkreis) für 150 s × Zahl der Fehlschläge: keine Trupps mehr einzeln in dieselbe Verteidigung schicken
   function noteRigLoss(u) {
-    if (u.type !== 'soldier') return; const fails = (state.rigFails ||= new Map()), bad = (state.badRig ||= new Map());
+    if (u.type !== 'soldier') return; const fails = mapState('rigFails'), bad = mapState('badRig');
     for (const d of derricks) if (!d.water && !allied(id, d.owner) && (d === u.capt || Math.hypot(d.pos.x - u.pos.x, d.pos.z - u.pos.z) < 8)) { const n = (fails.get(d) || 0) + 1; fails.set(d, n); bad.set(d, simTime + 150 * n); }
   }
   function noteLoss(u) { if (u.def.building) return; noteRigLoss(u); const c = icell(u.pos.x, u.pos.z); if (c < 0) return; lossMap[c] += TYPES[u.type].cost / 100; lossVer++; }
@@ -331,89 +336,138 @@ export function createController(player, memory, roster) {
     else { s.scoutWps = route.slice(1); s.path = findPath(s, route[0][0], route[0][1]); s.attack = null; }
   }
   // Bekannte gegnerische Einheiten zählen und das Gegenstück bauen (Schere-Stein-Papier)
-  function wantMix() {
-    const k = { soldier: 0, tank: 0, aa: 0, plane: 0, destroyer: 0, cruiser: 0, speedboat: 0 }; for (const [, m] of memory.seen) if (k[m.type] !== undefined) k[m.type]++;
-    const base = { ...(AI_CHARS[state.char] || AI_CHARS.balanced).mix }, tot = k.soldier + k.tank + k.aa + k.plane + k.destroyer + k.cruiser;
-    const ctr = { tank: k.soldier + k.aa * 0.6, plane: k.tank + k.destroyer * 0.5 + k.cruiser * 0.5, // Zerstörer haben Flak: Jets allein sind kein gutes Mittel gegen Verbände
-       aa: k.plane * 1.4, soldier: k.aa + k.tank * 0.15 }, cs = ctr.tank + ctr.plane + ctr.aa + ctr.soldier || 1;
-    const c = Math.min(0.7, AI.counter * Math.min(1, tot / 4)), mix = {};
-    // Charakter bleibt erkennbar, passt sich aber an den sichtbaren Gegner an
-    for (const t in base) mix[t] = base[t] * (1 - c) + ctr[t] / cs * c;
-    if (!GL() && !units.some(u => u.team === id && u.alive && u.type === 'factory')) { mix.soldier = (mix.soldier || 0) + (mix.tank || 0) + (mix.aa || 0); mix.tank = mix.aa = 0; } // ohne Panzerfabrik: Infanterie statt Fahrzeuge
-    if (simTime - (state.shelledT ?? -999) < 150) mix.plane = (mix.plane || 0) + 0.2; // unter Artilleriebeschuss: Jets zum Aufspüren
-    const mine = units.filter(u => u.team === id && u.alive && base[u.type] !== undefined), n = mine.length || 1, def = {};
-    for (const t in base) def[t] = mix[t] - mine.filter(u => u.type === t).length / n;
-    return { def, known: k };
-  }
   // Gibt es im Baubereich einen Platz an der Küste für eine Werft?
   function nearSeaSpot(hq) { for (let r = 3; r <= ZONE; r++) for (let a = 0; a < 16; a++) { const x = hq.pos.x + Math.cos(a / 16 * 6.283) * r, z = hq.pos.z + Math.sin(a / 16 * 6.283) * r; if (nearSea(x, z)) return true; } return false; }
+  // ---- Lagebild: was die KI über sich und den Gegner weiß (misst nur, entscheidet nichts) ----
+  const COMBAT = ['soldier', 'tank', 'aa', 'arty', 'plane', 'destroyer', 'cruiser', 'speedboat', 'sub'], clamp01 = v => Math.max(0, Math.min(1, v));
+  // Gegnerarmee als Schätzung: gerade Sichtbares zählt voll, Erinnerungen verblassen und sind nach 4 min vergessen
+  function enemyEstimate() {
+    const E = {}; for (const [f, m] of memory.seen) { if (allied(m.team, id) || m.building) continue; const w = memory.visible.has(f) ? 1 : clamp01(1 - (simTime - (m.t ?? simTime)) / 240); if (w > 0) E[m.type] = (E[m.type] || 0) + w; } return E;
+  }
+  // Wirksamkeit eines Typs gegen die geschätzte Gegnerarmee (Schere-Stein-Papier über MULT): 1 = neutral, 0 = trifft nichts davon
+  function effAgainst(t, E) { let s = 0, w = 0; for (const e of COMBAT) { const n = E[e] || 0; if (!n) continue; const p = n * POWER(e); s += p * (TYPES[t].hits.includes(TYPES[e].dom) ? (MULT[t]?.[e] ?? 1) : 0); w += p; } return w ? s / w : 1; }
+  function assess(mine, hq) {
+    const has = t => mine.find(u => u.type === t && u.alive), n = {}; for (const u of mine) if (u.alive) n[u.type] = (n[u.type] || 0) + 1;
+    const E = enemyEstimate(), prof = enemyProfile(), land = GL();
+    const army = mine.filter(u => u.alive && COMBAT.includes(u.type)), idle = army.filter(u => !u.op && !u.scouting && !u.capt && u.state !== 'cargo');
+    const myRigs = derricks.filter(d => allied(id, d.owner)).length, foeRigs = derricks.filter(d => memory.towers.get(d) && !allied(id, memory.towers.get(d))).length;
+    const freeOf = water => derricks.filter(d => !!d.water === water && memory.towers.has(d) && !memory.towers.get(d) && !(d.owner && allied(d.owner, id)) && (mapState('badRig').get(d) ?? 0) < simTime).length;
+    const blds = mine.filter(b => b.alive && b.def.building), hqK = tileAt(hq.pos.x, hq.pos.z);
+    // freie Land-Bohrtürme, die Infanterie zu Fuß erreicht (eigene Insel); die übrigen brauchen ein Schiff
+    const walk = derricks.filter(d => !d.water && memory.towers.has(d) && !memory.towers.get(d) && !(d.owner && allied(d.owner, id)) && (mapState('badRig').get(d) ?? 0) < simTime && groundConnected(tileAt(d.pos.x, d.pos.z), hqK)).length;
+    const near = [...memory.visible].filter(f => f.alive && !allied(f.team, id) && !f.def.building && f.state !== 'cargo' && blds.some(b => Math.hypot(b.pos.x - f.pos.x, b.pos.z - f.pos.z) < 16));
+    const homePow = forcePower(army.filter(u => Math.hypot(u.pos.x - hq.pos.x, u.pos.z - hq.pos.z) < 20)) + blds.filter(b => b.def.range > 0 && b.built >= 1).reduce((s, b) => s + POWER(b.type) * 0.8, 0);
+    return { hq, n, E, prof, land, army, idle, myRigs, foeRigs, freeLand: freeOf(false), freeWalk: walk, freeWater: freeOf(true), unknown: derricks.length - memory.towers.size,
+      ePow: COMBAT.reduce((s, t) => s + (E[t] || 0) * POWER(t), 0), myPow: forcePower(army), nearPow: forcePower(near), homePow,
+      boats: n.transport || 0, freeBoat: mine.some(t => t.alive && t.type === 'transport' && !t.op && !cargoOf(t).length),
+      idleGround: idle.filter(u => u.def.dom === 'ground').length, idleSoldier: idle.filter(u => u.type === 'soldier').length,
+      navFoe: (E.destroyer || 0) + 2 * (E.cruiser || 0) + 0.5 * (E.speedboat || 0) + (E.sub || 0), navAlarm: !!state.shellSea && simTime - (state.hqShelledT ?? -999) < 150,
+      fort: (prof.bunker || 0) + (prof.cannon || 0) * 1.5 + (prof.flak || 0),
+      coast: [hq, ...mine.filter(u => u.type === 'outpost' && u.alive && u.built >= 1)].find(b => nearSeaSpot(b)),
+      fac: has('factory'), air: has('airfield'), yard: has('yard'), car: has('carrier'), outs: mine.filter(u => u.type === 'outpost' && u.alive), posts: mine.filter(u => u.alive && ['bunker', 'cannon', 'flak'].includes(u.type)) };
+  }
+  // ---- Bedürfnisse (0 … 1) aus dem Lagebild. Sicht und Einkommen fehlen am Anfang am meisten und stehen deshalb von selbst vorn ----
+  function needs(S) {
+    const half = Math.ceil(derricks.length / 2) + 1, open = S.freeLand + S.freeWater + S.unknown > 0 || S.foeRigs > 0;
+    return {
+      sight: clamp01(S.unknown / Math.max(1, derricks.length) * 1.6 + (hqSeen() ? 0 : 0.25)),
+      income: open ? clamp01((half - S.myRigs) / half + (S.foeRigs > S.myRigs ? 0.25 : 0)) : 0,
+      security: clamp01(S.nearPow / (S.homePow + 1) * 0.8 + (simTime - (state.hqShelledT ?? -999) < 60 ? 0.4 : 0)),
+      army: clamp01(0.35 + (S.ePow * 1.2 - S.myPow) / (S.ePow * 1.2 + S.myPow + 8)),
+      reach: S.land ? (S.freeWater > 0 ? 0.25 : 0) : clamp01(0.45 + S.idleGround / 12 - S.boats * 0.15),
+      naval: clamp01(S.navFoe / 4 + (S.navAlarm ? 0.6 : 0)),
+      air: clamp01((S.E.plane || 0) / 4),
+      fort: clamp01(S.fort / 4)
+    };
+  }
+  const NEED_DE = { sight: 'Sicht', income: 'Einkommen', security: 'Sicherheit', army: 'Armee', reach: 'Übersetzen', naval: 'Seegefahr', air: 'Luftgefahr', fort: 'Befestigung' };
+  // ---- Bauplatz-Helfer ----
+  function placeYard(hq, coast) {
+    if (aiPlace('yard', coast.pos.x, coast.pos.z, ZONE)) return true;
+    if (simTime <= (state.yardScanT || 0)) return false; // Rastersuche über alle Stützpunkte: die 16 Richtungen der Ringsuche finden an engen Küsten oft keinen Platz
+    const mine = units.filter(u => u.team === id);
+      state.yardScanT = simTime + 20; let site = null, sd = 1e9;
+      for (const b of [hq, ...mine.filter(u => u.type === 'outpost' && u.alive && u.built >= 1)]) for (let dj = -ZONE; dj <= ZONE; dj++) for (let di = -ZONE; di <= ZONE; di++) { const d = Math.hypot(di, dj); if (d > ZONE || d >= sd) continue; const x = tc(ti(b.pos.x) + di), z = tc(ti(b.pos.z) + dj); if (!nearSea(x, z) || canPlace(id, 'yard', x, z)) continue; sd = d; site = [x, z]; }
+      state.noYardSite = !site; if (site) { state.oil -= TYPES.yard.cost; placeBuilding(id, 'yard', site[0], site[1]); logBuy('yard'); }
+    return !!site;
+  }
+  function placeCoastOutpost(hq) { // Insel ohne Küstenbauplatz: Außenposten an die nächste Küste, damit eine Werft möglich wird
+    if (simTime <= (state.coastT || 0)) return false;
+      state.coastT = simTime + 30; const probe = { type: 'soldier', def: TYPES.soldier }; let best = null, bd = 1e9;
+      for (let r = 6; r <= 30 && !best; r += 2) for (let a = 0; a < 24; a++) { const x = hq.pos.x + Math.cos(a / 24 * 6.283) * r, z = hq.pos.z + Math.sin(a / 24 * 6.283) * r, k = tileAt(x, z); if (k < 0 || !tileOk(probe, k) || !nearSea(x, z) || !groundConnected(k, tileAt(hq.pos.x, hq.pos.z))) continue; if (r < bd) { bd = r; best = [x, z]; } }
+
+    return !!best && aiPlace('outpost', best[0], best[1], 4);
+  }
+  const goalPos = () => { const k = [...memory.seen.values()].find(m => m.type === 'hq' && !allied(m.team, id)); return k || { x: guesses[0][0], z: guesses[0][1] }; };
+  function placeFront(hq, S) { // Außenposten Richtung Gegner verschiebt Baubereich und Nachschub nach vorn
+    const goal = goalPos(), front = [hq, ...S.outs].reduce((a, o) => Math.hypot(o.pos.x - goal.x, o.pos.z - goal.z) < Math.hypot(a.pos.x - goal.x, a.pos.z - goal.z) ? o : a);
+    const dx = goal.x - front.pos.x, dz = goal.z - front.pos.z, d = Math.hypot(dx, dz) || 1;
+    return d > 22 && aiPlace('outpost', front.pos.x + dx / d * 13, front.pos.z + dz / d * 13, 4);
+  }
+  function placeBunker(hq, S) { const goal = goalPos(), o = [hq, ...S.outs][Math.floor(rnd() * (S.outs.length + 1))], dx = goal.x - o.pos.x, dz = goal.z - o.pos.z, d = Math.hypot(dx, dz) || 1; return aiPlace('bunker', o.pos.x + dx / d * 5, o.pos.z + dz / d * 5, 4); }
+  // ---- Einkauf: jede mögliche Anschaffung bekommt eine Punktzahl (Nutzen für die Bedürfnisse × Temperament). Ein gemeinsames Budget:
+  // die beste bezahlbare wird gekauft; ist die beste nicht bezahlbar, wird nur auf sie gespart (dringliche Abwehr darf trotzdem kaufen) ----
+  function economy(S, NE, mine) {
+    const hq = S.hq, ready = b => !!b && b.built >= 1, free = b => ready(b) && !b.queue.length, C = [];
+    const surplus = clamp01((state.oil - 300) / 600), armyN = Math.max(0.15 + surplus * 0.5 + (simTime > 240 ? 0.15 : 0), NE.army), urgent = NE.security > 0.5;
+    const share = t => (S.n[t] || 0) / Math.max(4, S.army.length), cnt = t => S.n[t] || 0;
+    // Bodentruppen nützen ohne Landweg nur mit Transportern; stauen sich viele untätig, ist etwas anderes sinnvoller
+    const groundUse = (S.land ? 1 : clamp01(0.3 + S.boats * 0.2)) * (S.idleGround > (S.land ? 12 : 6) ? 0.35 : 1);
+    const fight = t => armyN * (0.35 + 0.65 * clamp01(effAgainst(t, S.E) / 1.6)) - share(t) * 0.35;
+    const unit = (t, prod, score, why, urg) => { if (free(prod) && canKeep(id, t)) C.push({ k: t, cost: TYPES[t].cost, prod, urg, score: score * TW(t), why, go: () => { const n0 = prod.queue.length; queueUnit(prod, t); return prod.queue.length > n0; } }); };
+    const build = (t, score, why, go) => { if (canKeep(id, t) || t === 'factory' || t === 'yard') C.push({ k: t, cost: TYPES[t].cost, score: score * TW(t), why, go: go || (() => aiPlace(t)) }); };
+    // Infanterie: Besetzer für freie Bohrtürme, Grundschutz, Konter gegen Flak
+    const capWant = clamp01((Math.min(S.freeWalk + (S.freeBoat ? 2 * Math.min(2, S.freeLand - S.freeWalk) : 0), 4) - S.idleSoldier) / 3); // übers Wasser gehen Besetzer zu zweit
+    unit('soldier', [hq, ...S.outs].find(free), Math.max(fight('soldier') * groundUse, NE.income * capWant) + NE.security * 0.4 + (cnt('soldier') < 2 ? 0.8 : 0), capWant > 0 ? 'Bohrtürme besetzen' : 'Infanterie', urgent);
+    unit('tank', S.fac, fight('tank') * groundUse + NE.security * 0.5, 'Panzer', urgent);
+    unit('aa', S.fac, fight('aa') * groundUse + NE.air * 0.7, 'Flugabwehr', urgent && (S.E.plane || 0) > 0);
+    if (cnt('arty') < AI.arty && cnt('tank') >= 3 + cnt('arty') * 3 && simTime > 150) unit('arty', S.fac, (NE.fort * 0.8 + (fails() >= 1 ? 0.2 : 0)) * groundUse, 'Belagerung');
+    const parked = mine.filter(u => u.alive && u.type === 'plane' && !u.op && u.state === 'parked').length;
+    const planeS = (fight('plane') + (cnt('plane') ? 0 : NE.sight * 0.5) + (!ready(S.yard) ? NE.naval * 0.7 : 0) + (S.land ? 0 : 0.15)) * (parked >= 4 ? 0.3 : 1);
+    unit('plane', S.air, planeS, 'Jets', urgent); unit('plane', S.car, planeS * 0.9, 'Jets vom Träger');
+    if (free(S.yard)) {
+      unit('destroyer', S.yard, NE.naval * 1.1 + (S.freeWater && !cnt('destroyer') ? 0.35 : 0) + fight('destroyer') * (S.land ? 0.4 : 1) + (S.land ? 0 : NE.reach * 0.35) - cnt('destroyer') * 0.03, 'Zerstörer', NE.naval > 0.5);
+      unit('speedboat', S.yard, S.freeWater && cnt('speedboat') < Math.min(2, S.freeWater) ? 0.3 + NE.income * 0.5 : !S.land && !cnt('speedboat') ? 0.3 + NE.sight * 0.5 : 0, S.freeWater ? 'Bohrinseln besetzen' : 'Späherboot');
+      unit('transport', S.yard, (!S.land && S.idleGround >= 2 && !S.freeBoat && cnt('transport') < 1 + Math.ceil(S.idleGround / 6) ? 0.9 : 0) + (!S.land && cnt('transport') < 2 ? NE.reach * 0.6 : 0) + (S.land && !cnt('transport') && fails() >= 2 ? 0.4 : 0) + (!S.freeBoat && S.freeLand > S.freeWalk ? NE.income * 0.5 : 0), 'Übersetzen');
+      if (cnt('destroyer') >= 3) unit('cruiser', S.yard, NE.naval * 0.7 + NE.fort * 0.2, 'Kreuzer');
+      if (cnt('destroyer') >= 2 && cnt('sub') < 2) unit('sub', S.yard, S.navFoe >= 3 ? NE.naval * 0.6 : 0, 'U-Boot');
+      if (!S.car && !S.land && cnt('destroyer') >= 2) unit('carrier', S.yard, 0.25, 'Träger');
+      if (!cnt('salvage') && cnt('destroyer') >= 2) unit('salvage', S.yard, 0.2, 'Bergung');
+    }
+    // Gebäude
+    const early = clamp01(1 - simTime / 120); // in den ersten zwei Minuten haben Sicht und Einkommen Vorrang
+    if (!S.fac) build('factory', (S.land ? 0.85 : 0.35) * (1 - 0.5 * NE.income * early), 'Panzerfabrik');
+    if (!S.air) build('airfield', 0.3 + NE.sight * 0.15 + (!ready(S.yard) ? NE.naval * 0.6 : 0) + (S.land ? 0 : 0.05), 'Flugplatz');
+    if (!S.yard) { const ys = (S.land ? 0.2 : 0.85) + Math.min(0.4, S.freeWater * 0.12) + NE.naval * 0.4;
+      if (S.coast) build('yard', ys, 'Werft', () => placeYard(hq, S.coast)); else if (!S.outs.some(u => u.built < 1)) build('outpost', ys * 0.9, 'Küste für Werft', () => placeCoastOutpost(hq)); }
+    if (S.outs.length < 3 && S.outs.every(o => o.built >= 1) && simTime > 90) build('outpost', 0.18 + NE.income * 0.1 + surplus * 0.3, 'Vorposten', () => placeFront(hq, S));
+    const plain = S.posts.find(u => u.type === 'bunker' && u.built >= 1 && !u.upTo);
+    if (plain) { const to = (S.E.plane || 0) >= 2 ? 'flak' : (S.E.tank || 0) >= 2 ? 'cannon' : null;
+      if (to && canKeep(id, to)) C.push({ k: to, cost: TYPES[to].cost, score: (to === 'flak' ? NE.air : 0.3 + NE.security * 0.4) * TW(to), why: 'Ausbau', go: () => { if (!startUpgrade(plain, to)) return false; state.oil -= TYPES[to].cost; logBuy(to); return true; } }); }
+    if (S.fac && S.posts.length < (2 + S.outs.length) * AI.defense) build('bunker', 0.12 + NE.security * 0.6 + (S.ePow > S.myPow ? 0.15 : 0), 'Stellung', () => placeBunker(hq, S));
+    // Auswahl
+    const cool = (state.cool ||= {}), list = C.filter(c => c.score > 0.05 && (cool[c.k] ?? 0) <= simTime).sort((a, b) => b.score - a.score), used = new Set();
+    state.wants = list.slice(0, 3).map(c => [c.why, +c.score.toFixed(2)]);
+    let reserve = 0, saving = null;
+    for (const c of list) {
+      const slot = c.prod || 'bau'; if (used.has(slot)) continue;
+      if (state.oil - (c.urg ? 0 : reserve) >= c.cost) { if (c.go()) used.add(slot); else if (!c.prod) cool[c.k] = simTime + 30; continue; }
+      if (!saving && c.score >= 0.25) { saving = c; reserve = c.cost; }
+    }
+    // Sparen nur begrenzt: klappt es 90 s lang nicht (kein Bauplatz, Einkommen zu klein), ruht der Wunsch eine Minute
+    if (!saving) state.saveK = null; else if (state.saveK !== saving.k) { state.saveK = saving.k; state.saveT = simTime; } else if (simTime - state.saveT > 90) { cool[saving.k] = simTime + 60; state.saveK = null; }
+    state.need = saving ? `spart auf ${saving.why} (${saving.cost} Öl)` : null;
+  }
   function manageBase() {
     const mine = units.filter(u => u.team === id), has = t => mine.find(u => u.type === t && u.alive);
     const hq = has('hq'); if (!hq) return;
     scoutTick(); artyReact(hq);
     for (const t of mine) if (t.type === 'transport' && t.alive && !t.op && !(t.path && t.path.length) && cargoOf(t).length) unload(t);
-    const fac = has('factory'), yard = has('yard'), car = has('carrier'), air = has('airfield');
-    const { def, known } = wantMix(), P = AI_CHARS[state.char] || AI_CHARS.balanced;
-    const navFoe = known.destroyer + 2 * known.cruiser + 0.5 * known.speedboat, navAlarm = !!state.shellSea && simTime - (state.hqShelledT ?? -999) < 150, nDesAll = mine.filter(u => u.type === 'destroyer' && u.alive).length, navWar = (navFoe >= 2 || navAlarm) && nDesAll < 2 && !!yard && yard.built >= 1; // Feindflotte vor der Tür, aber kaum eigene Kriegsschiffe
-    // Seebedrohung (Kreuzer/Zerstörer in Sicht oder HQ beschossen): Werft zählt nur, solange sie lebt; sonst sind Jets der Konter (Kreuzer außer Reichweite aller Bodenwaffen)
-    const seaThreat = (navFoe >= 2 || navAlarm) && AI.naval >= 0.9;
-    if (yard) state.hadYard = true; else if (state.hadYard) { state.hadYard = false; state.yardLost = (state.yardLost || 0) + 1; state.yardLostT = simTime; }
-    const yardOk = !!(yard && yard.built >= 1), airOk = !!(air && air.built >= 1), navSave = seaThreat && (yardOk ? nDesAll < 3 : mine.filter(u => u.type === 'plane' && u.alive).length < 3); // Öl für Zerstörer bzw. Jets/Flugplatz sparen: keine Soldaten/Panzer/Flak gegen Schiffe (queueUnit sperrt sie über state.navLock)
-    if (!navSave) state.navLockT0 = undefined; else if (state.navLockT0 === undefined && simTime - (state.navLockEnd ?? -999) >= 150) state.navLockT0 = simTime;
-    if (state.navLockT0 !== undefined && simTime - state.navLockT0 >= 150) { state.navLockT0 = undefined; state.navLockEnd = simTime; }
-    state.navLock = state.navLockT0 !== undefined;
-    const gIdle = mine.filter(u => u.alive && u.def.dom === 'ground' && !u.def.pion && !u.def.arty && u.def.speed && !u.op && !u.capt && u.state !== 'cargo').length, landLock = (!GL() && gIdle >= 8) || gIdle >= 14; state.landLock = landLock; // Inselkarte: Landarmee staut sich, weil nur wenige Transporter pendeln – dann keine weiteren Bodentruppen, sondern Transporter
-    const yardDown = (state.yardLost || 0) >= 1 && simTime - (state.yardLostT ?? -999) < 240;
-    if (seaThreat && !(yard && yard.built >= 1)) {
-      const nPl = mine.filter(u => u.type === 'plane' && u.alive).length, wantPl = Math.min(6, 2 + Math.floor(navFoe));
-      if (!air && state.oil >= 220) aiPlace('airfield');
-      else if (air && air.built >= 1 && !air.queue.length && nPl < wantPl && state.oil >= 110) queueUnit(air, 'plane');
-    }
-    // Charaktere mit frühen Bauten (Außenposten, Bunker) sparen dafür Öl, statt alles in Truppen zu stecken
-    const outs0 = mine.filter(u => u.type === 'outpost'), bunk0 = mine.filter(u => u.type === 'bunker' || u.type === 'cannon' || u.type === 'flak').length;
-    // Sparen nur begrenzt: findet sich 70 s lang kein Platz, wird die Reserve freigegeben
-    const cnt = outs0.length * 100 + bunk0;
-    if (state.resCnt !== cnt) { state.resCnt = cnt; state.resT = simTime; }
-    const resOn = simTime - Math.max(state.resT || 0, Math.max(P.outpostT || 0, P.bunkT || 0)) < 70;
-    const sReserve = !resOn ? 0 : Math.max(P.outpostT && simTime > P.outpostT && outs0.length < (P.maxOutposts || 3) ? P.outpostOil : 0, P.bunkT && simTime > P.bunkT && bunk0 < (2 + outs0.length) * AI.defense ? P.bunkOil : 0);
-    const planeFirst = P.airFirst && air && air.built >= 1 && def.plane > 0 ? 130 : 0; // Flieger-Charakter kauft zuerst Jets
-    // Inselkarte: ohne Landweg liegt das Einkommen auf anderen Inseln/Wasser → Werft zuerst, Schnellboot als Späher, Transporter für Land-Bohrtürme
-    const myRigs = derricks.filter(d => d.owner && allied(d.owner, id)).length, rigsOpen = derricks.length - memory.towers.size > 0 || derricks.some(d => memory.towers.has(d) && !(memory.towers.get(d) && allied(id, memory.towers.get(d))) && !(d.site >= 0 && memory.towers.get(d)));
-    // Fundament für jeden Charakter: 1 Sicht (Bohrtürme finden), 2 Einkommen (mehr Bohrtürme als der Gegner), erst danach zählt die Vorliebe des Charakters; Schwierigkeit (`capture`) bestimmt, wie früh und wie entschlossen
-    const incomeNeed = simTime > 10 / Math.max(0.3, AI.capture) && myRigs < Math.ceil(derricks.length / 2) + 1 && rigsOpen, expNeed = !GL() && incomeNeed;
-    const nf = fails(), yardTime = expNeed ? 12 : derricks.some(d => d.water && memory.towers.has(d) && !(memory.towers.get(d) && allied(id, memory.towers.get(d)))) ? 30 : GL() && nf < 2 ? 90 - AI.naval * 30 : 40, coast = [hq, ...mine.filter(u => u.type === 'outpost' && u.alive && u.built >= 1)].find(b => nearSeaSpot(b)), wantYard = !yard && (fac || !GL()) && simTime > yardTime && !!coast && !(seaThreat && yardDown);
-    if (!fac && GL() && (!P.airFirst || air) && state.oil >= 200) aiPlace('factory');
-    else if (!air && !(expNeed && !yard && coast) && !(incomeNeed && simTime < 45) && (fac || !GL() || P.airFirst) && state.oil >= 220 + (simTime > 120 ? 0 : sReserve) && simTime > (P.airFirst ? 12 : GL() ? 50 : 10)) aiPlace('airfield');
-    // Insel ohne Küstenbauplatz: Außenposten an die nächste Küste setzen, damit eine Werft möglich wird
-    const rigSeaOpen = derricks.some(d => d.water && memory.towers.has(d) && !(d.owner && allied(d.owner, id)) && !(memory.towers.get(d) && allied(id, memory.towers.get(d))));
-    if ((!GL() || rigSeaOpen || wantYard) && !yard && (!coast || state.noYardSite) && simTime > 30 && state.oil >= TYPES.outpost.cost && !mine.some(u => u.type === 'outpost' && u.alive && u.built < 1) && simTime > (state.coastT || 0)) {
-      state.coastT = simTime + 30; const probe = { type: 'soldier', def: TYPES.soldier }; let best = null, bd = 1e9;
-      for (let r = 6; r <= 30 && !best; r += 2) for (let a = 0; a < 24; a++) { const x = hq.pos.x + Math.cos(a / 24 * 6.283) * r, z = hq.pos.z + Math.sin(a / 24 * 6.283) * r, k = tileAt(x, z); if (k < 0 || !tileOk(probe, k) || !nearSea(x, z) || !groundConnected(k, tileAt(hq.pos.x, hq.pos.z))) continue; if (r < bd) { bd = r; best = [x, z]; } }
-      if (best) aiPlace('outpost', best[0], best[1], 4); }
-    if (wantYard && (fac || air || !GL()) && state.oil >= 250 && !aiPlace('yard', coast.pos.x, coast.pos.z, ZONE) && simTime > (state.yardScanT || 0)) { // Rastersuche über alle Stützpunkte: die 16 Richtungen der Ringsuche finden an engen Küsten oft keinen Platz
-      state.yardScanT = simTime + 20; let site = null, sd = 1e9;
-      for (const b of [hq, ...mine.filter(u => u.type === 'outpost' && u.alive && u.built >= 1)]) for (let dj = -ZONE; dj <= ZONE; dj++) for (let di = -ZONE; di <= ZONE; di++) { const d = Math.hypot(di, dj); if (d > ZONE || d >= sd) continue; const x = tc(ti(b.pos.x) + di), z = tc(ti(b.pos.z) + dj); if (!nearSea(x, z) || canPlace(id, 'yard', x, z)) continue; sd = d; site = [x, z]; }
-      state.noYardSite = !site; if (site) { state.oil -= TYPES.yard.cost; placeBuilding(id, 'yard', site[0], site[1]); logBuy('yard'); } }
-    const reserve = (expNeed || rigSeaOpen) && !yard && coast ? 260 : P.airFirst && !air ? 220 : !fac && GL() ? 200 : !air && !P.noReserve && simTime < 160 ? 220 : wantYard ? 250 : 0; // Sparen für den Flugplatz nur begrenzt: sonst liegt das Öl minutenlang brach
-    const myInf = mine.filter(u => u.type === 'soldier').length, needBoat = !GL() && yard && yard.built >= 1 && !mine.some(u => u.type === 'transport' && u.alive) && myInf >= 2, boatRes = needBoat ? 150 : 0;
-    const outs = mine.filter(u => u.type === 'outpost'), knownHq = [...memory.seen.entries()].find(([, m]) => m.type === 'hq')?.[1];
-    const goal = knownHq || { x: guesses[0][0], z: guesses[0][1] };
-    if ((fac || P.spam) && outs.length < (P.maxOutposts || 3) && outs.every(o => o.built >= 1) && state.oil >= (P.outpostOil || 320) && simTime > (P.outpostT || 120)) {
-      const front = [hq, ...outs].reduce((a, o) => Math.hypot(o.pos.x - goal.x, o.pos.z - goal.z) < Math.hypot(a.pos.x - goal.x, a.pos.z - goal.z) ? o : a);
-      const dx = goal.x - front.pos.x, dz = goal.z - front.pos.z, d = Math.hypot(dx, dz) || 1;
-      if (d > 22) aiPlace('outpost', front.pos.x + dx / d * 13, front.pos.z + dz / d * 13, 4);
-    }
-    // Verteidigung nach Profil: Flak gegen bekannte Jets, Bunker Richtung Gegner
-    const DEF = ['bunker', 'cannon', 'flak'], posts = mine.filter(u => DEF.includes(u.type)), myBunk = posts.length;
-    const nOf = t => posts.filter(u => u.type === t || u.upTo === t).length, myFlak = nOf('flak'), myCannon = nOf('cannon');
-    // Ausbau: MG-Bunker werden je nach gesehenem Gegner zu Flak (gegen Jets) oder Kanone (gegen Panzer)
-    const plain = posts.find(u => u.type === 'bunker' && u.built >= 1 && !u.upTo);
-    if (plain) {
-      const needFlak = known.plane >= 2 && myFlak < Math.min(3, known.plane / 2 + 1) * AI.defense, needCan = (known.tank >= 2 || state.char === 'defense' || state.char === 'armor') && myCannon < Math.max(1, myBunk / 2);
-      const to = needFlak ? 'flak' : needCan ? 'cannon' : null;
-      if (to && state.oil >= TYPES[to].cost + sReserve && canKeep(id, to) && startUpgrade(plain, to)) state.oil -= TYPES[to].cost;
-    }
-    if (fac && simTime > (P.bunkT || 90) && myBunk < (2 + outs.length) * AI.defense && state.oil >= (P.bunkOil || 300)) { const o = [hq, ...outs][Math.floor(rnd() * (outs.length + 1))]; const dx = goal.x - o.pos.x, dz = goal.z - o.pos.z, d = Math.hypot(dx, dz) || 1; aiPlace('bunker', o.pos.x + dx / d * 5, o.pos.z + dz / d * 5, 4); }
+    const S = assess(mine, hq), NE = needs(S);
+    state.needs = Object.entries(NE).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => [NEED_DE[k], +v.toFixed(2)]);
+    state.landLock = !S.land && S.idleGround >= 8; state.navLock = false;
+    economy(S, NE, mine);
+    const fac = S.fac, boatRes = 0, goal = goalPos();
     // Müßige Kriegsschiffe sichern Bohrinseln (frei oder gegnerisch), jede Insel nur von einem Schiff
     { const claimed = new Set(mine.map(m => m.capt).filter(Boolean)), enemyHqs = [...memory.seen.values()].filter(m => m.type === 'hq' && !allied(m.team, id));
       const unseen = derricks.length - memory.towers.size;
@@ -430,12 +484,12 @@ export function createController(player, memory, roster) {
     for (const u of mine) if (u.capt && u.def.dom === 'ground') {
       if (allied(id, u.capt.owner)) { u.capt = null; u.captTry = 0; continue; }
       // Angekommen, aber zu weit weg (Weg endet vor dem Turm, z. B. im Wald): näher ranlaufen, nach 2 Versuchen aufgeben und den Turm 90 s meiden
-      if (!(u.path && u.path.length) && !u.board && u.state !== 'cargo') { if (hd(u, { pos: u.capt.pos }) <= 2.5) u.captTry = 0; else if ((u.captTry = (u.captTry || 0) + 1) <= 2) u.path = findPath(u, u.capt.pos.x, u.capt.pos.z); else { (state.badRig ||= new Map()).set(u.capt, simTime + 90); u.capt = null; u.captTry = 0; } }
+      if (!(u.path && u.path.length) && !u.board && u.state !== 'cargo') { if (hd(u, { pos: u.capt.pos }) <= 2.5) u.captTry = 0; else if ((u.captTry = (u.captTry || 0) + 1) <= 2) u.path = findPath(u, u.capt.pos.x, u.capt.pos.z); else { mapState('badRig').set(u.capt, simTime + 90); u.capt = null; u.captTry = 0; } }
     }
     if (simTime > 25 && simTime > (state.expandT || 0)) { state.expandT = simTime + 15;
       const eh = [...memory.seen.values()].filter(m => m.type === 'hq' && !allied(m.team, id));
       const tmX = threatMap('ground'), foeRig = d => !!memory.towers.get(d) && !allied(id, memory.towers.get(d)), thr = d => threatAt(tmX, d.pos.x, d.pos.z);
-      const free = derricks.filter(d => !d.water && (state.badRig?.get(d) ?? 0) < simTime && memory.towers.has(d) && (!memory.towers.get(d) || (foeRig(d) && thr(d) < 1)) && !(d.site >= 0 && d.owner && !allied(d.owner, id) && memory.towers.has(d)) && !mine.some(u => u.alive && u.capt === d) && !orders.ops.some(o => o.target.derrick === d) && !eh.some(m => Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 13) && !(memory.towers.get(d) === undefined && guesses.some(([x, z]) => Math.hypot(x - d.pos.x, z - d.pos.z) < 15))).sort((a, b) => (foeRig(a) ? 1 : 0) + thr(a) * 2 + hd({ pos: a.pos }, hq) / 60 - ((foeRig(b) ? 1 : 0) + thr(b) * 2 + hd({ pos: b.pos }, hq) / 60)); // erst freie, dann die am schwächsten verteidigten gegnerischen Bohrtürme
+      const free = derricks.filter(d => !d.water && (mapState('badRig').get(d) ?? 0) < simTime && memory.towers.has(d) && (!memory.towers.get(d) || (foeRig(d) && thr(d) < 1)) && !(d.site >= 0 && d.owner && !allied(d.owner, id) && memory.towers.has(d)) && !mine.some(u => u.alive && u.capt === d) && !orders.ops.some(o => o.target.derrick === d) && !eh.some(m => Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 13) && !(memory.towers.get(d) === undefined && guesses.some(([x, z]) => Math.hypot(x - d.pos.x, z - d.pos.z) < 15))).sort((a, b) => (foeRig(a) ? 1 : 0) + thr(a) * 2 + hd({ pos: a.pos }, hq) / 60 - ((foeRig(b) ? 1 : 0) + thr(b) * 2 + hd({ pos: b.pos }, hq) / 60)); // erst freie, dann die am schwächsten verteidigten gegnerischen Bohrtürme
       for (const d of free) {
         const idle = mine.filter(u => u.alive && u.type === 'soldier' && !u.op && !u.scouting && !u.capt && !u.board && u.state !== 'cargo' && !(u.path && u.path.length));
         if (idle.length < 2) break; idle.sort((a, b) => hd(a, { pos: d.pos }) - hd(b, { pos: d.pos }));
@@ -481,51 +535,12 @@ export function createController(player, memory, roster) {
     { const threat = [...memory.visible].some(f => f.alive && !allied(f.team, id) && Math.hypot(f.pos.x - hq.pos.x, f.pos.z - hq.pos.z) < 24);
       for (const p of mine) if (p.alive && p.type === 'plane' && p.state === 'parked' && p.fuel >= p.def.fuel * 0.95 && (p.op || threat))
         if (startTakeoff(p)) { if (p.op) p.anchor.set(p.op.target.x, 0, p.op.target.z); else p.anchor.set(hq.pos.x, 0, hq.pos.z); } }
-    // Produktion nach Bedarf
-    if (P.spam) for (const o of outs) if (o.built >= 1 && !o.queue.length && state.oil >= 90 + (fac ? 0 : 60) + (wantYard ? 250 : 0) + boatRes) queueUnit(o, 'soldier');
-    // Infanterie ist kein Ölauffangbecken: Nicht-Spam-Charaktere halten höchstens so viele untätige Trupps, wie sie sinnvoll einsetzen können (Landkarte: Wellen; Insel: nur was Transporter tragen) – das Öl geht dann an den dringlichsten Bedarf
-    const idleInf = mine.filter(u => u.alive && u.type === 'soldier' && !u.op && !u.capt && !u.scouting && u.state !== 'cargo').length, boats = mine.filter(u => u.type === 'transport' && u.alive).length;
-    const infCap = P.spam || !GL() ? 99 : 3 + Math.round(AI.defense * 2), infOk = idleInf < infCap;
-    state.need = !infOk ? `Infanterie-Grenze ${idleInf}/${infCap}: Öl für anderes` : needBoat ? 'Transporter (Infanterie wartet)' : wantYard ? 'Werft' : (!fac && GL()) ? 'Panzerfabrik' : (!air && !P.noReserve && simTime < 160) ? 'Flugplatz' : null;
-    if (!hq.queue.length && !needBoat && !(navSave && myInf >= 2) && !(landLock && myInf >= 4) && ((incomeNeed && (yard || GL()) && myInf < 4 && state.oil >= 90) || (myInf < 2 + AI.defense + (incomeNeed ? 2 : 0) && state.oil >= 90 + reserve) || (P.spam && state.oil >= 90 + sReserve + (wantYard ? 250 : 0)) || (infOk && ((def.soldier > 0.05 && state.oil >= 90 + reserve) || state.oil > 450 + reserve)))) queueUnit(hq, 'soldier');
-    if (fac && fac.built >= 1 && !fac.queue.length && !navSave && !landLock) { const myArty = mine.filter(u => u.type === 'arty' && u.alive).length, nTank = mine.filter(u => u.type === 'tank' && u.alive).length, fortK = (enemyProfile().bunker || 0) + (enemyProfile().cannon || 0) * 1.5 + (enemyProfile().flak || 0);
-      if (AI.arty > 0 && myArty < AI.arty && simTime > 150 && nTank >= 3 + myArty * 3 && (fortK >= 2 || fails() >= 1 || state.char === 'armor' || state.char === 'defense') && rnd() < 0.5 && canKeep(id, 'arty') && state.oil >= TYPES.arty.cost + sReserve) queueUnit(fac, 'arty'); }
-    if (fac && fac.built >= 1 && !fac.queue.length) { const myAa = mine.filter(u => u.type === 'aa' && u.alive).length, t = def.aa > def.tank && myAa < Math.max(2, Math.ceil(known.plane * 1.2) + 1) ? 'aa' : 'tank'; if (state.oil >= TYPES[t].cost + sReserve + ((wantYard || (rigSeaOpen && !yard && coast)) ? 250 : 0) + planeFirst + (!air && simTime > 50 && simTime < 160 && !P.noReserve ? 220 : 0)) queueUnit(fac, t); }
-    const idleJets = mine.filter(u => u.type === 'plane' && u.alive && !u.op && u.state === 'parked').length, jetCap = (P.airFirst ? 4 : 2) + (simTime - (state.lastLaunchT ?? 0) < 120 ? 2 : 0) + (state.hqShelledT !== undefined && simTime - state.hqShelledT < 150 ? 2 : 0); // Jets, die nie eingesetzt werden, fressen nur Unterhalt
-    if (air && air.built >= 1 && !air.queue.length && !mine.some(u => u.type === 'plane' && u.alive) && derricks.length - memory.towers.size >= 2 && state.oil >= 120 + boatRes) queueUnit(air, 'plane'); // Aufklärer
-    else if (air && air.built >= 1 && !air.queue.length && !navWar && idleJets < jetCap && !(incomeNeed && simTime < 150 && state.oil < 400) && state.oil >= 120 + sReserve + boatRes + (wantYard && (!P.airFirst || expNeed) ? 250 : 0) && (def.plane > -0.05 || state.oil > 400)) queueUnit(air, 'plane');
-    if (yard && yard.built >= 1 && !yard.queue.length) {
-      const nTr = mine.filter(u => u.type === 'transport' && u.alive).length;
-      const nDes = mine.filter(u => u.type === 'destroyer' && u.alive).length;
-      const nSub = mine.filter(u => u.type === 'sub' && u.alive).length, nSalv = mine.filter(u => u.type === 'salvage' && u.alive).length, nCru = mine.filter(u => u.type === 'cruiser' && u.alive).length;
-      const wantSalv = nSalv === 0 && nDes >= 2 && (AI.naval >= 0.9 || (state.subSeenT !== undefined && simTime - state.subSeenT < 300) || wrecks.some(w => w.kind === 'ship' && clearable(w) && Math.hypot(w.pos.x - hq.pos.x, w.pos.z - hq.pos.z) < 45)), wantCru = AI.naval > 0 && nDes >= 3 && nCru < 1 + (nf >= 2 ? 1 : 0) && canKeep(id, 'cruiser');
-      const freeRig = derricks.some(d => d.water && memory.towers.has(d) && !allied(id, memory.towers.get(d)));
-      const wantDes = 2 + Math.round(3 * AI.naval) + Math.ceil(navFoe) + (navAlarm ? 2 : 0) + (nf >= 2 ? 2 : 0);
-      // Feindliche Flotte oder Beschuss vom Meer: zuerst eigene Kriegsschiffe (Zerstörer mit Flak und Kanone), ab drei Zerstörern ein Kreuzer
-      const nSb = mine.filter(u => u.type === 'speedboat' && u.alive).length, waterFree = derricks.filter(d => d.water && memory.towers.has(d) && !(memory.towers.get(d) && allied(id, memory.towers.get(d))) && !(d.owner && allied(d.owner, id))).length, rigSea = waterFree > 0, t = (navFoe >= 2 || navAlarm) && nDes < wantDes ? 'destroyer' : (expNeed || rigSea) && nSb < (rigSea ? Math.min(2, waterFree) : 1) && canKeep(id, 'speedboat') ? 'speedboat' : needBoat || (landLock && nTr < Math.min(5, 2 + Math.floor(gIdle / 6))) ? 'transport' : (navFoe >= 3 || navAlarm) && nDes >= 3 && nCru < 2 && canKeep(id, 'cruiser') ? 'cruiser' : (navFoe >= 3 || (AI.naval >= 0.9 && nDes >= 3)) && nDes >= 2 && nSub < (navFoe >= 3 ? 2 : 1) && canKeep(id, 'sub') ? 'sub' : freeRig && nDes === 0 ? 'destroyer' : nTr < (GL() ? 1 + (nf >= 2 ? 1 : 0) : 2) && rnd() < AI.naval + (GL() ? 0 : 0.5) + (nf >= 2 ? 0.5 : 0) ? 'transport' : !car && state.oil >= 300 && rnd() < (Math.hypot(goal.x - hq.pos.x, goal.z - hq.pos.z) > 45 ? 0.7 : 0.4) ? 'carrier' : nDes < wantDes ? 'destroyer' : wantSalv ? 'salvage' : wantCru ? 'cruiser' : null;
-      if (t && state.oil >= TYPES[t].cost + (t === 'cruiser' ? 150 : 0)) queueUnit(yard, t);
-    }
     // Bergungsschiff: räumt Wracks in Küstennähe der Basis, sonst repariert es beschädigte Schiffe
     for (const p of mine) { if (!p.alive || !p.def.pion || p.def.dom !== 'sea' || p.state === 'cargo' || (p.jobs && p.jobs.length) || (p.path && p.path.length)) continue;
       const w = wrecks.filter(w => w.kind === 'ship' && clearable(w) && w.k >= 0 && Math.hypot(w.pos.x - hq.pos.x, w.pos.z - hq.pos.z) < 45).sort((a, b) => hd(p, a) - hd(p, b))[0];
       if (w) { const i = ti(w.pos.x), j = ti(w.pos.z); p.jobs = [{ kind: 'clear', r: { i0: i - 2, i1: i + 2, j0: j - 2, j1: j + 2 } }]; continue; }
       const dm = mine.filter(o => o.alive && o !== p && o.def.dom === 'sea' && o.built >= 1 && o.hp < o.def.hp * 0.7).sort((a, b) => a.hp / a.def.hp - b.hp / b.def.hp)[0];
       if (dm && hd(p, dm) > PION.repairR) { const g = findTile(dm.pos.x, dm.pos.z, k => tileOk(p, k), 3, false); if (g) p.path = findPath(p, g[0], g[1]); } }
-    if (car && !car.queue.length && state.oil >= 120 && def.plane > -0.1) queueUnit(car, 'plane');
-  }
-  // Strategie prüfen: erkennbar schlechte Paarung oder erfolglose Linie führen zum Wechsel des Charakters
-  const COUNTER = { tank: 'air', soldier: 'armor', aa: 'infantry', plane: 'defense' }, MAIN = { air: 'plane', armor: 'tank', infantry: 'soldier' }, BEATS = { plane: 'aa', tank: 'plane', soldier: 'tank' };
-  function reviewStrategy() {
-    if (simTime < 120) return;
-    const { known } = wantMix(), enemyN = known.soldier + known.tank + known.aa + known.plane;
-    const dom = ['soldier', 'tank', 'aa', 'plane'].reduce((a, t) => known[t] > known[a] ? t : a, 'soldier'), main = MAIN[state.char];
-    let next = null; const nf = fails();
-    if (nf >= 3 && state.char !== 'air' && known.aa < 2 && simTime - (state.failSwitchT ?? -999) > 400) { next = 'air'; state.failSwitchT = simTime; } // Landweg scheitert immer wieder: Luft und See
-    else if (main && enemyN >= 4 && known[BEATS[main]] >= 3 && known[BEATS[main]] >= enemyN * 0.45) next = COUNTER[BEATS[main]] || 'balanced'; // Mein Schwerpunkt wird vom Gegner gekontert
-    else if (state.lost >= 4 && state.lost > 1.8 * (state.kills + 1)) next = enemyN >= 4 ? COUNTER[dom] : 'defense'; // Verluste ohne Erfolg: Gegenstück zum Gegner oder erst sammeln
-    else if (simTime - state.charSince > 240 && state.kills === 0 && state.lost === 0 && ['defense', 'scout'].includes(state.char)) next = ['armor', 'air', 'infantry'][Math.floor(Math.random() * 3)]; // keine Berührung: aktiver werden
-    if (!next || next === state.char) return;
-    state.char = next; state.charSince = simTime; state.lost = state.kills = 0; applyChar(); state.decisionT = Math.min(state.decisionT, 15);
   }
   // ---- Plan-Katalog: Landangriff, Landung, Jet-Schlag, Schiffe, Belagerung. Jeder Plan hat eine gelernte Erfolgsbewertung ----
   const planStat = n => ((state.plans ||= {})[n] ||= { avg: 0.5, n: 0, t: 0 });
@@ -540,12 +555,13 @@ export function createController(player, memory, roster) {
   function landPlan(candidates, hq, nf) {
     if (candidates.length < 2) return false;
     const tm = threatMap('ground'), target = pickTarget(candidates, hq.pos, tm); if (!target) return false;
-    const power = forcePower(candidates), threat = Math.max(0, target.threat || threatAt(tm, target.x, target.z));
+    const E = enemyEstimate(), em = candidates.length ? candidates.reduce((s, u) => s + Math.max(0.4, Math.min(1.5, effAgainst(u.type, E))), 0) / candidates.length : 1; // Konterwert der eigenen Truppe gegen die geschätzte Gegnerarmee
+    const power = forcePower(candidates) * em, threat = Math.max(0, target.threat || threatAt(tm, target.x, target.z));
     const odds = power / (power + threat * 1.2 + 1);
     const massReady = candidates.length >= Math.max(5, AI.waveMin + 1) && power >= 3.2 / Math.max(0.75, AI.tactics + 0.4);
-    const gap = odds > (AI.tactics > 0.8 ? 0.48 : 0.58) && (target.value >= 42 || threat < 0.8);
+    const gap = odds > (AI.tactics > 0.8 ? 0.48 : 0.58) / T.risk && (target.value >= 42 || threat < 0.8);
     if (nf >= 2) { const land = candidates.filter(u => u.def.dom === 'ground'); if (land.length && !(massReady && odds > 0.7 && land.length >= 8) && !units.some(t => t.team === id && t.alive && t.type === 'transport' && !t.op)) return false; } // Landweg blockiert: ohne Schiffe nur noch riesige Wellen
-    if (massReady && odds > 0.42) return launchOp(candidates, { plan: 'land' }); // auch große Wellen nur, wenn das Ziel zu knacken ist
+    if (massReady && odds > 0.42 / T.risk) return launchOp(candidates, { plan: 'land' }); // auch große Wellen nur, wenn das Ziel zu knacken ist
     // Schnelle Vorstöße nutzen schwach verteidigte Ziele; keine lange Sammelphase.
     if (gap && power >= 1.1) {
       // Vorstöße bündeln: höhere Stufen schicken größere Trupps; nach Verlusten wird erst aufgefüllt, statt Einzelne zu opfern
@@ -554,8 +570,8 @@ export function createController(player, memory, roster) {
       const raid = [...candidates].sort((a, b) => POWER(b.type) - POWER(a.type)).slice(0, Math.min(candidates.length, want));
       return launchOp(raid, { plan: 'land' });
     }
-    // Bei mittlerer Stärke prüft die KI gelegentlich, ob ein begrenzter Angriff trägt.
-    if (candidates.length >= 3 && odds > 0.68 && rnd() < 0.35 * AI.tactics) return launchOp(candidates.slice(0, Math.ceil(candidates.length * 0.6)), { plan: 'land' });
+    // Bei klar günstiger Lage trägt auch ein begrenzter Angriff.
+    if (candidates.length >= 3 && odds > 0.68 / T.risk) return launchOp(candidates.slice(0, Math.ceil(candidates.length * 0.6)), { plan: 'land' });
     return false;
   }
   const hqSeen = () => { for (const [f, m] of memory.seen) if (m.type === 'hq' && !allied(m.team, id)) return { x: m.x, z: m.z, ref: f }; return null; };
@@ -585,13 +601,13 @@ export function createController(player, memory, roster) {
     ].filter(p => p.ok);
     if (!plans.length) return false;
     // Gegnerprofil verschiebt die Gewichte: befestigter Gegner -> Belagerung, viel Flak -> weniger Jets, Schiffe beim Gegner -> weniger See
-    const prof = enemyProfile(), flak = (prof.flak || 0) + (prof.aa || 0) * 0.5, fort = (prof.bunker || 0) + (prof.cannon || 0) * 1.5 + (prof.flak || 0), bias = (AI_CHARS[state.char] || AI_CHARS.balanced).plans || {};
+    const prof = enemyProfile(), flak = (prof.flak || 0) + (prof.aa || 0) * 0.5, fort = (prof.bunker || 0) + (prof.cannon || 0) * 1.5 + (prof.flak || 0), bias = { land: T.armor, siege: T.armor * T.fort, rush: T.armor, air: T.air, allin: T.risk, naval: T.sea, amphib: T.sea, fleet: T.sea };
     const mod = { land: fort >= 4 ? 0.8 : 1, air: flak >= 4 ? 0.5 : 1.2, siege: fort >= 2 ? 1.5 : 0.6, fleet: (prof.destroyer || 0) >= 2 ? 0.6 : 1.1, amphib: (prof.destroyer || 0) >= 2 ? 0.6 : 1.1, naval: (prof.destroyer || 0) >= 2 ? 0.6 : 1.1 };
     for (const p of plans) { const st = planStat(p.n); p.w = (bias[p.n] ?? 1) * (mod[p.n] ?? 1) * Math.exp(2.5 * (st.avg - 0.5)); if (p.n === 'allin' || p.n === 'rush') p.w *= 3; if (p.n === 'amphib' && state.landLock) p.w *= 3; }
     for (const n of Object.keys(state.plans || {})) { const st = state.plans[n]; st.avg += (0.5 - st.avg) * 0.05; } // alte Erfahrungen verblassen
     let pool = [...plans]; const order = [];
     if (rnd() < AI.explore) { while (pool.length) order.push(pool.splice(Math.floor(rnd() * pool.length), 1)[0]); }
-    else while (pool.length) { let r = rnd() * pool.reduce((a, p) => a + p.w, 0), k = 0; while (k < pool.length - 1 && (r -= pool[k].w) > 0) k++; order.push(pool.splice(k, 1)[0]); }
+    else order.push(...pool.map(p => [p, p.w * (0.85 + rnd() * 0.3)]).sort((a, b) => b[1] - a[1]).map(x => x[0])); // bester Plan zuerst, kleines Rauschen gegen Vorhersehbarkeit
     for (const p of order) if (p.run()) { state.lastPlan = p.n; return true; }
     return false;
   }
@@ -825,15 +841,17 @@ export function createController(player, memory, roster) {
   // Zusammenfassung für das Dev-Overlay
   function debug() {
     const t = state.tele || {}, pc = (a, b) => b ? Math.round(100 * (a || 0) / b) : 0;
-    return { id, char: (AI_CHARS[state.char] || AI_CHARS.balanced).name, level: player.level, oil: Math.round(state.oil), lastPlan: state.lastPlan, need: state.need, buys: state.buyLog || [], inc: state.incList || [],
+    return { id, char: tempName(), needs: state.needs || [], wants: state.wants || [], level: player.level, oil: Math.round(state.oil), lastPlan: state.lastPlan, need: state.need, buys: state.buyLog || [], inc: state.incList || [],
       ops: orders.ops.map(o => { const al = o.units.filter(u => u.alive), c = al.reduce((a, u) => (a.x += u.pos.x / al.length, a.z += u.pos.z / al.length, a), { x: 0, z: 0 }); return { plan: o.plan, phase: o.phase, n: al.length, x: c.x, z: c.z, tx: o.target.x, tz: o.target.z, ttype: o.target.type, pow: +forcePower(al).toFixed(1), thr: +(o.target.threat || 0).toFixed(1) }; }),
       tele: { idleOil: pc(t.idleOil, t.time), idleArmy: pc(t.idleArmyT, t.armyT), rigs: pc(t.rigT, t.time), defN: t.defN || 0, defReact: t.defN ? +(t.defReact / t.defN).toFixed(1) : null } };
   }
   function tick(dt, towers) {
-    state.buildT -= dt; if ((state.reviewT -= dt) <= 0) { state.reviewT = 40; reviewStrategy(); }
+    state.buildT -= dt;
     if (state.buildT <= 0) { state.buildT = AI.think; const hq = units.find(u => u.team === id && u.type === 'hq' && u.alive); if (hq) defenseTick(hq); manageBase(); opTick(); teleTick(); }
-    state.decisionT = (state.decisionT ?? state.nextWave ?? AI.firstWave) - dt;
-    if (state.decisionT <= 0) { chooseStrategy(); state.decisionT = Math.max(12, AI.waveGap * (0.65 + rnd() * 0.55)); }
+    // Angriffe: laufend geprüft (nicht nach Wellen-Takt), ab dem frühesten Angriffszeitpunkt der Stufe. Höchstens 2–3 Angriffe zugleich, mindestens 20 s Abstand, damit die Armee nicht zerfasert
+    if ((state.decisionT = (state.decisionT ?? 0) - dt) <= 0) { state.decisionT = Math.max(5, AI.think * 2);
+      const active = orders.ops.filter(o => !['defend', 'expand', 'strike', 'fleet'].includes(o.plan)).length;
+      if (simTime >= AI.firstWave && active < 2 + (AI.tactics >= 0.9 ? 1 : 0) && simTime - (state.lastLaunchT ?? -99) >= 20) chooseStrategy(); }
   }
   function saveOrders(idx) {
     return { scout: idx.get(orders.scout), scout2: idx.get(orders.scout2), opId: orders.opId, ops: orders.ops.map(op => ({
@@ -861,5 +879,5 @@ export function createController(player, memory, roster) {
     if (saved.lossMap && saved.lossMap.length === lossMap.length) { lossMap.set(saved.lossMap); lossVer++; }
     if (saved.shells) shells.push(...saved.shells);
   }
-  return { state, tick, saveOrders, restoreOrders, applyChar, orders, noteLoss, noteShell, debug };
+  return { state, tick, saveOrders, restoreOrders, applyChar, orders, noteLoss, noteShell, debug, tempName };
 }

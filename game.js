@@ -1,6 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { store } from './storage.js';
-import { PION, VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, AI_CHARS, SIGHT, MAP_NAMES } from './game-data.js';
+import { PION, VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
 import { hash, vnoise, fbm, smooth, seeded, makeHeap, N4 } from './math.js';
 import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
@@ -2182,7 +2182,8 @@ function drawAiDebug() {
     for (const [x, z, n, type] of d.inc) { const [sx, sy] = scr(x, z); ctx.strokeStyle = '#ff5a4a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy, 18, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 3; ctx.strokeStyle = '#0d1626'; ctx.strokeText(`! ${n}`, sx - 8, sy - 30); ctx.fillStyle = '#ff8a7a'; ctx.fillText(`! ${n}`, sx - 8, sy - 30); }
     const t = d.tele;
     lines.push([col, `${colorNames[id]} · ${d.char} · ${AI_LEVELS[d.level]?.name || ''} · Öl ${d.oil} · Plan ${PLAN_DE[d.lastPlan] || '–'}`]);
-    if (d.need) lines.push([col, `Bedarf: ${d.need}`]);
+    if (d.needs.length) lines.push([col, `Bedürfnisse: ${d.needs.map(([k, v]) => k + ' ' + v.toFixed(2)).join(' · ')}`]);
+    if (d.wants.length) lines.push([col, `Wünsche: ${d.wants.map(([k, v]) => k + ' ' + v.toFixed(2)).join(' · ')}${d.need ? ' – ' + d.need : ''}`]);
     lines.push([col, `Ops ${d.ops.map(o => (PLAN_DE[o.plan] || o.plan) + ':' + o.phase).join(', ') || '–'} · Bedrohungen ${d.inc.length}`]);
     lines.push([col, `Käufe ${d.buys.slice(-5).map(([tm, ty]) => (TYPES[ty]?.name || ty) + ' ' + tm + 's').join(', ') || '–'}`]);
     lines.push([col, `Öl brach ${t.idleOil}% · Armee untätig ${t.idleArmy}% · Türme Ø ${t.rigs}% · Abwehr ${t.defN}×${t.defReact != null ? ' Ø ' + t.defReact + 's' : ''}`]);
@@ -3070,7 +3071,7 @@ const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2
 function scoreOf(id) { const s = stT(id), win = stats.win ? allied(id, 'blue') : !allied(id, 'blue'); return Math.max(0, Math.round(s.killV + 0.5 * s.builtV + 0.3 * s.oilIn - 0.25 * s.lostV + (win ? 1500 : 0))); }
 function teamLabel(id) {
   const p = players[id]; if (id === 'blue') return 'Du';
-  const c = controllers[id]?.state, ch = c ? AI_CHARS[c.char0 || c.char]?.name + (c.char0 && c.char !== c.char0 ? ' → ' + AI_CHARS[c.char].name : '') : '';
+  const ch = controllers[id]?.tempName?.() || '';
   return `${colorNames[id]} · ${p?.level ? AI_LEVELS[p.level].name : ''}${ch ? ' · ' + ch : ''}`;
 }
 function replayUrl() {
