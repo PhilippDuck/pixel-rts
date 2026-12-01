@@ -67,7 +67,12 @@ export function createController(player, memory, roster) {
   // Kampfkraft und Bedrohungskarte aus dem Gedächtnis
   // Verlustkarte: wo eigene Truppen sterben, wird als teuer in die Wegsuche gerechnet (verblasst mit der Zeit)
   const lossMap = new Float32Array(memory.RC * memory.RC); let lossTile = null, lossVer = 0, lossBuilt = -1, lossAt = -99;
-  function noteLoss(u) { if (u.def.building) return; const c = icell(u.pos.x, u.pos.z); if (c < 0) return; lossMap[c] += TYPES[u.type].cost / 100; lossVer++; }
+  // Wer beim Anlaufen eines Bohrturms fällt, sperrt ihn (und Türme in 8 Feldern Umkreis) für 150 s × Zahl der Fehlschläge: keine Trupps mehr einzeln in dieselbe Verteidigung schicken
+  function noteRigLoss(u) {
+    if (u.type !== 'soldier') return; const fails = (state.rigFails ||= new Map()), bad = (state.badRig ||= new Map());
+    for (const d of derricks) if (!d.water && !allied(id, d.owner) && (d === u.capt || Math.hypot(d.pos.x - u.pos.x, d.pos.z - u.pos.z) < 8)) { const n = (fails.get(d) || 0) + 1; fails.set(d, n); bad.set(d, simTime + 150 * n); }
+  }
+  function noteLoss(u) { if (u.def.building) return; noteRigLoss(u); const c = icell(u.pos.x, u.pos.z); if (c < 0) return; lossMap[c] += TYPES[u.type].cost / 100; lossVer++; }
   function lossCost() {
     if (lossBuilt === lossVer && simTime - lossAt < 15) return lossTile; lossBuilt = lossVer; lossAt = simTime;
     let any = false; for (let i = 0; i < lossMap.length; i++) if (lossMap[i] > 0.05) { any = true; break; } if (!any) return (lossTile = null);
@@ -385,7 +390,7 @@ export function createController(player, memory, roster) {
       state.coastT = simTime + 30; const probe = { type: 'soldier', def: TYPES.soldier }; let best = null, bd = 1e9;
       for (let r = 6; r <= 30 && !best; r += 2) for (let a = 0; a < 24; a++) { const x = hq.pos.x + Math.cos(a / 24 * 6.283) * r, z = hq.pos.z + Math.sin(a / 24 * 6.283) * r, k = tileAt(x, z); if (k < 0 || !tileOk(probe, k) || !nearSea(x, z) || !groundConnected(k, tileAt(hq.pos.x, hq.pos.z))) continue; if (r < bd) { bd = r; best = [x, z]; } }
       if (best) aiPlace('outpost', best[0], best[1], 4); }
-    if (wantYard && (fac || air || !GL()) && state.oil >= 250 + sReserve && !aiPlace('yard', coast.pos.x, coast.pos.z, ZONE) && simTime > (state.yardScanT || 0)) { // Rastersuche über alle Stützpunkte: die 16 Richtungen der Ringsuche finden an engen Küsten oft keinen Platz
+    if (wantYard && (fac || air || !GL()) && state.oil >= 250 && !aiPlace('yard', coast.pos.x, coast.pos.z, ZONE) && simTime > (state.yardScanT || 0)) { // Rastersuche über alle Stützpunkte: die 16 Richtungen der Ringsuche finden an engen Küsten oft keinen Platz
       state.yardScanT = simTime + 20; let site = null, sd = 1e9;
       for (const b of [hq, ...mine.filter(u => u.type === 'outpost' && u.alive && u.built >= 1)]) for (let dj = -ZONE; dj <= ZONE; dj++) for (let di = -ZONE; di <= ZONE; di++) { const d = Math.hypot(di, dj); if (d > ZONE || d >= sd) continue; const x = tc(ti(b.pos.x) + di), z = tc(ti(b.pos.z) + dj); if (!nearSea(x, z) || canPlace(id, 'yard', x, z)) continue; sd = d; site = [x, z]; }
       state.noYardSite = !site; if (site) { state.oil -= TYPES.yard.cost; placeBuilding(id, 'yard', site[0], site[1]); logBuy('yard'); } }
@@ -480,7 +485,7 @@ export function createController(player, memory, roster) {
     if (P.spam) for (const o of outs) if (o.built >= 1 && !o.queue.length && state.oil >= 90 + (fac ? 0 : 60) + (wantYard ? 250 : 0) + boatRes) queueUnit(o, 'soldier');
     // Infanterie ist kein Ölauffangbecken: Nicht-Spam-Charaktere halten höchstens so viele untätige Trupps, wie sie sinnvoll einsetzen können (Landkarte: Wellen; Insel: nur was Transporter tragen) – das Öl geht dann an den dringlichsten Bedarf
     const idleInf = mine.filter(u => u.alive && u.type === 'soldier' && !u.op && !u.capt && !u.scouting && u.state !== 'cargo').length, boats = mine.filter(u => u.type === 'transport' && u.alive).length;
-    const infCap = P.spam ? 99 : GL() ? 3 + Math.round(AI.defense * 2) : 5 + boats * 3, infOk = idleInf < infCap;
+    const infCap = P.spam || !GL() ? 99 : 3 + Math.round(AI.defense * 2), infOk = idleInf < infCap;
     state.need = !infOk ? `Infanterie-Grenze ${idleInf}/${infCap}: Öl für anderes` : needBoat ? 'Transporter (Infanterie wartet)' : wantYard ? 'Werft' : (!fac && GL()) ? 'Panzerfabrik' : (!air && !P.noReserve && simTime < 160) ? 'Flugplatz' : null;
     if (!hq.queue.length && !needBoat && !(navSave && myInf >= 2) && !(landLock && myInf >= 4) && ((incomeNeed && (yard || GL()) && myInf < 4 && state.oil >= 90) || (myInf < 2 + AI.defense + (incomeNeed ? 2 : 0) && state.oil >= 90 + reserve) || (P.spam && state.oil >= 90 + sReserve + (wantYard ? 250 : 0)) || (infOk && ((def.soldier > 0.05 && state.oil >= 90 + reserve) || state.oil > 450 + reserve)))) queueUnit(hq, 'soldier');
     if (fac && fac.built >= 1 && !fac.queue.length && !navSave && !landLock) { const myArty = mine.filter(u => u.type === 'arty' && u.alive).length, nTank = mine.filter(u => u.type === 'tank' && u.alive).length, fortK = (enemyProfile().bunker || 0) + (enemyProfile().cannon || 0) * 1.5 + (enemyProfile().flak || 0);
