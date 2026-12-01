@@ -658,7 +658,7 @@ function setBlock(x, z, r, v) { for (let dj = -r; dj <= r; dj++) for (let di = -
 const footprint = type => type === 'outpost' || type === 'bunker' || type === 'cannon' || type === 'flak' ? 0 : 1;
 function spawn(type, team, x, z, heading = team === 'blue' ? Math.PI / 2 : -Math.PI / 2) {
   const def = TYPES[type], model = MODELS[type](team), g = model.g, tur = model.tur, tur2 = model.tur2;
-  const u = { type, team, def, hp: def.hp, g, tur, tur2, heading, pos: new THREE.Vector3(x, def.dom === 'air' ? 8 : def.dom === 'ground' ? surfAt(x, z) : 0, z), path: null, attack: null, cd: rnd() * def.cd, repath: 0, alive: true, ring: null, anchor: new THREE.Vector3(x, 0, z), anchorUnit: null, ang: rnd() * 6.28, roll: 0, moving: false, state: def.dom === 'air' ? 'fly' : null, home: null, tT: 0, baseY: 0, wave: false, group: 0, seen: false, visNow: allied(team, 'blue'), queue: [], prodT: 0, built: 1, rally: null };
+  const u = { type, team, def, hp: def.hp, g, tur, tur2, heading, pos: new THREE.Vector3(x, def.dom === 'air' ? 8 : def.dom === 'ground' ? surfAt(x, z) : 0, z), path: null, attack: null, cd: rnd() * def.cd, repath: 0, alive: true, ring: null, anchor: new THREE.Vector3(x, 0, z), anchorUnit: null, ang: rnd() * 6.28, roll: 0, moving: false, state: def.dom === 'air' ? 'fly' : null, home: null, tT: 0, baseY: 0, wave: false, group: 0, seen: false, visNow: allied(team, 'blue'), shown: allied(team, 'blue'), queue: [], prodT: 0, built: 1, rally: null };
   u.members = model.members || null; if (def.fuel) u.fuel = def.fuel; if (SUPPLY[type]) u.sup = SUPPLY[type].sup;
   g.position.copy(u.pos); g.rotation.y = heading; scene.add(g); units.push(u);
   if (def.dom === 'ground' && !def.building && def.speed) { const sb = new THREE.Group(), R = def.r + 0.12; for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, m = part(sb, B(0.22, 0.1, 0.12), '#b8a77e', Math.cos(a) * R, 0.05, Math.sin(a) * R); m.rotation.y = -a; } sb.visible = false; g.add(sb); u.sandbags = sb; }
@@ -899,7 +899,7 @@ function hitChance(u, t, key = u.type, range = u.def.range) {
 // w = Zweitwaffe (z. B. Flak des Hauptquartiers) mit eigenem Schlüssel für Schuss, Trefferchance und Schadenstabelle
 function fire(u, t, w = null) {
   const key = w ? w.key : u.type, base = w ? w.dmg : u.def.dmg;
-  if (allied(u.team, 'blue') || u.visNow || demo) sfxShot(w ? { type: key, pos: u.pos } : u); u.firedAt = performance.now(); u.shotT = simTime;
+  if (allied(u.team, 'blue') || u.shown || demo) sfxShot(w ? { type: key, pos: u.pos } : u); u.firedAt = performance.now(); u.shotT = simTime;
   const torp = key === 'sub', sp = SHOT[key] || SHOT.tank, from = u.pos.clone().setY(u.pos.y + (torp ? 0.08 : 0.35)), dist = hd(u, t), vis = allied(u.team, 'blue') || visibleAt(from);
   const hit = demo || rnd() < (torp ? (t.moving ? 0.5 : 0.95) : hitChance(u, t, key, w ? w.range : u.def.range)); // Torpedo: stehende Ziele fast sicher
   if (torp) u.spotUntil = simTime + 7; // der Schuss verrät das U-Boot kurz // Schaden ausgleichen: im Schnitt so viel wie vorher
@@ -921,7 +921,7 @@ function fire(u, t, w = null) {
 function fireArty(u, x, z, w = null) { // w = Artilleriegeschütz eines Schiffs (Kreuzer `shell`), sonst die Landartillerie
   const sp = SHOT.arty, from = u.pos.clone().setY(u.pos.y + 0.5), dist = Math.hypot(x - u.pos.x, z - u.pos.z), sc = 0.35 + dist * 0.045, a = rnd() * 6.283, r = Math.sqrt(rnd()) * sc;
   const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, pt = { pos: new THREE.Vector3(px, surfAt(px, pz), pz), alive: true, def: { dom: 'ground', r: 0.1 } };
-  if (allied(u.team, 'blue') || u.visNow || demo) sfxShot(u); u.firedAt = performance.now(); u.shotT = simTime;
+  if (allied(u.team, 'blue') || u.shown || demo) sfxShot(u); u.firedAt = performance.now(); u.shotT = simTime;
   const dx = px - u.pos.x, dz = pz - u.pos.z, l = Math.hypot(dx, dz) || 1, dir = new THREE.Vector3(dx / l, 0, dz / l), vis = allied(u.team, 'blue') || visibleAt(from);
   const m = new THREE.Mesh(shotGeo('arty'), shotMat(sp.color)); m.position.copy(from); m.visible = false; scene.add(m);
   shots.push({ m, from, dir, team: u.team, t: 0, delay: 0, started: false, vis, dur: Math.max(0.8, dist / sp.speed), arc: sp.arc * Math.min(1, 0.4 + dist / 24), off: new THREE.Vector3(), sp, target: pt, dmg: 0, trailT: 0, splash: { key: 'arty', per: (w || u.def).dmg * DMG_SCALE, r: sp.splash, ff: true } });
@@ -1101,50 +1101,54 @@ function cycleDevView() {
   devView = (devView + 1) % (2 + n); revealAll = devView === 1; if (!revealAll && clouds) clouds.visible = fogClouds.visible = false;
   toast(devView === 0 ? 'Dev: normale Sicht' : devView === 1 ? 'Dev: Karte aufgedeckt (KI sieht nur ihr Wissen)' : `Dev: Sicht der KI (${devTeams()[devView - 2]})`); updateFog(true);
 }
+// Sicht: Spiellogik und Anzeige sind getrennt.
+//  u.visNow = sieht der Spieler (Blau) die Einheit gerade wirklich? Daran hängen Zielwahl und Feuer der eigenen Truppen (seenBy).
+//  u.shown  = wird die Einheit gerade angezeigt? Im Dev-Modus „aufgedeckt“ alles, in „Sicht der KI“ nach deren Wissen.
+// Erkundung (explored) und Gedächtnis des Spielers laufen immer weiter, auch im Dev-Modus – sonst fehlt nach dem Laden das Erkundete.
 function updateFog(instant) {
   if (devView >= 2 + devTeams().length) { devView = 0; revealAll = false; }
-  if (demo || mode !== 'game' || revealAll) { if (revealAll && clouds) clouds.visible = fogClouds.visible = false; post.uniforms.uFogOn.value = 0; for (const u of units) { u.visNow = true; u.g.visible = !(revealAll && stowed(u)); } return; }
-  post.uniforms.uFogOn.value = 1;
-  const aiId = devView >= 2 ? devTeams()[devView - 2] : null, vside = aiId ? players[aiId].side : players.blue.side;
-  const memory = memories[vside];
-  const eyes = teamEyes(vside);
-  senseTeam(vside, memory, eyes);
+  if (demo || mode !== 'game') { post.uniforms.uFogOn.value = 0; for (const u of units) { u.visNow = u.shown = true; u.g.visible = true; } return; }
+  // 1) Spieler: Sinne, Erkundung, Kontakte – unabhängig von der Ansicht
+  const memory = memories[players.blue.side], eyes = teamEyes(players.blue.side);
+  senseTeam(players.blue.side, memory, eyes);
   const viewers = eyes.map(e => [e.pos.x, e.pos.z, e.range]);
   if (memory.omni) viewers.push([0, 0, N]);
-  visCell.fill(0);
-  for (const [x, z, r] of viewers) {
-    const rc = r / CS + 0.8, cx = (x + HALF) / CS, cz = (z + HALF) / CS;
-    for (let b = Math.max(0, Math.floor(cz - rc)); b <= Math.min(CN - 1, Math.floor(cz + rc)); b++) for (let a = Math.max(0, Math.floor(cx - rc)); a <= Math.min(CN - 1, Math.floor(cx + rc)); a++) if (Math.hypot(a + 0.5 - cx, b + 0.5 - cz) <= rc) visCell[b * CN + a] = 1;
-  }
   for (const [x, z, r] of viewers) {
     const ci = ti(x), cj = ti(z);
     for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
       if (di * di + dj * dj > r * r) continue; const a = ci + di, b = cj + dj; if (!inMap(a, b)) continue;
-      if (aiId) continue; const k = b * N + a; if (explored[k]) continue; explored[k] = 1;
+      const k = b * N + a; if (explored[k]) continue; explored[k] = 1;
       const c = ((b / CS) | 0) * CN + ((a / CS) | 0); if (!cloudGone[c]) { cloudGone[c] = 1; if (instant) { cloudFade[c] = 0; cloudMatrix(c * 2, 0); cloudMatrix(c * 2 + 1, 0); clouds.instanceMatrix.needsUpdate = true; } }
     }
   }
-  // sichtbare Kacheln für den Boden-Nebel
-  visTile.fill(0);
-  for (const [x, z, r] of viewers) { const ci = ti(x), cj = ti(z); for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { if (di * di + dj * dj > r * r) continue; const a = ci + di, b = cj + dj; if (inMap(a, b)) visTile[b * N + a] = 1; } }
-  for (let k = 0, o = 0; k < N * N; k++, o += 4) { fogData[o] = (aiId ? memory.exploredAt[(((((k / N) | 0) + 0.5) / IC) | 0) * memory.RC + ((((k % N) + 0.5) / IC) | 0)] >= 0 : explored[k]) ? 255 : 0; fogData[o + 1] = visTile[k] ? 255 : 0; }
-  if (fogTex) fogTex.needsUpdate = true;
   let newContact = false;
   for (const u of units) {
-    if (allied(u.team, 'blue') || (aiId && allied(u.team, aiId))) { u.visNow = true; u.g.visible = !stowed(u); continue; }
-    const vis = memory.visible.has(u);
-    u.visNow = vis; u.g.visible = vis || (!aiId && knownHQ(u));
-    if (vis && !u.seen) {
-      u.seen = true;
-      const group = u.team + '/' + u.group;
-      if (!sightedGroups.has(group)) { sightedGroups.add(group); newContact = true; }
+    if (allied(u.team, 'blue')) { u.visNow = true; continue; }
+    const vis = memory.visible.has(u); u.visNow = vis;
+    if (vis && !u.seen) { u.seen = true; const group = u.team + '/' + u.group; if (!sightedGroups.has(group)) { sightedGroups.add(group); newContact = true; } }
+  }
+  // 2) Anzeige je nach Ansicht
+  const aiId = devView >= 2 ? devTeams()[devView - 2] : null;
+  if (revealAll) {
+    if (clouds) clouds.visible = fogClouds.visible = false; post.uniforms.uFogOn.value = 0; visTile.fill(1);
+    for (const u of units) { u.shown = true; u.g.visible = !stowed(u); }
+    for (const d of derricks) { d.shownOwner = d.owner; d.flag.material.color.set(d.owner ? TEAM[d.owner].main : '#9aa1a8'); } // aufgedeckt: echte Besitzer
+  } else {
+    post.uniforms.uFogOn.value = 1;
+    const vmem = aiId ? memories[players[aiId].side] : memory;
+    let vview = viewers;
+    if (aiId) { const ae = teamEyes(players[aiId].side); vview = ae.map(e => [e.pos.x, e.pos.z, e.range]); if (vmem.omni) vview.push([0, 0, N]); } // KI-Gedächtnis aktualisiert der Controller selbst
+    visTile.fill(0);
+    for (const [x, z, r] of vview) { const ci = ti(x), cj = ti(z); for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { if (di * di + dj * dj > r * r) continue; const a = ci + di, b = cj + dj; if (inMap(a, b)) visTile[b * N + a] = 1; } }
+    for (let k = 0, o = 0; k < N * N; k++, o += 4) { fogData[o] = (aiId ? vmem.exploredAt[(((((k / N) | 0) + 0.5) / IC) | 0) * vmem.RC + ((((k % N) + 0.5) / IC) | 0)] >= 0 : explored[k]) ? 255 : 0; fogData[o + 1] = visTile[k] ? 255 : 0; }
+    if (fogTex) fogTex.needsUpdate = true;
+    for (const u of units) {
+      if (aiId) { const own = allied(u.team, aiId) || allied(u.team, 'blue'); u.shown = own || vmem.visible.has(u); u.g.visible = u.shown && !stowed(u); }
+      else { u.shown = u.visNow; u.g.visible = allied(u.team, 'blue') ? !stowed(u) : u.visNow || knownHQ(u); }
     }
+    for (const d of derricks) { const owner = vmem.towers.get(d) ?? null; d.shownOwner = owner; d.flag.material.color.set(owner ? TEAM[owner].main : '#9aa1a8'); } // nur bekannter Besitzer (Fahne und Pumpenarm)
   }
-  for (const d of derricks) {
-    const owner = memory.towers.get(d);
-    d.flag.material.color.set(owner ? TEAM[owner].main : '#9aa1a8');
-  }
-  if (newContact && !instant && !aiId) autoPause('Feind gesichtet!', 'alarm');
+  if (newContact && !instant && !devView) autoPause('Feind gesichtet!', 'alarm');
 }
 function updateClouds(dt) {
   return; // Wolken-Nebel abgelöst durch Boden-Nebel im Shader
@@ -1695,7 +1699,7 @@ function updatePioneers(dt) {
     // Reparatur: steht der Pionier, heilt er das am stärksten beschädigte eigene Fahrzeug oder Gebäude in der Nähe
     // Das Bergungsschiff repariert Schiffe lautlos (kein Reparaturgeräusch für Schiffe)
     if (!u.moving && !u.off) { let best = null, bf = 1; for (const o of units) if (o.alive && o !== u && allied(o.team, u.team) && (o.def.veh || o.def.building || o.def.dom === 'sea') && o.built >= 1 && o.hp < o.def.hp && Math.hypot(o.pos.x - u.pos.x, o.pos.z - u.pos.z) <= PION.repairR + o.def.r) { const f = o.hp / o.def.hp; if (f < bf) { bf = f; best = o; } }
-      if (best) { best.hp = Math.min(best.def.hp, best.hp + best.def.hp * PION.repair * dt * (u.starved ? 0.5 : 1)); best.healing = simTime; u.repairing = best; if ((u.rsn = (u.rsn || 0) - dt) <= 0) { u.rsn = WORK_SND.repair; if (u.def.dom !== 'sea' && (allied(u.team, 'blue') || u.visNow)) sfxWork('repair', best.pos); } if (Math.random() < dt * 3 && (allied(u.team, 'blue') || visibleAt(best.pos))) puff(tmp.copy(best.pos).setY(best.pos.y + 0.5), '#ffe066', 0.06, 0.25, 0.8); } else u.repairing = null; }
+      if (best) { best.hp = Math.min(best.def.hp, best.hp + best.def.hp * PION.repair * dt * (u.starved ? 0.5 : 1)); best.healing = simTime; u.repairing = best; if ((u.rsn = (u.rsn || 0) - dt) <= 0) { u.rsn = WORK_SND.repair; if (u.def.dom !== 'sea' && (allied(u.team, 'blue') || u.shown)) sfxWork('repair', best.pos); } if (Math.random() < dt * 3 && (allied(u.team, 'blue') || visibleAt(best.pos))) puff(tmp.copy(best.pos).setY(best.pos.y + 0.5), '#ffe066', 0.06, 0.25, 0.8); } else u.repairing = null; }
     const job = u.jobs && u.jobs[0]; if (!job) { u.work = null; continue; }
     if (u.work && u.work.job !== job) u.work = null;
     if (!u.work) {
@@ -1715,8 +1719,8 @@ function updatePioneers(dt) {
     u.heading += angDiff(u.heading, Math.atan2(wk.x - u.pos.x, wk.z - u.pos.z)) * Math.min(1, dt * 6);
     wk.t += dt * (u.starved ? 0.5 : 1); const T = workTime(job, wk.w);
     if (job.kind === 'trap') { const t = traps.find(t => t.k === job.k && !t.dead); if (t) t.g.scale.y = 0.15 + 0.85 * Math.min(1, wk.t / T); }
-    if ((allied(u.team, 'blue') || u.visNow) && Math.random() < dt * 4) puff(tmp.set(wk.x + (Math.random() - 0.5) * 0.6, surfAt(wk.x, wk.z) + 0.2, wk.z + (Math.random() - 0.5) * 0.6), job.kind === 'cut' ? '#6b4a2f' : job.kind === 'canal' ? '#9a8a6a' : '#c9c2b0', 0.08, 0.4, 0.6);
-    const snd = job.kind === 'clear' || job.kind === 'dismantle' ? (wk.w.mine ? 'dig' : wk.w.trap ? 'weld' : 'scrap') : job.kind === 'mine' ? 'dig' : job.kind === 'trap' ? 'weld' : job.kind, vis = allied(u.team, 'blue') || u.visNow;
+    if ((allied(u.team, 'blue') || u.shown) && Math.random() < dt * 4) puff(tmp.set(wk.x + (Math.random() - 0.5) * 0.6, surfAt(wk.x, wk.z) + 0.2, wk.z + (Math.random() - 0.5) * 0.6), job.kind === 'cut' ? '#6b4a2f' : job.kind === 'canal' ? '#9a8a6a' : '#c9c2b0', 0.08, 0.4, 0.6);
+    const snd = job.kind === 'clear' || job.kind === 'dismantle' ? (wk.w.mine ? 'dig' : wk.w.trap ? 'weld' : 'scrap') : job.kind === 'mine' ? 'dig' : job.kind === 'trap' ? 'weld' : job.kind, vis = allied(u.team, 'blue') || u.shown;
     if (vis && (wk.sn = (wk.sn ?? 0) - dt) <= 0) { wk.sn = WORK_SND[snd] || 0.6; sfxWork(snd, tmp.set(wk.x, surfAt(wk.x, wk.z) + 0.3, wk.z)); }
     if (wk.t >= T) { if (vis) sfxWork(snd, tmp.set(wk.x, surfAt(wk.x, wk.z) + 0.3, wk.z), true); finishWork(u, job, wk.w); u.work = null; }
   }
@@ -1838,7 +1842,7 @@ function renderCmd(force) {
 function updateCmd() {
   const b = cmdFor;
   if (!placing && !selected.size && inspect) { const o = inspect;
-    if (o.def ? (!o.alive || !(o.visNow || knownHQ(o) || revealAll)) : false) { setInspect(null); renderCmd(true); return; }
+    if (o.def ? (!o.alive || !(o.shown || knownHQ(o) || revealAll)) : false) { setInspect(null); renderCmd(true); return; }
     if (o.def) $('cmdState').innerHTML = `${Math.ceil(Math.max(0, o.hp))} / ${o.def.hp} ${CROSS}${o.def.building && o.built < 1 ? ' · im Bau' : ''}${entrenched(o) ? ' · verschanzt' : ''}`;
     else { const k = tileAt(o.pos.x, o.pos.z), vis = revealAll || (k >= 0 && visTile[k]), ow = vis ? o.owner : memories[players.blue?.side]?.towers.get(o) ?? null;
       $('cmdState').textContent = (ow ? (allied(ow, 'blue') ? 'eigener' : colorNames[ow]) : 'frei') + (vis && o.prog > 0 && o.prog < 1 && o.claim ? ` · wird eingenommen ${Math.floor(o.prog * 100)} %` : '') + (vis && o.fight ? ' · umkämpft' : '') + (vis ? '' : ' · zuletzt gesehen'); }
@@ -1975,7 +1979,7 @@ function demoTick(dt) {
     for (let i = 0; i < 2; i++) {
       const type = ['tank', 'tank', 'aa', 'soldier', 'soldier', 'plane'][Math.floor(rnd() * 6)];
       const p = type === 'plane' ? [hq.pos.x, hq.pos.z] : freeSpot(hq.pos.x + (team === 'blue' ? 3 : -3), hq.pos.z, type, 10, false); if (!p) continue;
-      const u = spawn(type, team, p[0], p[1]); u.wave = true; u.visNow = true; if (type === 'plane') u.anchor.set(hq.pos.x, 0, hq.pos.z);
+      const u = spawn(type, team, p[0], p[1]); u.wave = true; u.visNow = u.shown = true; if (type === 'plane') u.anchor.set(hq.pos.x, 0, hq.pos.z);
     }
   }
 }
@@ -2041,7 +2045,8 @@ function updateMission(dt, time) {
       }
     }
     if (d.owner !== before) { if (d.owner === 'blue') toast('Bohrturm erobert', 'capture'); else if (before === 'blue') autoPause('Bohrturm verloren', 'lost'); }
-    if (d.owner) { counts[d.owner] = (counts[d.owner] || 0) + 1; d.arm.rotation.z = Math.sin(time * 2 + d.pos.x) * 0.25; }
+    if (d.owner) counts[d.owner] = (counts[d.owner] || 0) + 1;
+    d.arm.rotation.z = (d.shownOwner === undefined ? d.owner : d.shownOwner) ? Math.sin(time * 2 + d.pos.x) * 0.25 : 0; // Pumpe bewegt sich nur, wenn der Besitz bekannt ist (sonst verrät sie ihn)
   }
   updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); }
   for (const [side, memory] of Object.entries(memories)) if (+side !== players.blue.side && (memory.senseT -= dt) <= 0) {
@@ -2231,7 +2236,7 @@ function drawOverlay() {
   }
   ctx.setLineDash([]);
   for (const u of units) {
-    if (!u.visNow || !(u.built < 1 || u.queue.length || u.upTo)) continue;
+    if (!u.shown || !(u.built < 1 || u.queue.length || u.upTo)) continue;
     const [x, y] = toScreen(tmp.copy(u.pos).setY(u.pos.y + u.def.top * (u.built < 1 ? u.built : 1))), bw = 12 * Math.max(2, k), x0 = Math.round(x - bw / 2), y0 = Math.round(y + 6);
     const f = u.built < 1 ? u.built : u.upTo ? u.upT / TYPES[u.upTo].bt : u.prodT / TYPES[u.queue[0]].bt;
     ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - 2, y0 - 2, bw + 4, 6); ctx.fillStyle = '#ffd166'; ctx.fillRect(x0, y0, Math.round(bw * f), 2);
@@ -2248,7 +2253,7 @@ function drawOverlay() {
   // Gruppen gleicher, nah beieinander stehender Einheiten zusammenfassen (nur in der Symbolansicht)
   const groups = [];
   for (const u of units) {
-    if ((!u.visNow && !knownHQ(u)) || stowed(u)) continue;
+    if ((!u.shown && !knownHQ(u)) || stowed(u)) continue;
     const [x, y] = toScreen(tmp.copy(u.pos).setY(u.pos.y + u.def.top)); if (x < -40 || y < -40 || x > innerWidth + 40 || y > innerHeight + 40) continue;
     const ic = iconFor(u), g = ic ? groups.find(c => c.ic && c.team === u.team && c.type === u.type && Math.hypot(c.x - x, c.y - y) < 24) : null;
     if (g) { g.us.push(u); g.sx += x; g.sy += y; g.x = g.sx / g.us.length; g.y = g.sy / g.us.length; }
@@ -2265,18 +2270,18 @@ function drawOverlay() {
       const ic = g.def.icon, w = ic[0].length, h = ic.length, s = 2, x0 = Math.round(x - w * s / 2), y0 = Math.round(y - h * s - 4);
       ctx.fillStyle = sel ? '#ffe14d' : '#0d1626';
       for (let r = 0; r < h; r++) for (let q = 0; q < w; q++) if (ic[r][q] === '#') ctx.fillRect(x0 + q * s - s, y0 + r * s - s, s * 3, s * 3);
-      ctx.fillStyle = us.some(u => u.visNow) ? TEAM[g.team].main : TEAM[g.team].dark;
+      ctx.fillStyle = us.some(u => u.shown) ? TEAM[g.team].main : TEAM[g.team].dark;
       for (let r = 0; r < h; r++) for (let q = 0; q < w; q++) if (ic[r][q] === '#') ctx.fillRect(x0 + q * s, y0 + r * s, s, s);
       if (n > 1) { const tx = x0 + w * s + 4, ty = y0 + h * s / 2; ctx.lineWidth = 3; ctx.strokeStyle = '#0d1626'; ctx.strokeText('×' + n, tx, ty); ctx.fillStyle = '#ffffff'; ctx.fillText('×' + n, tx, ty); }
       top = y0 - s;
     }
-    if (us.some(u => u.visNow) && (sel || hp < max || n > 1)) {
+    if (us.some(u => u.shown) && (sel || hp < max || n > 1)) {
       const bw = 10 * kb, bh = kb, x0 = Math.round(x - bw / 2), y0 = Math.round(top - bh - 4 - (iconMode ? 0 : kb)), f = hp / max;
       ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - kb, y0 - kb, bw + 2 * kb, bh + 2 * kb);
       ctx.fillStyle = f > 0.6 ? '#7cdc5a' : f > 0.3 ? '#ffd23f' : '#ff5a4a'; ctx.fillRect(x0, y0, Math.max(kb, Math.round(bw * f / kb) * kb), bh);
     }
     // Heilung/Reparatur: grün pulsierendes Kreuz über dem Balken
-    if (us.some(u => u.visNow && simTime - (u.healing ?? -99) < 0.6)) {
+    if (us.some(u => u.shown && simTime - (u.healing ?? -99) < 0.6)) {
       const ph = Math.sin(performance.now() / 1000 * 5), c = Math.round(13 + 3 * ph), t3 = Math.max(3, Math.round(c / 3.2)), cx = Math.round(x), cy = Math.round(top - kb * 2 - 4 - (iconMode ? 0 : kb) - 10 - c / 2);
       ctx.globalAlpha = 0.75 + 0.25 * ph; ctx.fillStyle = '#0d1626';
       ctx.fillRect(cx - c / 2 - 2, cy - t3 / 2 - 2, c + 4, t3 + 4); ctx.fillRect(cx - t3 / 2 - 2, cy - c / 2 - 2, t3 + 4, c + 4);
@@ -2290,7 +2295,7 @@ function drawOverlay() {
   }
   // Stillgelegt (Ölmangel: rotes Kanister-Symbol) oder abgeschaltet (grauer Schalter)
   { const CAN = [' ### ', '#####', '## ##', '#####', '#####'], PWR = ['  #  ', '# # #', '#   #', '#   #', ' ### '];
-    for (const u of units) { if (!u.alive || !inactive(u) || !(u.team === 'blue' || u.visNow) || stowed(u)) continue;
+    for (const u of units) { if (!u.alive || !inactive(u) || !(u.team === 'blue' || u.shown) || stowed(u)) continue;
       const [x, y] = toScreen(tmp.copy(u.pos).setY(u.pos.y + u.def.top)); if (x < -20 || y < -20 || x > innerWidth + 20 || y > innerHeight + 20) continue;
       const ic = u.off ? PWR : CAN, s = 2, x0 = Math.round(x + 8), y0 = Math.round(y - 22);
       ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - 2, y0 - 2, 14, 14); ctx.fillStyle = u.off ? '#a0a5ad' : '#ff6b5a';
@@ -2314,7 +2319,7 @@ function drawOverlay() {
 function marker(p, color) { const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide })); m.position.set(p.x, surfAt(p.x, p.z) + 0.05, p.z); scene.add(m); booms.push({ m, t: 0, dur: 0.6, size: 1.2, marker: true }); }
 function pickUnit(cx, cy) {
   let best = null, bd = 32;
-  for (const u of units) { if (!u.visNow || stowed(u)) continue; const iconMode = iconFor(u); const [sx, sy] = toScreen(tmp.copy(u.pos).setY(u.pos.y + (iconMode ? u.def.top : 0.2))); const d = Math.hypot(sx - cx, sy - (iconMode ? cy + 8 : cy)) / (1 + u.def.r * 0.4); if (d < bd) { bd = d; best = u; } }
+  for (const u of units) { if (!u.shown || stowed(u)) continue; const iconMode = iconFor(u); const [sx, sy] = toScreen(tmp.copy(u.pos).setY(u.pos.y + (iconMode ? u.def.top : 0.2))); const d = Math.hypot(sx - cx, sy - (iconMode ? cy + 8 : cy)) / (1 + u.def.r * 0.4); if (d < bd) { bd = d; best = u; } }
   return best;
 }
 // Info-Auswahl: gegnerische Einheit oder Bohrturm nur ansehen (roter bzw. weißer Ring, keine Befehle)
@@ -2720,7 +2725,7 @@ function updateAudio() {
   const t = audio.ctx.currentTime, run = audio.on && !params.paused && !eco.over;
   for (const [kind, test] of [['tank', u => u.type === 'tank' && u.moving], ['plane', u => u.type === 'plane' && u.state !== 'parked' && u.state !== 'cargo'], ['ship', u => u.def.dom === 'sea' && u.moving], ['pion', u => u.def.pion && u.moving]]) {
     let w = 0, px = 0;
-    if (run) for (const u of units) { if (!u.visNow || !test(u)) continue; const sp = spatial(u.pos); if (!sp) continue; w += sp.vol; px += sp.pan * sp.vol; }
+    if (run) for (const u of units) { if (!u.shown || !test(u)) continue; const sp = spatial(u.pos); if (!sp) continue; w += sp.vol; px += sp.pan * sp.vol; }
     const L = audio.loops[kind], vol = w ? Math.min(1, Math.sqrt(w) * 0.3) * (kind === 'plane' ? 0.14 : kind === 'ship' ? 0.6 : kind === 'pion' ? 0.5 : 0.7) : 0;
     L.g.gain.setTargetAtTime(vol, t, 0.15); L.pan.pan.setTargetAtTime(w ? THREE.MathUtils.clamp(px / w, -1, 1) : 0, t, 0.15);
   }
@@ -2952,7 +2957,7 @@ async function continueGame() {
     const u = spawn(d.type, d.team, d.x, d.z, d.heading);
     Object.assign(u, { hp: d.hp, built: d.built, ...(d.fuel !== undefined ? { fuel: d.fuel } : {}), ...(d.sup !== undefined ? { sup: d.sup } : {}), off: !!d.off, starved: !!d.starved, upTo: d.upTo || null, upT: d.upT || 0, queue: d.queue, prodT: d.prodT, wave: d.wave && (s.v >= 2 || d.team === 'blue'), retreat: d.retreat, scoutWps: d.scoutWps, autoUnload: d.autoUnload, group: d.group, seen: d.seen }); updateMembers(u); u.pos.y = d.y; u.g.position.copy(u.pos);
     u.anchor.set(d.anchor[0], 0, d.anchor[1]); if (d.patrol) { u.patrol = d.patrol.map(p => ({ x: p[0], z: p[1] })); u.patI = d.patI || 0; } if (d.wps) u.wps = d.wps.map(p => new THREE.Vector3(p[0], 0, p[1])); if (d.rally) u.rally = new THREE.Vector3(...d.rally); if (d.path) u.path = d.path.map(p => new THREE.Vector2(p[0], p[1]));
-    if (u.def.building) u.g.scale.y = 0.15 + 0.85 * u.built; if (!allied(u.team, 'blue')) { u.g.visible = false; u.visNow = false; }
+    if (u.def.building) u.g.scale.y = 0.15 + 0.85 * u.built; if (!allied(u.team, 'blue')) { u.g.visible = false; u.visNow = u.shown = false; }
     return u;
   });
   s.units.forEach((d, i) => { const u = list[i]; if (d.uid) { u.uid = d.uid; uidSeq = Math.max(uidSeq, d.uid); } u.scouting = !!d.scouting; u.resupply = !!d.resupply; if (d.capt >= 0 && derricks[d.capt]) u.capt = derricks[d.capt]; if (d.jobs) u.jobs = d.jobs.map(j => ({ ...j, b: j.b ? bridges.find(b => b.id === j.b) : undefined })).filter(j => j.kind !== 'bridge' || j.b); if (d.bomb) { u.bomb = { x: d.bomb.x, z: d.bomb.z, unit: d.bomb.unit, until: d.bomb.until, ref: d.bomb.ref >= 0 ? list[d.bomb.ref] : undefined }; u.bombSince = d.bombSince; } });
@@ -3125,7 +3130,7 @@ renderer.setAnimationLoop(() => {
   if (placeMat) placeMat.opacity = 0.7 + Math.sin(performance.now() / 260) * 0.15; updateGhost(performance.now() / 1000);
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').hidden = true;
   if (!$('cmd').hidden) updatePortrait(dt);
-  { for (const u of units) u.g.visible = !stowed(u) && (u.team === 'blue' || u.visNow || knownHQ(u) || demo) && !(!demo && !u.def.building && iconFor(u)); }
+  { for (const u of units) u.g.visible = !stowed(u) && (u.team === 'blue' || u.shown || knownHQ(u) || demo) && !(!demo && !u.def.building && iconFor(u)); }
   if (T !== Tt) { T = Math.exp(Math.log(T) + (Math.log(Tt) - Math.log(T)) * Math.min(1, dt * 14)); if (Math.abs(T / Tt - 1) < 0.004) T = Tt; }
   updateCamera();
   renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
