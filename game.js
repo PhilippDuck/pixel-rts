@@ -2568,6 +2568,7 @@ function initAudio() {
 const SILENT_WAV = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YZABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 let silentEl = null;
 function unlockAudio() {
+  if (!audio.on || document.hidden) { if (audio.ctx) audioSleep(); return; } // Ton aus: nichts starten, was iOS als Medienwiedergabe wertet
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
   try { if (!silentEl) { silentEl = new Audio(SILENT_WAV); silentEl.loop = true; silentEl.setAttribute('playsinline', ''); silentEl.volume = 0.01; } if (silentEl.paused) silentEl.play().catch(() => {}); } catch (_) {}
   initAudio();
@@ -2576,9 +2577,28 @@ function unlockAudio() {
   if (!audio.unlocked) { try { const b = c.createBuffer(1, 1, c.sampleRate), n = c.createBufferSource(); n.buffer = b; n.connect(c.destination); n.start(0); audio.unlocked = true; } catch (_) {} }
 }
 for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, unlockAudio, true);
+// Akku: Im Hintergrund (App gewechselt, Bildschirm aus) muss jede Tonquelle stoppen. Sonst hält iOS die PWA wegen des
+// lautlosen <audio>-Loops und der laufenden WebAudio-Schleifen (Rauschen, Oszillatoren, Hall) als Medien-App wach:
+// Audio-Symbol in der Dynamic Island und hoher Akkuverbrauch, obwohl nichts zu hören ist.
+function audioSleep() {
+  try { if (silentEl && !silentEl.paused) silentEl.pause(); } catch (_) {}
+  try { if (audio.ctx && audio.ctx.state === 'running') audio.ctx.suspend().catch(() => {}); } catch (_) {}
+  try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (_) {}
+}
+function audioWake() {
+  if (!audio.on || document.hidden || !audio.ctx) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
+  try { if (silentEl && silentEl.paused) silentEl.play().catch(() => {}); } catch (_) {} // klappt das ohne Berührung nicht, startet unlockAudio beim nächsten Tippen
+  if (audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {});
+}
+function syncAudio() { if (audio.on && !document.hidden) audioWake(); else audioSleep(); }
 // Nach Hintergrund, Sperrbildschirm oder Anruf ist der Kontext oft 'suspended' oder 'interrupted'
-document.addEventListener('visibilitychange', () => { if (!document.hidden && audio.ctx && audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {}); });
-addEventListener('pageshow', () => { if (audio.ctx && audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {}); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && mode === 'game' && !demo && !eco.over && !params.paused) setPaused(true); // Spiel anhalten, damit es beim Zurückkommen nicht einfach weiterläuft
+  syncAudio();
+});
+addEventListener('pagehide', audioSleep);
+addEventListener('pageshow', syncAudio);
 const zoomGain = () => Math.min(1, Math.pow(ZOOMS[zi] / 12, 1.5)); // weit herausgezoomt deutlich leiser (Zoom 8: gut die Hälfte, Zoom 2: kaum noch hörbar)
 // far: 0 = direkt vor der Kamera, 1 = weit weg -> dumpfer und mehr Hall
 function spatial(pos) {
@@ -2810,7 +2830,7 @@ $('bPause').addEventListener('click', () => setPaused(!params.paused));
 $('bDesel').addEventListener('click', () => { clearSel(); updateUi(); });
 $('bMode').addEventListener('click', () => setMode(params.mode === 'pan' ? 'select' : 'pan'));
 $('bSpeed').addEventListener('click', e => { params.speed = params.speed === 1 ? 2 : params.speed === 2 ? 0.5 : 1; e.currentTarget.textContent = params.speed === 0.5 ? '½×' : params.speed + '×'; });
-$('tSound').addEventListener('click', () => { audio.on = !audio.on; initAudio(); saveSettings(); });
+$('tSound').addEventListener('click', () => { audio.on = !audio.on; if (audio.on) unlockAudio(); else audioSleep(); saveSettings(); });
 $('tAuto').addEventListener('click', () => { params.autoPause = !params.autoPause; saveSettings(); });
 $('again').addEventListener('click', openMenu);
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); makeTargets(); if (menuOpen) fitPreview(); });
@@ -3006,8 +3026,8 @@ $('tNew').addEventListener('click', () => { $('titleScr').hidden = true; demo = 
 $('tContinue').addEventListener('click', continueGame);
 $('tSettings').addEventListener('click', () => { $('mainBox').hidden = true; $('settingsBox').hidden = false; });
 $('sBack').addEventListener('click', () => { $('mainBox').hidden = false; $('settingsBox').hidden = true; });
-$('sSound').addEventListener('click', () => { audio.on = !audio.on; initAudio(); saveSettings(); });
-$('tMute').addEventListener('click', () => { audio.on = !audio.on; initAudio(); saveSettings(); });
+$('sSound').addEventListener('click', () => { audio.on = !audio.on; if (audio.on) unlockAudio(); else audioSleep(); saveSettings(); });
+$('tMute').addEventListener('click', () => { audio.on = !audio.on; if (audio.on) unlockAudio(); else audioSleep(); saveSettings(); });
 function setPixel(v) { v = THREE.MathUtils.clamp(Math.round(+v), 0, PX_LEVELS.length - 1); if (v === params.pixLvl) return; params.pixLvl = v; saveSettings(); setZoom(zi, true); }
 for (const id of ['sPixel', 'tPixel']) { $(id).addEventListener('input', e => setPixel(e.target.value)); $(id).addEventListener('pointerdown', e => e.stopPropagation()); $(id).addEventListener('keydown', e => e.stopPropagation()); }
 $('sAuto').addEventListener('click', () => { params.autoPause = !params.autoPause; saveSettings(); });
