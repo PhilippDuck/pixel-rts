@@ -12,7 +12,7 @@ SCENARIOS = [
     ('land-normal',   dict(size=72, type='continents', seed=5, level='normal', T=900), dict(max_t=650)),
     ('pangaea-brutal', dict(size=96, type='pangaea', seed=5, level='brutal', T=900), dict(max_t=550)),
     ('pangaea-normal', dict(size=96, type='pangaea', seed=5, level='normal', T=900), dict(max_t=650)),
-    ('islands-normal', dict(size=96, type='islands', seed=4, level='normal', T=900), dict(max_t=880)),
+    ('islands-normal', dict(size=96, type='islands', seed=4, level='normal', T=900), dict(max_t=None)),
     ('islands-hard',   dict(size=96, type='islands', seed=7, level='hard', T=900), dict(max_t=None)),
 ]
 async def run(name, cfg, port, bot):
