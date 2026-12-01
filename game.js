@@ -2563,32 +2563,25 @@ function initAudio() {
     { const L = audio.loops.ship, n = ctx.createBufferSource(); n.buffer = b; n.loop = true; n.playbackRate.value = 0.5; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 500; f.Q.value = 0.6; const sw = ctx.createGain(); sw.gain.value = 0.15; lfo('sine', 0.18, 0.12, sw.gain); n.connect(f).connect(sw).connect(L.g); n.start(0, 0.3); }
   } catch (_) { audio.ctx = null; }
 }
-// iOS (auch als PWA): Ton nur nach echter Berührung (touchend/click), und der Stummschalter dämpft WebAudio,
-// solange keine Medienwiedergabe läuft. Deshalb: audioSession auf 'playback' und ein lautloses <audio>-Element im Loop.
-const SILENT_WAV = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YZABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
-let silentEl = null;
+// iOS (auch als PWA): Ton nur nach echter Berührung (touchend/click). audioSession 'ambient': Spielton wie bei Spielen üblich –
+// der Stummschalter schaltet ihn ab, Musik anderer Apps läuft weiter, und iOS zeigt keine Medienwiedergabe (Dynamic Island) an.
 function unlockAudio() {
-  if (!audio.on || document.hidden) { if (audio.ctx) audioSleep(); return; } // Ton aus: nichts starten, was iOS als Medienwiedergabe wertet
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
-  try { if (!silentEl) { silentEl = new Audio(SILENT_WAV); silentEl.loop = true; silentEl.setAttribute('playsinline', ''); silentEl.volume = 0.01; } if (silentEl.paused) silentEl.play().catch(() => {}); } catch (_) {}
+  if (!audio.on || document.hidden) { if (audio.ctx) audioSleep(); return; } // Ton aus oder App im Hintergrund: nichts starten
+  try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (_) {}
   initAudio();
   const c = audio.ctx; if (!c) return;
   if (c.state !== 'running') c.resume().catch(() => {});
   if (!audio.unlocked) { try { const b = c.createBuffer(1, 1, c.sampleRate), n = c.createBufferSource(); n.buffer = b; n.connect(c.destination); n.start(0); audio.unlocked = true; } catch (_) {} }
 }
 for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, unlockAudio, true);
-// Akku: Im Hintergrund (App gewechselt, Bildschirm aus) muss jede Tonquelle stoppen. Sonst hält iOS die PWA wegen des
-// lautlosen <audio>-Loops und der laufenden WebAudio-Schleifen (Rauschen, Oszillatoren, Hall) als Medien-App wach:
-// Audio-Symbol in der Dynamic Island und hoher Akkuverbrauch, obwohl nichts zu hören ist.
+// Akku: Im Hintergrund (App gewechselt, Bildschirm aus) und bei ausgeschaltetem Ton wird der AudioContext angehalten.
+// Die Motor-Schleifen (Rauschen, Oszillatoren, Hall) laufen sonst dauerhaft mit, auch wenn sie stumm geregelt sind.
 function audioSleep() {
-  try { if (silentEl && !silentEl.paused) silentEl.pause(); } catch (_) {}
   try { if (audio.ctx && audio.ctx.state === 'running') audio.ctx.suspend().catch(() => {}); } catch (_) {}
-  try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (_) {}
 }
 function audioWake() {
   if (!audio.on || document.hidden || !audio.ctx) return;
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
-  try { if (silentEl && silentEl.paused) silentEl.play().catch(() => {}); } catch (_) {} // klappt das ohne Berührung nicht, startet unlockAudio beim nächsten Tippen
+  try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (_) {}
   if (audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {});
 }
 function syncAudio() { if (audio.on && !document.hidden) audioWake(); else audioSleep(); }
