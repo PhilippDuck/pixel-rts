@@ -191,6 +191,21 @@ export function createController(player, memory, roster) {
     op.target = t; for (const u of alive) { u.attack = null; if (u.def.dom === 'ground') u.path = tactPath(u, t.x, t.z, undefined, undefined, op.tm); else if (u.def.dom === 'air') { u.anchor.set(t.x, 0, t.z); u.wps = []; } }
   }
   function targetDone(t) { if (t.ref) return !memory.seen.has(t.ref); if (t.derrick) return allied(id, memory.towers.get(t.derrick)); return false; }
+  // Marsch im Verband: Schnelle warten auf die Langsamen, damit die Truppe geschlossen ankommt statt als Kette (nicht im Gefecht, nicht kurz vor dem Ziel, höchstens ~90 s je Auftrag)
+  function marchTick(op, ground) {
+    const set = ground.filter(u => u.alive && u.state !== 'cargo' && !u.def.arty);
+    if (set.length < 3 || !op.target || op.plan === 'strike' || op.plan === 'rush') { for (const u of set) u.hold = false; return; }
+    const rem = u => Math.hypot(u.pos.x - op.target.x, u.pos.z - op.target.z);
+    const rear = Math.max(...set.filter(u => !u.attack).map(rem), 0), gap = 7, near = 22;
+    op.holdLeft ??= 90;
+    let held = false;
+    for (const u of set) {
+      const r = rem(u), want = op.holdLeft > 0 && !u.attack && r > near && r < rear - gap;
+      if (want) { if (!u.hold) { u.hold = true; u.path = null; } held = true; }
+      else if (u.hold) { u.hold = false; u.path = null; }
+    }
+    if (held) op.holdLeft -= AI.think;
+  }
   function opTick() {
     const hq = units.find(u => u.team === id && u.type === 'hq');
     for (const op of orders.ops) {
@@ -260,12 +275,13 @@ export function createController(player, memory, roster) {
       } else if (op.phase === 'go') {
         if ((op.plan === 'strike' || op.plan === 'expand') && (simTime - op.born > (op.plan === 'expand' ? 300 : 120) || targetDone(op.target) || (!op.target.ref && op.units.some(u => Math.hypot(u.pos.x - op.target.x, u.pos.z - op.target.z) < 5)))) { if (targetDone(op.target)) op.taken++; op.done = true; }
         else if (targetDone(op.target)) { op.taken = (op.taken || 0) + 1; op.lastProg = simTime; nextTarget(op); } else if (op.target.type === 'guess' && op.units.some(u => Math.hypot(u.pos.x - op.target.x, u.pos.z - op.target.z) < 4)) nextTarget(op);
-        for (const u of ground) if (!u.attack && !(u.path && u.path.length) && u.state !== 'cargo') { if (Math.hypot(u.pos.x - op.target.x, u.pos.z - op.target.z) > 3) u.path = findPath(u, op.target.x, op.target.z); else if (memory.visible.has(op.target.ref)) { u.attack = op.target.ref; u.repath = 0; } }
+        marchTick(op, ground);
+        for (const u of ground) if (!u.hold && !u.attack && !(u.path && u.path.length) && u.state !== 'cargo') { if (Math.hypot(u.pos.x - op.target.x, u.pos.z - op.target.z) > 3) u.path = findPath(u, op.target.x, op.target.z); else if (memory.visible.has(op.target.ref)) { u.attack = op.target.ref; u.repath = 0; } }
       } else if (op.phase === 'retreat') {
         if (simTime - op.t0 > 40 || !hq || op.units.every(u => u.def.dom === 'air' || Math.hypot(u.pos.x - hq.pos.x, u.pos.z - hq.pos.z) < 10)) op.done = true;
       }
     }
-    for (const op of orders.ops) if (op.done) { finishOp(op); for (const u of op.units) { u.bomb = null; u.op = null; u.wave = false; u.retreat = false; } for (const t of op.transports) { t.op = null; t.autoUnload = false; } }
+    for (const op of orders.ops) if (op.done) { finishOp(op); for (const u of op.units) { u.bomb = null; u.op = null; u.wave = false; u.retreat = false; u.hold = false; } for (const t of op.transports) { t.op = null; t.autoUnload = false; } }
     orders.ops = orders.ops.filter(o => !o.done);
   }
   // Aufklärung: Jet (bevorzugt) oder Trupp erkundet unbekannte oder lange nicht gesehene Gegenden nahe den möglichen Startplätzen
