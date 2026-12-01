@@ -943,6 +943,8 @@ function artyStep(u, foes, w = null) {
   if (u.bomb && u.team === 'blue') marker({ x: tx, z: tz }, '#ff5a4a');
 }
 
+// Zielwertung der KI-Einheiten: nah, gut zu kontern (MULT), schon angeschlagen und Artillerie bevorzugt (kleiner = besser)
+function focusScore(u, f, dd) { const m = MULT[u.type]?.[f.type] ?? 1; return dd - 3 * (m - 1) - 3 * (1 - f.hp / f.def.hp) - (f.def.arty ? 4 : 0); }
 function updateUnits(dt, time, realDt) {
   const factions = new Set(units.map(u => u.team));
   const enemies = new Map([...factions].map(id => [id, units.filter(u => !allied(id, u.team))]));
@@ -954,7 +956,7 @@ function updateUnits(dt, time, realDt) {
     if (u.attack && (!u.attack.alive || !seenBy(u, u.attack))) { u.attack = null; u.path = null; }
     const ownHq = bases.get(u.team), enemyHq = demo && foes.find(f => f.type === 'hq');
     if ((u.team !== 'blue' || demo) && d.range > 0 && d.dom !== 'air' && !d.building && !u.board && !u.retreat && (!u.attack || u.attack.type === 'hq') && (u.wave || !u.path)) {
-      let best = null, bd = 12; for (const f of foes) if (f.alive && !f.def.building && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f); if (dd < bd) { bd = dd; best = f; } }
+      let best = null, bs = 1e9; for (const f of foes) if (f.alive && !f.def.building && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f), sc = focusScore(u, f, dd); if (dd < 12 && sc < bs) { bs = sc; best = f; } }
       if (best && best !== u.attack) { u.attack = best; u.repath = 0; }
       else if (!best && !u.attack && u.wave && enemyHq && demo) { u.attack = enemyHq; u.repath = 0; }
     }
@@ -971,7 +973,7 @@ function updateUnits(dt, time, realDt) {
       }
     }
     let tgt = u.attack && canHit(u, u.attack) && seenBy(u, u.attack) && hd(u, u.attack) <= effRange(u, u.attack) ? u.attack : null;
-    if (!tgt && d.range > 0) { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f), sc = dd - (f.def.arty ? 4 : 0); if (dd <= effRange(u, f) && sc < bd) { bd = sc; tgt = f; } } }
+    if (!tgt && d.range > 0) { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f), sc = (u.team !== 'blue' || demo) ? focusScore(u, f, dd) : dd - (f.def.arty ? 4 : 0); if (dd <= effRange(u, f) && sc < bd) { bd = sc; tgt = f; } } }
     if (u.attack && stowed(u.attack)) u.attack = null;
     if (d.shell) { u.cdB = (u.cdB ?? 0) - dt; artyStep(u, foes, d.shell); }
     if (d.arty) artyStep(u, foes); else if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo && !u.off && !(u.type === 'sub' && u.sup < SUPPLY.sub.shot)) fire(u, tgt);

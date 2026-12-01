@@ -194,6 +194,13 @@ export function createController(player, memory, roster) {
   // Marsch im Verband: Schnelle warten auf die Langsamen, damit die Truppe geschlossen ankommt statt als Kette (nicht im Gefecht, nicht kurz vor dem Ziel, höchstens ~90 s je Auftrag)
   function marchTick(op, ground) {
     const set = ground.filter(u => u.alive && u.state !== 'cargo' && !u.def.arty);
+    // Schwer angeschlagene Fahrzeuge verlassen den Verband und fahren heim (Pioniere reparieren dort), solange der Trupp groß genug bleibt
+    const hq0 = units.find(u => u.team === id && u.type === 'hq' && u.alive);
+    if (hq0 && op.plan !== 'defend' && op.units.length >= 5) for (const u of set) if (u.def.veh && u.hp < u.def.hp * 0.25 && op.units.length >= 5) {
+      op.units = op.units.filter(x => x !== u); u.op = null; u.hold = false; u.attack = null; u.wave = false;
+      const g = goalTiles([u], hq0.pos.x, hq0.pos.z).get(u); if (g) u.path = findPath(u, g[0], g[1]);
+    }
+    const set2 = set.filter(u => u.op === op); set.length = 0; set.push(...set2);
     if (set.length < 3 || !op.target || op.plan === 'strike' || op.plan === 'rush') { for (const u of set) u.hold = false; return; }
     const rem = u => Math.hypot(u.pos.x - op.target.x, u.pos.z - op.target.z);
     const rear = Math.max(...set.filter(u => !u.attack).map(rem), 0), gap = 7, near = 22;
