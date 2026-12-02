@@ -106,7 +106,10 @@ export function createController(player, memory, roster) {
     const cands = [];
     const navalForce = force.length > 0 && force.every(u => u.def.dom === 'sea');
     for (const [f, m] of memory.seen) if (VALUE[m.type] && !navalForce) cands.push({ x: m.x, z: m.z, ref: f, value: VALUE[m.type], type: m.type });
-    for (const d of derricks) if (!!d.water === navalForce && memory.towers.has(d) && !allied(id, memory.towers.get(d))) cands.push({ x: d.pos.x, z: d.pos.z, derrick: d, value: memory.towers.get(d) ? 42 : 34, type: 'derrick' });
+    // Bohrturm-Bilanz: hat der Gegner mehr Türme, werden seine Türme wertvoller (Ziel: mindestens Gleichstand)
+    const gap = derricks.filter(d => memory.towers.get(d) && !allied(id, memory.towers.get(d))).length - derricks.filter(d => allied(id, d.owner)).length, rigBonus = gap > 0 ? Math.min(30, gap * 10) : 0;
+    for (const d of derricks) if (!!d.water === navalForce && memory.towers.has(d) && !allied(id, memory.towers.get(d))) { const c = icell(d.pos.x, d.pos.z), age = c >= 0 && memory.exploredAt[c] >= 0 ? simTime - memory.exploredAt[c] : 999;
+      cands.push({ x: d.pos.x, z: d.pos.z, derrick: d, value: memory.towers.get(d) ? 42 + rigBonus : 34, type: 'derrick', stale: age > 90 }); }
     if (navalForce && !cands.length) return null;
     if (!navalForce && !cands.some(c => c.type === 'hq')) for (const [x, z] of guesses) { const c = icell(x, z); if (c >= 0 && memory.exploredAt[c] < 0) cands.push({ x, z, value: 70, type: 'guess' }); }
     if (!cands.length && !navalForce) cands.push({ x: guesses[0][0], z: guesses[0][1], value: 60, type: 'guess' });
@@ -114,10 +117,12 @@ export function createController(player, memory, roster) {
     const hqKnown = [...memory.seen.values()].some(m => m.type === 'hq' && !allied(m.team, id)), hqGuess = hqKnown ? [] : guesses.filter(([x, z]) => { const c = icell(x, z); return c >= 0 && memory.exploredAt[c] < 0; });
     for (const c of cands) {
       // vermutete Basis: mit der Abwehr eines Hauptquartiers rechnen, auch wenn sie noch nicht gesehen wurde
-      const th = threatAt(tm, c.x, c.z) + (c.type === 'guess' || hqGuess.some(([x, z]) => Math.hypot(c.x - x, c.z - z) < 12.5) ? HQ_THREAT : 0), odds = power / (power + th * 1.2 + 1), dist = Math.hypot(c.x - from.x, c.z - from.z);
+      // lange nicht gesehen: mit unbekannter Abwehr rechnen (Aufklärung wird angefordert)
+      const th = threatAt(tm, c.x, c.z) + (c.stale ? 0.8 : 0) + (c.type === 'guess' || hqGuess.some(([x, z]) => Math.hypot(c.x - x, c.z - z) < 12.5) ? HQ_THREAT : 0), odds = power / (power + th * 1.2 + 1), dist = Math.hypot(c.x - from.x, c.z - from.z);
       const score = c.value * (0.25 + 0.75 * Math.min(1, odds * 2)) * (1 - tac + tac * odds * 1.8) - dist * 0.3 * tac + (c.type === 'hq' && odds > 0.45 ? 25 * (1 - tac) : 0) + rnd() * 12;
       if (score > bs) { bs = score; best = c; best.threat = th; }
     }
+    if (best && best.stale) state.recon = { x: best.x, z: best.z, t: simTime }; // vor dem Angriff nachsehen, was dort steht
     return best;
   }
   const tactPath = (u, x, z, sx, sz, tm) => { if (!tm || AI.tactics < 0.3) return findPath(u, x, z, sx, sz); const c = new Float32Array(N * N), lt = lossCost(); const k = 0.12 * AI.tactics; for (let i = 0; i < c.length; i++) c[i] = tm[i] * k + (lt ? lt[i] : 0); for (const m of mines) if (!allied(m.team, id) && m.seen.has(player.side)) { const t = tileAt(m.x, m.z); if (t >= 0) c[t] += 40; } return findPath(u, x, z, sx, sz, c); };
@@ -312,26 +317,33 @@ export function createController(player, memory, roster) {
         if (!(s.path && s.path.length)) { if (s.scoutWps && s.scoutWps.length) { const w = s.scoutWps.shift(); s.path = findPath(s, w[0], w[1]); } else { s.scouting = false; orders[slot] = null; return false; } } }
       return true; };
     const a1 = follow('scout'), a2 = follow('scout2'), wantTwo = derricks.length - memory.towers.size >= 3 && simTime < 420 && AI.scout >= 1;
-    if ((a1 && (a2 || !wantTwo))) return;
+    if (a1 && a2) return;
     const slot = a1 ? 'scout2' : 'scout';
+    // Aufklärungsauftrag (aus pickTarget): Ziel lange nicht gesehen → ein freier Jet schaut gezielt nach, auch außerhalb des normalen Takts
+    const rq = state.recon; if (rq && simTime - rq.t < 40 && !rq.sent && AI.scout > 0) { const c = icell(rq.x, rq.z);
+      if (c >= 0 && memory.exploredAt[c] >= 0 && simTime - memory.exploredAt[c] < 20) rq.sent = true;
+      else { const j = units.find(u => u.team === id && u.alive && u.type === 'plane' && !u.op && !u.scouting && u.hp > u.def.hp * 0.7 && (u.fuel ?? 99) > u.def.fuel * 0.6 && (u.state === 'parked' || u.state === 'fly'));
+        if (j) { rq.sent = true; j.scouting = true; orders[slot] = j; if (j.state === 'parked') startTakeoff(j); j.attack = null; j.anchorUnit = null; j.anchor.set(rq.x, 0, rq.z); j.wps = []; return; } } }
+    if (a1 && !wantTwo) return;
     if (simTime < state.nextScout || AI.scout <= 0) return;
     const free = units.filter(u => u.team === id && u.alive && !u.op && !u.scouting && (u.type === 'plane' || (u.type === 'soldier' && !u.capt)) && u.state !== 'cargo' && !(u.def.dom === 'air' && u.state !== 'fly' && u.state !== 'parked'));
     const s = free.find(u => u.type === 'plane' && u.hp > u.def.hp * 0.7) || free.find(u => u.type === 'soldier'); if (!s) return;
     // Lagebild: Anzahl der Bohrtürme ist bekannt; solange welche unentdeckt sind, wird abwechselnd das Umland (Expansion) und der Gegner erkundet.
     // Bekannte Bohrtürme, deren Besitzer lange nicht geprüft wurde, werden bevorzugt wieder angeschaut.
     const hqS = units.find(u => u.team === id && u.type === 'hq' && u.alive) || s, missing = derricks.length - memory.towers.size;
+    const rigGap = derricks.filter(d => memory.towers.get(d) && !allied(id, memory.towers.get(d))).length - derricks.filter(d => allied(id, d.owner)).length;
     const home = missing > 0 && (state.scoutMode = !state.scoutMode), dcell = new Set(derricks.filter(d => memory.towers.has(d) && !allied(id, memory.towers.get(d))).map(d => icell(d.pos.x, d.pos.z)));
     const sk = tileAt(s.pos.x, s.pos.z), cells = [];
     for (let c = 0; c < memory.RC * memory.RC; c++) { const [x, z] = icenter(c); const k = tileAt(x, z); if (k < 0 || (TH[k] <= 0 && s.def.dom !== 'air')) continue;
       const age = memory.exploredAt[c] < 0 ? 400 : simTime - memory.exploredAt[c]; if (age < 45) continue;
       if (s.def.dom === 'ground' && !groundConnected(sk, k)) continue;
       const near = Math.min(...guesses.map(([gx, gz]) => Math.hypot(gx - x, gz - z))), own = Math.hypot(x - hqS.pos.x, z - hqS.pos.z);
-      const o1 = orders.scout && orders.scout.alive && slot === 'scout2' ? orders.scout : null; cells.push({ x, z, score: age + (dcell.has(c) && age > 100 ? 150 : 0) - (home ? own * 1.6 : near * 2.2) - (o1 ? Math.max(0, 45 - Math.hypot(x - o1.pos.x, z - o1.pos.z)) * 4 : 0) + rnd() * 20 }); }
+      const o1 = orders.scout && orders.scout.alive && slot === 'scout2' ? orders.scout : null; cells.push({ x, z, score: age + (dcell.has(c) && age > 60 ? 150 + Math.max(0, rigGap) * 60 : 0) - (home ? own * 1.6 : near * 2.2) - (o1 ? Math.max(0, 45 - Math.hypot(x - o1.pos.x, z - o1.pos.z)) * 4 : 0) + rnd() * 20 }); }
     if (!cells.length) { state.nextScout = simTime + 30; return; }
     cells.sort((a, b) => b.score - a.score); const pick = cells.slice(0, s.def.dom === 'air' ? 4 : 2);
     // Reihenfolge: jeweils nächstgelegenen Punkt anfliegen
     const route = []; let px = s.pos.x, pz = s.pos.z; while (pick.length) { let bi = 0, bd = 1e9; pick.forEach((c, i) => { const d = Math.hypot(c.x - px, c.z - pz); if (d < bd) { bd = d; bi = i; } }); const c = pick.splice(bi, 1)[0]; route.push([c.x, c.z]); px = c.x; pz = c.z; }
-    s.scouting = true; orders[slot] = s; state.nextScout = simTime + (wantTwo && slot === 'scout' ? 4 : missing > 0 ? 28 : 70) / Math.max(0.2, AI.scout);
+    s.scouting = true; orders[slot] = s; state.nextScout = simTime + (wantTwo && slot === 'scout' ? 4 : missing > 0 ? 28 : rigGap >= 0 && dcell.size ? 40 : 70) / Math.max(0.2, AI.scout); // liegt man bei den Türmen nicht vorn, gegnerische Türme öfter prüfen
     if (s.def.dom === 'air') { if (s.state === 'parked') startTakeoff(s); s.attack = null; s.anchorUnit = null; s.anchor.set(route[0][0], 0, route[0][1]); s.wps = route.slice(1).map(([x, z]) => new THREE.Vector3(x, 0, z)); }
     else { s.scoutWps = route.slice(1); s.path = findPath(s, route[0][0], route[0][1]); s.attack = null; }
   }
@@ -345,7 +357,7 @@ export function createController(player, memory, roster) {
     const E = {}; for (const [f, m] of memory.seen) { if (allied(m.team, id) || m.building) continue; const w = memory.visible.has(f) ? 1 : clamp01(1 - (simTime - (m.t ?? simTime)) / 240); if (w > 0) E[m.type] = (E[m.type] || 0) + w; } return E;
   }
   // Wirksamkeit eines Typs gegen die geschätzte Gegnerarmee (Schere-Stein-Papier über MULT): 1 = neutral, 0 = trifft nichts davon
-  function effAgainst(t, E) { let s = 0, w = 0; for (const e of COMBAT) { const n = E[e] || 0; if (!n) continue; const p = n * POWER(e); s += p * (TYPES[t].hits.includes(TYPES[e].dom) ? (MULT[t]?.[e] ?? 1) : 0); w += p; } return w ? s / w : 1; }
+  function effAgainst(t, E) { let s = 0, w = 0; for (const e of COMBAT) { const n = E[e] || 0; if (!n) continue; const p = n * POWER(e); s += p * (TYPES[t].hits.includes(TYPES[e].dom) ? (MULT[t]?.[e] ?? 1) * (TYPES[t].dom === 'ground' && TYPES[e].dom === 'sea' ? 0.3 : 1) : 0); w += p; } return w ? s / w : 1; } // Bodentruppen erreichen Schiffe nur an der Küste
   function assess(mine, hq) {
     const has = t => mine.find(u => u.type === t && u.alive), n = {}; for (const u of mine) if (u.alive) n[u.type] = (n[u.type] || 0) + 1;
     const E = enemyEstimate(), prof = enemyProfile(), land = GL();
@@ -355,9 +367,13 @@ export function createController(player, memory, roster) {
     const blds = mine.filter(b => b.alive && b.def.building), hqK = tileAt(hq.pos.x, hq.pos.z);
     // freie Land-Bohrtürme, die Infanterie zu Fuß erreicht (eigene Insel); die übrigen brauchen ein Schiff
     const walk = derricks.filter(d => !d.water && memory.towers.has(d) && !memory.towers.get(d) && !(d.owner && allied(d.owner, id)) && (mapState('badRig').get(d) ?? 0) < simTime && groundConnected(tileAt(d.pos.x, d.pos.z), hqK)).length;
+    // gegnerische Bohrtürme, die man angreifen kann (nicht direkt am gegnerischen HQ): auf dem Wasser bzw. an Land ohne Fußweg (brauchen Schiffe)
+    const foeHqs = [...memory.seen.values()].filter(m => m.type === 'hq' && !allied(m.team, id)), atFoeHq = d => foeHqs.some(m => Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 13);
+    const foeOpen = derricks.filter(d => memory.towers.get(d) && !allied(id, memory.towers.get(d)) && !atFoeHq(d));
+    const foeWater = foeOpen.filter(d => d.water).length, foeAway = foeOpen.filter(d => !d.water && !groundConnected(tileAt(d.pos.x, d.pos.z), hqK)).length;
     const near = [...memory.visible].filter(f => f.alive && !allied(f.team, id) && !f.def.building && f.state !== 'cargo' && blds.some(b => Math.hypot(b.pos.x - f.pos.x, b.pos.z - f.pos.z) < 16));
     const homePow = forcePower(army.filter(u => Math.hypot(u.pos.x - hq.pos.x, u.pos.z - hq.pos.z) < 20)) + blds.filter(b => b.def.range > 0 && b.built >= 1).reduce((s, b) => s + POWER(b.type) * 0.8, 0);
-    return { hq, n, E, prof, land, army, idle, myRigs, foeRigs, freeLand: freeOf(false), freeWalk: walk, freeWater: freeOf(true), unknown: derricks.length - memory.towers.size,
+    return { hq, n, E, prof, land, army, idle, myRigs, foeRigs, freeLand: freeOf(false), freeWalk: walk, freeWater: freeOf(true), foeWater, foeAway, gap: foeRigs - myRigs, unknown: derricks.length - memory.towers.size,
       ePow: COMBAT.reduce((s, t) => s + (E[t] || 0) * POWER(t), 0), myPow: forcePower(army), nearPow: forcePower(near), homePow,
       boats: n.transport || 0, freeBoat: mine.some(t => t.alive && t.type === 'transport' && !t.op && !cargoOf(t).length),
       idleGround: idle.filter(u => u.def.dom === 'ground').length, idleSoldier: idle.filter(u => u.type === 'soldier').length,
@@ -371,7 +387,9 @@ export function createController(player, memory, roster) {
     const half = Math.ceil(derricks.length / 2) + 1, open = S.freeLand + S.freeWater + S.unknown > 0 || S.foeRigs > 0;
     return {
       sight: clamp01(S.unknown / Math.max(1, derricks.length) * 1.6 + (hqSeen() ? 0 : 0.25)),
-      income: open ? clamp01((half - S.myRigs) / half + (S.foeRigs > S.myRigs ? 0.25 : 0)) : 0,
+      income: open ? clamp01((half - S.myRigs) / half + (S.gap > 0 ? 0.25 + S.gap * 0.08 : 0)) : 0,
+      // Bohrtürme, an die man nur übers Wasser kommt (freie und gegnerische Bohrinseln, Türme auf fremden Inseln): verlangt Werft und Schiffe
+      seaRigs: clamp01((S.freeWater + S.foeWater + (S.land ? 0 : S.foeAway) * 0.6) / 3) * (S.gap >= 0 ? 1 : 0.6),
       security: clamp01(S.nearPow / (S.homePow + 1) * 0.8 + (simTime - (state.hqShelledT ?? -999) < 60 ? 0.4 : 0)),
       army: clamp01(0.35 + (S.ePow * 1.2 - S.myPow) / (S.ePow * 1.2 + S.myPow + 8)),
       reach: S.land ? (S.freeWater > 0 ? 0.25 : 0) : clamp01(0.45 + S.idleGround / 12 - S.boats * 0.15),
@@ -380,7 +398,7 @@ export function createController(player, memory, roster) {
       fort: clamp01(S.fort / 4)
     };
   }
-  const NEED_DE = { sight: 'Sicht', income: 'Einkommen', security: 'Sicherheit', army: 'Armee', reach: 'Übersetzen', naval: 'Seegefahr', air: 'Luftgefahr', fort: 'Befestigung' };
+  const NEED_DE = { sight: 'Sicht', income: 'Einkommen', seaRigs: 'Seetürme', security: 'Sicherheit', army: 'Armee', reach: 'Übersetzen', naval: 'Seegefahr', air: 'Luftgefahr', fort: 'Befestigung' };
   // ---- Bauplatz-Helfer ----
   function placeYard(hq, coast) {
     if (aiPlace('yard', coast.pos.x, coast.pos.z, ZONE)) return true;
@@ -414,21 +432,23 @@ export function createController(player, memory, roster) {
     // Bodentruppen nützen ohne Landweg nur mit Transportern; stauen sich viele untätig, ist etwas anderes sinnvoller
     const groundUse = (S.land ? 1 : clamp01(0.3 + S.boats * 0.2)) * (S.idleGround > (S.land ? 12 : 6) ? 0.35 : 1);
     const fight = t => armyN * (0.35 + 0.65 * clamp01(effAgainst(t, S.E) / 1.6)) - share(t) * 0.35;
+    // Liegen die fehlenden Bohrtürme auf dem Wasser oder hinter dem Wasser und gibt es noch keine Werft, kommt die Werft vor weiteren Bodentruppen
+    const seaFirst = !S.yard && NE.seaRigs > 0.3 ? 1 - 0.55 * NE.seaRigs : 1;
     const unit = (t, prod, score, why, urg) => { if (free(prod) && canKeep(id, t)) C.push({ k: t, cost: TYPES[t].cost, prod, urg, score: score * TW(t), why, go: () => { const n0 = prod.queue.length; queueUnit(prod, t); return prod.queue.length > n0; } }); };
     const build = (t, score, why, go) => { if (canKeep(id, t) || t === 'factory' || t === 'yard') C.push({ k: t, cost: TYPES[t].cost, score: score * TW(t), why, go: go || (() => aiPlace(t)) }); };
     // Infanterie: Besetzer für freie Bohrtürme, Grundschutz, Konter gegen Flak
     const capWant = clamp01((Math.min(S.freeWalk + (S.freeBoat ? 2 * Math.min(2, S.freeLand - S.freeWalk) : 0), 4) - S.idleSoldier) / 3); // übers Wasser gehen Besetzer zu zweit
-    unit('soldier', [hq, ...S.outs].find(free), Math.max(fight('soldier') * groundUse, NE.income * capWant) + NE.security * 0.4 + (cnt('soldier') < 2 ? 0.8 : 0), capWant > 0 ? 'Bohrtürme besetzen' : 'Infanterie', urgent);
-    unit('tank', S.fac, fight('tank') * groundUse + NE.security * 0.5, 'Panzer', urgent);
-    unit('aa', S.fac, fight('aa') * groundUse + NE.air * 0.7, 'Flugabwehr', urgent && (S.E.plane || 0) > 0);
+    unit('soldier', [hq, ...S.outs].find(free), Math.max(fight('soldier') * groundUse * seaFirst * (S.idleSoldier >= 3 && capWant <= 0 ? 0.45 : 1), NE.income * capWant) + NE.security * 0.4 + (cnt('soldier') < 2 ? 0.8 : 0), capWant > 0 ? 'Bohrtürme besetzen' : 'Infanterie', urgent);
+    unit('tank', S.fac, fight('tank') * groundUse * seaFirst + NE.security * 0.5, 'Panzer', urgent);
+    unit('aa', S.fac, fight('aa') * groundUse * seaFirst + NE.air * 0.7, 'Flugabwehr', urgent && (S.E.plane || 0) > 0);
     if (cnt('arty') < AI.arty && cnt('tank') >= 3 + cnt('arty') * 3 && simTime > 150) unit('arty', S.fac, (NE.fort * 0.8 + (fails() >= 1 ? 0.2 : 0)) * groundUse, 'Belagerung');
     const parked = mine.filter(u => u.alive && u.type === 'plane' && !u.op && u.state === 'parked').length;
     const planeS = (fight('plane') + (cnt('plane') ? 0 : NE.sight * 0.5) + (!ready(S.yard) ? NE.naval * 0.7 : 0) + (S.land ? 0 : 0.15)) * (parked >= 4 ? 0.3 : 1);
     unit('plane', S.air, planeS, 'Jets', urgent); unit('plane', S.car, planeS * 0.9, 'Jets vom Träger');
     if (free(S.yard)) {
-      unit('destroyer', S.yard, NE.naval * 1.1 + (S.freeWater && !cnt('destroyer') ? 0.35 : 0) + fight('destroyer') * (S.land ? 0.4 : 1) + (S.land ? 0 : NE.reach * 0.35) - cnt('destroyer') * 0.03, 'Zerstörer', NE.naval > 0.5);
+      unit('destroyer', S.yard, NE.naval * 1.1 + (S.freeWater && !cnt('destroyer') ? 0.35 : 0) + (S.foeWater && cnt('destroyer') < S.foeWater + 1 ? NE.seaRigs * (0.3 + NE.income * 0.5) : 0) + fight('destroyer') * (S.land ? 0.4 : 1) + (S.land ? 0 : NE.reach * 0.35) - cnt('destroyer') * 0.03, 'Zerstörer', NE.naval > 0.5);
       unit('speedboat', S.yard, S.freeWater && cnt('speedboat') < Math.min(2, S.freeWater) ? 0.3 + NE.income * 0.5 : !S.land && !cnt('speedboat') ? 0.3 + NE.sight * 0.5 : 0, S.freeWater ? 'Bohrinseln besetzen' : 'Späherboot');
-      unit('transport', S.yard, (!S.land && S.idleGround >= 2 && !S.freeBoat && cnt('transport') < 1 + Math.ceil(S.idleGround / 6) ? 0.9 : 0) + (!S.land && cnt('transport') < 2 ? NE.reach * 0.6 : 0) + (S.land && !cnt('transport') && fails() >= 2 ? 0.4 : 0) + (!S.freeBoat && S.freeLand > S.freeWalk ? NE.income * 0.5 : 0), 'Übersetzen');
+      unit('transport', S.yard, (!S.land && S.idleGround >= 2 && !S.freeBoat && cnt('transport') < 1 + Math.ceil(S.idleGround / 6) ? 0.9 : 0) + (!S.land && cnt('transport') < 2 ? NE.reach * 0.6 : 0) + (S.land && !cnt('transport') && fails() >= 2 ? 0.4 : 0) + (!S.freeBoat && S.freeLand > S.freeWalk ? NE.income * 0.5 : 0) + (S.foeAway && cnt('transport') < 2 ? NE.income * 0.35 : 0), 'Übersetzen');
       if (cnt('destroyer') >= 3) unit('cruiser', S.yard, NE.naval * 0.7 + NE.fort * 0.2, 'Kreuzer');
       if (cnt('destroyer') >= 2 && cnt('sub') < 2) unit('sub', S.yard, S.navFoe >= 3 ? NE.naval * 0.6 : 0, 'U-Boot');
       if (!S.car && !S.land && cnt('destroyer') >= 2) unit('carrier', S.yard, 0.25, 'Träger');
@@ -436,9 +456,9 @@ export function createController(player, memory, roster) {
     }
     // Gebäude
     const early = clamp01(1 - simTime / 120); // in den ersten zwei Minuten haben Sicht und Einkommen Vorrang
-    if (!S.fac) build('factory', (S.land ? 0.85 : 0.35) * (1 - 0.5 * NE.income * early), 'Panzerfabrik');
+    if (!S.fac) build('factory', (S.land ? 0.85 : 0.35) * (1 - 0.5 * NE.income * early) * seaFirst, 'Panzerfabrik');
     if (!S.air) build('airfield', 0.3 + NE.sight * 0.15 + (!ready(S.yard) ? NE.naval * 0.6 : 0) + (S.land ? 0 : 0.05), 'Flugplatz');
-    if (!S.yard) { const ys = (S.land ? 0.2 : 0.85) + Math.min(0.4, S.freeWater * 0.12) + NE.naval * 0.4;
+    if (!S.yard) { const ys = (S.land ? 0.2 : 0.85) + Math.min(0.4, S.freeWater * 0.12) + NE.naval * 0.4 + NE.seaRigs * (0.35 + NE.income * 0.45);
       if (S.coast) build('yard', ys, 'Werft', () => placeYard(hq, S.coast)); else if (!S.outs.some(u => u.built < 1)) build('outpost', ys * 0.9, 'Küste für Werft', () => placeCoastOutpost(hq)); }
     if (S.outs.length < 3 && S.outs.every(o => o.built >= 1) && simTime > 90) build('outpost', 0.18 + NE.income * 0.1 + surplus * 0.3, 'Vorposten', () => placeFront(hq, S));
     const plain = S.posts.find(u => u.type === 'bunker' && u.built >= 1 && !u.upTo);
