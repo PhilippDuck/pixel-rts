@@ -102,7 +102,7 @@ export function createController(player, memory, roster) {
     if (u.type !== 'soldier') return; const fails = mapState('rigFails'), bad = mapState('badRig');
     for (const d of derricks) if (!d.water && !allied(id, d.owner) && (d === u.capt || Math.hypot(d.pos.x - u.pos.x, d.pos.z - u.pos.z) < 8)) { const n = (fails.get(d) || 0) + 1; fails.set(d, n); bad.set(d, simTime + 150 * n); }
   }
-  function noteLoss(u) { if (u.def.building) return; noteRigLoss(u); const c = icell(u.pos.x, u.pos.z); if (c < 0) return; lossMap[c] += TYPES[u.type].cost / 100; lossVer++; }
+  function noteLoss(u) { if (u.def.building) return; if (u.type === 'plane') { const t = (state.tele ||= {}); t.jetL = (t.jetL || 0) + 1; if (u.scouting) t.scoutL = (t.scoutL || 0) + 1; } noteRigLoss(u); const c = icell(u.pos.x, u.pos.z); if (c < 0) return; lossMap[c] += TYPES[u.type].cost / 100; lossVer++; }
   function lossCost() {
     if (lossBuilt === lossVer && simTime - lossAt < 15) return lossTile; lossBuilt = lossVer; lossAt = simTime;
     let any = false; for (let i = 0; i < lossMap.length; i++) if (lossMap[i] > 0.05) { any = true; break; } if (!any) return (lossTile = null);
@@ -337,10 +337,31 @@ export function createController(player, memory, roster) {
   // Aufklärung: Jet (bevorzugt) oder Trupp erkundet unbekannte oder lange nicht gesehene Gegenden nahe den möglichen Startplätzen
   function scoutTick() {
     // Späher: Platz 1 immer, Platz 2 zusätzlich solange mindestens 3 Bohrtürme unbekannt sind (andere Richtung)
+    // Gefahr für Späher-Jets: bekannte Flugabwehr (Bedrohungskarte 'air': HQ-Flak, Flak-Stellungen, Flak-Panzer, Zerstörer) und, solange kein gegnerisches HQ
+    // gesehen ist, die noch unerkundeten möglichen Startplätze (dort steht vermutlich ein HQ mit Flak) – mit Sichtabstand, damit der Jet das HQ trotzdem entdeckt
+    const tmA = threatMap('air'), gzs = hqSeen() ? [] : guesses.filter(([x, z]) => { const c = icell(x, z); return c >= 0 && memory.exploredAt[c] < 0; });
+    const danger = (x, z) => threatAt(tmA, x, z) > 0.05 || gzs.some(([gx, gz]) => Math.hypot(gx - x, gz - z) < 9.5);
+    const safeLeg = (x0, z0, x1, z1) => { const d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / 1.5)); for (let i = 1; i <= n; i++) if (danger(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n)) return false; return true; };
+    const homeOf = s => s.home && s.home.alive ? s.home.pos : (units.find(u => u.team === id && u.type === 'hq' && u.alive) || s).pos;
+    // sicherer Punkt in ~10–18 Feldern: nicht in Gefahr, gefahrlos erreichbar, möglichst nah an der Heimat (Ausweichen bzw. Umweg für den Rückflug)
+    const safePoint = (s, needHome) => { const h = homeOf(s); let best = null, bd = 1e9;
+      for (const r of [10, 14, 18]) for (let a = 0; a < 16; a++) { const x = s.pos.x + Math.cos(a / 16 * 6.283) * r, z = s.pos.z + Math.sin(a / 16 * 6.283) * r; if (tileAt(x, z) < 0 || danger(x, z)) continue;
+        if (!needHome && !safeLeg(s.pos.x, s.pos.z, x, z)) continue; const d = Math.hypot(x - h.x, z - h.z) + (needHome && !safeLeg(x, z, h.x, h.z) ? 500 : 0) + (safeLeg(s.pos.x, s.pos.z, x, z) ? 0 : 60); if (d < bd) { bd = d; best = [x, z]; } }
+      return best; };
     const follow = slot => { const s = orders[slot]; if (!(s && s.alive && s.scouting)) { if (s) orders[slot] = null; return false; }
       // Jet musste tanken (Rückflug, Landung, geparkt): Erkundung beenden, sonst bleibt der Späher-Platz für immer belegt und niemand erkundet mehr
-      if (s.def.dom === 'air' && s.state !== 'fly' && s.state !== 'takeoff') { s.scouting = false; orders[slot] = null; return false; }
-      if (s.def.dom === 'air') { if (!(s.wps && s.wps.length) && Math.hypot(s.pos.x - s.anchor.x, s.pos.z - s.anchor.z) < 3) { s.scouting = false; if (s.home && s.home.alive) returnToBase(s); orders[slot] = null; return false; } }
+      if (s.def.dom === 'air' && s.state !== 'fly' && s.state !== 'takeoff') { s.scouting = false; s.flee = s.detour = false; orders[slot] = null; return false; }
+      if (s.def.dom === 'air' && s.state === 'fly') {
+        // Ausweichen: in Flak geraten oder getroffen → sofort weg von der Gefahr; nächster Abschnitt führt durch bekannte Flak → Punkt überspringen
+        const hurt = s.hp < (s.scoutHp ?? s.hp) - 8;
+        if (!s.flee && (hurt || danger(s.pos.x, s.pos.z))) { const p = safePoint(s, true); s.flee = true; s.wps = []; if (p) s.anchor.set(p[0], 0, p[1]); else { s.scouting = false; returnToBase(s); orders[slot] = null; return false; } }
+        else if (!s.flee && !s.detour && !safeLeg(s.pos.x, s.pos.z, s.anchor.x, s.anchor.z)) { while (s.wps && s.wps.length && !safeLeg(s.pos.x, s.pos.z, s.wps[0].x, s.wps[0].z)) s.wps.shift();
+          if (s.wps && s.wps.length) s.anchor.copy(s.wps.shift()); else s.anchor.set(s.pos.x, 0, s.pos.z); }
+      }
+      if (s.def.dom === 'air') { if (!(s.wps && s.wps.length) && Math.hypot(s.pos.x - s.anchor.x, s.pos.z - s.anchor.z) < 3) {
+        // Rückflug: führt der direkte Weg zum Flugplatz durch Flak, erst einen Umweg fliegen
+        const h = homeOf(s); if (!s.detour && !safeLeg(s.pos.x, s.pos.z, h.x, h.z)) { const p = safePoint(s, true); s.detour = true; if (p) { s.anchor.set(p[0], 0, p[1]); return true; } }
+        s.flee = s.detour = false; s.scouting = false; if (s.home && s.home.alive) returnToBase(s); orders[slot] = null; return false; } }
       else { // streift der Späher einen Bohrturm, den er gerade einnimmt, bleibt er und wird zum Eroberer
         const dc = derricks.find(d => !d.water && d.claim && allied(id, d.claim) && !allied(id, d.owner) && hd(s, { pos: d.pos }) < 2.6);
         if (dc) { s.capt = dc; s.scouting = false; s.path = null; s.scoutWps = []; orders[slot] = null; return false; }
@@ -351,9 +372,9 @@ export function createController(player, memory, roster) {
     const slot = a1 ? 'scout2' : 'scout';
     // Aufklärungsauftrag (aus pickTarget): Ziel lange nicht gesehen → ein freier Jet schaut gezielt nach, auch außerhalb des normalen Takts
     const rq = state.recon; if (rq && simTime - rq.t < 40 && !rq.sent && AI.scout > 0) { const c = icell(rq.x, rq.z);
-      if (c >= 0 && memory.exploredAt[c] >= 0 && simTime - memory.exploredAt[c] < 20) rq.sent = true;
+      if ((c >= 0 && memory.exploredAt[c] >= 0 && simTime - memory.exploredAt[c] < 20) || danger(rq.x, rq.z)) rq.sent = true; // schon gesehen oder in bekannter Flugabwehr: kein Jet hinschicken
       else { const j = units.find(u => u.team === id && u.alive && u.type === 'plane' && !u.op && !u.scouting && u.hp > u.def.hp * 0.7 && (u.fuel ?? 99) > u.def.fuel * 0.6 && (u.state === 'parked' || u.state === 'fly'));
-        if (j) { rq.sent = true; j.scouting = true; orders[slot] = j; if (j.state === 'parked') startTakeoff(j); j.attack = null; j.anchorUnit = null; j.anchor.set(rq.x, 0, rq.z); j.wps = []; return; } } }
+        if (j) { rq.sent = true; j.scouting = true; j.scoutHp = j.hp; j.flee = j.detour = false; orders[slot] = j; if (j.state === 'parked') startTakeoff(j); j.attack = null; j.anchorUnit = null; j.anchor.set(rq.x, 0, rq.z); j.wps = []; return; } } }
     if (a1 && !wantTwo) return;
     if (simTime < state.nextScout || AI.scout <= 0) return;
     const free = units.filter(u => u.team === id && u.alive && !u.op && !u.scouting && (u.type === 'plane' || (u.type === 'soldier' && !u.capt)) && u.state !== 'cargo' && !(u.def.dom === 'air' && u.state !== 'fly' && u.state !== 'parked'));
@@ -367,6 +388,7 @@ export function createController(player, memory, roster) {
     for (let c = 0; c < memory.RC * memory.RC; c++) { const [x, z] = icenter(c); const k = tileAt(x, z); if (k < 0 || (TH[k] <= 0 && s.def.dom !== 'air')) continue;
       const never = memory.exploredAt[c] < 0, age = never ? 400 : simTime - memory.exploredAt[c]; if (age < 45) continue;
       if (s.def.dom === 'ground' && !groundConnected(sk, k)) continue;
+      if (s.def.dom === 'air' && danger(x, z)) continue; // keine Ziele in bekannter Flugabwehr
       const near = Math.min(...guesses.map(([gx, gz]) => Math.hypot(gx - x, gz - z))), own = Math.hypot(x - hqS.pos.x, z - hqS.pos.z), mid = 1 - Math.abs(own - near) / (own + near + 1);
       const o1 = orders.scout && orders.scout.alive && slot === 'scout2' ? orders.scout : orders.scout2 && orders.scout2.alive && slot === 'scout' ? orders.scout2 : null, crowd = o1 ? Math.max(0, 30 - Math.hypot(x - o1.pos.x, z - o1.pos.z)) * 5 : 0;
       // Nie gesehene Zellen zuerst (fehlende Bohrtürme liegen dort), bevorzugt in der Mitte zwischen den Basen (umkämpfte Türme) und nah am Späher (kurze Wege);
@@ -374,18 +396,24 @@ export function createController(player, memory, roster) {
       const score = never && missing > 0 ? 700 + mid * 160 - Math.hypot(x - s.pos.x, z - s.pos.z) * 1.4 - near * 0.4
         : age + (dcell.has(c) && age > 60 ? 150 + Math.max(0, rigGap) * 60 : 0) - (home ? own * 1.6 : near * 2.2);
       cells.push({ x, z, score: score - crowd + rnd() * 20 }); }
+    // Vermutete Startplätze gezielt von außen ansehen: Punkt knapp außerhalb der HQ-Flak (9,8 Felder, Sichtweite 10) auf der Seite des Spähers
+    if (s.def.dom === 'air') for (const [gx, gz] of gzs) { const dx = s.pos.x - gx, dz = s.pos.z - gz, d = Math.hypot(dx, dz) || 1; for (const turn of [0, 0.6, -0.6]) {
+      const ang = Math.atan2(dz, dx) + turn, x = gx + Math.cos(ang) * 9.8, z = gz + Math.sin(ang) * 9.8; if (tileAt(x, z) < 0 || threatAt(tmA, x, z) > 0.05) continue;
+      cells.push({ x, z, score: 760 - Math.hypot(x - s.pos.x, z - s.pos.z) * 1.4 + rnd() * 20 }); break; } }
     if (!cells.length) { state.nextScout = simTime + 30; return; }
     cells.sort((a, b) => b.score - a.score); const pick = [];
     // Route aus gut bewerteten Zellen, die nicht direkt nebeneinander liegen (eine Zelle Sichtweite reicht für die Nachbarn)
     // Kette statt Sprünge: die beste Zelle zuerst, danach jeweils die beste in höchstens ~22 Feldern Abstand zur letzten (ein Jet-Tank reicht sonst nicht für die ganze Route)
     const maxN = s.def.dom === 'air' ? 5 : 2;
     while (pick.length < maxN) { const last = pick[pick.length - 1];
-      const c = cells.find(c => !pick.includes(c) && !pick.some(p => Math.hypot(p.x - c.x, p.z - c.z) < IC * 1.6) && (!last || Math.hypot(last.x - c.x, last.z - c.z) < 22)); if (!c) break; pick.push(c); }
+      const fx = last ? last.x : s.pos.x, fz = last ? last.z : s.pos.z;
+      const c = cells.find(c => !pick.includes(c) && !pick.some(p => Math.hypot(p.x - c.x, p.z - c.z) < IC * 1.6) && (!last || Math.hypot(last.x - c.x, last.z - c.z) < 22) && (s.def.dom !== 'air' || safeLeg(fx, fz, c.x, c.z))); if (!c) break; pick.push(c); }
+    if (!pick.length) { state.nextScout = simTime + 15; return; } // alle Ziele hinter bekannter Flak: später neu versuchen
     // Reihenfolge: jeweils nächstgelegenen Punkt anfliegen
     const route = []; let px = s.pos.x, pz = s.pos.z; while (pick.length) { let bi = 0, bd = 1e9; pick.forEach((c, i) => { const d = Math.hypot(c.x - px, c.z - pz); if (d < bd) { bd = d; bi = i; } }); const c = pick.splice(bi, 1)[0]; route.push([c.x, c.z]); px = c.x; pz = c.z; }
     { const l = (state.scoutLog ||= []); l.push([Math.round(simTime), s.type, route.map(([x, z]) => [Math.round(x), Math.round(z)])]); if (l.length > 6) l.shift(); }
     s.scouting = true; orders[slot] = s; state.nextScout = simTime + (wantTwo && slot === 'scout' ? 4 : missing > 0 ? 6 : rigGap >= 0 && dcell.size ? 40 : 70) / Math.max(0.2, AI.scout); // solange Türme fehlen: gleich der nächste Flug; liegt man bei den Türmen nicht vorn, gegnerische Türme öfter prüfen
-    if (s.def.dom === 'air') { if (s.state === 'parked') startTakeoff(s); s.attack = null; s.anchorUnit = null; s.anchor.set(route[0][0], 0, route[0][1]); s.wps = route.slice(1).map(([x, z]) => new THREE.Vector3(x, 0, z)); }
+    if (s.def.dom === 'air') { s.scoutHp = s.hp; s.flee = s.detour = false; if (s.state === 'parked') startTakeoff(s); s.attack = null; s.anchorUnit = null; s.anchor.set(route[0][0], 0, route[0][1]); s.wps = route.slice(1).map(([x, z]) => new THREE.Vector3(x, 0, z)); }
     else { s.scoutWps = route.slice(1); s.path = findPath(s, route[0][0], route[0][1]); s.attack = null; }
   }
   // Bekannte gegnerische Einheiten zählen und das Gegenstück bauen (Schere-Stein-Papier)
@@ -988,7 +1016,7 @@ export function createController(player, memory, roster) {
     const t = state.tele || {}, pc = (a, b) => b ? Math.round(100 * (a || 0) / b) : 0;
     return { id, char: tempName(), needs: state.needs || [], wants: state.wants || [], level: player.level, oil: Math.round(state.oil), lastPlan: state.lastPlan, need: state.need, scouts: state.scoutLog || [], unknown: derricks.length - memory.towers.size, scoutNow: [orders.scout, orders.scout2].filter(u => u && u.alive).map(u => u.type), focus: state.focus, harbor: state.harborInfo, buys: state.buyLog || [], inc: state.incList || [],
       ops: orders.ops.map(o => { const al = o.units.filter(u => u.alive), c = al.reduce((a, u) => (a.x += u.pos.x / al.length, a.z += u.pos.z / al.length, a), { x: 0, z: 0 }); return { plan: o.plan, phase: o.phase, n: al.length, x: c.x, z: c.z, tx: o.target.x, tz: o.target.z, ttype: o.target.type, pow: +forcePower(al).toFixed(1), thr: +(o.target.threat || 0).toFixed(1) }; }),
-      tele: { idleOil: pc(t.idleOil, t.time), idleArmy: pc(t.idleArmyT, t.armyT), rigs: pc(t.rigT, t.time), defN: t.defN || 0, defReact: t.defN ? +(t.defReact / t.defN).toFixed(1) : null } };
+      tele: { idleOil: pc(t.idleOil, t.time), idleArmy: pc(t.idleArmyT, t.armyT), rigs: pc(t.rigT, t.time), jetL: t.jetL || 0, scoutL: t.scoutL || 0, defN: t.defN || 0, defReact: t.defN ? +(t.defReact / t.defN).toFixed(1) : null } };
   }
   function tick(dt, towers) {
     state.buildT -= dt;

@@ -34,11 +34,13 @@ export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, re
         return true;
       }
     }
-    if (d.dom === 'air' && u.home && u.home.alive && !u.autoRtb && u.hp < d.hp * 0.3) { u.autoRtb = true; returnToBase(u); if (u.team === 'blue') toast('Jet beschädigt – fliegt zur Reparatur'); return true; }
+    // KI-Jets drehen schon bei halber Lebensenergie zur Reparatur ab, Spieler-Jets bei 30 %
+    if (d.dom === 'air' && u.home && u.home.alive && !u.autoRtb && u.hp < d.hp * (u.team !== 'blue' && !demo ? 0.5 : 0.3)) { u.autoRtb = true; returnToBase(u); if (u.team === 'blue') toast('Jet beschädigt – fliegt zur Reparatur'); return true; }
     if (d.dom === 'air') {
       if (demo && u.wave) { let best = enemyHq || null, bd = 1e9; for (const f of foes) if (f.alive && f.def.dom !== 'air') { const dd = hd(u, f); if (dd < bd) { bd = dd; best = f; } } u.attack = best; }
+      // KI im Einsatz: Ziele mit Flugabwehr nur, wenn nichts anderes da ist (oder sie das Einsatzziel sind)
       else if (u.team !== 'blue' && u.wave && !u.retreat) { // nur bekannte, sichtbare Ziele in der Nähe angreifen, sonst über dem Einsatzziel kreisen
-        let best = null, bd = 14; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f); if (dd < bd) { bd = dd; best = f; } } u.attack = best;
+        let best = null, bd = 14; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f) + ((f.def.hits.includes('air') || f.def.aux?.hits.includes('air')) && f !== u.op?.target?.ref ? 13 : 0); if (dd < bd) { bd = dd; best = f; } } u.attack = best;
         if (!best && u.op && u.op.phase !== 'gather') u.anchor.set(u.op.target.x, 0, u.op.target.z); }
       else if (u.team !== 'blue' && ownHq && !u.scouting && !u.retreat) { let best = null, bd = 22; for (const f of foes) if (f.alive && f.def.dom !== 'air' && !stowed(f) && seenBy(u, f)) { const dd = Math.hypot(f.pos.x - ownHq.pos.x, f.pos.z - ownHq.pos.z); if (dd < bd) { bd = dd; best = f; } } u.attack = best; }
       if (u.wps && u.wps.length && !u.attack && !(u.anchorUnit && u.anchorUnit.alive) && Math.hypot(u.pos.x - u.anchor.x, u.pos.z - u.anchor.z) < 2.5) u.anchor.copy(u.wps.shift());
