@@ -392,12 +392,17 @@ function generateMap(startCount = 0, previewOnly = false) {
     const landDist = s => { const d = new Float32Array(N * N).fill(Infinity); d[s] = 0; const q = [s]; for (let h = 0; h < q.length; h++) { const c = q[h], i = c % N, j = (c / N) | 0; for (const [di, dj] of N4) { const x = i + di, y = j + dj; if (!inMap(x, y)) continue; const n = y * N + x; if (d[n] !== Infinity || !walkable(c, n)) continue; d[n] = d[c] + 1; q.push(n); } } return d; };
     const dm = starts.map(landDist), eu = (k, i) => Math.hypot(tc(k % N) - all[i][0], tc((k / N) | 0) - all[i][1]);
     const GAP = W >= 120 ? 10 : 8; // Mindestabstand zwischen Bohrtürmen wächst mit der Karte, damit keine leicht zu haltenden Nester entstehen
-    const free = (k, gap = GAP) => TH[k] > 0 && !WALL[k] && !FOREST[k] && all.every(([sx, sz]) => Math.hypot(tc(k % N) - sx, tc((k / N) | 0) - sz) >= 7) && usedWells.every(([wx, wz]) => Math.hypot(tc(k % N) - wx, tc((k / N) | 0) - wz) >= gap);
+    const roomyK = k => { const i = k % N, j = (k / N) | 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!inMap(i + di, j + dj)) return false; const n = (j + dj) * N + i + di; if (TH[n] <= 0 || WALL[n]) return false; } return true; }; // kein Turm auf einem Landhals (Turm-Feld ist gesperrt)
+    const free = (k, gap = GAP) => TH[k] > 0 && !WALL[k] && !FOREST[k] && roomyK(k) && all.every(([sx, sz]) => Math.hypot(tc(k % N) - sx, tc((k / N) | 0) - sz) >= 7) && usedWells.every(([wx, wz]) => Math.hypot(tc(k % N) - wx, tc((k / N) | 0) - wz) >= gap);
     const land = []; for (let k = 0; k < N * N; k++) if (TH[k] > 0 && !WALL[k] && !FOREST[k]) land.push(k);
     const spreadPick = cand => { const sc = cand.map(k => [k, Math.min(...usedWells.map(([wx, wz]) => Math.hypot(tc(k % N) - wx, tc((k / N) | 0) - wz)))]).sort((a, b) => b[1] - a[1]); return sc[Math.floor(R() * Math.max(1, Math.ceil(sc.length * 0.2)))][0]; }; // weit weg von anderen Türmen bevorzugen
     const put = (k, idx = -1) => { const w = [tc(k % N), tc((k / N) | 0), idx]; oilSpots.push(w); usedWells.push(w); };
     // eigener Bohrturm direkt an der Basis
-    for (const [idx, [x, z]] of all.entries()) { const own = [x, z + 4, idx]; oilSpots.push(own); usedWells.push(own); }
+    // Nicht auf einen Engpass: ein Turm auf einem schmalen Landhals sperrt sonst den einzigen Weg aus der Basis (Turm-Felder sind blockiert).
+    // Bevorzugt wie bisher 4 Felder südlich, sonst die erste Richtung, in der der Turm rundum Land hat.
+    const roomy = (x, z) => { for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const k = tileAt(x + di, z + dj); if (k < 0 || TH[k] <= 0 || WALL[k]) return false; } return true; };
+    for (const [idx, [x, z]] of all.entries()) { const dirs = [[0, 4], [0, -4], [4, 0], [-4, 0], [3, 3], [-3, 3], [3, -3], [-3, -3], [0, 3], [0, -3], [3, 0], [-3, 0]], d = dirs.find(([dx, dz]) => roomy(x + dx, z + dz)) || dirs[0];
+      const own = [x + d[0], z + d[1], idx]; oilSpots.push(own); usedWells.push(own); }
     // Ringe gleicher Wegdistanz: erster Ring nah (Hausbrunnen), weitere je nach Kartengröße; klar näher am eigenen Start als an jedem fremden
     let half = Infinity; for (let a = 0; a < P; a++) for (let b = a + 1; b < P; b++) half = Math.min(half, Math.hypot(all[a][0] - all[b][0], all[a][1] - all[b][1]) / 2);
     const m = neutralIslands.length ? 0 : W >= 192 ? 3 : W >= 144 ? 2 : W >= 96 ? 1 : 0;
