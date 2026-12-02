@@ -3118,7 +3118,7 @@ function shareImage() {
   const cv = document.createElement('canvas'), ids = endRows(); cv.width = 1080; cv.height = 300 + ids.length * 44 + 330; const c = cv.getContext('2d');
   c.fillStyle = '#16253f'; c.fillRect(0, 0, cv.width, cv.height); c.strokeStyle = '#ffe14d'; c.lineWidth = 8; c.strokeRect(4, 4, cv.width - 8, cv.height - 8);
   c.fillStyle = '#ffe14d'; c.font = '600 64px "Silkscreen", "Pixelify Sans", sans-serif'; c.textAlign = 'center'; c.fillText(stats.win ? 'Sieg!' : 'Niederlage', cv.width / 2, 100);
-  c.fillStyle = '#f4f7fb'; c.font = '28px "Silkscreen", "Pixelify Sans", sans-serif'; c.fillText(`Pixel-RTS · ${MAP_NAMES[mapInfo.type]} ${W}×${D} · Seed ${mapOpts.seed}`, cv.width / 2, 160);
+  c.fillStyle = '#f4f7fb'; c.font = '28px "Silkscreen", "Pixelify Sans", sans-serif'; c.fillText(`Pixelfront · ${MAP_NAMES[mapInfo.type]} ${W}×${D} · Seed ${mapOpts.seed}`, cv.width / 2, 160);
   c.fillStyle = '#c9d3e0'; c.font = '24px "Silkscreen", "Pixelify Sans", sans-serif'; c.fillText(`Dauer ${fmtT(simTime)}`, cv.width / 2, 200);
   c.textAlign = 'left'; c.font = '26px "Silkscreen", "Pixelify Sans", sans-serif'; let y = 260;
   for (const id of ids) { const s = stT(id); c.fillStyle = TEAM[id].main; c.fillRect(60, y - 14, 20, 20); c.fillStyle = '#f4f7fb'; c.fillText(teamLabel(id), 96, y + 2);
@@ -3128,13 +3128,13 @@ function shareImage() {
 }
 $('end').addEventListener('click', e => { const b = e.target.closest('.etabs button'); if (b) { endGraphKey = b.dataset.g; renderEnd(); } });
 $('endShare').addEventListener('click', async () => {
-  const text = `Pixel-RTS: ${stats.win ? 'Sieg' : 'Niederlage'} nach ${fmtT(simTime)} mit ${scoreOf('blue').toLocaleString('de-DE')} Punkten (${MAP_NAMES[mapInfo.type]} ${W}×${D}, Seed ${mapOpts.seed}). Gleiche Karte nachspielen:`, url = replayUrl();
-  const blob = await new Promise(r => shareImage().toBlob(r, 'image/png')), file = blob && new File([blob], 'pixel-rts-ergebnis.png', { type: 'image/png' });
+  const text = `Pixelfront: ${stats.win ? 'Sieg' : 'Niederlage'} nach ${fmtT(simTime)} mit ${scoreOf('blue').toLocaleString('de-DE')} Punkten (${MAP_NAMES[mapInfo.type]} ${W}×${D}, Seed ${mapOpts.seed}). Gleiche Karte nachspielen:`, url = replayUrl();
+  const blob = await new Promise(r => shareImage().toBlob(r, 'image/png')), file = blob && new File([blob], 'pixelfront-ergebnis.png', { type: 'image/png' });
   try {
-    if (file && navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file], title: 'Pixel-RTS', text: `${text} ${url}` });
-    if (navigator.share) return await navigator.share({ title: 'Pixel-RTS', text, url });
+    if (file && navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file], title: 'Pixelfront', text: `${text} ${url}` });
+    if (navigator.share) return await navigator.share({ title: 'Pixelfront', text, url });
   } catch (err) { if (err?.name === 'AbortError') return; }
-  if (blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'pixel-rts-ergebnis.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+  if (blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'pixelfront-ergebnis.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
   try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Bild gespeichert, Text mit Link kopiert'); } catch (_) { toast('Bild gespeichert'); }
 });
 $('endReveal').addEventListener('click', () => { revealAll = true; $('end').hidden = true; $('endBack').hidden = false; updateFog(true); toast('Ganze Karte aufgedeckt'); });

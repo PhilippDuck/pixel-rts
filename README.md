@@ -1,4 +1,4 @@
-# Pixel-RTS
+# Pixelfront
 
 Echtzeitstrategie im 3D-Pixel-Look: kurze Gefechte auf schwebenden Inseln, für Handy und PC.
 
