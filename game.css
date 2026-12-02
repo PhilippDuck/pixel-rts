@@ -210,3 +210,22 @@ button:disabled{box-shadow:none}
 #end:not([hidden]) .ebox,.asheet{animation:pxPop .18s steps(3) both}
 /* Desktop: Pixel-Fadenkreuz über dem Spielfeld */
 @media (hover:hover) and (pointer:fine){body>canvas{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' shape-rendering='crispEdges'%3E%3Cpath d='M10 0h2v8h-2zM10 14h2v8h-2zM0 10h8v2H0zM14 10h8v2h-8z' fill='%23070b14'/%3E%3Cpath d='M10 1h2v6h-2zM10 15h2v6h-2zM1 10h6v2H1zM15 10h6v2h-6z' fill='%23ffe14d'/%3E%3Cpath d='M10 10h2v2h-2z' fill='%23ffe14d'/%3E%3C/svg%3E") 11 11,crosshair}}
+
+/* ===== Kompakte Kaufkacheln (v137) =====
+   Bild, Name, Preis. Unterhalt, Bauzeit und Werte stehen im Tooltip (Maus) bzw. erscheinen bei langem Drücken (Touch). */
+.buy button,#buildBtns button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.buy button img,#buildBtns button img{pointer-events:none}
+.buy .nm,#buildBtns .nm{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.buy small.cost,#buildBtns small.cost,.nm.s{display:none}
+/* Schmale Schirme und Touch: Kacheln statt breiter Knöpfe, vier bis fünf nebeneinander */
+@media (max-width:760px),(pointer:coarse){
+  .buy button[data-q]{flex:0 0 calc(25% - 5px);min-width:62px;max-width:92px;min-height:70px;padding:4px 2px;font-size:11px;gap:1px}
+  .buy button[data-q] img{width:32px;height:32px;margin:0 0 2px}
+  .buy small.full,#buildBtns small.full,.buy .nm:not(.s),#buildBtns .nm:not(.s){display:none}
+  .buy .nm.s,#buildBtns .nm.s{display:block}
+  .buy small.cost,#buildBtns small.cost{display:block;font-size:11px}
+  .portraitBox #portrait{width:44px;height:44px}
+  #buildBtns{display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:6px}
+  #buildBtns button{min-height:70px;padding:4px 2px;font-size:11px}
+  #buildBtns button img{width:34px;height:34px}
+}

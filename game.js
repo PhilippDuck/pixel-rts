@@ -1300,8 +1300,11 @@ function tipFor(t) {
   const d = TYPES[t], st = [`Leben ${d.hp}`]; if (d.dmg) st.push(`Schaden ${d.dmg}`); if (d.range) st.push(`Reichweite ${d.range}`); if (d.speed) st.push(`Tempo ${d.speed}`); st.push(`Sicht ${SIGHT[t] || 6}`);
   return escAttr(`${d.name}: ${d.info}. ${st.join(' · ')}. Unterhalt ${UPKEEP[t] || 0} Öl/s · Bauzeit ${d.bt} s`);
 }
+// Kurznamen für die kompakten Kaufkacheln auf schmalen Schirmen (die Pixelschrift ist breit)
+const SHORT = { soldier: 'Infanterie', aa: 'Flak', arty: 'Artillerie', destroyer: 'Zerstörer', carrier: 'Träger', transport: 'Transport', speedboat: 'Schnellboot', salvage: 'Bergung', factory: 'Fabrik', outpost: 'Posten', cannon: 'Kanone', flak: 'Flak' };
+const nameHtml = t => `<span class="nm">${TYPES[t].name}</span><span class="nm s">${SHORT[t] || TYPES[t].name}</span>`;
 const qSmall = t => eco.oil < TYPES[t].cost ? `Zur Warteschlange hinzufügen · ${TYPES[t].cost} ${OIL}` : `${TYPES[t].cost} ${OIL} · −${UPKEEP[t]} ${OIL}/s · ${TYPES[t].bt} s`;
-function renderBuild() { $('buildBtns').innerHTML = BUILD_LIST.map(t => `<button data-b="${t}" data-cost="${TYPES[t].cost}" data-tip="${tipFor(t)}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${TYPES[t].cost} ${OIL} · −${UPKEEP[t]} ${OIL}/s · ${TYPES[t].bt} s</small></button>`).join(''); updateBuild(); }
+function renderBuild() { $('buildBtns').innerHTML = BUILD_LIST.map(t => `<button data-b="${t}" data-cost="${TYPES[t].cost}" data-tip="${tipFor(t)}"><img src="${thumb(t)}" alt="">${nameHtml(t)}<small class="full">${TYPES[t].cost} ${OIL} · −${UPKEEP[t]} ${OIL}/s · ${TYPES[t].bt} s</small><small class="cost">${TYPES[t].cost} ${OIL}</small></button>`).join(''); updateBuild(); }
 function updateBuild() { if ($('build').hidden) return; for (const btn of $('buildBtns').querySelectorAll('button')) btn.disabled = eco.oil < TYPES[btn.dataset.b].cost; }
 function toggleBuild(open = $('build').hidden) { $('build').hidden = !open; $('bBuild').setAttribute('aria-expanded', open); if (open) { if (!$('army').hidden) toggleArmy(false); if (placing) cancelPlace(); clearSel(); updateUi(); renderCmd(true); renderBuild(); } }
 $('bBuild').addEventListener('click', () => toggleBuild());
@@ -1837,7 +1840,7 @@ function renderCmd(force) {
   }
   else {
     $('cmdName').textContent = b.def.name;
-    for (const t of PRODUCE[b.type] || []) btns.push(`<button data-q="${t}" data-cost="${TYPES[t].cost}" data-tip="${tipFor(t)}" class="${eco.oil < TYPES[t].cost ? 'poor' : ''}"><img src="${thumb(t)}" alt="">${TYPES[t].name}<small>${qSmall(t)}</small></button>`);
+    for (const t of PRODUCE[b.type] || []) btns.push(`<button data-q="${t}" data-cost="${TYPES[t].cost}" data-tip="${tipFor(t)}" class="${eco.oil < TYPES[t].cost ? 'poor' : ''}"><img src="${thumb(t)}" alt="">${nameHtml(t)}<small class="full">${qSmall(t)}</small><small class="cost">${TYPES[t].cost} ${OIL}</small></button>`);
     if (HANGAR[b.type]) { const ps = hangarPlanes(b); planeSig = ps.map(p => p.uid).join(','); btns.push(`<div class="ptiles">${ps.map((p, i) => `<button class="ptile" data-launch1="${p.uid}" aria-label="Jet ${i + 1} starten"><img src="${thumb('plane')}" alt=""><i class="bar hp"><u></u></i><i class="bar fu"><u></u></i><small></small></button>`).join('')}</div>`); }
   }
   $('cmdBtns').innerHTML = btns.join(''); updateCmd();
@@ -1855,7 +1858,7 @@ function updateCmd() {
     const ub = $('cmdBtns').querySelector('[data-unload]'); if (ub) ub.disabled = ![...selected].some(t => t.type === 'transport' && cargoOf(t).length); return; }
   if (placing || !b) { $('cmdState').textContent = placing ? 'Bauplatz antippen' : ''; return; }
   $('cmdState').textContent = b.built < 1 ? `im Bau ${Math.floor(b.built * 100)} %` : b.queue.length ? `${TYPES[b.queue[0]].name} ${Math.floor(b.prodT / TYPES[b.queue[0]].bt * 100)} % · ${b.queue.length} in Auftrag` : (b.rally ? 'Sammelpunkt gesetzt' : '');
-  for (const btn of $('cmdBtns').querySelectorAll('button[data-q],button[data-b]')) { const t = btn.dataset.q || btn.dataset.b; if (btn.dataset.q) { const poor = eco.oil < TYPES[t].cost; if (btn.classList.contains('poor') !== poor) { btn.classList.toggle('poor', poor); btn.querySelector('small').innerHTML = qSmall(t); } } btn.disabled = (btn.dataset.b && eco.oil < TYPES[t].cost) || b.built < 1 || (t === 'plane' && HANGAR[b.type] && hangarUse(b) >= HANGAR[b.type]); }
+  for (const btn of $('cmdBtns').querySelectorAll('button[data-q],button[data-b]')) { const t = btn.dataset.q || btn.dataset.b; if (btn.dataset.q) { const poor = eco.oil < TYPES[t].cost; if (btn.classList.contains('poor') !== poor) { btn.classList.toggle('poor', poor); btn.querySelector('small.full').innerHTML = qSmall(t); } } btn.disabled = (btn.dataset.b && eco.oil < TYPES[t].cost) || b.built < 1 || (t === 'plane' && HANGAR[b.type] && hangarUse(b) >= HANGAR[b.type]); }
   if (HANGAR[b.type] && b.built >= 1) { const ps = hangarPlanes(b); if (ps.map(p => p.uid).join(',') !== planeSig) return renderCmd(true);
     for (const p of ps) { const t = $('cmdBtns').querySelector(`[data-launch1="${p.uid}"]`); if (!t) continue; const low = p.state === 'parked' && p.fuel < p.def.fuel * 0.5, st = p.state === 'parked' ? (p.starved ? 'kein Sprit' : low ? 'tankt' : 'bereit') : (p.state === 'rtb' || p.state === 'final' || p.state === 'roll' ? 'landet' : 'Einsatz'), hp = Math.round(p.hp / p.def.hp * 100), fu = Math.round((p.fuel ?? 0) / p.def.fuel * 100);
       t.querySelector('.hp u').style.width = hp + '%'; t.querySelector('.fu u').style.width = fu + '%'; t.querySelector('small').textContent = st; t.disabled = p.state !== 'parked' || low || !!p.starved; t.title = `${PLANE_STATE[p.state] || p.state} · LP ${hp} % · Tank ${fu} %`; } }
@@ -2796,6 +2799,15 @@ document.addEventListener('contextmenu', e => e.preventDefault()); // Rechtsklic
   document.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return hide(); const el = e.target.closest?.('[title],[data-tip],button[aria-label]'), t = el ? textOf(el) : ''; if (!t) return hide();
     if (el !== cur || tip.dataset.t !== t) { cur = el; tip.dataset.t = t; { const [a, ...r] = t.split('\n'); tip.innerHTML = oilHtml(a) + (r.length ? `<br><span class="tipc">${oilHtml(r.join(' '))}</span>` : ''); } tip.hidden = false; } place(e); }, true);
   for (const ev of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(ev, hide, true); document.addEventListener('pointerleave', hide, true);
+  let lpT = 0, lpDown = null, lpShown = false, lpHide = 0;
+  const lpClear = () => { clearTimeout(lpT); lpT = 0; };
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; lpClear(); lpShown = false; const el = e.target.closest?.('[data-tip]'); if (!el || !el.closest('#cmd,#build')) return; lpDown = [e.clientX, e.clientY];
+    lpT = setTimeout(() => { const t = textOf(el); if (!t) return; const [a, ...r] = t.split('\n'); tip.innerHTML = oilHtml(a) + (r.length ? `<br><span class="tipc">${oilHtml(r.join(' '))}</span>` : ''); tip.hidden = false; lpShown = true; clearTimeout(lpHide);
+      const rr = tip.getBoundingClientRect(), br = el.getBoundingClientRect(); tip.style.left = Math.max(4, Math.min(innerWidth - rr.width - 4, br.left + br.width / 2 - rr.width / 2)) + 'px'; tip.style.top = Math.max(4, br.top - rr.height - 8) + 'px'; uiSfx('select'); }, 420); }, true);
+  document.addEventListener('pointermove', e => { if (lpT && lpDown && Math.hypot(e.clientX - lpDown[0], e.clientY - lpDown[1]) > 10) lpClear(); }, true);
+  for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { lpClear(); if (lpShown) { clearTimeout(lpHide); lpHide = setTimeout(hide, 1800); } }, true);
+  document.addEventListener('click', e => { if (lpShown) { lpShown = false; e.preventDefault(); e.stopPropagation(); } }, true);
+  document.addEventListener('contextmenu', e => { if (e.target.closest?.('#cmd,#build')) e.preventDefault(); }, true);
   // eingebaute title-Tooltips (verzögert) komplett abschalten: jedes title wird sofort nach data-tip verschoben, auch bei späteren Änderungen
   const strip = el => { if (el.nodeType === 1) { if (el.hasAttribute('title')) { el.dataset.tip = el.getAttribute('title'); el.removeAttribute('title'); } for (const c of el.querySelectorAll('[title]')) { c.dataset.tip = c.getAttribute('title'); c.removeAttribute('title'); } } };
   strip(document.body);
