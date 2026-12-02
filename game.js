@@ -2223,6 +2223,7 @@ function drawAiDebug() {
     if (d.wants.length) lines.push([col, `Wünsche: ${d.wants.map(([k, v]) => k + ' ' + v.toFixed(2)).join(' · ')}${d.need ? ' – ' + d.need : ''}`]);
     if (d.focus) lines.push([col, `Ziel-Turm${d.focus.water ? ' (Wasser)' : ''}: Abwehr ${d.focus.def.map(([k, v]) => (TYPES[k]?.name || k) + ' ' + v).join(', ') || 'keine bekannt'}`]);
     if (d.harbor) lines.push([col, `Hafen: ${d.harbor}`]);
+    { const sc = d.scouts[d.scouts.length - 1]; lines.push([col, `Aufklärung: ${d.unknown} Bohrtürme unbekannt · Späher ${d.scoutNow.map(t => TYPES[t]?.name || t).join(', ') || '–'}${sc ? ' · letzter Auftrag ' + sc[0] + 's (' + (TYPES[sc[1]]?.name || sc[1]) + ')' : ''}`]); }
     lines.push([col, `Ops ${d.ops.map(o => (PLAN_DE[o.plan] || o.plan) + ':' + o.phase).join(', ') || '–'} · Bedrohungen ${d.inc.length}`]);
     lines.push([col, `Käufe ${d.buys.slice(-5).map(([tm, ty]) => (TYPES[ty]?.name || ty) + ' ' + tm + 's').join(', ') || '–'}`]);
     lines.push([col, `Öl brach ${t.idleOil}% · Armee untätig ${t.idleArmy}% · Türme Ø ${t.rigs}% · Abwehr ${t.defN}×${t.defReact != null ? ' Ø ' + t.defReact + 's' : ''}`]);

@@ -331,17 +331,22 @@ export function createController(player, memory, roster) {
     for (const op of orders.ops) if (op.done) { finishOp(op); for (const u of op.units) { u.bomb = null; u.op = null; u.wave = false; u.retreat = false; u.hold = false; } for (const t of op.transports) { t.op = null; t.autoUnload = false; } }
     orders.ops = orders.ops.filter(o => !o.done);
   }
+  // Solange Bohrtürme unentdeckt sind, bleibt ein Jet für die Aufklärung reserviert (keine Angriffe, keine Abwehr außer am HQ) – sonst verplanen Einsätze den einzigen Jet und niemand erkundet
+  function scoutKeep() { if (derricks.length - memory.towers.size <= 0 || AI.scout <= 0) return null;
+    return [orders.scout, orders.scout2].find(u => u && u.alive && u.type === 'plane') || units.find(u => u.team === id && u.alive && u.type === 'plane' && !u.op) || null; }
   // Aufklärung: Jet (bevorzugt) oder Trupp erkundet unbekannte oder lange nicht gesehene Gegenden nahe den möglichen Startplätzen
   function scoutTick() {
     // Späher: Platz 1 immer, Platz 2 zusätzlich solange mindestens 3 Bohrtürme unbekannt sind (andere Richtung)
     const follow = slot => { const s = orders[slot]; if (!(s && s.alive && s.scouting)) { if (s) orders[slot] = null; return false; }
+      // Jet musste tanken (Rückflug, Landung, geparkt): Erkundung beenden, sonst bleibt der Späher-Platz für immer belegt und niemand erkundet mehr
+      if (s.def.dom === 'air' && s.state !== 'fly' && s.state !== 'takeoff') { s.scouting = false; orders[slot] = null; return false; }
       if (s.def.dom === 'air') { if (!(s.wps && s.wps.length) && Math.hypot(s.pos.x - s.anchor.x, s.pos.z - s.anchor.z) < 3) { s.scouting = false; if (s.home && s.home.alive) returnToBase(s); orders[slot] = null; return false; } }
       else { // streift der Späher einen Bohrturm, den er gerade einnimmt, bleibt er und wird zum Eroberer
         const dc = derricks.find(d => !d.water && d.claim && allied(id, d.claim) && !allied(id, d.owner) && hd(s, { pos: d.pos }) < 2.6);
         if (dc) { s.capt = dc; s.scouting = false; s.path = null; s.scoutWps = []; orders[slot] = null; return false; }
         if (!(s.path && s.path.length)) { if (s.scoutWps && s.scoutWps.length) { const w = s.scoutWps.shift(); s.path = findPath(s, w[0], w[1]); } else { s.scouting = false; orders[slot] = null; return false; } } }
       return true; };
-    const a1 = follow('scout'), a2 = follow('scout2'), wantTwo = derricks.length - memory.towers.size >= 3 && simTime < 420 && AI.scout >= 1;
+    const a1 = follow('scout'), a2 = follow('scout2'), wantTwo = derricks.length - memory.towers.size >= 2 && simTime < 480 && AI.scout >= 1;
     if (a1 && a2) return;
     const slot = a1 ? 'scout2' : 'scout';
     // Aufklärungsauftrag (aus pickTarget): Ziel lange nicht gesehen → ein freier Jet schaut gezielt nach, auch außerhalb des normalen Takts
@@ -352,7 +357,7 @@ export function createController(player, memory, roster) {
     if (a1 && !wantTwo) return;
     if (simTime < state.nextScout || AI.scout <= 0) return;
     const free = units.filter(u => u.team === id && u.alive && !u.op && !u.scouting && (u.type === 'plane' || (u.type === 'soldier' && !u.capt)) && u.state !== 'cargo' && !(u.def.dom === 'air' && u.state !== 'fly' && u.state !== 'parked'));
-    const s = free.find(u => u.type === 'plane' && u.hp > u.def.hp * 0.7) || free.find(u => u.type === 'soldier'); if (!s) return;
+    const s = free.find(u => u.type === 'plane' && u.hp > u.def.hp * 0.7 && (u.state === 'fly' ? u.fuel > u.def.fuel * 0.5 : u.fuel >= u.def.fuel * 0.9)) || free.find(u => u.type === 'soldier'); if (!s) return;
     // Lagebild: Anzahl der Bohrtürme ist bekannt; solange welche unentdeckt sind, wird abwechselnd das Umland (Expansion) und der Gegner erkundet.
     // Bekannte Bohrtürme, deren Besitzer lange nicht geprüft wurde, werden bevorzugt wieder angeschaut.
     const hqS = units.find(u => u.team === id && u.type === 'hq' && u.alive) || s, missing = derricks.length - memory.towers.size;
@@ -360,15 +365,26 @@ export function createController(player, memory, roster) {
     const home = missing > 0 && (state.scoutMode = !state.scoutMode), dcell = new Set(derricks.filter(d => memory.towers.has(d) && !allied(id, memory.towers.get(d))).map(d => icell(d.pos.x, d.pos.z)));
     const sk = tileAt(s.pos.x, s.pos.z), cells = [];
     for (let c = 0; c < memory.RC * memory.RC; c++) { const [x, z] = icenter(c); const k = tileAt(x, z); if (k < 0 || (TH[k] <= 0 && s.def.dom !== 'air')) continue;
-      const age = memory.exploredAt[c] < 0 ? 400 : simTime - memory.exploredAt[c]; if (age < 45) continue;
+      const never = memory.exploredAt[c] < 0, age = never ? 400 : simTime - memory.exploredAt[c]; if (age < 45) continue;
       if (s.def.dom === 'ground' && !groundConnected(sk, k)) continue;
-      const near = Math.min(...guesses.map(([gx, gz]) => Math.hypot(gx - x, gz - z))), own = Math.hypot(x - hqS.pos.x, z - hqS.pos.z);
-      const o1 = orders.scout && orders.scout.alive && slot === 'scout2' ? orders.scout : null; cells.push({ x, z, score: age + (dcell.has(c) && age > 60 ? 150 + Math.max(0, rigGap) * 60 : 0) - (home ? own * 1.6 : near * 2.2) - (o1 ? Math.max(0, 45 - Math.hypot(x - o1.pos.x, z - o1.pos.z)) * 4 : 0) + rnd() * 20 }); }
+      const near = Math.min(...guesses.map(([gx, gz]) => Math.hypot(gx - x, gz - z))), own = Math.hypot(x - hqS.pos.x, z - hqS.pos.z), mid = 1 - Math.abs(own - near) / (own + near + 1);
+      const o1 = orders.scout && orders.scout.alive && slot === 'scout2' ? orders.scout : orders.scout2 && orders.scout2.alive && slot === 'scout' ? orders.scout2 : null, crowd = o1 ? Math.max(0, 30 - Math.hypot(x - o1.pos.x, z - o1.pos.z)) * 5 : 0;
+      // Nie gesehene Zellen zuerst (fehlende Bohrtürme liegen dort), bevorzugt in der Mitte zwischen den Basen (umkämpfte Türme) und nah am Späher (kurze Wege);
+      // danach wie bisher: lange nicht gesehene Gegenden abwechselnd ums eigene Gebiet und beim Gegner, bekannte gegnerische Türme auffrischen
+      const score = never && missing > 0 ? 700 + mid * 160 - Math.hypot(x - s.pos.x, z - s.pos.z) * 1.4 - near * 0.4
+        : age + (dcell.has(c) && age > 60 ? 150 + Math.max(0, rigGap) * 60 : 0) - (home ? own * 1.6 : near * 2.2);
+      cells.push({ x, z, score: score - crowd + rnd() * 20 }); }
     if (!cells.length) { state.nextScout = simTime + 30; return; }
-    cells.sort((a, b) => b.score - a.score); const pick = cells.slice(0, s.def.dom === 'air' ? 4 : 2);
+    cells.sort((a, b) => b.score - a.score); const pick = [];
+    // Route aus gut bewerteten Zellen, die nicht direkt nebeneinander liegen (eine Zelle Sichtweite reicht für die Nachbarn)
+    // Kette statt Sprünge: die beste Zelle zuerst, danach jeweils die beste in höchstens ~22 Feldern Abstand zur letzten (ein Jet-Tank reicht sonst nicht für die ganze Route)
+    const maxN = s.def.dom === 'air' ? 5 : 2;
+    while (pick.length < maxN) { const last = pick[pick.length - 1];
+      const c = cells.find(c => !pick.includes(c) && !pick.some(p => Math.hypot(p.x - c.x, p.z - c.z) < IC * 1.6) && (!last || Math.hypot(last.x - c.x, last.z - c.z) < 22)); if (!c) break; pick.push(c); }
     // Reihenfolge: jeweils nächstgelegenen Punkt anfliegen
     const route = []; let px = s.pos.x, pz = s.pos.z; while (pick.length) { let bi = 0, bd = 1e9; pick.forEach((c, i) => { const d = Math.hypot(c.x - px, c.z - pz); if (d < bd) { bd = d; bi = i; } }); const c = pick.splice(bi, 1)[0]; route.push([c.x, c.z]); px = c.x; pz = c.z; }
-    s.scouting = true; orders[slot] = s; state.nextScout = simTime + (wantTwo && slot === 'scout' ? 4 : missing > 0 ? 28 : rigGap >= 0 && dcell.size ? 40 : 70) / Math.max(0.2, AI.scout); // liegt man bei den Türmen nicht vorn, gegnerische Türme öfter prüfen
+    { const l = (state.scoutLog ||= []); l.push([Math.round(simTime), s.type, route.map(([x, z]) => [Math.round(x), Math.round(z)])]); if (l.length > 6) l.shift(); }
+    s.scouting = true; orders[slot] = s; state.nextScout = simTime + (wantTwo && slot === 'scout' ? 4 : missing > 0 ? 6 : rigGap >= 0 && dcell.size ? 40 : 70) / Math.max(0.2, AI.scout); // solange Türme fehlen: gleich der nächste Flug; liegt man bei den Türmen nicht vorn, gegnerische Türme öfter prüfen
     if (s.def.dom === 'air') { if (s.state === 'parked') startTakeoff(s); s.attack = null; s.anchorUnit = null; s.anchor.set(route[0][0], 0, route[0][1]); s.wps = route.slice(1).map(([x, z]) => new THREE.Vector3(x, 0, z)); }
     else { s.scoutWps = route.slice(1); s.path = findPath(s, route[0][0], route[0][1]); s.attack = null; }
   }
@@ -705,7 +721,7 @@ export function createController(player, memory, roster) {
   const hqSeen = () => { for (const [f, m] of memory.seen) if (m.type === 'hq' && !allied(m.team, id)) return { x: m.x, z: m.z, ref: f }; return null; };
   function chooseStrategy() {
     if (state.hqShelledT !== undefined && simTime - state.hqShelledT < 30 && AI.react >= 0.6) return false; // Hauptquartier unter Beschuss: Kräfte zuerst für die Abwehr behalten
-    const free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !u.capt && !u.def.pion && !['carrier', 'transport'].includes(u.type) && u.state !== 'cargo');
+    const keepJet = scoutKeep(), free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !u.capt && !u.def.pion && u !== keepJet && !['carrier', 'transport'].includes(u.type) && u.state !== 'cargo');
     const keep = free.filter(u => u.type === 'soldier').slice(0, Math.ceil(1 + AI.defense));
     const ships = GL() || units.some(t => t.team === id && t.alive && t.type === 'transport' && !t.op);
     const candidates = free.filter(u => !keep.includes(u) && !u.def.arty && (ships || u.def.dom !== 'ground'));
@@ -905,7 +921,8 @@ export function createController(player, memory, roster) {
   // Wer kann helfen? Freie Kampfeinheiten, die den Ort erreichen (Boden: gleiches Landstück)
   function defenders(I) {
     const k = tileAt(I.x, I.z), airFoe = I.foes.some(f => f.def.dom === 'air');
-    return units.filter(u => u.team === id && u.alive && u.def.speed && u.def.range > 0 && !u.def.arty && !u.def.pion && !u.op && !u.scouting && !u.resupply && u.state !== 'cargo' && !u.board
+    const keepJet = I.value >= 90 ? null : scoutKeep(); // am HQ hilft auch der Aufklärungsjet
+    return units.filter(u => u.team === id && u.alive && u.def.speed && u.def.range > 0 && !u.def.arty && !u.def.pion && !u.op && !u.scouting && !u.resupply && u.state !== 'cargo' && !u.board && u !== keepJet
       && !(u.capt && u.type === 'soldier') && !['carrier', 'transport'].includes(u.type)
       && (u.def.dom === 'air' ? (u.state === 'parked' || u.state === 'fly') && (u.fuel ?? 99) > u.def.fuel * 0.5 && u.hp > u.def.hp * 0.5
         : u.def.dom === 'ground' ? groundConnected(tileAt(u.pos.x, u.pos.z), k) && Math.hypot(u.pos.x - I.x, u.pos.z - I.z) < 55
@@ -969,7 +986,7 @@ export function createController(player, memory, roster) {
   // Zusammenfassung für das Dev-Overlay
   function debug() {
     const t = state.tele || {}, pc = (a, b) => b ? Math.round(100 * (a || 0) / b) : 0;
-    return { id, char: tempName(), needs: state.needs || [], wants: state.wants || [], level: player.level, oil: Math.round(state.oil), lastPlan: state.lastPlan, need: state.need, focus: state.focus, harbor: state.harborInfo, buys: state.buyLog || [], inc: state.incList || [],
+    return { id, char: tempName(), needs: state.needs || [], wants: state.wants || [], level: player.level, oil: Math.round(state.oil), lastPlan: state.lastPlan, need: state.need, scouts: state.scoutLog || [], unknown: derricks.length - memory.towers.size, scoutNow: [orders.scout, orders.scout2].filter(u => u && u.alive).map(u => u.type), focus: state.focus, harbor: state.harborInfo, buys: state.buyLog || [], inc: state.incList || [],
       ops: orders.ops.map(o => { const al = o.units.filter(u => u.alive), c = al.reduce((a, u) => (a.x += u.pos.x / al.length, a.z += u.pos.z / al.length, a), { x: 0, z: 0 }); return { plan: o.plan, phase: o.phase, n: al.length, x: c.x, z: c.z, tx: o.target.x, tz: o.target.z, ttype: o.target.type, pow: +forcePower(al).toFixed(1), thr: +(o.target.threat || 0).toFixed(1) }; }),
       tele: { idleOil: pc(t.idleOil, t.time), idleArmy: pc(t.idleArmyT, t.armyT), rigs: pc(t.rigT, t.time), defN: t.defN || 0, defReact: t.defN ? +(t.defReact / t.defN).toFixed(1) : null } };
   }
