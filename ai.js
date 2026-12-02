@@ -557,7 +557,10 @@ export function createController(player, memory, roster) {
     }
     // Gebäude
     const early = clamp01(1 - simTime / 120); // in den ersten zwei Minuten haben Sicht und Einkommen Vorrang
-    if (!S.fac) build('factory', (S.land ? 0.85 : 0.35) * (1 - 0.5 * NE.income * early) * seaFirst, 'Panzerfabrik');
+    // Produktionsgebäude nur, wenn ihre Einheiten gebraucht werden: Wert = Wunsch nach Panzern bzw. Flak-Panzern (so, als gäbe es die Fabrik schon).
+    // Vorher pauschal 0,85 auf Landkarten – die KI kaufte die Fabrik nach 3 s und baute minutenlang keinen Panzer (200 Öl fehlten für die Expansion).
+    if (!S.fac) { const want = Math.max(fight('tank') * groundUse * seaFirst + NE.security * 0.5, fight('aa') * groundUse * seaFirst + NE.air * 0.7, fails() >= 1 ? 0.35 : 0);
+      if (want >= 0.3 || simTime > 150 || surplus > 0.3) build('factory', (want * 0.9 + surplus * 0.3 + (simTime > 150 ? 0.1 : 0)) * (S.land ? 1 : 0.6) * (1 - 0.5 * NE.income * early), 'Panzerfabrik'); }
     if (!S.air) build('airfield', 0.3 + NE.sight * 0.15 + (!ready(S.yard) ? NE.naval * 0.6 : 0) + (S.land ? 0 : 0.05), 'Flugplatz');
     if (!S.yard) { const ys = (S.land ? 0.2 : 0.85) + Math.min(0.4, S.freeWater * 0.12) + NE.naval * 0.4 + NE.seaRigs * (0.35 + NE.income * 0.45);
       if (S.coast) build('yard', ys, 'Werft', () => placeYard(hq, S.coast)); else if (!S.outs.some(u => u.built < 1)) build('outpost', ys * 0.9, 'Küste für Werft', () => placeCoastOutpost(hq)); }
