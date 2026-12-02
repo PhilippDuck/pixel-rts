@@ -8,8 +8,9 @@ import { createController } from './ai.js';
 
 const $ = id => document.getElementById(id);
 // Öl-Symbol: Tropfen statt des Wortes in Zahlenangaben; oilHtml macht aus Klartext (Toast, Tooltip) HTML mit Tropfen
-const OIL = '<svg class="oil" viewBox="0 0 10 14" width="9" height="12" aria-hidden="true"><path d="M5 0C5 0 0 6 0 9a5 5 0 0 0 10 0C10 6 5 0 5 0z" fill="currentColor"/></svg>';
-const CROSS = '<svg class="hpx" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="M3.4 0h3.2v3.4H10v3.2H6.6V10H3.4V6.6H0V3.4h3.4z" fill="currentColor"/></svg>'; // Lebens-Symbol
+// Öltropfen als Pixelgrafik (7×9 Raster) passend zum Pixel-Kommandopult
+const OIL = '<svg class="oil" viewBox="0 0 7 9" width="9" height="12" shape-rendering="crispEdges" aria-hidden="true"><path d="M3 0h1v2H3zM2 2h3v2H2zM1 4h5v1H1zM0 5h7v2H0zM1 7h5v1H1zM2 8h3v1H2z" fill="currentColor"/><path d="M1 5h1v2H1z" fill="#fff6c8"/></svg>';
+const CROSS = '<svg class="hpx" viewBox="0 0 5 5" width="10" height="10" shape-rendering="crispEdges" aria-hidden="true"><path d="M2 0h1v2h2v1H3v2H2V3H0V2h2z" fill="currentColor"/></svg>'; // Lebens-Symbol
 const oilHtml = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/Öl(?![a-zäöüß])/g, OIL).replace(/\bLP\b|Leben(?![a-zäöüß])/g, CROSS).replace(/\n/g, '<br>');
 let demo = false, mode = 'title';
 const GAME_SPEED = 0.5; // 1× im Spiel entspricht dem früheren ½×

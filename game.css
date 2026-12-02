@@ -180,3 +180,33 @@ button:disabled{opacity:.45}
 .oil{display:inline-block;vertical-align:-1px;color:#f2c14e;margin:0 1px}.poor img{filter:grayscale(1) opacity(.5)}.poor small{color:#9aa6b6!important}
 #tip .tipc{display:inline-block;margin-top:4px;font-size:17px;color:#ffd166;text-decoration:underline;text-underline-offset:4px}
 .hpx{display:inline-block;vertical-align:-1px;color:#5fe06a;margin:0 1px}
+
+/* ===== Stil A: Pixel-Kommandopult (v136) =====
+   Harte Kanten statt Rundungen, erhabene Knöpfe mit heller Kante oben links und dunkler unten rechts (wie 90er-RTS),
+   Knöpfe sinken beim Drücken ein. Die Kanten sind halbtransparent, damit sie auf jeder Knopffarbe (grün, rot, gelb) wirken. */
+:root{--team:#5b8cff;--edge:#070b14;--bevel-hi:inset 2px 2px 0 rgba(255,255,255,.2);--bevel-lo:inset -2px -2px 0 rgba(0,0,0,.4);--panel-bg:#1a2a45}
+*{border-radius:0!important}
+button,label.pxs{border-color:var(--edge);box-shadow:var(--bevel-hi),var(--bevel-lo);transition:none}
+button:active:not(:disabled),button[aria-pressed=true],.atabs button[aria-selected=true]{box-shadow:inset 2px 2px 0 rgba(0,0,0,.45),inset -2px -2px 0 rgba(255,255,255,.12)}
+button:active:not(:disabled){transform:translateY(2px)}
+button:disabled{box-shadow:none}
+@media (hover:hover){button:hover:not(:disabled):not([aria-pressed=true]){filter:brightness(1.15)}}
+/* Panels: dunkler Außenrand, blaugrauer Rahmen, innen leichte Kante */
+#title,#opts,.panel,#menu .sheet,.tbox,#end .ebox,.asheet,#toast,#paused,#tip,#endBack,#portrait{box-shadow:0 0 0 2px var(--edge),inset 2px 2px 0 rgba(255,255,255,.08),inset -2px -2px 0 rgba(0,0,0,.35)}
+.panel,#title,#opts,#menu .sheet,.asheet{background:rgba(26,42,69,.94)}
+.tbox{box-shadow:0 0 0 2px var(--edge),inset 2px 2px 0 rgba(255,255,255,.08),inset -2px -2px 0 rgba(0,0,0,.35),6px 6px 0 rgba(0,0,0,.45);backdrop-filter:none;-webkit-backdrop-filter:none}
+#end .ebox{box-shadow:0 0 0 3px var(--edge),inset 3px 3px 0 rgba(255,255,255,.1),inset -3px -3px 0 rgba(0,0,0,.4),8px 8px 0 rgba(0,0,0,.5)}
+/* Teamfarbe: Streifen am Punktestand zeigt, wer man ist */
+#title{border-left:6px solid var(--team);padding-left:8px}
+#title #oil{font-size:15px}
+/* Lebens- und Fortschrittsbalken als Pixelbalken mit Kante */
+.arow .hp,.ptile .bar{box-shadow:0 0 0 1px var(--edge)}
+#wait button{box-shadow:var(--bevel-hi),var(--bevel-lo)}
+.agrp{border-color:#33507a;box-shadow:inset 1px 1px 0 rgba(255,255,255,.06)}
+/* Auftauchen in drei Pixelschritten statt weich gleitend */
+@keyframes pxDrop{from{transform:translate(-50%,-12px);opacity:.2}to{transform:translate(-50%,0);opacity:1}}
+@keyframes pxPop{from{transform:scale(.9);opacity:.3}to{transform:none;opacity:1}}
+#toast:not([hidden]),#paused:not([hidden]){animation:pxDrop .18s steps(3) both}
+#end:not([hidden]) .ebox,.asheet{animation:pxPop .18s steps(3) both}
+/* Desktop: Pixel-Fadenkreuz über dem Spielfeld */
+@media (hover:hover) and (pointer:fine){body>canvas{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' shape-rendering='crispEdges'%3E%3Cpath d='M10 0h2v8h-2zM10 14h2v8h-2zM0 10h8v2H0zM14 10h8v2h-8z' fill='%23070b14'/%3E%3Cpath d='M10 1h2v6h-2zM10 15h2v6h-2zM1 10h6v2H1zM15 10h6v2h-6z' fill='%23ffe14d'/%3E%3Cpath d='M10 10h2v2h-2z' fill='%23ffe14d'/%3E%3C/svg%3E") 11 11,crosshair}}
