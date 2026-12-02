@@ -229,3 +229,5 @@ button:disabled{box-shadow:none}
   #buildBtns button{min-height:70px;padding:4px 2px;font-size:11px}
   #buildBtns button img{width:34px;height:34px}
 }
+/* Vor-/Nachteile im Auswahlmenü (v139) */
+.uinfo.mods{font-size:12px;padding-top:0}.uinfo.mods[hidden]{display:none}.mgood{color:#7cdc5a}.mbad{color:#ff7a6a}

@@ -1167,6 +1167,29 @@ function updateClouds(dt) {
 }
 // Walddeckung: Infanterie im Wald ist erst aus der Nähe zu erkennen
 const COVER_SIGHT = 3.5;
+// ---------- Vor- und Nachteile (Anzeige) ----------
+// Liefert die gerade wirksamen Geländevorteile und Nachteile einer Einheit für Overlay-Symbole und Auswahlmenü.
+// Höhe: die Spielregel vergleicht Schütze und Ziel (heightEdge); für die Anzeige zählt die Lage zum Umland (8 Punkte im Abstand 5), alle 0,5 s neu.
+function reliefOf(u) {
+  if (u.def.dom !== 'ground' || u.def.building) return 0;
+  if (simTime - (u.reliefT ?? -9) < 0.5 && u.reliefAt && Math.hypot(u.reliefAt[0] - u.pos.x, u.reliefAt[1] - u.pos.z) < 0.3) return u.relief;
+  const h = surfAt(u.pos.x, u.pos.z); let s = 0, n = 0;
+  for (let a = 0; a < 8; a++) { const x = u.pos.x + Math.cos(a * 0.785) * 5, z = u.pos.z + Math.sin(a * 0.785) * 5; if (!inMap(x, z)) continue; s += Math.max(0, surfAt(x, z)); n++; }
+  const d = n ? h - s / n : 0; u.relief = d >= 0.5 ? 1 : d <= -0.5 ? -1 : 0; u.reliefT = simTime; u.reliefAt = [u.pos.x, u.pos.z]; return u.relief;
+}
+const MOD_GLYPH = { high: ['  #  ', ' ### ', '#####', '  #  ', '  #  '], low: ['  #  ', '  #  ', '#####', ' ### ', '  #  '], wood: [' ### ', '#####', '#####', ' ### ', '  #  '],
+  dug: ['#####', '#####', '#####', ' ### ', '  #  '], nodig: ['#####', '#   #', '#   #', ' # # ', '  #  '], dry: ['  #  ', ' # # ', '#   #', '#   #', ' ### '] };
+function modsOf(u) {
+  const m = []; if (!u.alive || u.def.building || stowed(u)) return m;
+  const r = reliefOf(u);
+  if (r > 0) m.push({ k: 'high', good: true, name: 'Anhöhe', text: 'gegen tiefer stehende Gegner +25 % Reichweite, 10 % mehr Treffer und Schaden' });
+  if (inCover(u)) m.push({ k: 'wood', good: true, name: 'Wald', text: `Gegner treffen 25 % seltener, sichtbar erst aus ${COVER_SIGHT.toLocaleString('de-DE')} Feldern` });
+  if (entrenched(u)) m.push({ k: 'dug', good: true, name: 'Verschanzt', text: 'Gegner treffen 15 % seltener (nach 5 s Stillstand)' });
+  if (r < 0) m.push({ k: 'low', good: false, name: 'Senke', text: 'höher stehende Gegner: +25 % Reichweite, 10 % mehr Treffer und Schaden' });
+  if (u.def.dom === 'ground' && u.def.speed && u.noDig && (u.stillT || 0) >= ENTRENCH_TIME) m.push({ k: 'nodig', good: false, name: 'Kein Eingraben', text: 'im Baubereich einer gegnerischen Basis nicht möglich' });
+  if (SUPPLY[u.type] && u.sup <= 0) m.push({ k: 'dry', good: false, name: 'Ohne Nachschub', text: `${u.def.dom === 'sea' ? '30' : '40'} % Tempo, lädt 2,5× langsamer nach; auffüllen an ${u.def.dom === 'sea' ? 'Werft oder eigener Bohrinsel' : 'HQ, Außenposten oder Fabrik'}` });
+  return m;
+}
 const inCover = u => u.type === 'soldier' && FOREST[tileAt(u.pos.x, u.pos.z)] === 1;
 const seenBy = (u, f) => demo ? !(inCover(f) && hd(u, f) > COVER_SIGHT)
   : allied(u.team, 'blue') ? f.visNow : memories[players[u.team].side].visible.has(f);
@@ -1816,7 +1839,7 @@ function renderCmd(force) {
     if (o.def) { const own = players[o.team]; $('cmdName').innerHTML = `${o.def.name} <small style="color:${TEAM[o.team].main}">${colorNames[o.team]}${own && !allied(o.team, 'blue') ? ' · Gegner' : ''}</small>`;
       btns.push(`<div class="uinfo">${o.def.info}<br>Schaden ${o.def.dmg} · Reichweite ${o.def.range}${o.def.speed ? ` · Tempo ${o.def.speed}` : ''} · Sicht ${SIGHT[o.type] || 6}</div>`); }
     else { $('cmdName').textContent = o.water ? 'Bohrinsel' : 'Bohrturm'; btns.push(`<div class="uinfo">${o.water ? 'Ölförderung auf dem Wasser, wird von Schiffen eingenommen' : 'Ölförderung an Land, wird von Bodentruppen eingenommen'}; bringt dem Besitzer +2 ${OIL}/s. Einnehmen: eigene Truppen danebenstellen, solange keine gegnerischen in der Nähe sind.</div>`); }
-    $('cmdBtns').innerHTML = btns.join(''); updateCmd(); return;
+    $('cmdBtns').innerHTML = btns.join(''); modsSlot(); updateCmd(); return;
   }
   if (placing) { $('cmdName').textContent = `${TYPES[placing].name} platzieren`; btns.push('<button data-cancel="1">Abbrechen</button>'); }
   else if (!b) {
@@ -1843,9 +1866,14 @@ function renderCmd(force) {
     for (const t of PRODUCE[b.type] || []) btns.push(`<button data-q="${t}" data-cost="${TYPES[t].cost}" data-tip="${tipFor(t)}" class="${eco.oil < TYPES[t].cost ? 'poor' : ''}"><img src="${thumb(t)}" alt="">${nameHtml(t)}<small class="full">${qSmall(t)}</small><small class="cost">${TYPES[t].cost} ${OIL}</small></button>`);
     if (HANGAR[b.type]) { const ps = hangarPlanes(b); planeSig = ps.map(p => p.uid).join(','); btns.push(`<div class="ptiles">${ps.map((p, i) => `<button class="ptile" data-launch1="${p.uid}" aria-label="Jet ${i + 1} starten"><img src="${thumb('plane')}" alt=""><i class="bar hp"><u></u></i><i class="bar fu"><u></u></i><small></small></button>`).join('')}</div>`); }
   }
-  $('cmdBtns').innerHTML = btns.join(''); updateCmd();
+  $('cmdBtns').innerHTML = btns.join(''); modsSlot(); updateCmd();
 }
-function updateCmd() {
+// Platz für die Vor-/Nachteile-Zeile direkt unter der Info-Zeile einer einzelnen Einheit
+const modsTarget = () => selected.size === 1 ? [...selected][0] : !selected.size && inspect && inspect.def ? inspect : null;
+function modsSlot() { const t = modsTarget(), ui = $('cmdBtns').querySelector('.uinfo'); if (t && ui && !t.def.building) ui.insertAdjacentHTML('afterend', '<div class="uinfo mods" id="cmdMods" hidden></div>'); }
+function updateMods() { const el = $('cmdMods'), t = modsTarget(); if (!el || !t) return; const md = modsOf(t), h = md.map(m => `<b class="${m.good ? 'mgood' : 'mbad'}">${m.name}</b>: ${m.text}`).join('<br>');
+  if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; el.hidden = !h; } }
+function updateCmd() { updateMods();
   const b = cmdFor;
   if (!placing && !selected.size && inspect) { const o = inspect;
     if (o.def ? (!o.alive || !(o.shown || knownHQ(o) || revealAll)) : false) { setInspect(null); renderCmd(true); return; }
@@ -2317,6 +2345,13 @@ function drawOverlay() {
       ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - kb, y0 - kb, bw + 2 * kb, bh + 2 * kb);
       ctx.fillStyle = f > 0.6 ? '#7cdc5a' : f > 0.3 ? '#ffd23f' : '#ff5a4a'; ctx.fillRect(x0, y0, Math.max(kb, Math.round(bw * f / kb) * kb), bh);
     }
+    // Vor-/Nachteile: kleine Pixel-Symbole rechts neben dem Lebensbalken (grün = Vorteil, rot = Nachteil); Erklärung im Auswahlmenü
+    if (!iconMode && n === 1 && us[0].shown) { const md = modsOf(us[0]); if (md.length) {
+      const s = 2, bw = 10 * kb, yb = Math.round(top - kb - 4 - kb) + Math.round(kb / 2); let gx = Math.round(x + bw / 2 + kb + 4);
+      for (const mo of md) { const gl = MOD_GLYPH[mo.k], gy = yb - 5;
+        ctx.fillStyle = '#0d1626'; for (let r = 0; r < 5; r++) for (let q = 0; q < 5; q++) if (gl[r][q] === '#') ctx.fillRect(gx + q * s - s, gy + r * s - s, s * 3, s * 3);
+        ctx.fillStyle = mo.good ? '#7cdc5a' : '#ff5a4a'; for (let r = 0; r < 5; r++) for (let q = 0; q < 5; q++) if (gl[r][q] === '#') ctx.fillRect(gx + q * s, gy + r * s, s, s);
+        gx += 5 * s + 4; } } }
     // Heilung/Reparatur: grün pulsierendes Kreuz über dem Balken
     if (us.some(u => u.shown && simTime - (u.healing ?? -99) < 0.6)) {
       const ph = Math.sin(performance.now() / 1000 * 5), c = Math.round(13 + 3 * ph), t3 = Math.max(3, Math.round(c / 3.2)), cx = Math.round(x), cy = Math.round(top - kb * 2 - 4 - (iconMode ? 0 : kb) - 10 - c / 2);
