@@ -25,7 +25,7 @@ export function createController(player, memory, roster) {
   const pick = seeded(mapOpts.seed * 17 + [...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)); // Temperament aus dem Seed: gleiche Karte = gleiche Gegner
   // Temperament: leichte Vorlieben (0,8 … 1,25) statt fester Charaktere. Es gewichtet nur Punktzahlen; was die Lage verlangt, setzt sich trotzdem durch
   const T = {}; for (const k of ['air', 'sea', 'armor', 'inf', 'fort', 'risk']) T[k] = 0.8 + pick() * 0.45;
-  const TEMP_OF = { plane: 'air', carrier: 'air', airfield: 'air', destroyer: 'sea', cruiser: 'sea', sub: 'sea', speedboat: 'sea', transport: 'sea', salvage: 'sea', yard: 'sea', tank: 'armor', aa: 'armor', arty: 'armor', factory: 'armor', soldier: 'inf', outpost: 'inf', bunker: 'fort', cannon: 'fort', flak: 'fort' };
+  const TEMP_OF = { plane: 'air', drone: 'air', carrier: 'air', airfield: 'air', destroyer: 'sea', cruiser: 'sea', sub: 'sea', speedboat: 'sea', transport: 'sea', salvage: 'sea', yard: 'sea', tank: 'armor', aa: 'armor', arty: 'armor', factory: 'armor', soldier: 'inf', outpost: 'inf', bunker: 'fort', cannon: 'fort', flak: 'fort' };
   const TW = t => T[TEMP_OF[t]] ?? 1;
   const TEMP_DE = { air: 'luftlastig', sea: 'seelastig', armor: 'panzerlastig', inf: 'infanterielastig', fort: 'bunkerfreudig' };
   function tempName() { const top = ['air', 'sea', 'armor', 'inf', 'fort'].reduce((a, k) => T[k] > T[a] ? k : a, 'air'), p = [];
@@ -333,7 +333,7 @@ export function createController(player, memory, roster) {
   }
   // Solange Bohrtürme unentdeckt sind, bleibt ein Jet für die Aufklärung reserviert (keine Angriffe, keine Abwehr außer am HQ) – sonst verplanen Einsätze den einzigen Jet und niemand erkundet
   function scoutKeep() { if (derricks.length - memory.towers.size <= 0 || AI.scout <= 0) return null;
-    return [orders.scout, orders.scout2].find(u => u && u.alive && u.type === 'plane') || units.find(u => u.team === id && u.alive && u.type === 'plane' && !u.op) || null; }
+    return [orders.scout, orders.scout2].find(u => u && u.alive && u.type === 'plane') || (units.some(u => u.team === id && u.alive && u.type === 'drone') ? null : units.find(u => u.team === id && u.alive && u.type === 'plane' && !u.op)) || null; } // mit eigener Drohne bleibt kein Jet zurück
   // Aufklärung: Jet (bevorzugt) oder Trupp erkundet unbekannte oder lange nicht gesehene Gegenden nahe den möglichen Startplätzen
   function scoutTick() {
     // Späher: Platz 1 immer, Platz 2 zusätzlich solange mindestens 3 Bohrtürme unbekannt sind (andere Richtung)
@@ -373,12 +373,13 @@ export function createController(player, memory, roster) {
     // Aufklärungsauftrag (aus pickTarget): Ziel lange nicht gesehen → ein freier Jet schaut gezielt nach, auch außerhalb des normalen Takts
     const rq = state.recon; if (rq && simTime - rq.t < 40 && !rq.sent && AI.scout > 0) { const c = icell(rq.x, rq.z);
       if ((c >= 0 && memory.exploredAt[c] >= 0 && simTime - memory.exploredAt[c] < 20) || danger(rq.x, rq.z)) rq.sent = true; // schon gesehen oder in bekannter Flugabwehr: kein Jet hinschicken
-      else { const j = units.find(u => u.team === id && u.alive && u.type === 'plane' && !u.op && !u.scouting && u.hp > u.def.hp * 0.7 && (u.fuel ?? 99) > u.def.fuel * 0.6 && (u.state === 'parked' || u.state === 'fly'));
+      else { const okJ = u => u.team === id && u.alive && !u.op && !u.scouting && u.hp > u.def.hp * 0.7 && (u.fuel ?? 99) > u.def.fuel * 0.6 && (u.state === 'parked' || u.state === 'fly'), j = units.find(u => u.type === 'drone' && okJ(u)) || units.find(u => u.type === 'plane' && okJ(u));
         if (j) { rq.sent = true; j.scouting = true; j.scoutHp = j.hp; j.flee = j.detour = false; orders[slot] = j; if (j.state === 'parked') startTakeoff(j); j.attack = null; j.anchorUnit = null; j.anchor.set(rq.x, 0, rq.z); j.wps = []; return; } } }
     if (a1 && !wantTwo) return;
     if (simTime < state.nextScout || AI.scout <= 0) return;
-    const free = units.filter(u => u.team === id && u.alive && !u.op && !u.scouting && (u.type === 'plane' || (u.type === 'soldier' && !u.capt)) && u.state !== 'cargo' && !(u.def.dom === 'air' && u.state !== 'fly' && u.state !== 'parked'));
-    const s = free.find(u => u.type === 'plane' && u.hp > u.def.hp * 0.7 && (u.state === 'fly' ? u.fuel > u.def.fuel * 0.5 : u.fuel >= u.def.fuel * 0.9)) || free.find(u => u.type === 'soldier'); if (!s) return;
+    const free = units.filter(u => u.team === id && u.alive && !u.op && !u.scouting && (u.type === 'plane' || u.type === 'drone' || (u.type === 'soldier' && !u.capt)) && u.state !== 'cargo' && !(u.def.dom === 'air' && u.state !== 'fly' && u.state !== 'parked'));
+    const fit = u => u.hp > u.def.hp * 0.7 && (u.state === 'fly' ? u.fuel > u.def.fuel * 0.5 : u.fuel >= u.def.fuel * 0.9);
+    const s = free.find(u => u.type === 'drone' && fit(u)) || free.find(u => u.type === 'plane' && fit(u)) || free.find(u => u.type === 'soldier'); if (!s) return; // Drohne zuerst: sieht weiter und hält Flak eher aus
     // Lagebild: Anzahl der Bohrtürme ist bekannt; solange welche unentdeckt sind, wird abwechselnd das Umland (Expansion) und der Gegner erkundet.
     // Bekannte Bohrtürme, deren Besitzer lange nicht geprüft wurde, werden bevorzugt wieder angeschaut.
     const hqS = units.find(u => u.team === id && u.type === 'hq' && u.alive) || s, missing = derricks.length - memory.towers.size;
@@ -404,7 +405,7 @@ export function createController(player, memory, roster) {
     cells.sort((a, b) => b.score - a.score); const pick = [];
     // Route aus gut bewerteten Zellen, die nicht direkt nebeneinander liegen (eine Zelle Sichtweite reicht für die Nachbarn)
     // Kette statt Sprünge: die beste Zelle zuerst, danach jeweils die beste in höchstens ~22 Feldern Abstand zur letzten (ein Jet-Tank reicht sonst nicht für die ganze Route)
-    const maxN = s.def.dom === 'air' ? 5 : 2;
+    const maxN = s.type === 'drone' ? 8 : s.def.dom === 'air' ? 5 : 2;
     while (pick.length < maxN) { const last = pick[pick.length - 1];
       const fx = last ? last.x : s.pos.x, fz = last ? last.z : s.pos.z;
       const c = cells.find(c => !pick.includes(c) && !pick.some(p => Math.hypot(p.x - c.x, p.z - c.z) < IC * 1.6) && (!last || Math.hypot(last.x - c.x, last.z - c.z) < 22) && (s.def.dom !== 'air' || safeLeg(fx, fz, c.x, c.z))); if (!c) break; pick.push(c); }
@@ -589,6 +590,7 @@ export function createController(player, memory, roster) {
     if (cnt('arty') < AI.arty && cnt('tank') >= 3 + cnt('arty') * 3 && simTime > 150) unit('arty', S.fac, (NE.fort * 0.8 + (fails() >= 1 ? 0.2 : 0)) * groundUse, 'Belagerung');
     const parked = mine.filter(u => u.alive && u.type === 'plane' && !u.op && u.state === 'parked').length;
     const planeS = (fight('plane') + (cnt('plane') ? 0 : NE.sight * 0.5) + (!ready(S.yard) ? NE.naval * 0.7 : 0) + (S.land ? 0 : 0.15)) * (parked >= 4 ? 0.3 : 1);
+    if (!cnt('drone') && simTime > 90 && !mine.some(b => b.alive && b.queue && b.queue.includes('drone'))) { const droneS = NE.sight * 0.8 + (S.gap > 0 ? 0.15 : 0) + (simTime > 360 ? 0.12 : 0); unit('drone', S.air, droneS, 'Aufklärungsdrohne'); unit('drone', S.car, droneS * 0.9, 'Drohne vom Träger'); }
     unit('plane', S.air, planeS, 'Jets', urgent); unit('plane', S.car, planeS * 0.9, 'Jets vom Träger');
     if (free(S.yard)) {
       unit('destroyer', S.yard, NE.naval * 1.1 + (S.freeWater && !cnt('destroyer') ? 0.35 : 0) + (S.foeWater && cnt('destroyer') < S.foeWater + 1 ? NE.seaRigs * (0.3 + NE.income * 0.5) : 0) + fight('destroyer') * (S.land ? 0.4 : 1) + (S.land ? 0 : NE.reach * 0.35) - cnt('destroyer') * 0.03, 'Zerstörer', NE.naval > 0.5);
@@ -749,7 +751,7 @@ export function createController(player, memory, roster) {
   const hqSeen = () => { for (const [f, m] of memory.seen) if (m.type === 'hq' && !allied(m.team, id)) return { x: m.x, z: m.z, ref: f }; return null; };
   function chooseStrategy() {
     if (state.hqShelledT !== undefined && simTime - state.hqShelledT < 30 && AI.react >= 0.6) return false; // Hauptquartier unter Beschuss: Kräfte zuerst für die Abwehr behalten
-    const keepJet = scoutKeep(), free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !u.capt && !u.def.pion && u !== keepJet && !['carrier', 'transport'].includes(u.type) && u.state !== 'cargo');
+    const keepJet = scoutKeep(), free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !u.capt && !u.def.pion && !u.def.recon && u !== keepJet && !['carrier', 'transport'].includes(u.type) && u.state !== 'cargo');
     const keep = free.filter(u => u.type === 'soldier').slice(0, Math.ceil(1 + AI.defense));
     const ships = GL() || units.some(t => t.team === id && t.alive && t.type === 'transport' && !t.op);
     const candidates = free.filter(u => !keep.includes(u) && !u.def.arty && (ships || u.def.dom !== 'ground'));
@@ -825,7 +827,7 @@ export function createController(player, memory, roster) {
       if (fac && !fac.queue.length && myArty < Math.max(1, AI.arty) && state.oil >= TYPES.arty.cost + 40 && canKeep(id, 'arty')) queueUnit(fac, 'arty'); }
     if (tgt && simTime - strikeAt > (alarm ? (state.shellSea ? 8 : 25) : 60) && !orders.ops.some(o => o.plan === 'strike')) {
       const tk = tileAt(tgt.x, tgt.z), wet = tk >= 0 && TH[tk] <= 0;
-      const free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !u.capt && !u.def.arty && !u.def.pion && u.state !== 'cargo' && !['carrier', 'transport'].includes(u.type) && !(u.type === 'soldier'));
+      const free = units.filter(u => u.team === id && u.alive && u.def.speed && !u.op && !u.scouting && !u.capt && !u.def.arty && !u.def.pion && !u.def.recon && u.state !== 'cargo' && !['carrier', 'transport'].includes(u.type) && !(u.type === 'soldier'));
       const airs = free.filter(u => u.def.dom === 'air' && u.hp > u.def.hp * 0.6 && (u.fuel ?? 99) > u.def.fuel * 0.5), tanks = free.filter(u => u.type === 'tank'), seas = free.filter(u => u.def.dom === 'sea' && u.def.range > 0 && !u.resupply);
       let did = false;
       // Jets zuerst: Artillerie und Schiffsgeschütze haben keine Flugabwehr

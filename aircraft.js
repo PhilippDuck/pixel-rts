@@ -5,7 +5,7 @@ export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, re
     if (d.dom !== 'air') return false;
     if (u.state !== 'fly') {
       const h = u.home;
-      if (!h || !h.alive) { u.state = 'fly'; u.pos.y = Math.max(u.pos.y, 8); }
+      if (!h || !h.alive) { u.state = 'fly'; u.pos.y = Math.max(u.pos.y, d.alt ?? 8); }
       else if (u.state === 'parked') {
         const [lx, ly, lz] = landPoint(h); u.pos.set(lx, ly, lz);
         if (u.hp < d.hp) { u.hp = Math.min(d.hp, u.hp + d.hp * 0.06 * dt); if (u.hp >= d.hp && u.team === 'blue') toast('Jet im Hangar repariert', 'ready'); }
@@ -42,14 +42,15 @@ export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, re
       else if (u.team !== 'blue' && u.wave && !u.retreat) { // nur bekannte, sichtbare Ziele in der Nähe angreifen, sonst über dem Einsatzziel kreisen
         let best = null, bd = 14; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f) + ((f.def.hits.includes('air') || f.def.aux?.hits.includes('air')) && f !== u.op?.target?.ref ? 13 : 0); if (dd < bd) { bd = dd; best = f; } } u.attack = best;
         if (!best && u.op && u.op.phase !== 'gather') u.anchor.set(u.op.target.x, 0, u.op.target.z); }
-      else if (u.team !== 'blue' && ownHq && !u.scouting && !u.retreat) { let best = null, bd = 22; for (const f of foes) if (f.alive && f.def.dom !== 'air' && !stowed(f) && seenBy(u, f)) { const dd = Math.hypot(f.pos.x - ownHq.pos.x, f.pos.z - ownHq.pos.z); if (dd < bd) { bd = dd; best = f; } } u.attack = best; }
+      else if (u.team !== 'blue' && ownHq && !u.scouting && !u.retreat && d.range > 0) { let best = null, bd = 22; for (const f of foes) if (f.alive && f.def.dom !== 'air' && !stowed(f) && seenBy(u, f)) { const dd = Math.hypot(f.pos.x - ownHq.pos.x, f.pos.z - ownHq.pos.z); if (dd < bd) { bd = dd; best = f; } } u.attack = best; }
       if (u.wps && u.wps.length && !u.attack && !(u.anchorUnit && u.anchorUnit.alive) && Math.hypot(u.pos.x - u.anchor.x, u.pos.z - u.anchor.z) < 2.5) u.anchor.copy(u.wps.shift());
       const a = u.attack ? u.attack.pos : u.anchorUnit && u.anchorUnit.alive ? u.anchorUnit.pos : u.anchor;
-      const R = u.wps && u.wps.length && !u.attack ? 0.6 : 4.5; u.ang += dt * d.speed / R * 0.85;
+      const R = u.wps && u.wps.length && !u.attack ? 0.6 : d.recon ? 6 : 4.5; u.ang += dt * d.speed / R * 0.85;
       const cx = a.x + Math.cos(u.ang) * R, cz = a.z + Math.sin(u.ang) * R;
       const turn = THREE.MathUtils.clamp(angDiff(u.heading, Math.atan2(cx - u.pos.x, cz - u.pos.z)), -2.4 * dt, 2.4 * dt);
       u.heading += turn; u.roll += (-turn / Math.max(dt, 1e-3) * 0.3 - u.roll) * Math.min(1, dt * 5);
       u.pos.x += Math.sin(u.heading) * d.speed * dt; u.pos.z += Math.cos(u.heading) * d.speed * dt;
+      if (d.alt && Math.abs(u.pos.y - d.alt) > 0.01) u.pos.y += (d.alt - u.pos.y) * Math.min(1, dt * 0.6); // auf Reiseflughöhe steigen
       u.g.rotation.z = THREE.MathUtils.clamp(u.roll, -0.8, 0.8);
       return true;
     }
