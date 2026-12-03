@@ -1,9 +1,9 @@
 // Pixelfront Service Worker: App-Dateien und Three.js offline verfügbar machen
-const CACHE = 'pixel-rts-v152';
+const CACHE = 'pixel-rts-v153';
 const CORE = ['./', './index.html', './game.css', './game.js', './game-data.js', './math.js', './storage.js', './aircraft.js', './ai.js', './pathfinding.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png',
   'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js'];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); // 'reload': am Browser-Cache vorbei, sonst landen alte Dateien im neuen Cache
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
