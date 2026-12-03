@@ -1829,6 +1829,11 @@ function morph(b, to) {
 // Gebäude: abschalten (kein Unterhalt, keine Produktion, kein Feuer, keine Reparatur) und abreißen (Teil-Erstattung)
 // Befehlsleiste für das ausgewählte Gebäude
 let cmdKey = null;
+// Info-Texte im Auswahlmenü: hinter dem i-Knopf. Standard: auf Handy/Touch eingeklappt, am PC offen; die Wahl wird gemerkt
+let infoOpen = (() => { try { const v = localStorage.getItem('pixelrts-info'); if (v === '1' || v === '0') return v === '1'; } catch (e) {} return matchMedia('(min-width: 761px) and (pointer: fine)').matches; })();
+function syncInfo() { const has = !!$('cmdBtns').querySelector('.uinfo.long'), bi = $('bInfo'); bi.hidden = !has; $('cmd').classList.toggle('infoOpen', infoOpen);
+  bi.setAttribute('aria-pressed', infoOpen); bi.title = bi.ariaLabel = infoOpen ? 'Infos ausblenden' : 'Infos einblenden'; }
+$('bInfo').addEventListener('click', e => { e.stopPropagation(); infoOpen = !infoOpen; try { localStorage.setItem('pixelrts-info', infoOpen ? '1' : '0'); } catch (err) {} uiSfx('select'); syncInfo(); });
 function renderCmd(force) {
   if (selected.size && !$('build').hidden) toggleBuild(false); // Auswahl schließt das Baumenü, damit sich nichts stapelt
   const sel = [...selected], one = sel.length === 1 ? sel[0] : null, b = one && (PRODUCE[one.type] || BUILD[one.type]) ? one : null;
@@ -1846,14 +1851,15 @@ function renderCmd(force) {
   if (!placing && !sel.length && inspect) {
     const o = inspect;
     if (o.def) { const own = players[o.team]; $('cmdName').innerHTML = `${o.def.name} <small style="color:${TEAM[o.team].main}">${colorNames[o.team]}${own && !allied(o.team, 'blue') ? ' · Gegner' : ''}</small>`;
-      btns.push(`<div class="uinfo">${o.def.info}<br>${o.def.dmg ? `Schaden ${o.def.dmg} · Reichweite ${o.def.range}` : 'unbewaffnet'}${o.def.speed ? ` · Tempo ${o.def.speed}` : ''} · Sicht ${SIGHT[o.type] || 6}</div>`); }
-    else { $('cmdName').textContent = o.water ? 'Bohrinsel' : 'Bohrturm'; btns.push(`<div class="uinfo">${o.water ? 'Ölförderung auf dem Wasser, wird von Schiffen eingenommen' : 'Ölförderung an Land, wird von Bodentruppen eingenommen'}; bringt dem Besitzer +2 ${OIL}/s. Einnehmen: eigene Truppen danebenstellen, solange keine gegnerischen in der Nähe sind.</div>`); }
-    $('cmdBtns').innerHTML = btns.join(''); modsSlot(); updateCmd(); return;
+      btns.push(`<div class="uinfo long">${o.def.info}<br>${o.def.dmg ? `Schaden ${o.def.dmg} · Reichweite ${o.def.range}` : 'unbewaffnet'}${o.def.speed ? ` · Tempo ${o.def.speed}` : ''} · Sicht ${SIGHT[o.type] || 6}</div>`); }
+    else { $('cmdName').textContent = o.water ? 'Bohrinsel' : 'Bohrturm'; btns.push(`<div class="uinfo long">${o.water ? 'Ölförderung auf dem Wasser, wird von Schiffen eingenommen' : 'Ölförderung an Land, wird von Bodentruppen eingenommen'}; bringt dem Besitzer +2 ${OIL}/s. Einnehmen: eigene Truppen danebenstellen, solange keine gegnerischen in der Nähe sind.</div>`); }
+    $('cmdBtns').innerHTML = btns.join(''); modsSlot(); syncInfo(); updateCmd(); return;
   }
   if (placing) { $('cmdName').textContent = `${TYPES[placing].name} platzieren`; btns.push('<button data-cancel="1">Abbrechen</button>'); }
   else if (!b) {
     // Einheiten: Infos, Befehle, Platz für spätere Upgrades
-    if (one) { const d = one.def; $('cmdName').textContent = d.name; btns.push(`<div class="uinfo">${d.info}<br>${d.dmg ? `Schaden ${d.dmg} · Reichweite ${d.range}` : 'unbewaffnet'}${d.building ? (one.built < 1 ? ` · im Bau ${Math.floor(one.built * 100)} %` : '') : ` · Tempo ${d.speed}`} · Sicht ${SIGHT[one.type] || 6} ${one.def.fuel ? ` · Tank ${Math.ceil(one.fuel)} / ${one.def.fuel} s` : ''}${SUPPLY[one.type] ? ` · Nachschub ${Math.round(one.sup / SUPPLY[one.type].sup * 100)} %` : ''} · Unterhalt ${UPKEEP[one.type] || 0} ${OIL}/s${one.starved ? ' · <b class="bad">ohne Treibstoff</b>' : ''}${one.off ? ' · <b class="bad">abgeschaltet</b>' : ''}${d.veh ? ' · kommt nicht durch Wald' : ''}${one.type === 'soldier' ? ' · im Wald getarnt, schwerer zu treffen' : ''}</div>`); }
+    if (one) { const d = one.def; $('cmdName').textContent = d.name; btns.push(`<div class="uinfo long">${d.info}<br>${d.dmg ? `Schaden ${d.dmg} · Reichweite ${d.range}` : 'unbewaffnet'}${d.building ? (one.built < 1 ? ` · im Bau ${Math.floor(one.built * 100)} %` : '') : ` · Tempo ${d.speed}`} · Sicht ${SIGHT[one.type] || 6} ${one.def.fuel ? ` · Tank ${Math.ceil(one.fuel)} / ${one.def.fuel} s` : ''}${SUPPLY[one.type] ? ` · Nachschub ${Math.round(one.sup / SUPPLY[one.type].sup * 100)} %` : ''} · Unterhalt ${UPKEEP[one.type] || 0} ${OIL}/s${d.veh ? ' · kommt nicht durch Wald' : ''}${one.type === 'soldier' ? ' · im Wald getarnt, schwerer zu treffen' : ''}</div>`);
+      if (one.starved || one.off) btns.push(`<div class="uinfo">${[one.starved && '<b class="bad">ohne Treibstoff</b>', one.off && '<b class="bad">abgeschaltet</b>'].filter(Boolean).join(' · ')}</div>`); }
     else { const c = {}; for (const u of sel) c[u.type] = (c[u.type] || 0) + 1; $('cmdName').textContent = `${sel.length} Einheiten`;
       for (const [t, n] of Object.entries(c)) btns.push(`<button class="chip" data-only="${t}" aria-label="Nur ${TYPES[t].name} auswählen"><img src="${thumb(t)}" alt="">${n}× ${TYPES[t].name}</button>`); }
     if (sel.some(u => u.def.pion && u.team === 'blue')) { const pm = pionMode && pionMode.m;
@@ -1875,7 +1881,7 @@ function renderCmd(force) {
     for (const t of PRODUCE[b.type] || []) btns.push(`<button data-q="${t}" data-cost="${TYPES[t].cost}" data-tip="${tipFor(t)}" class="${eco.oil < TYPES[t].cost ? 'poor' : ''}"><img src="${thumb(t)}" alt="">${nameHtml(t)}<small class="full">${qSmall(t)}</small><small class="cost">${TYPES[t].cost} ${OIL}</small></button>`);
     if (HANGAR[b.type]) { const ps = hangarPlanes(b); planeSig = ps.map(p => p.uid).join(','); btns.push(`<div class="ptiles">${ps.map((p, i) => `<button class="ptile" data-launch1="${p.uid}" aria-label="${p.def.name} ${i + 1} starten"><img src="${thumb(p.type)}" alt=""><i class="bar hp"><u></u></i><i class="bar fu"><u></u></i><small></small></button>`).join('')}</div>`); }
   }
-  $('cmdBtns').innerHTML = btns.join(''); modsSlot(); updateCmd();
+  $('cmdBtns').innerHTML = btns.join(''); modsSlot(); syncInfo(); updateCmd();
 }
 // Platz für die Vor-/Nachteile-Zeile direkt unter der Info-Zeile einer einzelnen Einheit
 const modsTarget = () => selected.size === 1 ? [...selected][0] : !selected.size && inspect && inspect.def ? inspect : null;

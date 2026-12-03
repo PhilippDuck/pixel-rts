@@ -235,3 +235,6 @@ button:disabled{box-shadow:none}
 .tbox{width:min(360px,90vw)}
 .logo{font-size:clamp(32px,13vw,58px);white-space:nowrap}
 @media (max-height:520px){.logo{font-size:38px}}
+
+/* Info-Texte im Auswahlmenü hinter dem i-Knopf (#bInfo) */
+#cmd:not(.infoOpen) .uinfo.long{display:none}.cmdTools #bInfo[aria-pressed=true]{border-color:#ffe14d;color:#ffe14d}
