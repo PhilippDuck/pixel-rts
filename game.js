@@ -606,6 +606,10 @@ const MODELS = {
   carrier(t) { const g = new THREE.Group(); part(g, B(1.5, 0.5, 5.6), '#7f8a96', 0, 0.15); part(g, bow(1.5, 0.5, 1.2), '#7f8a96', 0, 0.15, 3.4); part(g, B(1.7, 0.06, 5.9), '#4d535a', 0, 0.43, 0.15); part(g, B(0.06, 0.012, 5), '#e8e0c0', 0, 0.465, 0.15);
     part(g, B(0.3, 0.6, 1.0), '#a7b0ba', 0.65, 0.75, 0.4); part(g, B(0.34, 0.02, 0.34), TEAM[t].main, -0.4, 0.47, -2.3); return { g }; },
   drone(t) { const g = new THREE.Group(); g.rotation.order = 'YXZ'; part(g, B(0.16, 0.13, 1.0), '#c9ced6'); part(g, B(1.9, 0.04, 0.2), TEAM[t].main, 0, 0.04, 0.08); part(g, B(0.05, 0.05, 0.05), TEAM[t].dark, 0.95, 0.06, 0.08); part(g, B(0.05, 0.05, 0.05), TEAM[t].dark, -0.95, 0.06, 0.08); const v1 = part(g, B(0.04, 0.22, 0.16), TEAM[t].dark, 0.1, 0.1, -0.44), v2 = part(g, B(0.04, 0.22, 0.16), TEAM[t].dark, -0.1, 0.1, -0.44); if (v1) v1.rotation.z = -0.6; if (v2) v2.rotation.z = 0.6; part(g, B(0.14, 0.1, 0.14), '#24303f', 0, -0.1, 0.28); part(g, B(0.2, 0.06, 0.04), '#5a6270', 0, 0, -0.52); return { g }; },
+  fighter(t) { const g = new THREE.Group(); g.rotation.order = 'YXZ'; part(g, B(0.14, 0.13, 1.25), TEAM[t].main); part(g, bow(0.14, 0.13, 0.3), TEAM[t].main, 0, 0, 0.76); part(g, B(0.95, 0.04, 0.42), TEAM[t].dark, 0, -0.02, -0.12); part(g, B(0.4, 0.03, 0.16), TEAM[t].dark, 0, 0, -0.55);
+    for (const x of [-0.1, 0.1]) { const f = part(g, B(0.03, 0.22, 0.2), TEAM[t].main, x, 0.12, -0.5); if (f) f.rotation.z = x * 2.5; } part(g, B(0.09, 0.07, 0.26), '#cfe8ff', 0, 0.09, 0.3); part(g, B(0.12, 0.1, 0.06), '#2d2f33', 0, 0, -0.64); return { g }; },
+  bomber(t) { const g = new THREE.Group(); g.rotation.order = 'YXZ'; part(g, B(0.3, 0.26, 1.9), TEAM[t].main); part(g, B(2.6, 0.06, 0.42), TEAM[t].dark, 0, 0.02, 0.1); part(g, B(0.9, 0.05, 0.26), TEAM[t].dark, 0, 0.04, -0.86); part(g, B(0.05, 0.36, 0.3), TEAM[t].main, 0, 0.2, -0.86);
+    for (const x of [-1.0, -0.55, 0.55, 1.0]) part(g, B(0.13, 0.13, 0.34), '#3a3d42', x, -0.04, 0.2); part(g, B(0.22, 0.12, 0.18), '#cfe8ff', 0, 0.06, 0.92); part(g, B(0.16, 0.05, 0.5), '#2d2f33', 0, -0.15, 0.05); return { g }; },
   plane(t) { const g = new THREE.Group(); g.rotation.order = 'YXZ'; part(g, B(0.18, 0.15, 1.1), TEAM[t].main); part(g, B(1.2, 0.05, 0.3), TEAM[t].dark, 0, 0, 0.05); part(g, B(0.46, 0.04, 0.18), TEAM[t].dark, 0, 0, -0.45); part(g, B(0.04, 0.2, 0.18), TEAM[t].main, 0, 0.1, -0.45); part(g, B(0.1, 0.07, 0.22), '#cfe8ff', 0, 0.1, 0.22); return { g }; },
   derrick(water = false) { const g = new THREE.Group(), baseY = water ? 0.48 : 0;
     if (water) { part(g, B(2, 0.18, 2), '#6b6259', 0, baseY, 0); for (const x of [-0.72, 0.72]) for (const z of [-0.72, 0.72]) part(g, B(0.14, 1.25, 0.14), '#555b5d', x, -0.18, z); }
@@ -888,12 +892,12 @@ function impactFx(sp, pos, onWater) {
 }
 function updateMembers(u) { if (!u.members) return; const n = Math.max(1, Math.ceil(u.hp / u.def.hp * u.members.length)); u.members.forEach((m, i) => m.visible = i < n); }
 // Verteidigungsvorteile: Höhe, Verschanzen, Heilung nahe eigener Stützpunkte
-const ENTRENCH_TIME = 5, HEAL_RANGE = 10, HEAL_FAST_RANGE = 8, HEAL_AT = { tank: ['factory'], aa: ['factory'], arty: ['factory'], pioneer: ['factory'], plane: ['airfield', 'carrier'], drone: ['airfield', 'carrier'] };
+const ENTRENCH_TIME = 5, HEAL_RANGE = 10, HEAL_FAST_RANGE = 8, HEAL_AT = { tank: ['factory'], aa: ['factory'], arty: ['factory'], pioneer: ['factory'], plane: ['airfield', 'carrier'], fighter: ['airfield', 'carrier'], bomber: ['airfield'], drone: ['airfield', 'carrier'] };
 const groundH = u => u.def.dom === 'ground' ? surfAt(u.pos.x, u.pos.z) : u.def.dom === 'sea' ? 0 : null;
 function heightEdge(u, t) { const a = groundH(u), b = groundH(t); if (a === null || b === null) return 0; return a - b >= 0.5 ? 1 : b - a >= 0.5 ? -1 : 0; }
 // Sehr hoch fliegende Ziele (Aufklärungsdrohne): Flak erreicht sie nur auf HIGH_RANGE der Reichweite und trifft um HIGH_ACC seltener
 const HIGH_RANGE = 0.7, HIGH_ACC = 0.3;
-const effRange = (u, t) => u.def.range * (heightEdge(u, t) > 0 ? 1.25 : 1) * (t.def.high ? HIGH_RANGE : 1);
+const effRange = (u, t) => u.def.range * (heightEdge(u, t) > 0 ? 1.25 : 1) * (t.def.high && u.def.dom !== 'air' ? HIGH_RANGE : 1); // Jets erreichen hoch fliegende Ziele voll
 // Im Baubereich einer gegnerischen Basis kann man sich nicht eingraben (dort liegt man unter ihrem Feuer)
 const underEnemyBase = u => units.some(b => b.alive && (b.type === 'hq' || (b.type === 'outpost' && b.built >= 1)) && !allied(b.team, u.team) && Math.hypot(b.pos.x - u.pos.x, b.pos.z - u.pos.z) < ZONE);
 const entrenched = u => u.def.dom === 'ground' && !u.def.building && u.def.speed && (u.stillT || 0) >= ENTRENCH_TIME && !u.noDig;
@@ -905,7 +909,7 @@ function hitChance(u, t, key = u.type, range = u.def.range) {
   if (t.def.building) a += 0.2; else if (t.def.r >= 1.3) a += 0.15; else if (t.type === 'soldier') a -= 0.05;
   a += [-0.1, 0, 0.1][heightEdge(u, t) + 1];
   if (entrenched(t)) a -= 0.15; if (inCover(t)) a -= 0.25;
-  if (t.def.high) return Math.min(0.98, Math.max(0.08, a - HIGH_ACC));
+  if (t.def.high && u.def.dom !== 'air') return Math.min(0.98, Math.max(0.08, a - HIGH_ACC));
   return Math.min(0.98, Math.max(0.15, a));
 }
 // w = Zweitwaffe (z. B. Flak des Hauptquartiers) mit eigenem Schlüssel für Schuss, Trefferchance und Schadenstabelle
@@ -925,6 +929,7 @@ function fire(u, t, w = null) {
     shots.push({ m, from: from.clone(), dir, team: u.team, t: 0, delay: n * (sp.stagger || 0), started: false, vis, dur: Math.max(0.15, dist / sp.speed), arc: sp.arc * Math.min(1, dist / 6), off, sp, target: t, dmg: n ? 0 : dmg, trailT: 0, splash: !n && sp.splash ? { key, per, r: sp.splash } : null });
   }
   if (w) { u.cd2 = w.cd * (0.8 + rnd() * 0.4) * (u.starved ? 2 : 1); return; }
+  if (u.def.bombs) { u.ammo = (u.ammo ?? u.def.bombs) - 1; if (u.ammo < 1) { u.attack = null; returnToBase(u); if (u.team === 'blue') toast(`${u.def.name}: Bomben abgeworfen – fliegt zum Nachladen`); } }
   const su = SUPPLY[u.type]; if (su && !demo) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot); }
   u.cd = u.def.cd * (0.8 + rnd() * 0.4) * (u.starved ? 2 : 1) * (su && u.sup <= 0 ? 2.5 : 1); // ohne Treibstoff/Nachschub seltener
 }
@@ -996,10 +1001,10 @@ function updateUnits(dt, time, realDt) {
       }
     }
     let tgt = u.attack && canHit(u, u.attack) && seenBy(u, u.attack) && hd(u, u.attack) <= effRange(u, u.attack) ? u.attack : null;
-    if (!tgt && d.range > 0) { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f), sc = (u.team !== 'blue' || demo) ? focusScore(u, f, dd) : dd - (f.def.arty ? 4 : 0); if (dd <= effRange(u, f) && sc < bd) { bd = sc; tgt = f; } } }
+    if (!tgt && d.range > 0 && !(d.bombs && u.attack)) { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f) && !(d.bombs && f.type === 'soldier')) { const dd = hd(u, f), sc = (u.team !== 'blue' || demo) ? focusScore(u, f, dd) : dd - (f.def.arty ? 4 : 0); if (dd <= effRange(u, f) && sc < bd) { bd = sc; tgt = f; } } } // Bomber mit Ziel werfen nur dort, nie auf einzelne Soldaten
     if (u.attack && stowed(u.attack)) u.attack = null;
     if (d.shell) { u.cdB = (u.cdB ?? 0) - dt; artyStep(u, foes, d.shell); }
-    if (d.arty) artyStep(u, foes); else if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo && !u.off && !(u.type === 'sub' && (u.sup < SUPPLY.sub.shot || (u.diveK ?? 0) > 0.1))) fire(u, tgt);
+    if (d.arty) artyStep(u, foes); else if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo && !u.off && !(u.type === 'sub' && (u.sup < SUPPLY.sub.shot || (u.diveK ?? 0) > 0.1)) && !(d.bombs && ((u.ammo ?? d.bombs) < 1 || hd(u, tgt) > 1.6))) fire(u, tgt); // Bomben erst fast senkrecht über dem Ziel
     if (d.aux && u.built >= 1 && !u.off && (u.cd2 = (u.cd2 ?? 0) - dt) <= 0) { // Zweitwaffe (Flak am Hauptquartier)
       let best = null, bd = d.aux.range + 1e-3; for (const f of foes) if (f.alive && !stowed(f) && d.aux.hits.includes(f.def.dom) && !submerged(f) && seenBy(u, f)) { const dd = hd(u, f); if (dd < bd && dd <= d.aux.range * (f.def.high ? HIGH_RANGE : 1)) { bd = dd; best = f; } }
       u.auxTgt = best; if (best) fire(u, best, d.aux); }
@@ -1212,7 +1217,7 @@ function modsOf(u) {
   if (u.def.dom === 'ground' && u.def.speed && u.noDig && (u.stillT || 0) >= ENTRENCH_TIME) m.push({ k: 'nodig', good: false, name: 'Kein Eingraben', text: 'im Baubereich einer gegnerischen Basis nicht möglich' });
   if (u.type === 'sub') {
     if (allied(u.team, 'blue')) m.push(subSpotted(u) ? { k: 'eye', good: false, name: 'Entdeckt', text: 'ein Gegner sieht das U-Boot gerade' + (submerged(u) ? ' (getaucht trotzdem nicht angreifbar)' : '') }
-      : { k: 'hid', good: true, name: 'Unentdeckt', text: 'kein Gegner sieht das U-Boot (Jets, Drohnen, Schnellboote, Sonarbojen und eigene Torpedoschüsse decken es auf)' });
+      : { k: 'hid', good: true, name: 'Unentdeckt', text: 'kein Gegner sieht das U-Boot (Flugzeuge, Drohnen, Schnellboote, Sonarbojen und eigene Torpedoschüsse decken es auf)' });
     if (u.dive) m.push({ k: 'dive', info: true, name: (u.diveK ?? 0) < 1 ? 'Taucht ab' : 'Tauchfahrt', text: `nicht angreifbar außer durch Seeminen, kann nicht schießen, ${Math.round(SUB_DIVE_SPEED * 100)} % Tempo` });
     else if ((u.diveK ?? 0) > 0) m.push({ k: 'dive', info: true, name: 'Taucht auf', text: 'gleich wieder feuerbereit' });
   }
@@ -1353,7 +1358,7 @@ function tipFor(t) {
   return escAttr(`${d.name}: ${d.info}. ${st.join(' · ')}. Unterhalt ${UPKEEP[t] || 0} Öl/s · Bauzeit ${d.bt} s`);
 }
 // Kurznamen für die kompakten Kaufkacheln auf schmalen Schirmen (die Pixelschrift ist breit)
-const SHORT = { drone: 'Drohne', soldier: 'Infanterie', aa: 'Flak', arty: 'Artillerie', destroyer: 'Zerstörer', carrier: 'Träger', transport: 'Transport', speedboat: 'Schnellboot', salvage: 'Bergung', factory: 'Fabrik', outpost: 'Posten', cannon: 'Kanone', flak: 'Flak' };
+const SHORT = { plane: 'Jabo', fighter: 'Jet', bomber: 'Bomber', drone: 'Drohne', soldier: 'Infanterie', aa: 'Flak', arty: 'Artillerie', destroyer: 'Zerstörer', carrier: 'Träger', transport: 'Transport', speedboat: 'Schnellboot', salvage: 'Bergung', factory: 'Fabrik', outpost: 'Posten', cannon: 'Kanone', flak: 'Flak' };
 const nameHtml = t => `<span class="nm">${TYPES[t].name}</span><span class="nm s">${SHORT[t] || TYPES[t].name}</span>`;
 const qSmall = t => eco.oil < TYPES[t].cost ? `Zur Warteschlange hinzufügen · ${TYPES[t].cost} ${OIL}` : `${TYPES[t].cost} ${OIL} · −${UPKEEP[t]} ${OIL}/s · ${TYPES[t].bt} s`;
 function renderBuild() { $('buildBtns').innerHTML = BUILD_LIST.map(t => `<button data-b="${t}" data-cost="${TYPES[t].cost}" data-tip="${tipFor(t)}"><img src="${thumb(t)}" alt="">${nameHtml(t)}<small class="full">${TYPES[t].cost} ${OIL} · −${UPKEEP[t]} ${OIL}/s · ${TYPES[t].bt} s</small><small class="cost">${TYPES[t].cost} ${OIL}</small></button>`).join(''); updateBuild(); }
@@ -1462,7 +1467,7 @@ function queueUnit(b, type) {
   if (b.built < 1) return b.team === 'blue' ? toast('Gebäude ist noch im Bau', 'error') : null;
   if (b.queue.length >= 5) return b.team === 'blue' ? toast('Warteschlange voll', 'error') : null;
   const cost = TYPES[type].cost;
-  if (b.team === 'blue') { if (eco.oil < cost) return toast('Nicht genug Öl', 'error'); eco.oil -= cost; uiSfx('queue'); } else { const wallet = controllers[b.team].state; if (wallet.oil < cost || !canKeep(b.team, type) || (wallet.navLock && !['destroyer', 'plane', 'cruiser', 'sub'].includes(type))) return; wallet.oil -= cost; }
+  if (b.team === 'blue') { if (eco.oil < cost) return toast('Nicht genug Öl', 'error'); eco.oil -= cost; uiSfx('queue'); } else { const wallet = controllers[b.team].state; if (wallet.oil < cost || !canKeep(b.team, type) || (wallet.navLock && !['destroyer', 'plane', 'fighter', 'cruiser', 'sub'].includes(type))) return; wallet.oil -= cost; }
   b.queue.push(type); if (b.team === 'blue') updateUi();
 }
 // Warteliste: Aufträge, die noch nicht bezahlt sind. Sie rücken nach, sobald Öl und Platz in der Warteschlange da sind
@@ -1528,6 +1533,7 @@ function updateFuel(dt) {
   }
   for (const u of units) {
     if (!u.alive || !u.def.fuel) continue; const max = u.def.fuel;
+    if (u.state === 'parked' && u.def.bombs && !u.starved) u.ammo = Math.min(u.def.bombs, (u.ammo ?? u.def.bombs) + dt / 4); // Bomben nachladen (4 s je Bombe)
     if (u.state === 'parked') { if (!u.starved && u.fuel < max) { u.fuel = Math.min(max, u.fuel + max / 8 * dt); if (u.fuel >= max && u.team === 'blue' && u.bingoMsg) { u.bingoMsg = false; toast(`${u.def.name} vollgetankt`); } } continue; }
     if (u.state === 'cargo') continue;
     u.fuel = Math.max(0, u.fuel - dt);
@@ -1578,10 +1584,10 @@ const buoyAt = (b, f, r) => Math.hypot(f.pos.x - b.x, f.pos.z - b.z) < r;
 function updateBuoys(dt) {
   for (const b of [...buoys]) {
     const side = players[b.team]?.side;
-    for (const u of units) if (u.alive && players[u.team] && players[u.team].side !== side && u.def.dom !== 'building' && !u.def.building && u.state !== 'cargo' && buoyAt(b, u, u.type === 'plane' ? 4 : 3.2)) {
+    for (const u of units) if (u.alive && players[u.team] && players[u.team].side !== side && u.def.dom !== 'building' && !u.def.building && u.state !== 'cargo' && buoyAt(b, u, u.def.dom === 'air' ? 4 : 3.2)) {
       b.seen.add(players[u.team].side);
       // bewaffnete Schiffe und Flugzeuge in der Nähe zerstören die entdeckte Boje
-      if (u.type === 'destroyer' || u.type === 'speedboat' || u.type === 'cruiser' || u.type === 'plane') b.hp -= PION.buoyHit * dt;
+      if (u.type === 'destroyer' || u.type === 'speedboat' || u.type === 'cruiser' || (u.def.dom === 'air' && u.def.range > 0)) b.hp -= PION.buoyHit * dt;
     }
     if (b.hp <= 0) { const p = new THREE.Vector3(b.x, 0.2, b.z); if (allied(b.team, 'blue') || visibleAt(p)) { boom(p, 0.5, true); sfxBoom(p, 0.5); } if (b.team === 'blue') toast('Sonarboje zerstört', 'error'); scene.remove(b.g); buoys = buoys.filter(o => o !== b); continue; }
     b.g.visible = !!players.blue && b.seen.has(players.blue.side) && (allied(b.team, 'blue') || visibleAt(b) || revealAll);
@@ -1878,7 +1884,7 @@ function renderCmd(force) {
   if (placing) { $('cmdName').textContent = `${TYPES[placing].name} platzieren`; btns.push('<button data-cancel="1">Abbrechen</button>'); }
   else if (!b) {
     // Einheiten: Infos, Befehle, Platz für spätere Upgrades
-    if (one) { const d = one.def; $('cmdName').textContent = d.name; btns.push(`<div class="uinfo long">${d.info}<br>${d.dmg ? `Schaden ${d.dmg} · Reichweite ${d.range}` : 'unbewaffnet'}${d.building ? (one.built < 1 ? ` · im Bau ${Math.floor(one.built * 100)} %` : '') : ` · Tempo ${d.speed}`} · Sicht ${SIGHT[one.type] || 6} ${one.def.fuel ? ` · Tank ${Math.ceil(one.fuel)} / ${one.def.fuel} s` : ''}${SUPPLY[one.type] ? ` · Nachschub ${Math.round(one.sup / SUPPLY[one.type].sup * 100)} %` : ''} · Unterhalt ${UPKEEP[one.type] || 0} ${OIL}/s${d.veh ? ' · kommt nicht durch Wald' : ''}${one.type === 'soldier' ? ' · im Wald getarnt, schwerer zu treffen' : ''}</div>`);
+    if (one) { const d = one.def; $('cmdName').textContent = d.name; btns.push(`<div class="uinfo long">${d.info}<br>${d.dmg ? `Schaden ${d.dmg} · Reichweite ${d.range}` : 'unbewaffnet'}${d.building ? (one.built < 1 ? ` · im Bau ${Math.floor(one.built * 100)} %` : '') : ` · Tempo ${d.speed}`} · Sicht ${SIGHT[one.type] || 6} ${one.def.fuel ? ` · Tank ${Math.ceil(one.fuel)} / ${one.def.fuel} s` : ''}${one.def.bombs ? ` · Bomben ${Math.floor(one.ammo ?? one.def.bombs)} / ${one.def.bombs}` : ''}${SUPPLY[one.type] ? ` · Nachschub ${Math.round(one.sup / SUPPLY[one.type].sup * 100)} %` : ''} · Unterhalt ${UPKEEP[one.type] || 0} ${OIL}/s${d.veh ? ' · kommt nicht durch Wald' : ''}${one.type === 'soldier' ? ' · im Wald getarnt, schwerer zu treffen' : ''}</div>`);
       if (one.starved || one.off) btns.push(`<div class="uinfo">${[one.starved && '<b class="bad">ohne Treibstoff</b>', one.off && '<b class="bad">abgeschaltet</b>'].filter(Boolean).join(' · ')}</div>`); }
     else { const c = {}; for (const u of sel) c[u.type] = (c[u.type] || 0) + 1; $('cmdName').textContent = `${sel.length} Einheiten`;
       for (const [t, n] of Object.entries(c)) btns.push(`<button class="chip" data-only="${t}" aria-label="Nur ${TYPES[t].name} auswählen"><img src="${thumb(t)}" alt="">${n}× ${TYPES[t].name}</button>`); }
@@ -2015,7 +2021,7 @@ function teamEyes(side) {
 const buoyed = (f, side) => f.type === 'sub' && buoys.some(b => players[b.team].side === side && Math.hypot(b.x - f.pos.x, b.z - f.pos.z) < PION.buoyR);
 function stealthLimit(f, side) {
   if (f.type !== 'sub') return Infinity; if (f.spotUntil > simTime) return Infinity;
-  for (const e of units) if (e.alive && players[e.team].side === side && (((e.type === 'plane' || e.type === 'drone') && e.state === 'fly' && hd(e, f) < 6) || (e.type === 'speedboat' && hd(e, f) < 4))) { f.spotUntil = simTime + 8; return Infinity; }
+  for (const e of units) if (e.alive && players[e.team].side === side && ((e.def.dom === 'air' && e.state === 'fly' && hd(e, f) < 6) || (e.type === 'speedboat' && hd(e, f) < 4))) { f.spotUntil = simTime + 8; return Infinity; }
   return 2.5;
 }
 function senseTeam(side, memory, eyes = teamEyes(side)) {
@@ -2765,7 +2771,8 @@ function sfxShot(u) {
       thump(sp, 0.55 * v, 130, 40, 0.5); noiseBurst(sp, 0.3 * v, 'lowpass', 900, 150, 0.8); break;
     case 'speedboat': if (!canPlay('speedboat', 0.06)) return; // leichtes MG, kurze Feuerstöße
       for (let i = 0; i < 3; i++) { const dl = i * 0.06 + j() * 0.5; crack(sp, 0.1 * v, dl); noiseBurst(sp, 0.12 * v, 'bandpass', 1900, 800, 0.05, dl, 1.4); } break;
-    case 'plane': if (!canPlay('plane', 0.08)) return; // Bordkanone: schnelles Rattern
+    case 'bomber': if (!canPlay('bomber', 0.5)) return; thump(sp, 0.5 * v, 70, 28, 0.5); noiseBurst(sp, 0.2 * v, 'lowpass', 900, 120, 0.7); break; // Bombe klinkt aus, Einschlag kommt mit dem Treffer
+    case 'fighter': case 'plane': if (!canPlay('plane', 0.08)) return; // Bordkanone: schnelles Rattern
       for (let i = 0; i < 8; i++) { const dl = i * 0.042; noiseBurst(sp, 0.09 * v, 'bandpass', 2600, 1700, 0.035, dl, 2); thump(sp, 0.07 * v, 230, 120, 0.03, 'square', dl); } break;
   }
 }
@@ -2839,7 +2846,7 @@ function updateAudio() {
   if (!audio.ctx) return;
   if (audio.ctx.state !== 'running' && audio.on && !document.hidden && (audio.retry = (audio.retry || 0) + 1) % 60 === 0) audio.ctx.resume().catch(() => {});
   const t = audio.ctx.currentTime, run = audio.on && !params.paused && !eco.over;
-  for (const [kind, test] of [['tank', u => u.type === 'tank' && u.moving], ['plane', u => u.type === 'plane' && u.state !== 'parked' && u.state !== 'cargo'], ['ship', u => u.def.dom === 'sea' && u.moving], ['pion', u => u.def.pion && u.moving]]) {
+  for (const [kind, test] of [['tank', u => u.type === 'tank' && u.moving], ['plane', u => (u.type === 'plane' || u.type === 'fighter' || u.type === 'bomber') && u.state !== 'parked' && u.state !== 'cargo'], ['ship', u => u.def.dom === 'sea' && u.moving], ['pion', u => u.def.pion && u.moving]]) {
     let w = 0, px = 0;
     if (run) for (const u of units) { if (!u.shown || !test(u)) continue; const sp = spatial(u.pos); if (!sp) continue; w += sp.vol; px += sp.pan * sp.vol; }
     const L = audio.loops[kind], vol = w ? Math.min(1, Math.sqrt(w) * 0.3) * (kind === 'plane' ? 0.14 : kind === 'ship' ? 0.6 : kind === 'pion' ? 0.5 : 0.7) : 0;
@@ -3050,7 +3057,7 @@ function snapshot() {
     controllers: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id, {...c.state}])),
     wait: waitList.filter(w => idx.has(w.b)).map(w => ({ b: idx.get(w.b), type: w.type })),
     stats, simTime, sighted: [...sightedGroups], explored: explored.slice(),
-    units: list.map(u => ({ type: u.type, team: u.team, x: u.pos.x, y: u.pos.y, z: u.pos.z, hp: u.hp, heading: u.heading, built: u.built, fuel: u.fuel, sup: u.sup, off: !!u.off, starved: !!u.starved, upTo: u.upTo || null, upT: u.upT || 0, queue: [...u.queue], prodT: u.prodT, rally: u.rally ? [u.rally.x, u.rally.y, u.rally.z] : null,
+    units: list.map(u => ({ type: u.type, team: u.team, x: u.pos.x, y: u.pos.y, z: u.pos.z, hp: u.hp, heading: u.heading, built: u.built, fuel: u.fuel, ammo: u.ammo, sup: u.sup, off: !!u.off, starved: !!u.starved, upTo: u.upTo || null, upT: u.upT || 0, queue: [...u.queue], prodT: u.prodT, rally: u.rally ? [u.rally.x, u.rally.y, u.rally.z] : null,
       patrol: u.patrol ? u.patrol.map(p => [p.x, p.z]) : undefined, patI: u.patI, dive: u.dive || undefined, diveK: u.diveK || undefined, wave: u.wave, retreat: u.retreat, scoutWps: u.scoutWps, autoUnload: u.autoUnload, board: idx.get(u.board), group: u.group, seen: u.seen, anchor: [u.anchor.x, u.anchor.z], state: u.state, homeIdx: u.home && u.home.alive ? idx.get(u.home) ?? -1 : -1, wps: u.wps ? u.wps.map(p => [p.x, p.z]) : null, anchorIdx: u.anchorUnit && u.anchorUnit.alive ? idx.get(u.anchorUnit) ?? -1 : -1, carrierIdx: u.state === 'cargo' && u.carrier && u.carrier.alive ? idx.get(u.carrier) ?? -1 : -1, uid: u.uid, scouting: !!u.scouting, resupply: !!u.resupply, capt: u.capt ? derricks.indexOf(u.capt) : -1, bomb: u.bomb ? { x: u.bomb.x, z: u.bomb.z, unit: u.bomb.unit, until: u.bomb.until, ref: u.bomb.ref ? idx.get(u.bomb.ref) ?? -1 : -1 } : null, bombSince: u.bombSince, jobs: u.jobs && u.jobs.length ? u.jobs.map(j => ({ ...j, bad: undefined, b: j.b ? j.b.id : undefined })) : null, path: u.path ? u.path.map(p => [p.x, p.y]) : null })),
     derricks: derricks.map(d => ({ owner: d.owner, claim: d.claim, prog: d.prog, x: d.pos.x, z: d.pos.z, site: d.site, water: d.water })),
     memories: Object.fromEntries(Object.entries(memories).map(([side,m]) => [side, {
@@ -3080,7 +3087,7 @@ async function continueGame() {
   if (s.stats) stats = s.stats;
   const list = s.units.map(d => {
     const u = spawn(d.type, d.team, d.x, d.z, d.heading);
-    Object.assign(u, { hp: d.hp, built: d.built, ...(d.fuel !== undefined ? { fuel: d.fuel } : {}), ...(d.sup !== undefined ? { sup: d.sup } : {}), off: !!d.off, starved: !!d.starved, upTo: d.upTo || null, upT: d.upT || 0, queue: d.queue, prodT: d.prodT, wave: d.wave && (s.v >= 2 || d.team === 'blue'), retreat: d.retreat, scoutWps: d.scoutWps, autoUnload: d.autoUnload, group: d.group, seen: d.seen }); updateMembers(u); u.pos.y = d.y; u.g.position.copy(u.pos);
+    Object.assign(u, { hp: d.hp, built: d.built, ...(d.fuel !== undefined ? { fuel: d.fuel } : {}), ...(d.ammo != null ? { ammo: d.ammo } : {}), ...(d.sup !== undefined ? { sup: d.sup } : {}), off: !!d.off, starved: !!d.starved, upTo: d.upTo || null, upT: d.upT || 0, queue: d.queue, prodT: d.prodT, wave: d.wave && (s.v >= 2 || d.team === 'blue'), retreat: d.retreat, scoutWps: d.scoutWps, autoUnload: d.autoUnload, group: d.group, seen: d.seen }); updateMembers(u); u.pos.y = d.y; u.g.position.copy(u.pos);
     u.anchor.set(d.anchor[0], 0, d.anchor[1]); if (d.dive) { u.dive = true; u.diveK = d.diveK ?? 1; } if (d.patrol) { u.patrol = d.patrol.map(p => ({ x: p[0], z: p[1] })); u.patI = d.patI || 0; } if (d.wps) u.wps = d.wps.map(p => new THREE.Vector3(p[0], 0, p[1])); if (d.rally) u.rally = new THREE.Vector3(...d.rally); if (d.path) u.path = d.path.map(p => new THREE.Vector2(p[0], p[1]));
     if (u.def.building) u.g.scale.y = 0.15 + 0.85 * u.built; if (!allied(u.team, 'blue')) { u.g.visible = false; u.visNow = u.shown = false; }
     return u;

@@ -25,7 +25,7 @@ export function createController(player, memory, roster) {
   const pick = seeded(mapOpts.seed * 17 + [...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)); // Temperament aus dem Seed: gleiche Karte = gleiche Gegner
   // Temperament: leichte Vorlieben (0,8 … 1,25) statt fester Charaktere. Es gewichtet nur Punktzahlen; was die Lage verlangt, setzt sich trotzdem durch
   const T = {}; for (const k of ['air', 'sea', 'armor', 'inf', 'fort', 'risk']) T[k] = 0.8 + pick() * 0.45;
-  const TEMP_OF = { plane: 'air', drone: 'air', carrier: 'air', airfield: 'air', destroyer: 'sea', cruiser: 'sea', sub: 'sea', speedboat: 'sea', transport: 'sea', salvage: 'sea', yard: 'sea', tank: 'armor', aa: 'armor', arty: 'armor', factory: 'armor', soldier: 'inf', outpost: 'inf', bunker: 'fort', cannon: 'fort', flak: 'fort' };
+  const TEMP_OF = { plane: 'air', fighter: 'air', bomber: 'air', drone: 'air', carrier: 'air', airfield: 'air', destroyer: 'sea', cruiser: 'sea', sub: 'sea', speedboat: 'sea', transport: 'sea', salvage: 'sea', yard: 'sea', tank: 'armor', aa: 'armor', arty: 'armor', factory: 'armor', soldier: 'inf', outpost: 'inf', bunker: 'fort', cannon: 'fort', flak: 'fort' };
   const TW = t => T[TEMP_OF[t]] ?? 1;
   const TEMP_DE = { air: 'luftlastig', sea: 'seelastig', armor: 'panzerlastig', inf: 'infanterielastig', fort: 'bunkerfreudig' };
   function tempName() { const top = ['air', 'sea', 'armor', 'inf', 'fort'].reduce((a, k) => T[k] > T[a] ? k : a, 'air'), p = [];
@@ -108,7 +108,7 @@ export function createController(player, memory, roster) {
   }
   // Verluste je Einheitentyp (Zeitpunkte der letzten 30): wer laufend verheizt wird, wird weniger nachgekauft und nicht mehr allein losgeschickt
   const recentLoss = (type, win = 180) => ((state.lossT || {})[type] || []).filter(t => simTime - t < win).length;
-  function noteLoss(u) { if (u.def.building) return; { const L = ((state.lossT ||= {})[u.type] ||= []); L.push(simTime); if (L.length > 30) L.shift(); } if (u.type === 'plane') { const t = (state.tele ||= {}); t.jetL = (t.jetL || 0) + 1; if (u.scouting) t.scoutL = (t.scoutL || 0) + 1; } noteRigLoss(u); const c = icell(u.pos.x, u.pos.z); if (c < 0) return; lossMap[c] += TYPES[u.type].cost / 100; lossVer++; }
+  function noteLoss(u) { if (u.def.building) return; { const L = ((state.lossT ||= {})[u.type] ||= []); L.push(simTime); if (L.length > 30) L.shift(); } if (u.def.dom === 'air' && !u.def.recon) { const t = (state.tele ||= {}); t.jetL = (t.jetL || 0) + 1; if (u.scouting) t.scoutL = (t.scoutL || 0) + 1; } noteRigLoss(u); const c = icell(u.pos.x, u.pos.z); if (c < 0) return; lossMap[c] += TYPES[u.type].cost / 100; lossVer++; }
   function lossCost() {
     if (lossBuilt === lossVer && simTime - lossAt < 15) return lossTile; lossBuilt = lossVer; lossAt = simTime;
     let any = false; for (let i = 0; i < lossMap.length; i++) if (lossMap[i] > 0.05) { any = true; break; } if (!any) return (lossTile = null);
@@ -119,11 +119,11 @@ export function createController(player, memory, roster) {
   const domOf = list => list.length && list.every(u => u.def.dom === 'air') ? 'air' : list.length && list.every(u => u.def.dom === 'sea') ? 'sea' : 'ground';
   const fails = () => (state.failT ||= []).filter(t => simTime - t < 300).length; // gescheiterte Landangriffe der letzten 5 Minuten
   const noteFail = op => { if (op.failed || op.dom !== 'ground' || op.phase === 'gather' || op.plan === 'defend' || op.recalled) return; op.failed = true; (state.failT ||= []).push(simTime); };
-  const POWER = t => { const d = TYPES[t]; return d.range > 0 ? d.dmg / d.cd * Math.sqrt(d.hp / 100) * (d.arty ? 0.3 : 1) : 0; };
+  const POWER = t => { const d = TYPES[t]; return d.range > 0 ? d.dmg / d.cd * Math.sqrt(d.hp / 100) * (d.arty ? 0.3 : 1) * (d.bombs ? 0.3 : 1) : 0; }; // Bomber: nur 2 Bomben je Flug
   function threatMap(dom = 'ground') {
     const m = new Float32Array(N * N);
     for (const [, e] of memory.seen) { const d0 = TYPES[e.type]; for (const d of [d0, d0.aux]) { if (!d || !d.range || !d.hits.includes(dom)) continue; const key = d === d0 ? e.type : d.key; // auch Zweitwaffen (Flak am HQ)
-      const p = d.dmg / d.cd * Math.sqrt(d0.hp / 100) * (MULT[key]?.[dom === 'air' ? 'plane' : 'tank'] ?? 1), R = d.range + 1.5, ci = ti(e.x), cj = ti(e.z), r = Math.ceil(R);
+      const p = d.dmg / d.cd * Math.sqrt(d0.hp / 100) * (d.bombs ? 0.3 : 1) * (MULT[key]?.[dom === 'air' ? 'plane' : 'tank'] ?? 1), R = d.range + 1.5, ci = ti(e.x), cj = ti(e.z), r = Math.ceil(R);
       for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { if (di * di + dj * dj > R * R) continue; const a = ci + di, b = cj + dj; if (inMap(a, b)) m[b * N + a] += p; } } }
     return m;
   }
@@ -482,7 +482,7 @@ export function createController(player, memory, roster) {
     state.harborOutT = simTime + 6; return false;
   }
   // ---- Lagebild: was die KI über sich und den Gegner weiß (misst nur, entscheidet nichts) ----
-  const COMBAT = ['soldier', 'tank', 'aa', 'arty', 'plane', 'destroyer', 'cruiser', 'speedboat', 'sub'], clamp01 = v => Math.max(0, Math.min(1, v));
+  const COMBAT = ['soldier', 'tank', 'aa', 'arty', 'plane', 'fighter', 'bomber', 'destroyer', 'cruiser', 'speedboat', 'sub'], clamp01 = v => Math.max(0, Math.min(1, v));
   // Gegnerarmee als Schätzung: gerade Sichtbares zählt voll, Erinnerungen verblassen und sind nach 4 min vergessen
   function enemyEstimate() {
     const E = {}; for (const [f, m] of memory.seen) { if (allied(m.team, id) || m.building) continue; const w = memory.visible.has(f) ? 1 : clamp01(1 - (simTime - (m.t ?? simTime)) / 240); if (w > 0) E[m.type] = (E[m.type] || 0) + w; } return E;
@@ -558,7 +558,7 @@ export function createController(player, memory, roster) {
       army: clamp01(0.35 + (S.ePow * 1.2 - S.myPow) / (S.ePow * 1.2 + S.myPow + 8)),
       reach: S.land ? (S.freeWater > 0 ? 0.25 : 0) : clamp01(0.45 + S.idleGround / 12 - S.boats * 0.15),
       naval: clamp01(S.navFoe / 4 + (S.navAlarm ? 0.6 : 0)),
-      air: clamp01((S.E.plane || 0) / 4),
+      air: clamp01(((S.E.plane || 0) + (S.E.fighter || 0) * 0.6 + (S.E.bomber || 0) * 1.5) / 4),
       fort: clamp01(S.fort / 4)
     };
   }
@@ -612,10 +612,14 @@ export function createController(player, memory, roster) {
     unit('tank', S.fac, fight('tank') * groundUse * seaFirst + NE.security * 0.5 * S.groundShare, 'Panzer', urgent);
     unit('aa', S.fac, fight('aa') * groundUse * seaFirst + NE.air * 0.7, 'Flugabwehr', urgent && (S.E.plane || 0) > 0);
     if (cnt('arty') < AI.arty && cnt('tank') >= 3 + cnt('arty') * 3 && simTime > 150) unit('arty', S.fac, (NE.fort * 0.8 + (fails() >= 1 ? 0.2 : 0)) * groundUse, 'Belagerung');
-    const parked = mine.filter(u => u.alive && u.type === 'plane' && !u.op && u.state === 'parked').length;
+    const parked = mine.filter(u => u.alive && u.def.dom === 'air' && !u.def.recon && !u.op && u.state === 'parked').length;
     const planeS = (fight('plane') + (cnt('plane') ? 0 : NE.sight * 0.5) + (!ready(S.yard) ? NE.naval * 0.7 : 0) + (S.land ? 0 : 0.15)) * (parked >= 4 ? 0.3 : 1);
     if (!cnt('drone') && simTime > 90 && !mine.some(b => b.alive && b.queue && b.queue.includes('drone'))) { const droneS = NE.sight * 0.8 + (S.gap > 0 ? 0.15 : 0) + (simTime > 360 ? 0.12 : 0); unit('drone', S.air, droneS, 'Aufklärungsdrohne'); unit('drone', S.car, droneS * 0.9, 'Drohne vom Träger'); }
-    unit('plane', S.air, planeS, 'Jets', urgent); unit('plane', S.car, planeS * 0.9, 'Jets vom Träger');
+    unit('plane', S.air, planeS, 'Jagdbomber', urgent); unit('plane', S.car, planeS * 0.9, 'Jagdbomber vom Träger');
+    // Jet (Abfangjäger): lohnt gegen gegnerische Flugzeuge, besonders Bomber; Bomber: gegen Stellungen und Gebäude, wenig Flak beim Gegner
+    const eAir = (S.E.plane || 0) + (S.E.fighter || 0) + (S.E.bomber || 0) * 1.5 + (S.E.drone || 0) * 0.5, fighterS = (fight('fighter') * 0.6 + NE.air * 0.9 + (eAir >= 2 ? 0.15 : 0) - cnt('fighter') * 0.08) * (parked >= 4 ? 0.3 : 1);
+    unit('fighter', S.air, fighterS, 'Jets gegen Flugzeuge', urgent && eAir > 0); unit('fighter', S.car, fighterS * 0.9, 'Jets vom Träger');
+    if (simTime > 200 && cnt('bomber') < 3) unit('bomber', S.air, (fight('bomber') * 0.5 + NE.fort * 0.5 + (S.foeAway || S.foeWater ? 0.1 : 0) - (S.E.fighter || 0) * 0.1) * (parked >= 4 ? 0.3 : 1), 'Bomber');
     if (free(S.yard)) {
       unit('destroyer', S.yard, NE.naval * 1.1 + (S.freeWater && !cnt('destroyer') ? 0.35 : 0) + (S.foeWater && cnt('destroyer') < S.foeWater + 1 ? NE.seaRigs * (0.3 + NE.income * 0.5) : 0) + fight('destroyer') * (S.land ? 0.4 : 1) + (S.land ? 0 : NE.reach * 0.35) - cnt('destroyer') * 0.03, 'Zerstörer', NE.naval > 0.5);
       unit('speedboat', S.yard, S.freeWater && cnt('speedboat') < Math.min(2, S.freeWater) ? 0.3 + NE.income * 0.5 : !S.land && !cnt('speedboat') ? 0.3 + NE.sight * 0.5 : 0, S.freeWater ? 'Bohrinseln besetzen' : 'Späherboot');
@@ -735,7 +739,7 @@ export function createController(player, memory, roster) {
       const p = dep && findTile(dep.pos.x, dep.pos.z, k => tileOk(u, k), 7, false); if (p) { u.resupply = true; u.attack = null; u.path = findPath(u, p[0], p[1]); } }
     // Jets: vollgetankte im Hangar starten, wenn sie zu einem laufenden Einsatz gehören oder Gegner nahe der Basis sind
     { const threat = [...memory.visible].some(f => f.alive && !allied(f.team, id) && Math.hypot(f.pos.x - hq.pos.x, f.pos.z - hq.pos.z) < 24);
-      for (const p of mine) if (p.alive && p.type === 'plane' && p.state === 'parked' && p.fuel >= p.def.fuel * 0.95 && (p.op || threat))
+      for (const p of mine) if (p.alive && p.def.dom === 'air' && !p.def.recon && p.state === 'parked' && p.fuel >= p.def.fuel * 0.95 && (!p.def.bombs || p.ammo == null || p.ammo >= p.def.bombs) && (p.op || (threat && !p.def.bombs)))
         if (startTakeoff(p)) { if (p.op) p.anchor.set(p.op.target.x, 0, p.op.target.z); else p.anchor.set(hq.pos.x, 0, hq.pos.z); } }
     // Bergungsschiff: räumt Wracks in Küstennähe der Basis, sonst repariert es beschädigte Schiffe
     for (const p of mine) { if (!p.alive || !p.def.pion || p.def.dom !== 'sea' || p.state === 'cargo' || (p.jobs && p.jobs.length) || (p.path && p.path.length)) continue;
@@ -931,7 +935,7 @@ export function createController(player, memory, roster) {
       if (!a.bomb) {
         let best = null, bs = -1e9;
         for (const [ref, m] of memory.seen) {
-          if (op.skip.has(ref) || m.type === 'plane' || m.type === 'transport') continue;
+          if (op.skip.has(ref) || TYPES[m.type].dom === 'air' || m.type === 'transport') continue;
           const unit = !m.building; if (unit && !memory.visible.has(ref)) continue;
           const d = Math.hypot(m.x - a.pos.x, m.z - a.pos.z); if (d < minR + 1 || d > R - 1) continue;
           if (escorts.some(e => Math.hypot(e.pos.x - m.x, e.pos.z - m.z) < TYPES.arty.range * 0 + SHOT.arty.splash + 1.5)) continue;

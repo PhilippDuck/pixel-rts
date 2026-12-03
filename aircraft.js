@@ -8,7 +8,7 @@ export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, re
       if (!h || !h.alive) { u.state = 'fly'; u.pos.y = Math.max(u.pos.y, d.alt ?? 8); }
       else if (u.state === 'parked') {
         const [lx, ly, lz] = landPoint(h); u.pos.set(lx, ly, lz);
-        if (u.hp < d.hp) { u.hp = Math.min(d.hp, u.hp + d.hp * 0.06 * dt); if (u.hp >= d.hp && u.team === 'blue') toast('Jet im Hangar repariert', 'ready'); }
+        if (u.hp < d.hp) { u.hp = Math.min(d.hp, u.hp + d.hp * 0.06 * dt); if (u.hp >= d.hp && u.team === 'blue') toast(`${d.name} im Hangar repariert`, 'ready'); }
         return true;
       } else if (u.state === 'takeoff') {
         u.tT += dt; const k = Math.min(1, u.tT / 2.5), sp = d.speed * (0.25 + 0.75 * k);
@@ -35,19 +35,19 @@ export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, re
       }
     }
     // KI-Jets drehen schon bei halber Lebensenergie zur Reparatur ab, Spieler-Jets bei 30 %
-    if (d.dom === 'air' && u.home && u.home.alive && !u.autoRtb && u.hp < d.hp * (u.team !== 'blue' && !demo ? 0.5 : 0.3)) { u.autoRtb = true; returnToBase(u); if (u.team === 'blue') toast('Jet beschädigt – fliegt zur Reparatur'); return true; }
+    if (d.dom === 'air' && u.home && u.home.alive && !u.autoRtb && u.hp < d.hp * (u.team !== 'blue' && !demo ? 0.5 : 0.3)) { u.autoRtb = true; returnToBase(u); if (u.team === 'blue') toast(`${d.name} beschädigt – fliegt zur Reparatur`); return true; }
     if (d.dom === 'air') {
       if (demo && u.wave) { let best = enemyHq || null, bd = 1e9; for (const f of foes) if (f.alive && f.def.dom !== 'air') { const dd = hd(u, f); if (dd < bd) { bd = dd; best = f; } } u.attack = best; }
       // KI im Einsatz: Ziele mit Flugabwehr nur, wenn nichts anderes da ist (oder sie das Einsatzziel sind)
       else if (u.team !== 'blue' && u.wave && !u.retreat) { // nur bekannte, sichtbare Ziele in der Nähe angreifen, sonst über dem Einsatzziel kreisen
-        let best = null, bd = 14; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f) + ((f.def.hits.includes('air') || f.def.aux?.hits.includes('air')) && f !== u.op?.target?.ref ? 13 : 0); if (dd < bd) { bd = dd; best = f; } } u.attack = best;
+        let best = null, bd = 14; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f) + ((f.def.hits.includes('air') || f.def.aux?.hits.includes('air')) && f !== u.op?.target?.ref ? 13 : 0) - (f.def.dom === 'air' && d.hits.includes('air') ? 8 : 0); if (dd < bd) { bd = dd; best = f; } } u.attack = best; // Jets jagen zuerst Flugzeuge
         if (!best && u.op && u.op.phase !== 'gather') u.anchor.set(u.op.target.x, 0, u.op.target.z); }
-      else if (u.team !== 'blue' && ownHq && !u.scouting && !u.retreat && d.range > 0) { let best = null, bd = 22; for (const f of foes) if (f.alive && f.def.dom !== 'air' && !stowed(f) && seenBy(u, f)) { const dd = Math.hypot(f.pos.x - ownHq.pos.x, f.pos.z - ownHq.pos.z); if (dd < bd) { bd = dd; best = f; } } u.attack = best; }
+      else if (u.team !== 'blue' && ownHq && !u.scouting && !u.retreat && d.range > 0) { let best = null, bd = 22; for (const f of foes) if (f.alive && (f.def.dom !== 'air' || d.hits.includes('air')) && canHit(u, f) && !stowed(f) && seenBy(u, f)) { const dd = Math.hypot(f.pos.x - ownHq.pos.x, f.pos.z - ownHq.pos.z) - (f.def.dom === 'air' ? 6 : 0); if (dd < bd) { bd = dd; best = f; } } u.attack = best; }
       if (u.wps && u.wps.length && !u.attack && !(u.anchorUnit && u.anchorUnit.alive) && Math.hypot(u.pos.x - u.anchor.x, u.pos.z - u.anchor.z) < 2.5) u.anchor.copy(u.wps.shift());
       const a = u.attack ? u.attack.pos : u.anchorUnit && u.anchorUnit.alive ? u.anchorUnit.pos : u.anchor;
-      const R = u.wps && u.wps.length && !u.attack ? 0.6 : d.recon ? 6 : 4.5; u.ang += dt * d.speed / R * 0.85;
+      const R = u.wps && u.wps.length && !u.attack ? 0.6 : d.recon ? 6 : d.bombs && u.attack ? 0.9 : u.attack && u.attack.def.dom === 'air' ? 1.2 : 4.5; u.ang += dt * d.speed / R * 0.85; // Bomber überfliegen ihr Ziel, Luftkampf: dem Gegner direkt nach
       const cx = a.x + Math.cos(u.ang) * R, cz = a.z + Math.sin(u.ang) * R;
-      const turn = THREE.MathUtils.clamp(angDiff(u.heading, Math.atan2(cx - u.pos.x, cz - u.pos.z)), -2.4 * dt, 2.4 * dt);
+      const turn = THREE.MathUtils.clamp(angDiff(u.heading, Math.atan2(cx - u.pos.x, cz - u.pos.z)), -(d.turn ?? 2.4) * dt, (d.turn ?? 2.4) * dt);
       u.heading += turn; u.roll += (-turn / Math.max(dt, 1e-3) * 0.3 - u.roll) * Math.min(1, dt * 5);
       u.pos.x += Math.sin(u.heading) * d.speed * dt; u.pos.z += Math.cos(u.heading) * d.speed * dt;
       if (d.alt && Math.abs(u.pos.y - d.alt) > 0.01) u.pos.y += (d.alt - u.pos.y) * Math.min(1, dt * 0.6); // auf Reiseflughöhe steigen

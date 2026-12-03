@@ -8,10 +8,10 @@ Das Spiel läuft direkt im Browser und lässt sich als App installieren (PWA): a
 
 ## Spielprinzip
 
-- **Schere-Stein-Papier:** Panzer schlagen Infanterie, Infanterie schlägt Flak-Panzer, Flak schlägt Jets, Jets schlagen Panzer.
+- **Schere-Stein-Papier:** Panzer schlagen Infanterie, Infanterie schlägt Flak-Panzer, Flak schlägt Jagdbomber, Jagdbomber schlagen Panzer. Jets jagen Flugzeuge, Bomber zerstören Gebäude.
 - **Wirtschaft:** Bohrtürme erobern und halten, mit dem Öl Gebäude und Einheiten bezahlen.
 - **Gebäude:** HQ, Panzerfabrik, Flugplatz, Werft, Außenposten, Bunker und Flak-Stellung.
-- **Einheiten:** Infanterie, Panzer, Flak-Panzer, Jets, Zerstörer, Flugzeugträger und Transportschiffe für Landungen.
+- **Einheiten:** Infanterie, Panzer, Flak-Panzer, Jagdbomber, Jets, Bomber, Aufklärungsdrohnen, Zerstörer, U-Boote, Flugzeugträger und Transportschiffe für Landungen.
 - **Verteidigung:** Eingegrabene Einheiten, Höhenvorteil, Infanterie im Wald und Reparatur nahe der Basis.
 - Je nach Karte kannst du bis zu fünf KIs hinzufügen. Wähle für jede KI eine Schwierigkeit und ein Team, etwa für ein 2 gegen 2 oder ein 1 gegen 4.
 - Verbündete teilen ihre Sicht, erkundetes Gelände und Feindmeldungen. Ein blasses Symbol im Nebel markiert den letzten bekannten Standort. Jeder Teilnehmer verwaltet sein eigenes Öl.
