@@ -3,6 +3,7 @@
 ob die rote KI einen zweiten Hafen baut. Aufruf (nach build.sh): lake.py <kartentyp> <seed> <abstand> <sekunden>
 abstand > 0: See in diesem Abstand vom roten HQ (eigenes Landstück → Werft bzw. Außenposten zu Fuß); abstand < 0: See auf einem fremden Landstück (→ Außenposten per Transportschiff).
 Beispiele: lake.py islands 6 12 720   ·   lake.py islands 6 -1 720"""
+import asyncio, subprocess, time, sys
 from playwright.async_api import async_playwright
 JS = r"""(cfg) => {
  demo=false; mode='game'; Object.assign(mapOpts,{size:96,format:2,type:cfg.type,seed:cfg.seed}); generateWorld(2); lobby=defaultRoster(); const rl=lobby.find(p=>p.id!=='blue'); rl.level='normal'; previewSlots=[0,mapInfo.sites.blue.length]; startGame(); params.paused=false; eco.over=false;
