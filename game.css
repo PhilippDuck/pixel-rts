@@ -230,7 +230,7 @@ button:disabled{box-shadow:none}
   #buildBtns button img{width:34px;height:34px}
 }
 /* Vor-/Nachteile im Auswahlmenü (v139) */
-.uinfo.mods{font-size:12px;padding-top:0}.uinfo.mods[hidden]{display:none}.mgood{color:#7cdc5a}.mbad{color:#ff7a6a}
+.uinfo.mods{font-size:12px;padding-top:0}.uinfo.mods[hidden]{display:none}.mgood{color:#7cdc5a}.mbad{color:#ff7a6a}.minfo{color:#6ec8ff}
 /* v141: „Pixelfront“ ist breiter als „Pixel-RTS“ – Logo so groß, dass es in die Titelbox passt (Silkscreen ≈ 5 px Breite je px Schriftgröße für 10 Zeichen) */
 .tbox{width:min(360px,90vw)}
 .logo{font-size:clamp(32px,13vw,58px);white-space:nowrap}
