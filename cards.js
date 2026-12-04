@@ -41,11 +41,13 @@ export function createCardMode(api) {
     const own = {}; for (const d of api.derricks()) if (d.owner) own[d.owner] = (own[d.owner] || 0) + 1;
     return Math.max(0, Math.max(0, ...Object.keys(S.teams).filter(o => !api.allied(o, team)).map(o => own[o] || 0)) - (own[team] || 0));
   }
+  // Neue Haltung gilt sofort: laufende Wege verwerfen, front() verteilt im selben Takt neue Ziele (Gefechte laufen weiter, Fähren und Einsteigende bleiben)
+  function redirect(team) { for (const u of army(team)) if (u.def.dom !== 'air' && u.type !== 'transport' && !api.stowed(u) && !u.board) { u.path = null; u.holdSet = false; } }
   // Haltung jederzeit wählbar: Vorrücken immer, die anderen, sobald ihre Karte freigeschaltet (im Deck) ist
   function stances(team) { const t = T(team); return ['advance', ...['gather', 'assault', 'hold', 'retreat'].filter(st => t.deck.some(id => CARDS[id].stance === st))]; }
   function setStance(team, st, now) {
     const t = T(team); if (!t || t.stance === st || !stances(team).includes(st)) return false;
-    t.stance = st; t.stanceT = now; S.frontT = 0; return true;
+    t.stance = st; t.stanceT = now; S.frontT = 0; redirect(team); return true;
   }
   // KI prüft regelmäßig, welche Haltung zur Lage passt (starke KI öfter)
   function aiStance(team, now) {
@@ -67,7 +69,7 @@ export function createCardMode(api) {
     const card = CARDS[id], hq = hqOf(team); t.hand = []; t.rerolls = 0; t.pre = null; t.queued = false; t.nextT = now + Math.max(CARD_EVERY * 0.4, CARD_EVERY * (api.human(team) ? 1 : 1 - 0.25 * t.skill) - CATCHUP * behind(team)); t.waitLen = t.nextT - now; // starke KI schneller; Rückstand bei den Türmen: je Turm früher neue Karten
     if (api.human(team)) { deal(team, now); t.queued = true; } // Spieler sieht die nächste Hand sofort und kann vormerken
     let n = 0; const full = army(team).length >= CARD_CAP;
-    if (card.stance) { t.stance = card.stance; t.stanceT = now; S.frontT = 0; return { id, order: true }; }
+    if (card.stance) { t.stance = card.stance; t.stanceT = now; S.frontT = 0; redirect(team); return { id, order: true }; }
     if (card.buff) { t.buffs[card.buff] = now + BUFF_TIME; return { id, order: true }; }
     if (card.op === 'barrage') { const c = cluster(team); if (c) api.strike(team, c.x, c.z, 3.2, 70, 3); return { id, order: true }; }
     if (card.op === 'jam') { for (const [o, ot] of Object.entries(S.teams)) if (!api.allied(o, team)) { if (ot.hand.length) ot.openT = now; ot.nextT = Math.max(ot.nextT, now) + 10; ot.jamT = now + 10; } return { id, order: true }; }
@@ -161,12 +163,13 @@ export function createCardMode(api) {
   }
   // Schiffe: Rückzug zur Werft; sonst nächste nicht eigene Bohrinsel (von der Werft aus), sonst Wasser vor dem Landziel
   function seaMove(team, u, st, obj) {
-    if (u.attack && u.attack.alive && st !== 'retreat') return; if (u.path && u.path.length) return;
+    if (u.attack && u.attack.alive && st !== 'retreat') return;
     const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'), from = yd ? yd.pos : u.pos;
     let goal = null;
     if (st === 'retreat' || st === 'gather' || st === 'hold') goal = yd ? { x: yd.pos.x, z: yd.pos.z } : null;
     else { const rigs = api.derricks().filter(d => d.water && d.owner !== team).sort((a, b) => api.dist(a.pos, from) - api.dist(b.pos, from)); goal = rigs[0] ? { x: rigs[0].pos.x, z: rigs[0].pos.z } : obj; }
     if (!goal) return; if (Math.hypot(u.pos.x - goal.x, u.pos.z - goal.z) < 4) return;
+    if (u.path && u.path.length) { const e = u.path[u.path.length - 1]; if (Math.hypot(e.x - goal.x, e.y - goal.z) < 10) return; } // Weg führt noch zum aktuellen Ziel
     const p = api.seaSpot(goal.x, goal.z, u.type); if (p && Math.hypot(u.pos.x - p[0], u.pos.z - p[1]) > 3) u.path = api.findPath(u, p[0], p[1]);
   }
   // vorderster eigener Land-Bohrturm (Richtung Gegner), sonst das HQ: Sammelpunkt für Sammeln/Halten
@@ -218,6 +221,8 @@ export function createCardMode(api) {
     const t = T(team), st = t.stance, hq = hqOf(team);
     const obj = t.obj = st === 'gather' || st === 'hold' ? rally(team) : st === 'retreat' ? hq && { x: hq.pos.x, z: hq.pos.z } : st === 'assault' ? assaultObj(team) : objective(team); if (!obj) return;
     const stuck = S.islands ? ferry(team, obj, api.now()) : new Set();
+    // Lage hat sich geändert (Turm schon genommen, neues Ziel): Wege, die woanders enden, werden sofort neu geplant
+    const idle = u => !(u.path && u.path.length) || (() => { const e = u.path[u.path.length - 1]; return Math.hypot(e.x - obj.x, e.y - obj.z) > 8; })();
     const go = [], toObj = u => Math.hypot(u.pos.x - obj.x, u.pos.z - obj.z), behind = u => hq && Math.hypot(u.pos.x - hq.pos.x, u.pos.z - hq.pos.z) < Math.hypot(obj.x - hq.pos.x, obj.z - hq.pos.z) - 4;
     // Großangriff im Verband: wer weit vor dem Durchschnitt ist, wartet
     const ground = army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u)), mid = ground.length ? ground.map(toObj).sort((a, b) => a - b)[Math.floor(ground.length / 2)] : 0;
@@ -235,13 +240,13 @@ export function createCardMode(api) {
       if (stuck.has(u)) continue; // wartet aufs Übersetzen
       if (!u.def.speed) continue;
       u.wave = st !== 'retreat'; // im Rückzug keine neuen Ziele unterwegs
-      if (st === 'retreat') { if (u.attack) u.attack = null; if (toObj(u) > 4 && !(u.path && u.path.length)) go.push(u); continue; } // Rückzug: nicht mehr kämpfen, heim
+      if (st === 'retreat') { if (u.attack) u.attack = null; if (toObj(u) > 4 && idle(u)) go.push(u); continue; } // Rückzug: nicht mehr kämpfen, heim
       if (u.attack && u.attack.alive) continue;
       if (st === 'hold' && !behind(u)) { if (u.path && u.path.length && !u.holdSet) { u.path = null; } u.holdSet = true; continue; } // stehen bleiben (eingraben passiert von selbst)
       u.holdSet = false;
       if (obj.hq && api.canHit(u, obj.hq)) { u.attack = obj.hq; u.repath = 0; continue; }
       if (st === 'assault' && toObj(u) < mid - 6) { if (u.path && u.path.length) u.path = null; continue; }
-      if (toObj(u) > 2.5 && !(u.path && u.path.length)) go.push(u);
+      if (toObj(u) > 2.5 && idle(u)) go.push(u);
     }
     if (go.length) { const goals = api.goalTiles(go, obj.x, obj.z); for (const u of go) { const g = goals.get(u); if (g) u.path = api.findPath(u, g[0], g[1]); } }
   }
@@ -272,5 +277,8 @@ export function createCardMode(api) {
     list.sort((a, b) => api.dist(a.pos, foe.pos) - api.dist(b.pos, foe.pos)); const k = list.slice(0, 5);
     return { x: k.reduce((a, u) => a + u.pos.x, 0) / k.length, z: k.reduce((a, u) => a + u.pos.z, 0) / k.length };
   }
-  return { spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
+  // Spielstand: Kartenzustand ohne Verweise auf Einheiten (Ziele werden neu bestimmt)
+  function save() { return S && JSON.parse(JSON.stringify({ ...S, teams: Object.fromEntries(Object.entries(S.teams).map(([k, t]) => [k, { ...t, obj: null }])) })); }
+  function load(d) { S = JSON.parse(JSON.stringify(d)); S.frontT = 0; }
+  return { save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
 }

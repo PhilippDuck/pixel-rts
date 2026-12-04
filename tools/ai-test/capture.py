@@ -10,7 +10,7 @@ JS = r"""(cfg) => { try { const R={};
  step(6); R.nach10s=[d.owner, d.fight];
  at('red','soldier',1); step(0.1); R.gleichstand=d.fight;
  for (const u of units) if (!u.def.building) kill(u,true); at('red','tank',2); step(12); R.rotUebernimmt=[d.owner, d.claim, units.filter(u=>u.alive&&u.team==='red'&&!u.def.building).map(u=>Math.round(hd(u,d)*10)/10)];
- R.kreis=!!d.zone;
+
  return JSON.stringify(R); } catch(e){ return 'ERR '+e.stack; } }"""
 async def main():
     srv = subprocess.Popen(['python3','-m','http.server','8733'], cwd='/tmp/pixel-rts-test', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
