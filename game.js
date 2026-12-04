@@ -2052,7 +2052,8 @@ function takeReward(id) { if (!career.offer || !career.offer.includes(id)) retur
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-reward]'); if (b) takeReward(b.dataset.reward); });
 const cardIcon = c => c.units ? c.units[0][0] : c.icon || c.build || 'pioneer';
 function cardTile(id, attr = '', locked = false) { const c = CARDS[id], n = c.units ? c.units.reduce((a, [, k]) => a + k, 0) : 0;
-  return `<button class="card${locked ? ' locked' : ''}${c.stance || c.op ? ' order' : ''}" ${attr} ${locked ? 'disabled' : ''}><img src="${thumb(cardIcon(c))}" alt=""><b>${locked ? '???' : (n > 1 ? n + '× ' : '') + c.name}</b><small>${locked ? 'Noch gesperrt' : c.info}</small></button>`; }
+  const inner = `<span class="ci"><img src="${thumb(cardIcon(c))}" alt=""><b>${locked ? '???' : (n > 1 ? n + '× ' : '') + c.name}</b><small>${locked ? 'Noch gesperrt' : c.info}</small></span>`, cls = `card${locked ? ' locked' : ''}${c.stance || c.op || c.buff ? ' order' : ''}`;
+  return attr ? `<button class="${cls}" ${attr}>${inner}</button>` : `<div class="${cls}">${inner}</div>`; } // Sammlung: div statt button (Safari rechnet Flex-Inhalt in Buttons falsch)
 function renderGallery() {
   const all = [...CARD_START, ...CARD_UNLOCKS], have = new Set(playerDeck());
   $('galCount').textContent = `${have.size} / ${all.length} Karten · Karrierestufe ${career.wins + 1} · ${career.wins} Siege in ${career.games} Partien`;
