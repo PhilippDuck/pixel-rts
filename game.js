@@ -2039,6 +2039,8 @@ const saveCareer = () => { try { localStorage.setItem(CAREER_KEY, JSON.stringify
 const playerDeck = () => [...CARD_START, ...career.unlocked.filter(id => CARDS[id])];
 const aiDeck = () => [...CARD_START, ...CARD_UNLOCKS.slice(0, Math.min(CARD_UNLOCKS.length, Math.ceil(career.wins * 0.8)))];
 const aiSkill = () => Math.min(1, 0.2 + career.wins * 0.08);
+// Karte wächst mit der Karrierestufe: Stufe 1 = 84 × 36, je Sieg 12 Felder länger bis 180 × 72; mehr Fläche = mehr Bohrtürme (Kartengenerator: Fläche / 750)
+const cardMapSize = () => Math.min(180, 84 + 12 * career.wins);
 const lockedCards = () => CARD_UNLOCKS.filter(id => !career.unlocked.includes(id));
 function cardEnd(win) {
   career.games++;
@@ -2072,7 +2074,7 @@ const BUFF_NAMES = { acc: 'Präzision', range: 'Weitsicht', speed: 'Eilmarsch', 
 let camUserT = 0; // letzte Kamerabewegung durch den Spieler (Frontkamera pausiert 8 s)
 function startCards(seed) {
   cardMode = true; demo = false; mode = 'game'; document.body.classList.add('cardmode');
-  Object.assign(mapOpts, { size: 120, format: 2.5, type: 'pangaea', seed: seed ?? (Math.random() * 1e6) | 0 });
+  Object.assign(mapOpts, { size: seed != null ? mapOpts.size : cardMapSize(), format: 2.5, type: 'pangaea', seed: seed ?? (Math.random() * 1e6) | 0 }); // Revanche: gleiche Karte und Größe
   lobby = [{ id: 'blue', side: 1, human: true }, { id: 'red', side: 2, level: 'normal' }];
   generateWorld(2); previewSlots = chooseStarts(lobby) || []; startGame(); showGameUi();
   for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && freeSpot(hq.pos.x, hq.pos.z, 'airfield', 14, false); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; } }
@@ -2081,6 +2083,7 @@ function startCards(seed) {
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 2, 8), true); // etwas näher als die ganze Kartenbreite
   camUserT = 0; renderCards(true);
+  toast(`Karrierestufe ${career.wins + 1} · Karte ${W} × ${D} · ${derricks.length} Bohrtürme`);
 }
 function stopCards() { strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand

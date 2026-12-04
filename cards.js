@@ -42,7 +42,7 @@ export function createCardMode(api) {
   // Karte ausspielen: Einheiten an der Basis bzw. im Hangar; bei voller Armee heilt sie stattdessen alle eigenen Einheiten
   function pick(team, i, now) {
     const t = T(team), id = t.hand[i]; if (!id) return null;
-    const card = CARDS[id], hq = hqOf(team); t.hand = []; t.rerolls = 0; t.nextT = now + CARD_EVERY;
+    const card = CARDS[id], hq = hqOf(team); t.hand = []; t.rerolls = 0; t.nextT = now + CARD_EVERY * (api.human(team) ? 1 : 1 - 0.25 * t.skill); // starke KI bekommt ihre Hände schneller
     let n = 0; const full = army(team).length >= CARD_CAP;
     if (card.stance) { t.stance = card.stance; t.stanceT = now; S.frontT = 0; return { id, order: true }; }
     if (card.buff) { t.buffs[card.buff] = now + BUFF_TIME; return { id, order: true }; }
