@@ -258,3 +258,15 @@ body.cardmode #brow,body.cardmode #bArmy,body.cardmode #bMode,body.cardmode #bDe
 #cardReroll small{display:block;font-size:10px;opacity:.8}
 #cardFront{min-width:44px;min-height:44px}
 @media (max-width:760px),(pointer:coarse){#cardHand .card small{display:none}#cardHand{min-height:78px}#cardHand .card{min-height:78px}}
+#gallery{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));background:rgba(8,12,22,.55)}
+#gallery[hidden]{display:none}
+#galCount{font-size:12px;opacity:.8;margin:0 8px}
+#galGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px;overflow:auto}
+.card{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;text-align:center}
+.card img{width:44px;height:44px;image-rendering:pixelated}
+.card b{font-size:13px;line-height:1.15}.card small{font-size:10px;opacity:.75;line-height:1.2}
+.card.locked{opacity:.55}.card.locked img{filter:brightness(0)}
+#endReward[hidden]{display:none}
+#endReward,#galReward{display:flex;flex-direction:column;gap:6px;margin:6px 0}
+.rt{font-size:13px}.rgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.rgrid .card{border-color:#ffe14d}

@@ -16,9 +16,10 @@ export function createCardMode(api) {
   const army = team => api.units().filter(u => u.alive && u.team === team && !u.def.building);
   const hqOf = team => api.units().find(u => u.alive && u.team === team && u.type === 'hq');
 
-  function start(teams, decks) {
+  // skill (0…1) = Stärke der KI-Seite: schnellere und genauere Kartenwahl
+  function start(teams, decks, skill = {}) {
     S = { teams: {}, frontT: 0 };
-    for (const t of teams) S.teams[t] = { pts: CARD_POINTS, deck: decks[t].slice(), hand: [], nextT: 1, openT: 0, rerolls: 0, aiT: 0, obj: null };
+    for (const t of teams) S.teams[t] = { pts: CARD_POINTS, deck: decks[t].slice(), hand: [], nextT: 1, openT: 0, rerolls: 0, aiT: 0, obj: null, skill: skill[t] ?? 0.3 };
   }
   // 3 verschiedene Karten aus dem Deck (bei kleinem Deck auch doppelt)
   function deal(team, now) {
@@ -36,11 +37,23 @@ export function createCardMode(api) {
     const t = T(team), id = t.hand[i]; if (!id) return null;
     const card = CARDS[id], hq = hqOf(team); t.hand = []; t.rerolls = 0; t.nextT = now + CARD_EVERY;
     let n = 0; const full = army(team).length >= CARD_CAP;
-    if (!full && hq) for (const [type, cnt] of card.units) for (let k = 0; k < cnt; k++) if (spawnAt(team, type, hq)) n++;
+    if (card.build) { const b = buildAtFront(team, card.build); return b ? { id, n: 1 } : (healAll(team), { id, heal: true }); }
+    if (!full && hq && card.units) for (const [type, cnt] of card.units) for (let k = 0; k < cnt; k++) if (spawnAt(team, type, hq)) n++;
     if (!n) { for (const u of api.units()) if (u.alive && u.team === team && !u.def.building) u.hp = u.def.hp; return { id, heal: true }; }
     return { id, n };
   }
+  function healAll(team) { for (const u of api.units()) if (u.alive && u.team === team) u.hp = u.def.hp; }
+  // Stellung am vordersten eigenen Land-Bohrturm (Richtung Gegner), sonst am HQ; baut sich in der normalen Bauzeit auf
+  function buildAtFront(team, type) {
+    const hq = hqOf(team), foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)); if (!hq) return null;
+    const mine = api.derricks().filter(d => !d.water && d.owner === team).sort((a, b) => api.dist(a.pos, foe ? foe.pos : hq.pos) - api.dist(b.pos, foe ? foe.pos : hq.pos));
+    const at = mine[0] ? mine[0].pos : hq.pos, dx = foe ? Math.sign(foe.pos.x - at.x) * 2 : 0, dz = foe ? Math.sign(foe.pos.z - at.z) * 2 : 0;
+    const p = api.freeSpot(at.x + dx, at.z + dz, type, 8, false); return p ? api.placeBuilding(team, type, p[0], p[1]) : null;
+  }
   function spawnAt(team, type, hq) {
+    const u = spawnRaw(team, type, hq); if (u) api.noteBuilt(team, type); return u;
+  }
+  function spawnRaw(team, type, hq) {
     const d = TYPES[type];
     if (d.dom === 'air') {
       const fields = api.units().filter(b => b.alive && b.team === team && b.type === 'airfield'), fld = fields.find(f => api.hangarFree(f) > 0);
@@ -54,13 +67,15 @@ export function createCardMode(api) {
     const seen = api.seenTypes(team), tot = Object.values(seen).reduce((a, b) => a + b, 0), hand = T(team).hand;
     let best = 0, bs = -1e9;
     hand.forEach((id, i) => {
-      let sc = 0;
-      for (const [type, cnt] of CARDS[id].units) {
+      let sc = 0; const card = CARDS[id];
+      if (card.heal) sc = army(team).reduce((a, u) => a + (u.def.hp - u.hp) * 1.2, 0);
+      if (card.build) sc = TYPES[card.build].cost * (0.7 + (seen.plane || 0) * (card.build === 'flak' ? 0.15 : 0) + (seen.tank || 0) * (card.build === 'cannon' ? 0.1 : 0));
+      if (card.units) for (const [type, cnt] of card.units) {
         const d = TYPES[type]; let adv = 0;
         for (const [e, c] of Object.entries(seen)) { const de = TYPES[e]; const atk = d.hits.includes(de.dom) ? (MULT[type]?.[e] ?? 1) : 0, def = de.hits.includes(d.dom) ? (MULT[e]?.[type] ?? 1) : 0; adv += c * (atk - 0.6 * def); }
         sc += d.cost * cnt * (1 + 0.5 * (tot ? adv / tot : 0));
       }
-      sc *= 0.85 + api.rnd() * 0.3; if (sc > bs) { bs = sc; best = i; }
+      const noise = 0.4 - 0.3 * T(team).skill; sc *= 1 - noise / 2 + api.rnd() * noise; if (sc > bs) { bs = sc; best = i; }
     });
     return best;
   }
@@ -91,7 +106,7 @@ export function createCardMode(api) {
     if (!S || api.over()) return;
     for (const [team, t] of Object.entries(S.teams)) {
       if (!t.hand.length && now >= t.nextT) deal(team, now);
-      if (t.hand.length && !api.human(team) && now - t.openT > (t.aiT ||= 1 + api.rnd() * 3)) { pick(team, aiChoose(team), now); t.aiT = 0; }
+      if (t.hand.length && !api.human(team) && now - t.openT > (t.aiT ||= (1 + api.rnd() * 3) * (1.3 - t.skill))) { pick(team, aiChoose(team), now); t.aiT = 0; }
     }
     // Siegpunkte: Rückstand bei den Bohrtürmen kostet Punkte
     const own = {}; for (const d of api.derricks()) if (d.owner) own[d.owner] = (own[d.owner] || 0) + 1;

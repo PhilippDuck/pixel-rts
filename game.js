@@ -1,6 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { store } from './storage.js';
-import { CARDS, CARD_START, PION, VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
+import { CARDS, CARD_START, CARD_UNLOCKS, PION, VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
 import { hash, vnoise, fbm, smooth, seeded, makeHeap, N4 } from './math.js';
 import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
@@ -880,7 +880,7 @@ function kill(u, quiet = false) {
   }
   else if (u.team === ME) autoPause(`${u.def.name} verloren`, 'lost');
 }
-function endGame(win) { if (eco.over || demo) return; eco.over = true; sampleStats(); stats.win = win; $('endT').textContent = win ? 'Sieg!' : 'Niederlage'; renderEnd(); $('end').hidden = false; store.del('save'); }
+function endGame(win) { if (eco.over || demo) return; eco.over = true; sampleStats(); stats.win = win; $('endT').textContent = win ? 'Sieg!' : 'Niederlage'; renderEnd(); $('end').hidden = false; if (cardMode) cardEnd(win); else { $('endReward').hidden = true; store.del('save'); } }
 const shotGeos = {}, shotMats = {}, puffGeo = new THREE.IcosahedronGeometry(1, 0), puffMats = {};
 const shotGeo = t => shotGeos[t] ||= B(SHOT[t].size, SHOT[t].size, SHOT[t].len), shotMat = c => shotMats[c] ||= new THREE.MeshBasicMaterial({ color: c });
 const farZoom = () => params.icons && ZOOMS[zi] <= ICON_ZOOM && !demo;
@@ -2015,9 +2015,38 @@ function updateFx(dt, realDt) {
 // ---------- Kartenmodus (Steuerung und Oberfläche; Regeln in cards.js) ----------
 const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f).length;
 const cards = createCardMode({ units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
-  rnd: () => rnd(), human, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
+  rnd: () => rnd(), human, placeBuilding, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
   seenTypes: team => { const mem = memories[players[team]?.side], c = {}; if (mem) for (const m of mem.seen.values()) if (!allied(m.team, team) && !TYPES[m.type].building) c[m.type] = (c[m.type] || 0) + 1; return c; },
   lose: team => endGame(!allied(team, ME)) });
+// Karriere: Startdeck + nach jedem Sieg eine neue Karte (Wahl aus 3). Die KI bekommt mit den Siegen mehr Karten und wählt geschickter. Speicherung je Gerät.
+const CAREER_KEY = 'pixelrts-career';
+const career = (() => { try { return JSON.parse(localStorage.getItem(CAREER_KEY)) || {}; } catch { return {}; } })();
+career.wins ??= 0; career.games ??= 0; career.unlocked ??= []; career.offer ??= null;
+const saveCareer = () => { try { localStorage.setItem(CAREER_KEY, JSON.stringify(career)); } catch {} };
+const playerDeck = () => [...CARD_START, ...career.unlocked.filter(id => CARDS[id])];
+const aiDeck = () => [...CARD_START, ...CARD_UNLOCKS.slice(0, Math.min(CARD_UNLOCKS.length, Math.ceil(career.wins * 0.8)))];
+const aiSkill = () => Math.min(1, 0.2 + career.wins * 0.08);
+const lockedCards = () => CARD_UNLOCKS.filter(id => !career.unlocked.includes(id));
+function cardEnd(win) {
+  career.games++;
+  if (win) { career.wins++; const pool = lockedCards(); if (pool.length && !career.offer) { const o = []; while (o.length < Math.min(3, pool.length)) { const id = pool[Math.floor(Math.random() * pool.length)]; if (!o.includes(id)) o.push(id); } career.offer = o; } }
+  saveCareer(); renderReward();
+}
+// Belohnung: im Endfenster (und in der Sammlung, falls noch offen) 1 von 3 neuen Karten wählen
+function rewardHtml() { return career.offer ? `<b class="rt">Neue Karte für dein Deck – wähle eine:</b><div class="rgrid">${career.offer.map(id => cardTile(id, `data-reward="${id}"`)).join('')}</div>` : ''; }
+function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = rewardHtml() || `<span class="rt">${eco.over && stats.win ? (lockedCards().length ? '' : 'Sammlung komplett!') : 'Keine neue Karte – versuch es noch einmal.'} Karrierestufe ${career.wins + 1}</span>`; }
+function takeReward(id) { if (!career.offer || !career.offer.includes(id)) return; career.unlocked.push(id); career.offer = null; saveCareer(); uiSfx('ready'); toast(`${CARDS[id].name} ist jetzt in deinem Deck`, 'ready'); renderReward(); if (!$('gallery').hidden) renderGallery(); }
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-reward]'); if (b) takeReward(b.dataset.reward); });
+const cardIcon = c => c.units ? c.units[0][0] : c.build || 'pioneer';
+function cardTile(id, attr = '', locked = false) { const c = CARDS[id], n = c.units ? c.units.reduce((a, [, k]) => a + k, 0) : 0;
+  return `<button class="card${locked ? ' locked' : ''}" ${attr} ${locked ? 'disabled' : ''}><img src="${thumb(cardIcon(c))}" alt=""><b>${locked ? '???' : (n > 1 ? n + '× ' : '') + c.name}</b><small>${locked ? 'Noch gesperrt' : c.info}</small></button>`; }
+function renderGallery() {
+  const all = [...CARD_START, ...CARD_UNLOCKS], have = new Set(playerDeck());
+  $('galCount').textContent = `${have.size} / ${all.length} Karten · Karrierestufe ${career.wins + 1} · ${career.wins} Siege in ${career.games} Partien`;
+  $('galReward').innerHTML = rewardHtml(); $('galGrid').innerHTML = all.map(id => cardTile(id, '', !have.has(id))).join('');
+}
+$('tGallery').addEventListener('click', () => { $('gallery').hidden = false; renderGallery(); });
+$('bGalClose').addEventListener('click', () => { $('gallery').hidden = true; });
 let camUserT = 0; // letzte Kamerabewegung durch den Spieler (Frontkamera pausiert 8 s)
 function startCards(seed) {
   cardMode = true; demo = false; mode = 'game'; document.body.classList.add('cardmode');
@@ -2025,7 +2054,7 @@ function startCards(seed) {
   lobby = [{ id: 'blue', side: 1, human: true }, { id: 'red', side: 2, level: 'normal' }];
   generateWorld(2); previewSlots = chooseStarts(lobby) || []; startGame(); showGameUi();
   for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && freeSpot(hq.pos.x, hq.pos.z, 'airfield', 14, false); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; } }
-  cards.start(['blue', 'red'], { blue: CARD_START, red: CARD_START });
+  cards.start(['blue', 'red'], { blue: playerDeck(), red: aiDeck() }, { red: aiSkill() }); $('endReward').hidden = true;
   const me = units.find(u => u.team === ME && u.type === 'hq'), foe = units.find(u => u.team !== ME && u.type === 'hq');
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 4)) * (Math.PI / 4); target.set(me.pos.x, 0, me.pos.z); }
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0, 6), true);
@@ -2039,7 +2068,7 @@ function renderCards(force) {
   const t = cards.team(ME); el.hidden = eco.over;
   const key = t.hand.join(',') + '|' + Math.floor(t.pts) + '|' + cards.rerollCost(ME);
   if (force || key !== cardsKey) { cardsKey = key;
-    $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => { const c = CARDS[id], [type, n] = c.units[0]; return `<button class="card" data-card="${i}" data-tip="${c.info}"><img src="${thumb(type)}" alt=""><b>${n}× ${c.name}</b><small>${c.info}</small></button>`; }).join('')
+    $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => cardTile(id, `data-card="${i}" data-tip="${CARDS[id].info}"`)).join('')
       : '<div class="cardWait">Nächste Karten kommen …</div>';
     const cost = cards.rerollCost(ME); $('cardReroll').hidden = !t.hand.length; $('cardReroll').innerHTML = `Neu würfeln<small>−${cost} Punkte</small>`; $('cardReroll').disabled = t.pts <= cost + 1;
   }
@@ -2048,7 +2077,7 @@ function renderCards(force) {
   const seen = Object.entries(cards.state() ? (memories[players[ME].side] ? [...memories[players[ME].side].seen.values()].filter(m => !allied(m.team, ME) && !TYPES[m.type].building).reduce((a, m) => (a[m.type] = (a[m.type] || 0) + 1, a), {}) : {}) : {});
   $('cardSeen').textContent = seen.length ? 'Gesehen beim Gegner: ' + seen.map(([k, n]) => `${n} ${TYPES[k].name}`).join(', ') : 'Gegner noch nicht gesichtet';
 }
-$('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; const r = cards.pick(ME, +b.dataset.card, simTime); if (r) { uiSfx(r.heal ? 'ready' : 'queue'); toast(r.heal ? 'Armee voll: alle Einheiten geheilt' : `${CARDS[r.id].name} rücken aus`); } renderCards(true); });
+$('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; const r = cards.pick(ME, +b.dataset.card, simTime); if (r) { uiSfx(r.heal ? 'ready' : 'queue'); toast(r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); } renderCards(true); });
 $('cardReroll').addEventListener('click', () => { if (cards.reroll(ME, simTime)) uiSfx('select'); else toast('Zu wenige Punkte', 'error'); renderCards(true); });
 $('cardFront').addEventListener('click', () => { camUserT = 0; });
 // ---------- Befehle ----------
