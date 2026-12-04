@@ -2067,6 +2067,9 @@ function cardEnd(win) {
   career.games++;
   if (win) { career.wins++; const pool = lockedCards(); if (pool.length && !career.offer) { const o = []; while (o.length < Math.min(3, pool.length)) { const id = pool[Math.floor(Math.random() * pool.length)]; if (!o.includes(id)) o.push(id); } career.offer = o; } }
   saveCareer(); renderReward();
+  // Rush-Ende: nur Dauer, Belohnung, Teilen, nächste Stufe, Hauptmenü
+  $('end').classList.add('rush'); $('endSub').textContent = `Rush · Dauer ${fmtT(simTime)}`;
+  $('again').innerHTML = `${win ? 'Nächste Stufe' : 'Nochmal'}<small style="display:block;font-size:12px;opacity:.8">Stufe ${career.wins + 1}</small>`; $('again').classList.add('primary'); $('endShare').classList.remove('primary');
 }
 // Belohnung: im Endfenster (und in der Sammlung, falls noch offen) 1 von 3 neuen Karten wählen
 function rewardHtml() { return career.offer ? `<b class="rt">Neue Karte für dein Deck – wähle eine:</b><div class="rgrid">${career.offer.map(id => cardTile(id, `data-reward="${id}"`)).join('')}</div>` : ''; }
@@ -3510,6 +3513,7 @@ function replayUrl() {
 }
 const endRows = () => Object.keys(players).sort((a, b) => scoreOf(b) - scoreOf(a));
 function renderEnd() {
+  if (!cardMode) { $('end').classList.remove('rush'); $('again').textContent = 'Neue Karte'; $('again').classList.remove('primary'); $('endShare').classList.add('primary'); }
   $('endSub').textContent = `${MAP_NAMES[mapInfo.type]} · ${W}×${D} · Seed ${mapOpts.seed} · Dauer ${fmtT(simTime)}`;
   const f = v => Math.round(v).toLocaleString('de-DE');
   $('endTable').innerHTML = `<thead><tr><th>Spieler</th><th>Punkte</th><th>Gebaut</th><th>Verloren</th><th>Zerstört</th><th>Gebäude zerst.</th><th>${OIL} gefördert</th><th>Max. Armee</th></tr></thead><tbody>${endRows().map(id => { const s = stT(id);
