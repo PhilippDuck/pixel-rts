@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '157';
+export const VERSION = '158';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10 };
 
 export const AI_LEVELS = {
@@ -111,3 +111,13 @@ export const SHOT = {
 // Pionier: Kosten, Grenzen und Arbeitszeiten (s)
 export const PION = { repair: 0.03, repairR: 3.2, clearT: 4, clearRefund: 0.25, cutT: 3, cutWood: 3, mineCost: 25, mineMax: 12, seaMineMax: 10, seaMineCost: 25, buoyMax: 6, buoyCost: 20, buoyHp: 40, buoyHit: 8, buoyR: 8, mineT: 3, mineDmg: 130, trapCost: 30, trapMax: 20, trapT: 4,
   bridgeCost: 40, bridgeT: 5, bridgeMax: 8, canalCost: 50, canalT: 8, canalMax: 6, clearance: 1.2, bridgeHp: 400 };
+
+// ---------- Kartenmodus „Frontlinie“ ----------
+// Jede Karte bringt Einheiten an die eigene Basis (Flugzeuge in den Hangar). units = [[Typ, Anzahl]]
+export const CARDS = {
+  inf: { name: 'Infanterie', units: [['soldier', 3]], info: 'stark gegen Flak-Panzer, schwach gegen Panzer' },
+  tank: { name: 'Panzer', units: [['tank', 2]], info: 'stark gegen Infanterie, schwach gegen Jagdbomber' },
+  aa: { name: 'Flak-Panzer', units: [['aa', 2]], info: 'stark gegen Flugzeuge, schwach gegen Infanterie' },
+  jabo: { name: 'Jagdbomber', units: [['plane', 2]], info: 'stark gegen Panzer, schwach gegen Flak' },
+};
+export const CARD_START = ['inf', 'tank', 'aa', 'jabo']; // Startdeck: Schere-Stein-Papier

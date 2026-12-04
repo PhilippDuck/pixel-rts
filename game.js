@@ -1,10 +1,11 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { store } from './storage.js';
-import { PION, VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
+import { CARDS, CARD_START, PION, VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
 import { hash, vnoise, fbm, smooth, seeded, makeHeap, N4 } from './math.js';
 import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
 import { createController } from './ai.js';
+import { createCardMode, CARD_DECIDE, CARD_EVERY } from './cards.js';
 
 const $ = id => document.getElementById(id);
 // Öl-Symbol: Tropfen statt des Wortes in Zahlenangaben; oilHtml macht aus Klartext (Toast, Tooltip) HTML mit Tropfen
@@ -15,6 +16,8 @@ const oilHtml = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').repl
 let demo = false, mode = 'title';
 // Lokaler Spieler: sein Team steuert diese Oberfläche, Sicht und Meldungen. Menschen-Plätze tragen im Roster human: true (bis zu 6 im Mehrspieler).
 let ME = 'blue';
+let cardMode = false; // Kartenmodus „Frontlinie“ (cards.js): nur Kartenwahl, alle Einheiten automatisch
+const autoCtl = team => !human(team) || demo || cardMode; // Einheiten steuern sich selbst (KI, Demo, Kartenmodus)
 const human = team => players[team] ? !!(players[team].human ?? team === 'blue') : team === ME; // alte Spielstände: blau war der Mensch
 const GAME_SPEED = 0.5; // 1× im Spiel entspricht dem früheren ½×
 const ZSCALE = innerWidth < 700 ? 2 : 3; // Bildschirmmaßstab der Zoomstufen, unabhängig von der Pixel-Stärke
@@ -756,6 +759,7 @@ function startGame() {
   $('end').hidden = true; setPaused(false); updateUi();
 }
 function setSelected(u, on) {
+  if (on && cardMode) return; // Kartenmodus: keine Auswahl
   if (on && !u.ring) { u.ring = new THREE.Mesh(ringGeo, ringMat); u.ring.scale.setScalar(u.def.r + 0.25); u.ring.position.y = 0.04; u.g.add(u.ring); selected.add(u); }
   if (on && (u.def.arty || u.def.shell) && !u.rangeRing) { const aw = u.def.shell || u.def, g = new THREE.Group(); for (const [R, o] of [[aw.range, 0.55], [aw.minRange, 0.3]]) { const m = new THREE.Mesh(new THREE.RingGeometry(R - 0.07, R, 72), new THREE.MeshBasicMaterial({ color: o > 0.4 ? '#ffe14d' : '#ff6a5a', transparent: true, opacity: o, side: THREE.DoubleSide, depthTest: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = 5; g.add(m); } g.position.y = 0.12; u.g.add(g); u.rangeRing = g; }
   if (!on && u.rangeRing) { u.g.remove(u.rangeRing); u.rangeRing = null; }
@@ -984,7 +988,7 @@ function updateUnits(dt, time) {
     if (u.state === 'cargo') { if (u.carrier && u.carrier.alive) u.pos.copy(u.carrier.pos); continue; }
     const foes = enemies.get(u.team), d = u.def;
     // Angriffsziel aus der Sicht verloren (z. B. Drohne weg): Spieler-Einheiten ziehen zur letzten bekannten Stelle weiter und greifen wieder an, sobald sie es sehen
-    if (u.attack && human(u.team) && !demo && u.attack.alive && !submerged(u.attack) && !seenBy(u, u.attack) && u.def.speed) {
+    if (u.attack && human(u.team) && !demo && !cardMode && u.attack.alive && !submerged(u.attack) && !seenBy(u, u.attack) && u.def.speed) {
       const t = u.attack; u.hunt = { ref: t, x: t.pos.x, z: t.pos.z }; u.attack = null;
       if (d.dom === 'air') { u.anchor.set(t.pos.x, 0, t.pos.z); u.anchorUnit = null; u.wps = []; } else { u.path = findPath(u, t.pos.x, t.pos.z); u.repath = 1e9; }
     }
@@ -995,13 +999,13 @@ function updateUnits(dt, time) {
       else if (Math.hypot(u.pos.x - h.x, u.pos.z - h.z) < 2 || (d.dom !== 'air' && !(u.path && u.path.length))) u.hunt = null; // angekommen (oder kein Weg): Ziel aufgeben, in Reichweite feuert die Einheit selbst
     }
     const ownHq = bases.get(u.team), enemyHq = demo && foes.find(f => f.type === 'hq');
-    if ((!human(u.team) || demo) && d.range > 0 && d.dom !== 'air' && !d.building && !u.board && !u.retreat && (!u.attack || u.attack.type === 'hq') && (u.wave || !u.path)) {
+    if (autoCtl(u.team) && d.range > 0 && d.dom !== 'air' && !d.building && !u.board && !u.retreat && (!u.attack || u.attack.type === 'hq') && (u.wave || !u.path)) {
       let best = null, bs = 1e9; for (const f of foes) if (f.alive && !f.def.building && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f), sc = focusScore(u, f, dd); if (dd < 12 && sc < bs) { bs = sc; best = f; } }
       if (best && best !== u.attack) { u.attack = best; u.repath = 0; }
       else if (!best && !u.attack && u.wave && enemyHq && demo) { u.attack = enemyHq; u.repath = 0; }
     }
     u.cd -= dt; u.repath -= dt;
-    if (u.type === 'sub') { if (!human(u.team) || demo) subAuto(u, foes); const k = u.diveK ?? 0; u.diveK = u.dive ? Math.min(1, k + dt / SUB_DIVE) : Math.max(0, k - dt / SUB_DIVE); }
+    if (u.type === 'sub') { if (autoCtl(u.team)) subAuto(u, foes); const k = u.diveK ?? 0; u.diveK = u.dive ? Math.min(1, k + dt / SUB_DIVE) : Math.max(0, k - dt / SUB_DIVE); }
     if (u.board) { // zum Transportschiff laufen und einsteigen
       const t = u.board;
       if (!t.alive) u.board = null;
@@ -1014,7 +1018,7 @@ function updateUnits(dt, time) {
       }
     }
     let tgt = u.attack && canHit(u, u.attack) && seenBy(u, u.attack) && hd(u, u.attack) <= effRange(u, u.attack) ? u.attack : null;
-    if (!tgt && d.range > 0 && !(d.bombs && u.attack)) { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f) && !(d.bombs && f.type === 'soldier')) { const dd = hd(u, f), sc = (!human(u.team) || demo) ? focusScore(u, f, dd) : dd - (f.def.arty ? 4 : 0); if (dd <= effRange(u, f) && sc < bd) { bd = sc; tgt = f; } } } // Bomber mit Ziel werfen nur dort, nie auf einzelne Soldaten
+    if (!tgt && d.range > 0 && !(d.bombs && u.attack)) { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f) && !(d.bombs && f.type === 'soldier')) { const dd = hd(u, f), sc = autoCtl(u.team) ? focusScore(u, f, dd) : dd - (f.def.arty ? 4 : 0); if (dd <= effRange(u, f) && sc < bd) { bd = sc; tgt = f; } } } // Bomber mit Ziel werfen nur dort, nie auf einzelne Soldaten
     if (u.attack && stowed(u.attack)) u.attack = null;
     if (d.shell) { u.cdB = (u.cdB ?? 0) - dt; artyStep(u, foes, d.shell); }
     if (d.arty) artyStep(u, foes); else if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo && !u.off && !(u.type === 'sub' && (u.sup < SUPPLY.sub.shot || (u.diveK ?? 0) > 0.1)) && !(d.bombs && ((u.ammo ?? d.bombs) < 1 || hd(u, tgt) > 1.6))) fire(u, tgt); // Bomben erst fast senkrecht über dem Ziel
@@ -1428,7 +1432,7 @@ $('army').addEventListener('click', e => {
 });
 
 $('buildBtns').addEventListener('click', e => { const btn = e.target.closest('button[data-b]'); if (btn && !btn.disabled) startPlace(btn.dataset.b); });
-function startPlace(type) { if (eco.oil < TYPES[type].cost) return toast('Nicht genug Öl', 'error'); toggleBuild(false); placing = type; toast(`${TYPES[type].name}: blaues Feld antippen`); renderCmd(true); refreshPlaceTiles(); }
+function startPlace(type) { if (cardMode) return; if (eco.oil < TYPES[type].cost) return toast('Nicht genug Öl', 'error'); toggleBuild(false); placing = type; toast(`${TYPES[type].name}: blaues Feld antippen`); renderCmd(true); refreshPlaceTiles(); }
 function cancelPlace() { placing = null; dropGhost(); renderCmd(true); refreshPlaceTiles(); }
 function placeAt(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;
@@ -1459,7 +1463,7 @@ function startTakeoff(u) {
   u.baseY = u.pos.y; u.tT = 0; u.state = 'takeoff'; u.g.rotation.x = 0; u.bingo = false; return true;
 }
 function returnToBase(u) { if (u.home && u.home.alive && u.state !== 'parked') { u.state = 'rtb'; u.attack = null; u.wps = []; } }
-const updateAircraft = createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell: (...a) => tell(...a), isAI: team => !human(team), seenBy, canHit, stowed });
+const updateAircraft = createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell: (...a) => tell(...a), isAI: team => autoCtl(team), seenBy, canHit, stowed });
 function queueUnit(b, type) {
   if (TYPES[type].dom === 'air' && HANGAR[b.type] && hangarUse(b) >= HANGAR[b.type]) return b.team === ME ? toast(`Hangar voll (${HANGAR[b.type]} Plätze)`, 'error') : null;
   if (b.built < 1) return b.team === ME ? toast('Gebäude ist noch im Bau', 'error') : null;
@@ -2008,6 +2012,45 @@ function updateFx(dt, realDt) {
   });
   if (sparks) sparks.instanceMatrix.needsUpdate = true;
 }
+// ---------- Kartenmodus (Steuerung und Oberfläche; Regeln in cards.js) ----------
+const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f).length;
+const cards = createCardMode({ units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
+  rnd: () => rnd(), human, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
+  seenTypes: team => { const mem = memories[players[team]?.side], c = {}; if (mem) for (const m of mem.seen.values()) if (!allied(m.team, team) && !TYPES[m.type].building) c[m.type] = (c[m.type] || 0) + 1; return c; },
+  lose: team => endGame(!allied(team, ME)) });
+let camUserT = 0; // letzte Kamerabewegung durch den Spieler (Frontkamera pausiert 8 s)
+function startCards(seed) {
+  cardMode = true; demo = false; mode = 'game'; document.body.classList.add('cardmode');
+  Object.assign(mapOpts, { size: 120, format: 2.5, type: 'pangaea', seed: seed ?? (Math.random() * 1e6) | 0 });
+  lobby = [{ id: 'blue', side: 1, human: true }, { id: 'red', side: 2, level: 'normal' }];
+  generateWorld(2); previewSlots = chooseStarts(lobby) || []; startGame(); showGameUi();
+  for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && freeSpot(hq.pos.x, hq.pos.z, 'airfield', 14, false); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; } }
+  cards.start(['blue', 'red'], { blue: CARD_START, red: CARD_START });
+  const me = units.find(u => u.team === ME && u.type === 'hq'), foe = units.find(u => u.team !== ME && u.type === 'hq');
+  if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 4)) * (Math.PI / 4); target.set(me.pos.x, 0, me.pos.z); }
+  let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0, 6), true);
+  camUserT = 0; renderCards(true);
+}
+function stopCards() { cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
+// Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
+let cardsKey = '';
+function renderCards(force) {
+  const el = $('cards'); if (!cardMode || !cards.state()) { el.hidden = true; return; }
+  const t = cards.team(ME); el.hidden = eco.over;
+  const key = t.hand.join(',') + '|' + Math.floor(t.pts) + '|' + cards.rerollCost(ME);
+  if (force || key !== cardsKey) { cardsKey = key;
+    $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => { const c = CARDS[id], [type, n] = c.units[0]; return `<button class="card" data-card="${i}" data-tip="${c.info}"><img src="${thumb(type)}" alt=""><b>${n}× ${c.name}</b><small>${c.info}</small></button>`; }).join('')
+      : '<div class="cardWait">Nächste Karten kommen …</div>';
+    const cost = cards.rerollCost(ME); $('cardReroll').hidden = !t.hand.length; $('cardReroll').innerHTML = `Neu würfeln<small>−${cost} Punkte</small>`; $('cardReroll').disabled = t.pts <= cost + 1;
+  }
+  const f = t.hand.length ? Math.max(0, 1 - (simTime - t.openT) / CARD_DECIDE) : Math.min(1, 1 - (t.nextT - simTime) / CARD_EVERY);
+  $('cardBar').style.width = `${Math.round(f * 100)}%`; $('cardBar').classList.toggle('wait', !t.hand.length);
+  const seen = Object.entries(cards.state() ? (memories[players[ME].side] ? [...memories[players[ME].side].seen.values()].filter(m => !allied(m.team, ME) && !TYPES[m.type].building).reduce((a, m) => (a[m.type] = (a[m.type] || 0) + 1, a), {}) : {}) : {});
+  $('cardSeen').textContent = seen.length ? 'Gesehen beim Gegner: ' + seen.map(([k, n]) => `${n} ${TYPES[k].name}`).join(', ') : 'Gegner noch nicht gesichtet';
+}
+$('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; const r = cards.pick(ME, +b.dataset.card, simTime); if (r) { uiSfx(r.heal ? 'ready' : 'queue'); toast(r.heal ? 'Armee voll: alle Einheiten geheilt' : `${CARDS[r.id].name} rücken aus`); } renderCards(true); });
+$('cardReroll').addEventListener('click', () => { if (cards.reroll(ME, simTime)) uiSfx('select'); else toast('Zu wenige Punkte', 'error'); renderCards(true); });
+$('cardFront').addEventListener('click', () => { camUserT = 0; });
 // ---------- Befehle ----------
 // Jede Eingabe, die den Spielzustand ändert, wird als Befehl (reine Daten, Einheiten über uid) an applyCommand(team, c) gegeben.
 // Die Oberfläche löst nur Tippen/Klicken in Ziele auf und ruft command(c). Später geht derselbe Befehl übers Netz an den Server.
@@ -2181,7 +2224,7 @@ function setupMatch(roster) {
     const RC = Math.ceil(N / IC);
     const memory = memories[p.side] ??= { RC, exploredAt: new Float32Array(RC*RC).fill(-1), seen: new Map(), visible: new Set(), towers: new Map(), senseT: 0 };
     if (p.level && AI_LEVELS[p.level].sight) memory.omni = true;
-    if (!human(p.id)) controllers[p.id] = createController(p, memory, roster);
+    if (!human(p.id) && !cardMode) controllers[p.id] = createController(p, memory, roster);
   }
 }
 let demoT = 0;
@@ -2200,7 +2243,7 @@ function demoTick(dt) {
 const econ = {}; // je Team: income, need (aktiver Unterhalt), short (Mangel), warnT
 // Kasse: lokaler Spieler = eco (Anzeige), weitere Menschen (Mehrspieler) eigene Kasse, KI im Controller
 const humanWallets = {};
-const wallet = team => team === ME ? eco : human(team) ? (humanWallets[team] ??= { oil: 300, income: 3 }) : controllers[team]?.state;
+const wallet = team => team === ME ? eco : human(team) || !controllers[team] ? (humanWallets[team] ??= { oil: 300, income: 3 }) : controllers[team].state;
 const upkeepOf = u => u.alive && u.built >= 1 && !u.off && !u.starved ? UPKEEP[u.type] || 0 : 0;
 const inactive = u => !!(u.off || u.starved);
 function refundRate() { const lv = Object.values(players).filter(p => p.level).map(p => AI_LEVELS[p.level].refund); return lv.length ? Math.min(...lv) : 0.5; }
@@ -2263,7 +2306,7 @@ function updateMission(dt, time) {
     if (d.owner) counts[d.owner] = (counts[d.owner] || 0) + 1;
     d.arm.rotation.z = (d.shownOwner === undefined ? d.owner : d.shownOwner) ? Math.sin(time * 2 + d.pos.x) * 0.25 : 0; // Pumpe bewegt sich nur, wenn der Besitz bekannt ist (sonst verrät sie ihn)
   }
-  updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); }
+  if (cardMode) cards.tick(dt, simTime); else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); }
   for (const [side, memory] of Object.entries(memories)) if (+side !== players[ME].side && (memory.senseT -= dt) <= 0) {
     senseTeam(+side, memory); memory.senseT = 0.2;
   }
@@ -2707,7 +2750,7 @@ function tap(cx, cy, mouse, shift = false) {
 }
 // Befehl (lange drücken / Rechtsklick): Feind angreifen oder Ziel anfahren
 function order(cx, cy, queue = false) {
-  if (!selected.size) return false;
+  if (!selected.size || cardMode) return false;
   const best = pickUnit(cx, cy), ids = idsOf(selected);
   if (best && best.team === ME && best.type === 'transport' && command({ t: 'board', ids, ship: idOf(best) })) { marker(best.pos, '#7cdc5a'); uiSfx('move'); return true; }
   if (best && !allied(best.team, ME)) { command({ t: 'attack', ids, target: idOf(best) }); marker(best.pos, '#ff5a4a'); uiSfx('attack'); return true; }
@@ -2760,6 +2803,7 @@ function boxSelect(b, add = false) {
   if (selected.size) uiSfx('select'); updateUi();
 }
 function updateUi() {
+  if (cardMode && cards.state()) { $('oil').innerHTML = Object.entries(cards.state().teams).map(([t, s]) => `<b style="color:${TEAM[t].main}">${t === ME ? 'Du' : colorNames[t]} ${Math.ceil(s.pts)}</b>`).join(' · ') + ` · Türme ${derricks.filter(d => d.owner === ME).length}:${derricks.filter(d => d.owner && !allied(d.owner, ME)).length}`; renderCards(); return; }
   const eb = econ[ME], bal = eb ? Math.round((eb.income - eb.need) * 10) / 10 : eco.income, left = eb && bal < 0 ? Math.floor(eco.oil / -bal) : -1;
   $('oil').innerHTML = `${OIL} ${Math.floor(eco.oil)} <b class="${bal < 0 || eb?.short ? 'neg' : 'pos'}">${bal >= 0 ? '+' : '−'}${Math.abs(bal).toLocaleString('de-DE')}/s${eb?.short ? ' · Mangel' : left >= 0 && left < 600 ? ` · leer in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}</b> ${$('title').getAttribute('aria-expanded') === 'true' ? '▴' : '▾'}`;
   if ($('title').getAttribute('aria-expanded') === 'true') {
@@ -2980,7 +3024,7 @@ function updateAudio() {
 const pts = new Map(); let pinch0 = 0, ang0 = 0, down = null, wheelAcc = 0;
 const pdist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
 const pang = () => { const [a, b] = [...pts.values()]; return Math.atan2(b.y - a.y, b.x - a.x); };
-function pan(dx, dy) { const w = T / params.px; tmp.set(-Math.sin(yaw), 0, -Math.cos(yaw)); target.addScaledVector(right, -dx * w).addScaledVector(tmp, dy * w / Math.sin(PITCH)); target.x = THREE.MathUtils.clamp(target.x, -HX - 2, HX + 2); target.z = THREE.MathUtils.clamp(target.z, -HZ - 2, HZ + 2); }
+function pan(dx, dy) { camUserT = performance.now(); const w = T / params.px; tmp.set(-Math.sin(yaw), 0, -Math.cos(yaw)); target.addScaledVector(right, -dx * w).addScaledVector(tmp, dy * w / Math.sin(PITCH)); target.x = THREE.MathUtils.clamp(target.x, -HX - 2, HX + 2); target.z = THREE.MathUtils.clamp(target.z, -HZ - 2, HZ + 2); }
 let mid0 = null, holdTimer = 0;
 const pmid = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
 function cancelHold() { clearTimeout(holdTimer); holdTimer = 0; }
@@ -3030,7 +3074,7 @@ canvas.addEventListener('pointermove', e => {
     else if (down.moved) box = { x0: down.x, y0: down.y, x1: e.clientX, y1: e.clientY };
   } else if (pts.size === 2 && pinch0 > 0) {
     const m = pmid(); pan(m.x - mid0.x, m.y - mid0.y); mid0 = m;
-    const r = pdist() / pinch0; if (r > 1.14) { setZoom(zi + 1); pinch0 = pdist(); } else if (r < 0.88) { setZoom(zi - 1); pinch0 = pdist(); }
+    camUserT = performance.now(); const r = pdist() / pinch0; if (r > 1.14) { setZoom(zi + 1); pinch0 = pdist(); } else if (r < 0.88) { setZoom(zi - 1); pinch0 = pdist(); }
     const a = angDiff(ang0, pang()); if (Math.abs(a) > 0.45) { rotate(a > 0 ? 1 : -1); ang0 = pang(); }
   }
 });
@@ -3046,7 +3090,7 @@ let rotAcc = 0;
 canvas.addEventListener('wheel', e => {
   e.preventDefault(); if (mode !== 'game' && mode !== 'map') return;
   if (e.ctrlKey) { rotAcc += e.deltaY; if (Math.abs(rotAcc) > 100) { rotate(rotAcc < 0 ? 1 : -1); rotAcc = 0; } return; } // Strg + Mausrad: drehen
-  wheelAcc += e.deltaY; if (Math.abs(wheelAcc) > 60) { setZoom(zi + (wheelAcc < 0 ? 1 : -1)); wheelAcc = 0; }
+  camUserT = performance.now(); wheelAcc += e.deltaY; if (Math.abs(wheelAcc) > 60) { setZoom(zi + (wheelAcc < 0 ? 1 : -1)); wheelAcc = 0; }
 }, { passive: false });
 function rotate(dir) { yawTarget += dir * Math.PI / 4; }
 const keys = new Set();
@@ -3084,7 +3128,8 @@ $('bMode').addEventListener('click', () => setMode(params.mode === 'pan' ? 'sele
 $('bSpeed').addEventListener('click', e => { params.speed = params.speed === 1 ? 2 : params.speed === 2 ? 0.5 : 1; e.currentTarget.textContent = params.speed === 0.5 ? '½×' : params.speed + '×'; });
 $('tSound').addEventListener('click', () => { audio.on = !audio.on; if (audio.on) unlockAudio(); else audioSleep(); saveSettings(); });
 $('tAuto').addEventListener('click', () => { params.autoPause = !params.autoPause; saveSettings(); });
-$('again').addEventListener('click', openMenu);
+$('again').addEventListener('click', () => cardMode ? startCards() : openMenu());
+$('tCards').addEventListener('click', () => { $('titleScr').hidden = true; startCards(); });
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); makeTargets(); if (menuOpen) fitPreview(); });
 
 // ---------- Kartenmenü mit Live-Vorschau ----------
@@ -3154,7 +3199,7 @@ function fitPreview() {
   setZoom(best, true); target.set(0, 0, 0); updateCamera();
   if (side) pan(-(innerWidth / 2 - (8 + aw / 2)), 0); else pan(0, -(innerHeight / 2 - (8 + ah / 2)));
 }
-function openMenu(fresh = true) { if (fresh) mapOpts.seed = (Math.random() * 1e6) | 0; demo = false; mode = 'map'; $('titleScr').hidden = true; menuOpen = true; $('menu').hidden = false; $('hud').hidden = true; $('top').hidden = true; $('end').hidden = true; clearSel(); preview(); }
+function openMenu(fresh = true) { stopCards(); if (fresh) mapOpts.seed = (Math.random() * 1e6) | 0; demo = false; mode = 'map'; $('titleScr').hidden = true; menuOpen = true; $('menu').hidden = false; $('hud').hidden = true; $('top').hidden = true; $('end').hidden = true; clearSel(); preview(); }
 function closeMenu() { generateWorld(Math.min(lobby.length, playerLimit())); menuOpen = false; mode = 'game'; startGame(); saveGame(); if (clouds) clouds.visible = fogClouds.visible = true; $('menu').hidden = true; $('hud').hidden = false; $('top').hidden = false; setZoom(Z_DEFAULT); target.set(mapInfo.blue[0] + 4, 0, mapInfo.blue[1]); toast(`${MAP_NAMES[mapInfo.type]} · ${W}×${D} · ${lobby.length} Teilnehmer`); }
 for (const b of document.querySelectorAll('#mSize button')) b.addEventListener('click', () => { mapOpts.size = +b.dataset.v; const over = lobby.length - playerLimit(); if (over > 0) { lobby.splice(playerLimit()); toast(`${over} Teilnehmer entfernt – diese Karte hat nur ${playerLimit()} Startplätze`); } preview(); });
 for (const b of document.querySelectorAll('#mType button')) b.addEventListener('click', () => { mapOpts.type = b.dataset.v; preview(); });
@@ -3189,7 +3234,7 @@ function snapshot() {
     cam: { x: target.x, z: target.z, zi, yaw: yawTarget }
   };
 }
-function saveGame() { if (mode !== 'game' || demo || eco.over) return; store.put('save', snapshot()); }
+function saveGame() { if (mode !== 'game' || demo || eco.over || cardMode) return; store.put('save', snapshot()); } // Kartenpartien werden nicht gespeichert (überschreiben sonst den Spielstand)
 async function continueGame() {
   const s = await store.get('save'); if (!s) return;
   demo = false; mode = 'game'; Object.assign(mapOpts, s.opts); generateWorld(s.startCount, false, s.derricks?.[0]?.x !== undefined ? s.derricks : null);
@@ -3240,6 +3285,7 @@ async function continueGame() {
 // ---------- Bildschirme: Titel mit Demo-Gefecht, Kartenmenü, Spiel ----------
 function showGameUi() { $('titleScr').hidden = true; $('menu').hidden = true; $('hud').hidden = false; $('top').hidden = false; $('end').hidden = true; if (clouds) clouds.visible = fogClouds.visible = true; }
 function startDemo() {
+  stopCards();
   keys.clear(); setPaused(false);
   demo = true; mode = 'title'; menuOpen = false; placing = null; refreshPlaceTiles(); clearSel();
   const keep = { ...mapOpts }; Object.assign(mapOpts, { size: 48, format: 1, type: 'pangaea', seed: 4242 + Math.floor(rnd() * 99) });
@@ -3347,7 +3393,7 @@ $('endShare').addEventListener('click', async () => {
 });
 $('endReveal').addEventListener('click', () => { revealAll = true; $('end').hidden = true; $('endBack').hidden = false; updateFog(true); toast('Ganze Karte aufgedeckt'); });
 $('endBack').addEventListener('click', () => { $('endBack').hidden = true; $('end').hidden = false; });
-$('endReplay').addEventListener('click', () => { $('end').hidden = true; const ps = Object.values(players); lobby = ps.map(({ site, ...p }) => p); if (ps.every(p => p.site >= 0)) previewSlots = ps.map(p => p.site); else previewSlots = chooseStarts(lobby) || previewSlots; closeMenu(); }); // gleiche Startplätze, auch nach geladenem Spielstand
+$('endReplay').addEventListener('click', () => { if (cardMode) return startCards(mapOpts.seed); $('end').hidden = true; const ps = Object.values(players); lobby = ps.map(({ site, ...p }) => p); if (ps.every(p => p.site >= 0)) previewSlots = ps.map(p => p.site); else previewSlots = chooseStarts(lobby) || previewSlots; closeMenu(); }); // gleiche Startplätze, auch nach geladenem Spielstand
 // Nachspiel-Link: ?seed=…&type=…&size=…&format=…&p=blue:1:,red:2:normal öffnet die Kartenwahl mit diesen Einstellungen
 function readReplayLink() {
   const q = new URLSearchParams(location.search); if (!q.has('seed')) return false;
@@ -3365,6 +3411,7 @@ makeTargets(); setZoom(zi, true); loadSettings(); lobby = defaultRoster(); start
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05); time += dt;
   if (demo) demoCam(dt);
+  if (cardMode && !eco.over && performance.now() - camUserT > 8000) { const f = cards.focus(ME); if (f) { target.x += (f.x - target.x) * Math.min(1, dt * 1.2); target.z += (f.z - target.z) * Math.min(1, dt * 1.2); } } // Frontkamera
   if (mode === 'game' && !eco.over && (saveT += dt) > 20) { saveT = 0; saveGame(); }
   yaw += (yawTarget - yaw) * Math.min(1, dt * 9); if (Math.abs(yawTarget - yaw) < 0.002) yaw = yawTarget;
   const k = (keys.has('shift') ? 2000 : 1000) * dt;

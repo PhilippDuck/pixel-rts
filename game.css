@@ -238,3 +238,23 @@ button:disabled{box-shadow:none}
 
 /* Info-Texte im Auswahlmenü hinter dem i-Knopf (#bInfo) */
 #cmd:not(.infoOpen) .uinfo.long{display:none}.cmdTools #bInfo[aria-pressed=true]{border-color:#ffe14d;color:#ffe14d}
+
+/* Kartenmodus „Frontlinie“: nur Kartenleiste, keine Auswahl- und Baumenüs */
+body.cardmode #brow,body.cardmode #bArmy,body.cardmode #bMode,body.cardmode #bDesel,body.cardmode #wait,body.cardmode #cmd,body.cardmode #build{display:none!important}
+#cards[hidden]{display:none}
+#cards{pointer-events:auto;display:flex;flex-direction:column;gap:6px;touch-action:manipulation}
+#cardSeen{font-size:12px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cardHand{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-height:92px}
+#cardHand .card{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;min-height:92px;text-align:center}
+#cardHand .card img{width:44px;height:44px;image-rendering:pixelated}
+#cardHand .card b{font-size:13px;line-height:1.15}
+#cardHand .card small{font-size:10px;opacity:.75;line-height:1.2}
+.cardWait{grid-column:1/-1;align-self:center;text-align:center;opacity:.75;font-size:13px}
+.cardFoot{display:flex;align-items:center;gap:6px}
+.cardTrack{flex:1;height:8px;background:rgba(0,0,0,.45);box-shadow:0 0 0 2px var(--edge)}
+#cardBar{height:100%;width:100%;background:#ffe14d}
+#cardBar.wait{background:#7cdc5a}
+#cardReroll{min-height:44px;font-size:12px;padding:4px 8px}
+#cardReroll small{display:block;font-size:10px;opacity:.8}
+#cardFront{min-width:44px;min-height:44px}
+@media (max-width:760px),(pointer:coarse){#cardHand .card small{display:none}#cardHand{min-height:78px}#cardHand .card{min-height:78px}}
