@@ -2061,10 +2061,18 @@ function rewardHtml() { return career.offer ? `<b class="rt">Neue Karte für dei
 function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = rewardHtml() || `<span class="rt">${eco.over && stats.win ? (lockedCards().length ? '' : 'Sammlung komplett!') : 'Keine neue Karte – versuch es noch einmal.'} Karrierestufe ${career.wins + 1}</span>`; }
 function takeReward(id) { if (!career.offer || !career.offer.includes(id)) return; career.unlocked.push(id); career.offer = null; saveCareer(); uiSfx('ready'); toast(`${CARDS[id].name} ist jetzt in deinem Deck`, 'ready'); renderReward(); if (!$('gallery').hidden) renderGallery(); }
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-reward]'); if (b) takeReward(b.dataset.reward); });
+// Ausführlicher Kartentext für Tooltip (Maus) bzw. langes Drücken (Touch): erste Zeile = Titel, Rest = Erklärung
+function cardDetail(id) {
+  const c = CARDS[id]; let t = c.desc || c.info;
+  if (c.units) t = c.units.map(([ty, n]) => { const d = TYPES[ty]; return `${n}× ${d.name}: ${d.info}. Leben ${d.hp}, Reichweite ${d.range}, Tempo ${d.speed}.`; }).join(' ') + (c.units.some(([ty]) => TYPES[ty].dom === 'sea') ? ' Kommt an der eigenen Werft ins Wasser.' : TYPES[c.units[0][0]].dom === 'air' ? ' Startet vom eigenen Flugplatz.' : ' Kommt an der eigenen Basis.');
+  if (c.build) t = `${TYPES[c.build].name}: ${TYPES[c.build].info}. Wird am vordersten eigenen Bohrturm gebaut (normale Bauzeit).`;
+  return `${c.name}\n${t}`;
+}
 const cardIcon = c => c.units ? c.units[0][0] : c.icon || c.build || 'pioneer';
 function cardTile(id, attr = '', locked = false) { const c = CARDS[id], n = c.units ? c.units.reduce((a, [, k]) => a + k, 0) : 0;
   const inner = `<span class="ci"><img src="${thumb(cardIcon(c))}" alt=""><b>${locked ? '???' : (n > 1 ? n + '× ' : '') + c.name}</b><small>${locked ? 'Noch gesperrt' : c.info}</small></span>`, cls = `card${locked ? ' locked' : ''}${c.stance || c.op || c.buff ? ' order' : ''}`;
-  return attr ? `<button class="${cls}" ${attr}>${inner}</button>` : `<div class="${cls}">${inner}</div>`; } // Sammlung: div statt button (Safari rechnet Flex-Inhalt in Buttons falsch)
+  const tip = ` data-tip="${(locked ? `???\nNoch gesperrt – nach einem Sieg kannst du neue Karten wählen.` : cardDetail(id)).replace(/"/g, '&quot;')}"`;
+  return attr ? `<button class="${cls}" ${attr}${tip}>${inner}</button>` : `<div class="${cls}"${tip}>${inner}</div>`; } // Sammlung: div statt button (Safari rechnet Flex-Inhalt in Buttons falsch)
 function renderGallery() {
   const all = [...CARD_START, ...CARD_UNLOCKS], have = new Set(playerDeck());
   $('galCount').textContent = `${have.size} / ${all.length} Karten · Karrierestufe ${career.wins + 1} · ${career.wins} Siege in ${career.games} Partien`;
@@ -2093,7 +2101,7 @@ function startCards(seed) {
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 2, 8), true); // etwas näher als die ganze Kartenbreite
   camUserT = 0; renderCards(true);
-  toast(`Karrierestufe ${career.wins + 1} · Karte ${W} × ${D} · ${derricks.length} Bohrtürme`);
+  toast(`Rush · Stufe ${career.wins + 1} · Karte ${W} × ${D} · ${derricks.length} Bohrtürme`);
 }
 // Werftplatz an der Küste nahe dem HQ (erst Baubereich, dann weiter draußen)
 function cardYardSpot(team, hq) {
@@ -2108,7 +2116,7 @@ function renderCards(force) {
   const t = cards.team(ME); el.hidden = eco.over;
   const key = t.hand.join(',') + '|' + Math.floor(t.pts) + '|' + cards.rerollCost(ME);
   if (force || key !== cardsKey) { cardsKey = key;
-    $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => cardTile(id, `data-card="${i}" data-tip="${CARDS[id].info}"`)).join('')
+    $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => cardTile(id, `data-card="${i}"`)).join('')
       : '<div class="cardWait">Nächste Karten kommen …</div>';
     const cost = cards.rerollCost(ME); $('cardReroll').hidden = !t.hand.length; $('cardReroll').innerHTML = `Neu würfeln<small>−${cost} Punkte</small>`; $('cardReroll').disabled = t.pts <= cost + 1;
   }
@@ -2859,7 +2867,7 @@ function handleTap(x, y, mouse, shift) {
     if (!shift) { clearSel(); updateUi(); }
     return;
   }
-  if (lastTap && now - lastTap.t < 300 && Math.hypot(x - lastTap.x, y - lastTap.y) < 40) { clearTimeout(lastTap.timer); lastTap = null; const u = pickUnit(x, y); if (placing) return placeAt(x, y); if (u && u.team === ME && !u.def.building) selectType(u, false); else setMode(params.mode === 'pan' ? 'select' : 'pan'); return; }
+  if (lastTap && now - lastTap.t < 300 && Math.hypot(x - lastTap.x, y - lastTap.y) < 40) { clearTimeout(lastTap.timer); lastTap = null; if (cardMode) { setPaused(!params.paused); return; } const u = pickUnit(x, y); if (placing) return placeAt(x, y); if (u && u.team === ME && !u.def.building) selectType(u, false); else setMode(params.mode === 'pan' ? 'select' : 'pan'); return; }
   lastTap = { t: now, x, y, timer: setTimeout(() => { lastTap = null; tap(x, y, mouse); }, 250) };
 }
 // Rahmen-Auswahl
@@ -3125,13 +3133,13 @@ document.addEventListener('contextmenu', e => e.preventDefault()); // Rechtsklic
   for (const ev of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(ev, hide, true); document.addEventListener('pointerleave', hide, true);
   let lpT = 0, lpDown = null, lpShown = false, lpHide = 0;
   const lpClear = () => { clearTimeout(lpT); lpT = 0; };
-  document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; lpClear(); lpShown = false; const el = e.target.closest?.('[data-tip]'); if (!el || !el.closest('#cmd,#build')) return; lpDown = [e.clientX, e.clientY];
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; lpClear(); lpShown = false; const el = e.target.closest?.('[data-tip]'); if (!el || !el.closest('#cmd,#build,#cards,#gallery,#endReward')) return; lpDown = [e.clientX, e.clientY];
     lpT = setTimeout(() => { const t = textOf(el); if (!t) return; const [a, ...r] = t.split('\n'); tip.innerHTML = oilHtml(a) + (r.length ? `<br><span class="tipc">${oilHtml(r.join(' '))}</span>` : ''); tip.hidden = false; lpShown = true; clearTimeout(lpHide);
       const rr = tip.getBoundingClientRect(), br = el.getBoundingClientRect(); tip.style.left = Math.max(4, Math.min(innerWidth - rr.width - 4, br.left + br.width / 2 - rr.width / 2)) + 'px'; tip.style.top = Math.max(4, br.top - rr.height - 8) + 'px'; uiSfx('select'); }, 420); }, true);
   document.addEventListener('pointermove', e => { if (lpT && lpDown && Math.hypot(e.clientX - lpDown[0], e.clientY - lpDown[1]) > 10) lpClear(); }, true);
   for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { lpClear(); if (lpShown) { clearTimeout(lpHide); lpHide = setTimeout(hide, 1800); } }, true);
   document.addEventListener('click', e => { if (lpShown) { lpShown = false; e.preventDefault(); e.stopPropagation(); } }, true);
-  document.addEventListener('contextmenu', e => { if (e.target.closest?.('#cmd,#build')) e.preventDefault(); }, true);
+  document.addEventListener('contextmenu', e => { if (e.target.closest?.('#cmd,#build,#cards,#gallery,#endReward')) e.preventDefault(); }, true);
   // eingebaute title-Tooltips (verzögert) komplett abschalten: jedes title wird sofort nach data-tip verschoben, auch bei späteren Änderungen
   const strip = el => { if (el.nodeType === 1) { if (el.hasAttribute('title')) { el.dataset.tip = el.getAttribute('title'); el.removeAttribute('title'); } for (const c of el.querySelectorAll('[title]')) { c.dataset.tip = c.getAttribute('title'); c.removeAttribute('title'); } } };
   strip(document.body);

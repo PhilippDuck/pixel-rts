@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '167';
+export const VERSION = '168';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10 };
 
 export const AI_LEVELS = {
@@ -129,29 +129,29 @@ export const CARDS = {
   flakpos: { name: 'Flak-Stellung', build: 'flak', info: 'Flugabwehr am vordersten eigenen Bohrturm' },
   drone: { name: 'Drohne', units: [['drone', 1]], info: 'deckt die Front auf, unbewaffnet' },
   cannon: { name: 'Kanonen-Stellung', build: 'cannon', info: 'schwere Stellung gegen Panzer' },
-  heal: { name: 'Feldlazarett', heal: true, info: 'heilt alle eigenen Einheiten' },
+  heal: { name: 'Feldlazarett', heal: true, info: 'heilt alle eigenen Einheiten' , desc: 'Sofort: Alle eigenen Einheiten werden vollständig geheilt.' },
   // Schiffe (kommen an der eigenen Werft ins Wasser; nur in der Hand, wenn es eine Werft gibt)
   boats: { name: 'Schnellboote', units: [['speedboat', 2]], info: 'schnell, erobern Bohrinseln' },
   destroyer: { name: 'Zerstörer', units: [['destroyer', 1]], info: 'Kanone und Flugabwehr' },
   sub: { name: 'U-Boot', units: [['sub', 1]], info: 'versenkt Schiffe, taucht von selbst ab' },
   cruiser: { name: 'Kreuzer', units: [['cruiser', 1]], info: 'beschießt die Küste von weit draußen' },
   // Befehlskarten: Haltung (gilt bis zur nächsten Haltung) bzw. Einsatz (einmalig). Höchstens eine je Hand.
-  gather: { name: 'Sammeln', stance: 'gather', icon: 'outpost', info: 'Truppen warten am vordersten eigenen Bohrturm' },
-  assault: { name: 'Großangriff', stance: 'assault', icon: 'tank', info: 'alle zusammen auf gegnerische Türme und das HQ' },
-  hold: { name: 'Halten', stance: 'hold', icon: 'bunker', info: 'stehen bleiben und eingraben' },
-  retreat: { name: 'Rückzug', stance: 'retreat', icon: 'hq', info: 'zurück zur Basis und dort heilen' },
-  scout: { name: 'Erkunden', op: 'scout', icon: 'drone', info: 'Aufklärungsflug über die Front (25 s)' },
+  gather: { name: 'Sammeln', stance: 'gather', icon: 'outpost', info: 'Truppen warten am vordersten eigenen Bohrturm' , desc: 'Haltung, gilt bis zur nächsten Haltung: Alle Truppen ziehen zum vordersten eigenen Bohrturm und warten dort. Neue Einheiten stoßen dazu. Gut, um einen großen Angriff vorzubereiten.' },
+  assault: { name: 'Großangriff', stance: 'assault', icon: 'tank', info: 'alle zusammen auf gegnerische Türme und das HQ' , desc: 'Haltung: Alle ziehen gemeinsam los, wer vorauseilt, wartet auf die Nachzügler. Ziel ist der nächste gegnerische Bohrturm (freie werden übersprungen), danach das gegnerische HQ. Am besten nach „Sammeln“.' },
+  hold: { name: 'Halten', stance: 'hold', icon: 'bunker', info: 'stehen bleiben und eingraben' , desc: 'Haltung: Die Truppen bleiben stehen und graben sich ein (30 % weniger Schaden). Nur Nachzügler rücken bis zum vordersten eigenen Bohrturm auf. Gut, wenn du bei den Bohrtürmen vorn liegst.' },
+  retreat: { name: 'Rückzug', stance: 'retreat', icon: 'hq', info: 'zurück zur Basis und dort heilen' , desc: 'Haltung: Alle ziehen zur Basis zurück, ohne unterwegs zu kämpfen, und heilen dort. Flugzeuge landen, Schiffe fahren zur Werft. Rettet eine angeschlagene Armee, kostet aber die vorderen Türme.' },
+  scout: { name: 'Erkunden', op: 'scout', icon: 'drone', info: 'Aufklärungsflug über die Front (25 s)' , desc: 'Einsatz: Eine Aufklärungsdrohne fliegt 25 s lang über die Front bis vor das gegnerische HQ. Danach weißt du, was der Gegner hat, und kannst den passenden Konter wählen.' },
   // Kurzzeit-Befehle: wirken 10 s Spielzeit (bei 1× = 20 s) auf alle eigenen Einheiten
-  aim: { name: 'Präzision', buff: 'acc', icon: 'arty', info: '20 s: alle treffen deutlich besser' },
-  reach: { name: 'Weitsicht', buff: 'range', icon: 'cannon', info: '20 s: +30 % Reichweite' },
-  rush: { name: 'Eilmarsch', buff: 'speed', icon: 'speedboat', info: '20 s: Bodentruppen 50 % schneller' },
-  armor: { name: 'Panzerung', buff: 'armor', icon: 'bunker', info: '20 s: 40 % weniger Schaden' },
-  rapid: { name: 'Schnellfeuer', buff: 'rapid', icon: 'aa', info: '20 s: 40 % schneller nachladen' },
-  smoke: { name: 'Nebelwand', buff: 'smoke', icon: 'pioneer', info: '20 s: Gegner treffen deine Truppen schlechter' },
-  medic: { name: 'Sanitäter', buff: 'regen', icon: 'outpost', info: '20 s: alle heilen 4 % pro Sekunde' },
-  barrage: { name: 'Sperrfeuer', op: 'barrage', icon: 'arty', info: 'Salve auf die größte gesehene Feindgruppe' },
-  jam: { name: 'Funkstörung', op: 'jam', icon: 'drone', info: 'die nächste Hand des Gegners kommt 10 s später' },
-  morale: { name: 'Moral', op: 'morale', icon: 'hq', info: '+40 Siegpunkte' },
+  aim: { name: 'Präzision', buff: 'acc', icon: 'arty', info: '20 s: alle treffen deutlich besser' , desc: 'Kurzzeit-Befehl, 20 s (bei 1×): Alle eigenen Einheiten treffen deutlich besser (+25 Prozentpunkte). Die Restzeit steht oben.' },
+  reach: { name: 'Weitsicht', buff: 'range', icon: 'cannon', info: '20 s: +30 % Reichweite' , desc: 'Kurzzeit-Befehl, 20 s: Alle eigenen Einheiten schießen 30 % weiter und treffen Gegner, bevor diese zurückschießen können.' },
+  rush: { name: 'Eilmarsch', buff: 'speed', icon: 'speedboat', info: '20 s: Bodentruppen 50 % schneller' , desc: 'Kurzzeit-Befehl, 20 s: Bodentruppen bewegen sich 50 % schneller. Gut für einen Vorstoß oder einen schnellen Rückzug.' },
+  armor: { name: 'Panzerung', buff: 'armor', icon: 'bunker', info: '20 s: 40 % weniger Schaden' , desc: 'Kurzzeit-Befehl, 20 s: Alle eigenen Einheiten nehmen 40 % weniger Schaden, auch von Splittern und Sperrfeuer.' },
+  rapid: { name: 'Schnellfeuer', buff: 'rapid', icon: 'aa', info: '20 s: 40 % schneller nachladen' , desc: 'Kurzzeit-Befehl, 20 s: Alle eigenen Einheiten laden 40 % schneller nach.' },
+  smoke: { name: 'Nebelwand', buff: 'smoke', icon: 'pioneer', info: '20 s: Gegner treffen deine Truppen schlechter' , desc: 'Kurzzeit-Befehl, 20 s: Der Gegner trifft deine Truppen deutlich schlechter (−25 Prozentpunkte).' },
+  medic: { name: 'Sanitäter', buff: 'regen', icon: 'outpost', info: '20 s: alle heilen 4 % pro Sekunde' , desc: 'Kurzzeit-Befehl, 20 s: Alle eigenen Einheiten heilen 4 % ihres Lebens pro Sekunde, auch mitten im Kampf.' },
+  barrage: { name: 'Sperrfeuer', op: 'barrage', icon: 'arty', info: 'Salve auf die größte gesehene Feindgruppe' , desc: 'Einsatz: Drei Artillerie-Einschläge auf die größte Gruppe gegnerischer Bodentruppen, die du gerade siehst oder zuletzt gesehen hast.' },
+  jam: { name: 'Funkstörung', op: 'jam', icon: 'drone', info: 'die nächste Hand des Gegners kommt 10 s später' , desc: 'Einsatz: Die nächste Hand des Gegners kommt 10 s später. Gut, wenn er gerade auf Nachschub angewiesen ist.' },
+  morale: { name: 'Moral', op: 'morale', icon: 'hq', info: '+40 Siegpunkte' , desc: 'Einsatz: Du bekommst sofort 40 Siegpunkte.' },
 };
 export const CARD_START = ['inf', 'tank', 'aa', 'jabo', 'gather', 'assault', 'aim']; // Startdeck: Schere-Stein-Papier plus Sammeln/Großangriff/Präzision
 export const CARD_UNLOCKS = ['boats', 'jet', 'rush', 'destroyer', 'arty', 'hold', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'morale', 'heal'];
