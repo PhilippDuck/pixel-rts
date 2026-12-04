@@ -341,6 +341,7 @@ function generateMap(startCount = 0, previewOnly = false) {
     else if (type === 'islands') { const n2 = fbm(x * F * 1.5 + ox2, z * F * 1.5 + oz2); h = -2 + ((n2 - 0.52) * 16 + 2) * edge; }
     else {
       h = -2.5 + ((n - 0.3) * 7 + 2.5) * edge;
+      if (type === 'front') h -= smooth(0.02, 0.4, v * (mapOpts.sea || 1) + wz * 0.5) * 7; // Kartenmodus: Meer auf einer Längsseite
       if (type === 'mountains' && edge > 0.6) {
         const river = 1 - Math.abs(2 * fbm(x * F * 0.6 + oz2 + 77, z * F * 0.6 + ox + 33) - 1);
         if (river > 0.955) h = -1;
@@ -723,6 +724,13 @@ function generateWorld(startCount = 0, previewOnly = false, fixed = null) {
   for (const [x, z, sc] of wcand) { if (waterSpots.length >= waterCount) break; if (P > 1 && sc > 0.15) break; // lieber weniger Bohrinseln als ungerechte
     if (sites.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 10) || spots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < Math.max(9, W / 10)) || waterSpots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < Math.max(12, W / 8))) continue;
     waterSpots.push([x, z, -1, true]); }
+  // Kartenmodus-Karte (Meer auf einer Längsseite): Bohrinseln spiegelgleich zwischen den Basen erzwingen (Mitte, auf großen Karten zusätzlich ein Paar)
+  if (mapOpts.type === 'front' && P === 2) {
+    const sz = (mapOpts.sea || 1) * HZ * 0.55, want = W >= 120 ? [0, -W * 0.2, W * 0.2] : [0];
+    for (const tx of want) { if (waterSpots.some(([x]) => Math.abs(x - tx) < 8)) continue; let best = null, bd = 1e9;
+      for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) { const k = j * N + i; if (!(TH[k] < 0 && WD[k] >= 2 && WD[k] !== 255)) continue; const x = tc(i), z = tc(j), d = Math.abs(x - tx) * 3 + Math.abs(z - sz); if (d < bd) { bd = d; best = [x, z]; } }
+      if (best && !spots.some(([x, z]) => Math.hypot(x - best[0], z - best[1]) < 7)) waterSpots.push([best[0], best[1], -1, true]); }
+  }
   const midWater = waterSpots.length;
   // Keine fair gelegene Mitte auf dem Wasser (oft bei 3+ Spielern): jeder bekommt eine Bohrinsel in gleicher Entfernung
   if (P > 2 && midWater < waterCount) {
@@ -731,7 +739,7 @@ function generateWorld(startCount = 0, previewOnly = false, fixed = null) {
       for (let i = 0; i < P; i++) { const c = all.find(([x, z, ds]) => Math.abs(ds[i] - r) <= 2.5 && ds.every((d, j) => j === i || d > ds[i] * 1.3) && !spots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < Math.max(9, W / 10)) && ![...waterSpots, ...got].some(([sx, sz]) => Math.hypot(x - sx, z - sz) < Math.max(12, W / 8))); if (!c) break; got.push([c[0], c[1], -1, true]); }
       if (got.length === P) { waterSpots.push(...got); break; } }
   }
-  if (P > 1 && (spots.length + waterSpots.length) % P === 0 && midWater) waterSpots.splice(midWater - 1, 1); // Gesamtzahl nicht aufteilbar
+  if (P > 1 && (spots.length + waterSpots.length) % P === 0 && midWater && mapOpts.type !== 'front') waterSpots.splice(midWater - 1, 1); // Gesamtzahl nicht aufteilbar (Kartenmodus: Bohrinseln bleiben, Gleichstand kostet dort keine Punkte)
   if (fixed) { spots = fixed.map(d => [d.x, d.z, d.site ?? -1, !!d.water]); waterSpots.length = 0; } // Spielstand: Bohrtürme genau dort, wo sie waren
   spots.push(...waterSpots);
   for (const [x, z, site, water = false] of spots) {
@@ -2027,7 +2035,8 @@ function updateStrikes() {
 }
 const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f).length;
 const cards = createCardMode({ units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
-  rnd: () => rnd(), human, placeBuilding, now: () => simTime, strike: cardStrike,
+  rnd: () => rnd(), human, placeBuilding, hasYard: team => units.some(b => b.alive && b.team === team && b.type === 'yard'),
+  seaSpot: (x, z, type) => freeSpot(x, z, type, 18, false), now: () => simTime, strike: cardStrike,
   seenFoes: team => { const mem = memories[players[team]?.side]; return mem ? [...mem.seen.values()].filter(m => !allied(m.team, team) && TYPES[m.type].dom !== 'air' && simTime - (m.t ?? simTime) < 20) : []; }, remove: u => kill(u, true), returnToBase, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
   seenTypes: team => { const mem = memories[players[team]?.side], c = {}; if (mem) for (const m of mem.seen.values()) if (!allied(m.team, team) && !TYPES[m.type].building) c[m.type] = (c[m.type] || 0) + 1; return c; },
   lose: team => endGame(!allied(team, ME)) });
@@ -2074,16 +2083,22 @@ const BUFF_NAMES = { acc: 'Präzision', range: 'Weitsicht', speed: 'Eilmarsch', 
 let camUserT = 0; // letzte Kamerabewegung durch den Spieler (Frontkamera pausiert 8 s)
 function startCards(seed) {
   cardMode = true; demo = false; mode = 'game'; document.body.classList.add('cardmode');
-  Object.assign(mapOpts, { size: seed != null ? mapOpts.size : cardMapSize(), format: 2.5, type: 'pangaea', seed: seed ?? (Math.random() * 1e6) | 0 }); // Revanche: gleiche Karte und Größe
+  Object.assign(mapOpts, { size: seed != null ? mapOpts.size : cardMapSize(), format: 2.2, type: 'front', sea: seed != null ? mapOpts.sea : Math.random() < 0.5 ? 1 : -1, seed: seed ?? (Math.random() * 1e6) | 0 }); // Revanche: gleiche Karte und Größe
   lobby = [{ id: 'blue', side: 1, human: true }, { id: 'red', side: 2, level: 'normal' }];
   generateWorld(2); previewSlots = chooseStarts(lobby) || []; startGame(); showGameUi();
-  for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && freeSpot(hq.pos.x, hq.pos.z, 'airfield', 14, false); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; } }
+  for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && freeSpot(hq.pos.x, hq.pos.z, 'airfield', 14, false); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; }
+    const y = hq && cardYardSpot(team, hq); if (y) { const b = placeBuilding(team, 'yard', y[0], y[1]); b.built = 1; } }
   cards.start(['blue', 'red'], { blue: playerDeck(), red: aiDeck() }, { red: aiSkill() }); $('endReward').hidden = true;
   const me = units.find(u => u.team === ME && u.type === 'hq'), foe = units.find(u => u.team !== ME && u.type === 'hq');
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 2, 8), true); // etwas näher als die ganze Kartenbreite
   camUserT = 0; renderCards(true);
   toast(`Karrierestufe ${career.wins + 1} · Karte ${W} × ${D} · ${derricks.length} Bohrtürme`);
+}
+// Werftplatz an der Küste nahe dem HQ (erst Baubereich, dann weiter draußen)
+function cardYardSpot(team, hq) {
+  let best = null, bd = 1e9; for (let dz = -16; dz <= 16; dz++) for (let dx = -16; dx <= 16; dx++) { const x = tc(ti(hq.pos.x + dx)), z = tc(ti(hq.pos.z + dz)), d = Math.hypot(dx, dz); if (d >= bd) continue; if (!canPlace(team, 'yard', x, z)) { best = [x, z]; bd = d; } }
+  return best;
 }
 function stopCards() { strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand

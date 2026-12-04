@@ -28,9 +28,10 @@ export function createCardMode(api) {
   // Hand: 2 Einheitenkarten (Truppen) + 1 beliebige weitere (höchstens eine Befehlskarte); kleine Decks dürfen doppeln
   function deal(team, now) {
     const t = T(team), draw = list => list[Math.floor(api.rnd() * list.length)];
-    const troops = t.deck.filter(id => CARDS[id].units), hand = [];
+    const usable = id => !CARDS[id].units || !CARDS[id].units.some(([ty]) => TYPES[ty].dom === 'sea') || api.hasYard(team); // Schiffe nur mit Werft
+    const troops = t.deck.filter(id => CARDS[id].units && usable(id)), hand = [];
     while (hand.length < 2 && troops.length) { const free = troops.filter(id => !hand.includes(id)); hand.push(draw(free.length ? free : troops)); }
-    const rest = t.deck.filter(id => !hand.includes(id) && !(isOrder(id) && t.stance === CARDS[id].stance));
+    const rest = t.deck.filter(id => usable(id) && !hand.includes(id) && !(isOrder(id) && t.stance === CARDS[id].stance));
     hand.push(draw(rest.length ? rest : t.deck));
     t.hand = hand; t.openT = now; t.banked = 0;
   }
@@ -85,6 +86,7 @@ export function createCardMode(api) {
       const fields = api.units().filter(b => b.alive && b.team === team && b.type === 'airfield'), fld = fields.find(f => api.hangarFree(f) > 0);
       if (!fld) return null; const u = api.spawn(type, team, fld.pos.x, fld.pos.z); u.home = fld; u.state = 'parked'; u.anchor.set(fld.pos.x, 0, fld.pos.z); u.wave = true; return u;
     }
+    if (d.dom === 'sea') { const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'); const p = yd && api.seaSpot(yd.pos.x, yd.pos.z, type); if (!p) return null; const u = api.spawn(type, team, p[0], p[1]); u.wave = true; return u; }
     const p = api.freeSpot(hq.pos.x, hq.pos.z + 2, type, 10, false); if (!p) return null;
     const u = api.spawn(type, team, p[0], p[1]); u.wave = true; return u;
   }
@@ -101,6 +103,7 @@ export function createCardMode(api) {
         const d = TYPES[type]; let adv = 0;
         for (const [e, c] of Object.entries(seen)) { const de = TYPES[e]; const atk = d.hits.includes(de.dom) ? (MULT[type]?.[e] ?? 1) : 0, def = de.hits.includes(d.dom) ? (MULT[e]?.[type] ?? 1) : 0; adv += c * (atk - 0.6 * def); }
         sc += d.cost * cnt * (1 + 0.5 * (tot ? adv / tot : 0));
+        if (d.dom === 'sea') sc += 90 * api.derricks().filter(r => r.water && r.owner !== team).length * (type === 'speedboat' ? 1.5 : 1) - (api.derricks().some(r => r.water) ? 0 : 400);
       }
       const noise = 0.4 - 0.3 * T(team).skill; sc *= 1 - noise / 2 + api.rnd() * noise; if (sc > bs) { bs = sc; best = i; }
     });
@@ -134,6 +137,16 @@ export function createCardMode(api) {
     if (ds.length) return { x: ds[0].pos.x, z: ds[0].pos.z, rig: ds[0] };
     const foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)); return foe ? { x: foe.pos.x, z: foe.pos.z, hq: foe } : null;
   }
+  // Schiffe: Rückzug zur Werft; sonst nächste nicht eigene Bohrinsel (von der Werft aus), sonst Wasser vor dem Landziel
+  function seaMove(team, u, st, obj) {
+    if (u.attack && u.attack.alive && st !== 'retreat') return; if (u.path && u.path.length) return;
+    const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'), from = yd ? yd.pos : u.pos;
+    let goal = null;
+    if (st === 'retreat' || st === 'gather' || st === 'hold') goal = yd ? { x: yd.pos.x, z: yd.pos.z } : null;
+    else { const rigs = api.derricks().filter(d => d.water && d.owner !== team).sort((a, b) => api.dist(a.pos, from) - api.dist(b.pos, from)); goal = rigs[0] ? { x: rigs[0].pos.x, z: rigs[0].pos.z } : obj; }
+    if (!goal) return; if (Math.hypot(u.pos.x - goal.x, u.pos.z - goal.z) < 4) return;
+    const p = api.seaSpot(goal.x, goal.z, u.type); if (p && Math.hypot(u.pos.x - p[0], u.pos.z - p[1]) > 3) u.path = api.findPath(u, p[0], p[1]);
+  }
   // vorderster eigener Land-Bohrturm (Richtung Gegner), sonst das HQ: Sammelpunkt für Sammeln/Halten
   function rally(team) {
     const hq = hqOf(team), foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)); if (!hq) return null;
@@ -162,7 +175,8 @@ export function createCardMode(api) {
         else if (u.state === 'fly' && !u.attack) { u.anchor.set(obj.x, 0, obj.z); u.anchorUnit = null; }
         continue;
       }
-      if (!u.def.speed || u.def.dom === 'sea') continue;
+      if (u.def.dom === 'sea') { seaMove(team, u, st, obj); continue; }
+      if (!u.def.speed) continue;
       u.wave = st !== 'retreat'; // im Rückzug keine neuen Ziele unterwegs
       if (st === 'retreat') { if (u.attack) u.attack = null; if (toObj(u) > 4 && !(u.path && u.path.length)) go.push(u); continue; } // Rückzug: nicht mehr kämpfen, heim
       if (u.attack && u.attack.alive) continue;
