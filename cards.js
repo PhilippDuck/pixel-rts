@@ -31,14 +31,28 @@ export function createCardMode(api) {
     const usable = id => !CARDS[id].units || !CARDS[id].units.some(([ty]) => TYPES[ty].dom === 'sea') || api.hasYard(team); // Schiffe nur mit Werft
     const troops = t.deck.filter(id => CARDS[id].units && usable(id)), hand = [];
     while (hand.length < 2 && troops.length) { const free = troops.filter(id => !hand.includes(id)); hand.push(draw(free.length ? free : troops)); }
-    const rest = t.deck.filter(id => usable(id) && !hand.includes(id) && !(isOrder(id) && t.stance === CARDS[id].stance));
-    hand.push(draw(rest.length ? rest : t.deck));
+    const rest = t.deck.filter(id => usable(id) && !hand.includes(id) && !CARDS[id].stance); // Haltungen kommen nicht mehr als Karte, sie sind feste Knöpfe
+    const any = t.deck.filter(id => !CARDS[id].stance);
+    hand.push(draw(rest.length ? rest : any.length ? any : troops.length ? troops : t.deck));
     t.hand = hand; t.openT = now; t.banked = 0;
   }
   // Aufholen: um wie viele Bohrtürme liegt das Team hinter dem stärksten Gegner
   function behind(team) {
     const own = {}; for (const d of api.derricks()) if (d.owner) own[d.owner] = (own[d.owner] || 0) + 1;
     return Math.max(0, Math.max(0, ...Object.keys(S.teams).filter(o => !api.allied(o, team)).map(o => own[o] || 0)) - (own[team] || 0));
+  }
+  // Haltung jederzeit wählbar: Vorrücken immer, die anderen, sobald ihre Karte freigeschaltet (im Deck) ist
+  function stances(team) { const t = T(team); return ['advance', ...['gather', 'assault', 'hold', 'retreat'].filter(st => t.deck.some(id => CARDS[id].stance === st))]; }
+  function setStance(team, st, now) {
+    const t = T(team); if (!t || t.stance === st || !stances(team).includes(st)) return false;
+    t.stance = st; t.stanceT = now; S.frontT = 0; return true;
+  }
+  // KI prüft regelmäßig, welche Haltung zur Lage passt (starke KI öfter)
+  function aiStance(team, now) {
+    const t = T(team), seen = api.seenTypes(team); let best = null, bs = 0;
+    for (const st of stances(team)) { if (st === 'advance') continue; const sc = orderScore(team, { stance: st }, seen); if (sc > bs) { bs = sc; best = st; } }
+    if (best) setStance(team, best, now);
+    else if (t.stance === 'gather' || t.stance === 'hold' ? now - t.stanceT > 30 : t.stance === 'assault' && now - t.stanceT > 60) setStance(team, 'advance', now); // nichts Besseres: wieder vorrücken
   }
   function rerollCost(team) { return REROLL * 2 ** T(team).rerolls; }
   function reroll(team, now) {
@@ -239,6 +253,7 @@ export function createCardMode(api) {
       if (t.hand.length && !t.queued && now - t.openT > CARD_DECIDE && t.pts < WAIT_CAP) { const g = Math.min(WAIT_GAIN * dt, WAIT_CAP - t.pts); t.pts += g; t.banked = (t.banked || 0) + g; } // Abwarten bringt Punkte
       if (t.buffs.regen > now) for (const u of army(team)) u.hp = Math.min(u.def.hp, u.hp + u.def.hp * 0.04 * dt);
       if (!api.human(team) && t.stance === 'retreat' && now - t.stanceT > 40) t.stance = 'gather'; // KI: Rückzug ist nur kurz
+      if (!api.human(team) && now >= (t.stanceAt || 0)) { t.stanceAt = now + 6 - 3 * t.skill; if (now - t.stanceT > 15) aiStance(team, now); }
       if (t.hand.length && !api.human(team) && now - t.openT > (t.aiT ||= (1 + api.rnd() * 3) * (1.3 - t.skill))) { pick(team, aiChoose(team), now); t.aiT = 0; }
     }
     // Siegpunkte: Rückstand bei den Bohrtürmen kostet Punkte
@@ -257,5 +272,5 @@ export function createCardMode(api) {
     list.sort((a, b) => api.dist(a.pos, foe.pos) - api.dist(b.pos, foe.pos)); const k = list.slice(0, 5);
     return { x: k.reduce((a, u) => a + u.pos.x, 0) / k.length, z: k.reduce((a, u) => a + u.pos.z, 0) / k.length };
   }
-  return { spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
+  return { spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
 }

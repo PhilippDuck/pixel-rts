@@ -663,9 +663,10 @@ function unload(t) {
 let units = [], shots = [], booms = [], decals = [], derricks = [], puffs = [], wrecks = [];
 const eco = { oil: 150, income: 1, over: false };
 let lastAutoPause = -99, toastT = 0;
-function toast(msg, sfx) { if (demo) return; if (sfx) uiSfx(sfx); const t = $('toast'); t.innerHTML = oilHtml(msg); t.hidden = false; toastT = 3; }
+const RUSH_TOAST = /Bohrturm|Bohrinsel|^Rush ·|Zu wenige Punkte/; // Rush: nur Turm-Meldungen und direkte Rückmeldung, sonst keine Einblendungen
+function toast(msg, sfx) { if (demo || (cardMode && !RUSH_TOAST.test(msg))) return; if (sfx) uiSfx(sfx); const t = $('toast'); t.innerHTML = oilHtml(msg); t.hidden = false; toastT = 3; }
 function setPaused(p) { params.paused = p; $('paused').hidden = !p; $('bPause').innerHTML = p ? '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="2" width="4" height="12" fill="currentColor"/><rect x="9" y="2" width="4" height="12" fill="currentColor"/></svg>'; $('bPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause'); }
-function autoPause(msg, sfx) { if (demo) return; toast(msg, sfx); if (params.autoPause && !params.paused && performance.now() / 1000 - lastAutoPause > 6) { lastAutoPause = performance.now() / 1000; setPaused(true); } }
+function autoPause(msg, sfx) { if (demo) return; toast(msg, sfx); if (cardMode) return; if (params.autoPause && !params.paused && performance.now() / 1000 - lastAutoPause > 6) { lastAutoPause = performance.now() / 1000; setPaused(true); } }
 const selected = new Set();
 const ringGeo = new THREE.RingGeometry(0.85, 1, 24); ringGeo.rotateX(-Math.PI / 2);
 const ringMat = new THREE.MeshBasicMaterial({ color: '#ffe14d', side: THREE.DoubleSide });
@@ -2133,11 +2134,15 @@ function cardYardSpot(team, hq) {
 }
 function stopCards() { strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
-let cardsKey = '';
+let cardsKey = '', stanceKey = '';
+const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
 function renderCards(force) {
   const el = $('cards'); if (!cardMode || !cards.state()) { el.hidden = true; return; }
   const t = cards.team(ME); el.hidden = eco.over;
   const key = t.hand.join(',') + '|' + Math.floor(t.pts) + '|' + cards.rerollCost(ME) + '|' + !!t.queued + '|' + t.pre;
+  const sk = t.stance + '|' + cards.stances(ME).join(',');
+  if (force || sk !== stanceKey) { stanceKey = sk; // Haltung: feste Knöpfe statt Karten
+    $('cardStance').innerHTML = cards.stances(ME).map(st => { const c = Object.values(CARDS).find(k => k.stance === st); return `<button data-stance="${st}" class="${t.stance === st ? 'on' : ''}" data-tip="${c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört'}">${STANCE_SHORT[st]}</button>`; }).join(''); }
   if (force || key !== cardsKey) { cardsKey = key;
     $('cardHand').classList.toggle('queued', !!t.queued);
     $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => cardTile(id, `data-card="${i}"${t.pre === i ? ' data-pre="1"' : ''}`)).join('')
@@ -2155,6 +2160,7 @@ function cardPlayed(team, r) { if (team !== ME || !r) return; uiSfx(r.heal ? 're
 $('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; const t = cards.team(ME); // kommende Hand: nur vormerken
   if (t && t.queued) { if (cards.preselect(ME, +b.dataset.card)) uiSfx('select'); renderCards(true); return; }
   cardPlayed(ME, cards.pick(ME, +b.dataset.card, simTime)); renderCards(true); });
+$('cardStance').addEventListener('click', e => { const b = e.target.closest('[data-stance]'); if (!b || !cardMode) return; if (cards.setStance(ME, b.dataset.stance, simTime)) { uiSfx('move'); toast(`Haltung: ${STANCES[b.dataset.stance]}`); } renderCards(true); });
 $('cardReroll').addEventListener('click', () => { if (cards.reroll(ME, simTime)) uiSfx('select'); else toast('Zu wenige Punkte', 'error'); renderCards(true); });
 $('cardFront').addEventListener('click', () => { camUserT = 0; });
 // ---------- Befehle ----------
@@ -2925,8 +2931,8 @@ function boxSelect(b, add = false) {
   if (selected.size) uiSfx('select'); updateUi();
 }
 function updateUi() {
-  if (cardMode && cards.state()) { const ct = cards.team(ME); // Kartenmodus: oben Punkte, darunter Türme, Haltung und laufende Kurzzeit-Befehle (zweizeilig, damit nichts abgeschnitten wird)
-    $('oil').innerHTML = `<span class="cpts">${Object.entries(cards.state().teams).map(([t, s]) => `<b style="color:${TEAM[t].main}">${t === ME ? 'Du' : colorNames[t]} ${Math.ceil(s.pts)}</b>`).join(' · ')}</span><span class="cinfo">Türme ${derricks.filter(d => d.owner === ME).length}:${derricks.filter(d => d.owner && !allied(d.owner, ME)).length} · ${STANCES[ct.stance]}${cardTimers(ct)}</span>`; renderCards(); return; }
+  if (cardMode && cards.state()) { const ct = cards.team(ME); // Kartenmodus: oben Punkte, darunter Türme und laufende Kurzzeit-Befehle (zweizeilig, damit nichts abgeschnitten wird)
+    $('oil').innerHTML = `<span class="cpts">${Object.entries(cards.state().teams).map(([t, s]) => `<b style="color:${TEAM[t].main}">${t === ME ? 'Du' : colorNames[t]} ${Math.ceil(s.pts)}</b>`).join(' · ')}</span><span class="cinfo">Türme ${derricks.filter(d => d.owner === ME).length}:${derricks.filter(d => d.owner && !allied(d.owner, ME)).length}${cardTimers(ct)}</span>`; renderCards(); return; }
   const eb = econ[ME], bal = eb ? Math.round((eb.income - eb.need) * 10) / 10 : eco.income, left = eb && bal < 0 ? Math.floor(eco.oil / -bal) : -1;
   $('oil').innerHTML = `${OIL} ${Math.floor(eco.oil)} <b class="${bal < 0 || eb?.short ? 'neg' : 'pos'}">${bal >= 0 ? '+' : '−'}${Math.abs(bal).toLocaleString('de-DE')}/s${eb?.short ? ' · Mangel' : left >= 0 && left < 600 ? ` · leer in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}</b> ${$('title').getAttribute('aria-expanded') === 'true' ? '▴' : '▾'}`;
   if ($('title').getAttribute('aria-expanded') === 'true') {
