@@ -1,6 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { store } from './storage.js';
-import { CARDS, CARD_START, CARD_UNLOCKS, PION, VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
+import { CARDS, CARD_START, CARD_UNLOCKS, STANCES, PION, VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
 import { hash, vnoise, fbm, smooth, seeded, makeHeap, N4 } from './math.js';
 import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
@@ -806,7 +806,7 @@ function spawnWreck(u) {
   else if (d.dom === 'air') {
     if (u.pos.y > surfAt(u.pos.x, u.pos.z) + 0.6 && u.state !== 'parked') { w.kind = 'crash'; const sp = (d.speed || 6) * 0.7; w.vx = Math.sin(u.heading) * sp; w.vz = Math.cos(u.heading) * sp; w.vy = 0; w.spin = (Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * 2); }
     else w.kind = 'burn';
-  } else { if (d.veh && k >= 0) { WRECK[k]++; w.blocks = true; } g.rotation.z += (Math.random() - 0.5) * 0.12; if (u.tur) u.tur.rotation.y += (Math.random() - 0.5) * 1.2; }
+  } else { if (d.veh && k >= 0 && !cardMode) { WRECK[k]++; w.blocks = true; } g.rotation.z += (Math.random() - 0.5) * 0.12; if (u.tur) u.tur.rotation.y += (Math.random() - 0.5) * 1.2; } // Kartenmodus: Wracks bleiben als Spur der Schlacht liegen, sperren aber nicht (kein Pionier zum Räumen)
   wrecks.push(w);
   const tw = wrecks.filter(x => x.blocks); if (tw.length > WRECK_CAP) removeWreck(tw[0]);
 }
@@ -904,7 +904,8 @@ const groundH = u => u.def.dom === 'ground' ? surfAt(u.pos.x, u.pos.z) : u.def.d
 function heightEdge(u, t) { const a = groundH(u), b = groundH(t); if (a === null || b === null) return 0; return a - b >= 0.5 ? 1 : b - a >= 0.5 ? -1 : 0; }
 // Sehr hoch fliegende Ziele (Aufklärungsdrohne): Flak erreicht sie nur auf HIGH_RANGE der Reichweite und trifft um HIGH_ACC seltener
 const HIGH_RANGE = 0.7, HIGH_ACC = 0.3;
-const effRange = (u, t) => u.def.range * (heightEdge(u, t) > 0 ? 1.25 : 1) * (t.def.high && u.def.dom !== 'air' ? HIGH_RANGE : 1); // Jets erreichen hoch fliegende Ziele voll
+const buff = (team, k) => cardMode && cards.buffOn(team, k); // Kurzzeit-Befehl im Kartenmodus aktiv?
+const effRange = (u, t) => u.def.range * (buff(u.team, 'range') ? 1.3 : 1) * (heightEdge(u, t) > 0 ? 1.25 : 1) * (t.def.high && u.def.dom !== 'air' ? HIGH_RANGE : 1); // Jets erreichen hoch fliegende Ziele voll
 // Im Baubereich einer gegnerischen Basis kann man sich nicht eingraben (dort liegt man unter ihrem Feuer)
 const underEnemyBase = u => units.some(b => b.alive && (b.type === 'hq' || (b.type === 'outpost' && b.built >= 1)) && !allied(b.team, u.team) && Math.hypot(b.pos.x - u.pos.x, b.pos.z - u.pos.z) < ZONE);
 const entrenched = u => u.def.dom === 'ground' && !u.def.building && u.def.speed && (u.stillT || 0) >= ENTRENCH_TIME && !u.noDig;
@@ -916,6 +917,7 @@ function hitChance(u, t, key = u.type, range = u.def.range) {
   if (t.def.building) a += 0.2; else if (t.def.r >= 1.3) a += 0.15; else if (t.type === 'soldier') a -= 0.05;
   a += [-0.1, 0, 0.1][heightEdge(u, t) + 1];
   if (entrenched(t)) a -= 0.15; if (inCover(t)) a -= 0.25;
+  if (buff(u.team, 'acc')) a += 0.25; if (buff(t.team, 'smoke')) a -= 0.25;
   if (t.def.high && u.def.dom !== 'air') return Math.min(0.98, Math.max(0.08, a - HIGH_ACC));
   return Math.min(0.98, Math.max(0.15, a));
 }
@@ -938,7 +940,7 @@ function fire(u, t, w = null) {
   if (w) { u.cd2 = w.cd * (0.8 + rnd() * 0.4) * (u.starved ? 2 : 1); return; }
   if (u.def.bombs) { u.ammo = (u.ammo ?? u.def.bombs) - 1; if (u.ammo < 1) { u.attack = null; returnToBase(u); if (u.team === ME) toast(`${u.def.name}: Bomben abgeworfen – fliegt zum Nachladen`); } }
   const su = SUPPLY[u.type]; if (su && !demo) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot); }
-  u.cd = u.def.cd * (0.8 + rnd() * 0.4) * (u.starved ? 2 : 1) * (su && u.sup <= 0 ? 2.5 : 1); // ohne Treibstoff/Nachschub seltener
+  u.cd = u.def.cd * (0.8 + rnd() * 0.4) * (buff(u.team, 'rapid') ? 0.6 : 1) * (u.starved ? 2 : 1) * (su && u.sup <= 0 ? 2.5 : 1); // ohne Treibstoff/Nachschub seltener
 }
 
 // Artillerie: Granate auf einen Punkt; Splitter treffen jede Einheit und jedes Gebäude im Umkreis, auch eigene
@@ -950,7 +952,7 @@ function fireArty(u, x, z, w = null) { // w = Artilleriegeschütz eines Schiffs 
   const m = new THREE.Mesh(shotGeo('arty'), shotMat(sp.color)); m.position.copy(from); m.visible = false; scene.add(m);
   shots.push({ m, from, dir, team: u.team, t: 0, delay: 0, started: false, vis, dur: Math.max(0.8, dist / sp.speed), arc: sp.arc * Math.min(1, 0.4 + dist / 24), off: new THREE.Vector3(), sp, target: pt, dmg: 0, trailT: 0, splash: { key: 'arty', per: (w || u.def).dmg * DMG_SCALE, r: sp.splash, ff: true } });
   const su = w ? SUPPLY[u.type] : SUPPLY.arty; if (!demo) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot); }
-  const cdv = (w || u.def).cd * (0.9 + rnd() * 0.2) * (u.starved ? 2 : 1) * (u.sup <= 0 ? 2.5 : 1); if (w) u.cdB = cdv; else u.cd = cdv;
+  const cdv = (w || u.def).cd * (0.9 + rnd() * 0.2) * (buff(u.team, 'rapid') ? 0.6 : 1) * (u.starved ? 2 : 1) * (u.sup <= 0 ? 2.5 : 1); if (w) u.cdB = cdv; else u.cd = cdv;
 }
 // Artillerie-Zielwahl: Bombardierungspunkt > befohlenes Ziel > nächster sichtbarer Feind (nie nahe eigener Truppen)
 function artyStep(u, foes, w = null) {
@@ -1042,7 +1044,7 @@ function updateUnits(dt, time) {
       if (d.dom === 'ground' && (u.blkT = (u.blkT || 0) - dt) <= 0) { u.blkT = 0.5; const nk = tileAt(u.path[0].x, u.path[0].y); if (nk >= 0 && !tileOk(u, nk) && nk !== tileAt(u.pos.x, u.pos.z)) { const g = u.path[u.path.length - 1]; u.path = findPath(u, g.x, g.y); if (!u.path || !u.path.length) u.path = [new THREE.Vector2(u.pos.x, u.pos.z)]; } }
       const wp = u.path[0], dx = wp.x - u.pos.x, dz = wp.y - u.pos.z, dist = Math.hypot(dx, dz);
       if (dist < (u.path.length === 1 ? 0.15 : 0.45)) u.path.shift();
-      else { const sp = SUPPLY[u.type], dry = sp && u.sup <= 0, step = Math.min(dist, d.speed * dt * (u.starved ? 0.3 : 1) * (u.dive ? SUB_DIVE_SPEED : 1) * (dry ? (d.dom === 'sea' ? 0.3 : 0.4) : 1)); if (sp && !demo) u.sup = Math.max(0, u.sup - sp.move * dt); u.pos.x += dx / dist * step; u.pos.z += dz / dist * step; u.moving = true;
+      else { const sp = SUPPLY[u.type], dry = sp && u.sup <= 0, step = Math.min(dist, d.speed * dt * (buff(u.team, 'speed') ? 1.5 : 1) * (u.starved ? 0.3 : 1) * (u.dive ? SUB_DIVE_SPEED : 1) * (dry ? (d.dom === 'sea' ? 0.3 : 0.4) : 1)); if (sp && !demo) u.sup = Math.max(0, u.sup - sp.move * dt); u.pos.x += dx / dist * step; u.pos.z += dz / dist * step; u.moving = true;
         u.heading += angDiff(u.heading, Math.atan2(dx, dz)) * Math.min(1, dt * (d.dom === 'sea' ? 2.5 : 9)); }
       // Feststecken: kaum Fortschritt -> neu planen, nahe am Ziel -> als angekommen werten
       if (dt > 0 && (u.stuckT = (u.stuckT || 0) + dt) > 1.2) {
@@ -1087,12 +1089,12 @@ function updateUnits(dt, time) {
       // Sprenggranate: Splitter treffen alle Gegner im Umkreis des Einschlags (halber Schaden), auch bei Fehlschuss
       if (s.splash && !demo) { const ff = s.splash.ff; for (const v of units) if (v.alive && v !== (s.dmg ? s.target : null) && (ff || !v.def.building) && v.def.dom !== 'air' && v.state !== 'cargo' && !stowed(v) && !submerged(v) && (ff || !allied(v.team, s.team))) {
         const dd = Math.hypot(v.pos.x - to.x, v.pos.z - to.z); if (dd >= s.splash.r + (ff && v.def.building ? v.def.r : 0)) continue;
-        v.lastBy = s.team; v.hp -= s.splash.per * (MULT[s.splash.key]?.[v.type] ?? 1) * (ff ? Math.max(0.25, 1 - dd / s.splash.r * 0.75) : 0.5); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); }
+        v.lastBy = s.team; v.hp -= (buff(v.team, 'armor') ? 0.6 : 1) * s.splash.per * (MULT[s.splash.key]?.[v.type] ?? 1) * (ff ? Math.max(0.25, 1 - dd / s.splash.r * 0.75) : 0.5); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); }
         if (ff && s.m.visible) { boom(to, s.sp.boom, false); sfxHit(to, true); }
         if (ff) for (const [cid, c] of Object.entries(controllers)) if (!allied(cid, s.team)) c.noteShell(to.x, to.z, s.dir.x, s.dir.z);
         if (!demo) damageBridges(to.x, to.z, s.splash.r, s.splash.per * (ff ? 1 : 0.5)); }
       if (!s.dmg || submerged(s.target)) { if (s.m.visible && s.target.alive) impactFx(s.sp, to, onWater); continue; } // abgetaucht, bevor das Geschoss ankam
-      if (s.target.alive) { if (!(demo && s.target.def.building)) { s.target.lastBy = s.team; s.target.hp -= s.dmg; s.target.hitAt = simTime; updateMembers(s.target); } if (visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
+      if (s.target.alive) { if (!(demo && s.target.def.building)) { s.target.lastBy = s.team; s.target.hp -= s.dmg * (buff(s.target.team, 'armor') ? 0.6 : 1); s.target.hitAt = simTime; updateMembers(s.target); } if (visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
   }
   shots = shots.filter(s => !s.done);
   updateWrecks(dt);
@@ -2013,9 +2015,20 @@ function updateFx(dt, realDt) {
   if (sparks) sparks.instanceMatrix.needsUpdate = true;
 }
 // ---------- Kartenmodus (Steuerung und Oberfläche; Regeln in cards.js) ----------
+// Sperrfeuer: n Einschläge über einige Sekunden Spielzeit verteilt (läuft mit der Simulation, steht in der Pause), Schaden an Gegnern im Umkreis r (nicht an Flugzeugen)
+const strikes = [];
+function cardStrike(team, x, z, r, dmg, n) { for (let i = 0; i < n; i++) strikes.push({ team, x, z, r, dmg, t: simTime + 0.4 + i * 0.4 }); }
+function updateStrikes() {
+  for (let i = strikes.length - 1; i >= 0; i--) { const st = strikes[i]; if (simTime < st.t) continue; strikes.splice(i, 1);
+    const px = st.x + (rnd() - 0.5) * st.r, pz = st.z + (rnd() - 0.5) * st.r, p = new THREE.Vector3(px, surfAt(px, pz), pz);
+    if (visibleAt(p)) { boom(p, 1.1, false); sfxBoom(p, 1); }
+    for (const v of units) if (v.alive && !allied(v.team, st.team) && v.def.dom !== 'air' && !stowed(v)) { const d = Math.hypot(v.pos.x - px, v.pos.z - pz); if (d < st.r) { v.lastBy = st.team; v.hp -= st.dmg * (1 - d / st.r * 0.6) * (buff(v.team, 'armor') ? 0.6 : 1); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
+  }
+}
 const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f).length;
 const cards = createCardMode({ units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
-  rnd: () => rnd(), human, placeBuilding, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
+  rnd: () => rnd(), human, placeBuilding, now: () => simTime, strike: cardStrike,
+  seenFoes: team => { const mem = memories[players[team]?.side]; return mem ? [...mem.seen.values()].filter(m => !allied(m.team, team) && TYPES[m.type].dom !== 'air' && simTime - (m.t ?? simTime) < 20) : []; }, remove: u => kill(u, true), returnToBase, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
   seenTypes: team => { const mem = memories[players[team]?.side], c = {}; if (mem) for (const m of mem.seen.values()) if (!allied(m.team, team) && !TYPES[m.type].building) c[m.type] = (c[m.type] || 0) + 1; return c; },
   lose: team => endGame(!allied(team, ME)) });
 // Karriere: Startdeck + nach jedem Sieg eine neue Karte (Wahl aus 3). Die KI bekommt mit den Siegen mehr Karten und wählt geschickter. Speicherung je Gerät.
@@ -2037,9 +2050,9 @@ function rewardHtml() { return career.offer ? `<b class="rt">Neue Karte für dei
 function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = rewardHtml() || `<span class="rt">${eco.over && stats.win ? (lockedCards().length ? '' : 'Sammlung komplett!') : 'Keine neue Karte – versuch es noch einmal.'} Karrierestufe ${career.wins + 1}</span>`; }
 function takeReward(id) { if (!career.offer || !career.offer.includes(id)) return; career.unlocked.push(id); career.offer = null; saveCareer(); uiSfx('ready'); toast(`${CARDS[id].name} ist jetzt in deinem Deck`, 'ready'); renderReward(); if (!$('gallery').hidden) renderGallery(); }
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-reward]'); if (b) takeReward(b.dataset.reward); });
-const cardIcon = c => c.units ? c.units[0][0] : c.build || 'pioneer';
+const cardIcon = c => c.units ? c.units[0][0] : c.icon || c.build || 'pioneer';
 function cardTile(id, attr = '', locked = false) { const c = CARDS[id], n = c.units ? c.units.reduce((a, [, k]) => a + k, 0) : 0;
-  return `<button class="card${locked ? ' locked' : ''}" ${attr} ${locked ? 'disabled' : ''}><img src="${thumb(cardIcon(c))}" alt=""><b>${locked ? '???' : (n > 1 ? n + '× ' : '') + c.name}</b><small>${locked ? 'Noch gesperrt' : c.info}</small></button>`; }
+  return `<button class="card${locked ? ' locked' : ''}${c.stance || c.op ? ' order' : ''}" ${attr} ${locked ? 'disabled' : ''}><img src="${thumb(cardIcon(c))}" alt=""><b>${locked ? '???' : (n > 1 ? n + '× ' : '') + c.name}</b><small>${locked ? 'Noch gesperrt' : c.info}</small></button>`; }
 function renderGallery() {
   const all = [...CARD_START, ...CARD_UNLOCKS], have = new Set(playerDeck());
   $('galCount').textContent = `${have.size} / ${all.length} Karten · Karrierestufe ${career.wins + 1} · ${career.wins} Siege in ${career.games} Partien`;
@@ -2047,6 +2060,7 @@ function renderGallery() {
 }
 $('tGallery').addEventListener('click', () => { $('gallery').hidden = false; renderGallery(); });
 $('bGalClose').addEventListener('click', () => { $('gallery').hidden = true; });
+const BUFF_NAMES = { acc: 'Präzision', range: 'Weitsicht', speed: 'Eilmarsch', armor: 'Panzerung', rapid: 'Schnellfeuer', smoke: 'Nebel', regen: 'Sanitäter' };
 let camUserT = 0; // letzte Kamerabewegung durch den Spieler (Frontkamera pausiert 8 s)
 function startCards(seed) {
   cardMode = true; demo = false; mode = 'game'; document.body.classList.add('cardmode');
@@ -2060,7 +2074,7 @@ function startCards(seed) {
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0, 6), true);
   camUserT = 0; renderCards(true);
 }
-function stopCards() { cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
+function stopCards() { strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '';
 function renderCards(force) {
@@ -2077,7 +2091,7 @@ function renderCards(force) {
   const seen = Object.entries(cards.state() ? (memories[players[ME].side] ? [...memories[players[ME].side].seen.values()].filter(m => !allied(m.team, ME) && !TYPES[m.type].building).reduce((a, m) => (a[m.type] = (a[m.type] || 0) + 1, a), {}) : {}) : {});
   $('cardSeen').textContent = seen.length ? 'Gesehen beim Gegner: ' + seen.map(([k, n]) => `${n} ${TYPES[k].name}`).join(', ') : 'Gegner noch nicht gesichtet';
 }
-$('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; const r = cards.pick(ME, +b.dataset.card, simTime); if (r) { uiSfx(r.heal ? 'ready' : 'queue'); toast(r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); } renderCards(true); });
+$('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; const r = cards.pick(ME, +b.dataset.card, simTime); if (r) { uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); } renderCards(true); });
 $('cardReroll').addEventListener('click', () => { if (cards.reroll(ME, simTime)) uiSfx('select'); else toast('Zu wenige Punkte', 'error'); renderCards(true); });
 $('cardFront').addEventListener('click', () => { camUserT = 0; });
 // ---------- Befehle ----------
@@ -2335,7 +2349,7 @@ function updateMission(dt, time) {
     if (d.owner) counts[d.owner] = (counts[d.owner] || 0) + 1;
     d.arm.rotation.z = (d.shownOwner === undefined ? d.owner : d.shownOwner) ? Math.sin(time * 2 + d.pos.x) * 0.25 : 0; // Pumpe bewegt sich nur, wenn der Besitz bekannt ist (sonst verrät sie ihn)
   }
-  if (cardMode) cards.tick(dt, simTime); else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); }
+  if (cardMode) { cards.tick(dt, simTime); updateStrikes(); } else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); }
   for (const [side, memory] of Object.entries(memories)) if (+side !== players[ME].side && (memory.senseT -= dt) <= 0) {
     senseTeam(+side, memory); memory.senseT = 0.2;
   }
@@ -2832,7 +2846,7 @@ function boxSelect(b, add = false) {
   if (selected.size) uiSfx('select'); updateUi();
 }
 function updateUi() {
-  if (cardMode && cards.state()) { $('oil').innerHTML = Object.entries(cards.state().teams).map(([t, s]) => `<b style="color:${TEAM[t].main}">${t === ME ? 'Du' : colorNames[t]} ${Math.ceil(s.pts)}</b>`).join(' · ') + ` · Türme ${derricks.filter(d => d.owner === ME).length}:${derricks.filter(d => d.owner && !allied(d.owner, ME)).length}`; renderCards(); return; }
+  if (cardMode && cards.state()) { $('oil').innerHTML = Object.entries(cards.state().teams).map(([t, s]) => `<b style="color:${TEAM[t].main}">${t === ME ? 'Du' : colorNames[t]} ${Math.ceil(s.pts)}</b>`).join(' · ') + ` · Türme ${derricks.filter(d => d.owner === ME).length}:${derricks.filter(d => d.owner && !allied(d.owner, ME)).length} · ${STANCES[cards.team(ME).stance]}${Object.entries(cards.team(ME).buffs).filter(([, t]) => t > simTime).map(([k]) => ' · ' + BUFF_NAMES[k]).join('')}`; renderCards(); return; }
   const eb = econ[ME], bal = eb ? Math.round((eb.income - eb.need) * 10) / 10 : eco.income, left = eb && bal < 0 ? Math.floor(eco.oil / -bal) : -1;
   $('oil').innerHTML = `${OIL} ${Math.floor(eco.oil)} <b class="${bal < 0 || eb?.short ? 'neg' : 'pos'}">${bal >= 0 ? '+' : '−'}${Math.abs(bal).toLocaleString('de-DE')}/s${eb?.short ? ' · Mangel' : left >= 0 && left < 600 ? ` · leer in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}</b> ${$('title').getAttribute('aria-expanded') === 'true' ? '▴' : '▾'}`;
   if ($('title').getAttribute('aria-expanded') === 'true') {

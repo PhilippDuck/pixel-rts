@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '159';
+export const VERSION = '160';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10 };
 
 export const AI_LEVELS = {
@@ -130,6 +130,25 @@ export const CARDS = {
   drone: { name: 'Drohne', units: [['drone', 1]], info: 'deckt die Front auf, unbewaffnet' },
   cannon: { name: 'Kanonen-Stellung', build: 'cannon', info: 'schwere Stellung gegen Panzer' },
   heal: { name: 'Feldlazarett', heal: true, info: 'heilt alle eigenen Einheiten' },
+  // Befehlskarten: Haltung (gilt bis zur nächsten Haltung) bzw. Einsatz (einmalig). Höchstens eine je Hand.
+  gather: { name: 'Sammeln', stance: 'gather', icon: 'outpost', info: 'Truppen warten am vordersten eigenen Bohrturm' },
+  assault: { name: 'Großangriff', stance: 'assault', icon: 'tank', info: 'alle zusammen auf gegnerische Türme und das HQ' },
+  hold: { name: 'Halten', stance: 'hold', icon: 'bunker', info: 'stehen bleiben und eingraben' },
+  retreat: { name: 'Rückzug', stance: 'retreat', icon: 'hq', info: 'zurück zur Basis und dort heilen' },
+  scout: { name: 'Erkunden', op: 'scout', icon: 'drone', info: 'Aufklärungsflug über die Front (25 s)' },
+  // Kurzzeit-Befehle: wirken 10 s Spielzeit (bei 1× = 20 s) auf alle eigenen Einheiten
+  aim: { name: 'Präzision', buff: 'acc', icon: 'arty', info: '20 s: alle treffen deutlich besser' },
+  reach: { name: 'Weitsicht', buff: 'range', icon: 'cannon', info: '20 s: +30 % Reichweite' },
+  rush: { name: 'Eilmarsch', buff: 'speed', icon: 'speedboat', info: '20 s: Bodentruppen 50 % schneller' },
+  armor: { name: 'Panzerung', buff: 'armor', icon: 'bunker', info: '20 s: 40 % weniger Schaden' },
+  rapid: { name: 'Schnellfeuer', buff: 'rapid', icon: 'aa', info: '20 s: 40 % schneller nachladen' },
+  smoke: { name: 'Nebelwand', buff: 'smoke', icon: 'pioneer', info: '20 s: Gegner treffen deine Truppen schlechter' },
+  medic: { name: 'Sanitäter', buff: 'regen', icon: 'outpost', info: '20 s: alle heilen 4 % pro Sekunde' },
+  barrage: { name: 'Sperrfeuer', op: 'barrage', icon: 'arty', info: 'Salve auf die größte gesehene Feindgruppe' },
+  jam: { name: 'Funkstörung', op: 'jam', icon: 'drone', info: 'die nächste Hand des Gegners kommt 10 s später' },
+  morale: { name: 'Moral', op: 'morale', icon: 'hq', info: '+40 Siegpunkte' },
 };
-export const CARD_START = ['inf', 'tank', 'aa', 'jabo']; // Startdeck: Schere-Stein-Papier
-export const CARD_UNLOCKS = ['jet', 'arty', 'elite', 'bunker', 'heavy', 'bomber', 'flakpos', 'drone', 'cannon', 'heal'];
+export const CARD_START = ['inf', 'tank', 'aa', 'jabo', 'gather', 'assault', 'aim']; // Startdeck: Schere-Stein-Papier plus Sammeln/Großangriff/Präzision
+export const CARD_UNLOCKS = ['jet', 'rush', 'arty', 'hold', 'armor', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'morale', 'heal'];
+export const BUFF_TIME = 10; // Spielzeit-Sekunden der Kurzzeit-Befehle
+export const STANCES = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Großangriff', hold: 'Halten', retreat: 'Rückzug' };

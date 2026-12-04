@@ -270,3 +270,4 @@ body.cardmode #brow,body.cardmode #bArmy,body.cardmode #bMode,body.cardmode #bDe
 #endReward,#galReward{display:flex;flex-direction:column;gap:6px;margin:6px 0}
 .rt{font-size:13px}.rgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .rgrid .card{border-color:#ffe14d}
+.card.order{border-color:#ffe14d}.card.order b{color:#ffe14d}
