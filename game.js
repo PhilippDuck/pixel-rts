@@ -2129,7 +2129,7 @@ function renderGallery() {
   $('galReward').innerHTML = rewardHtml(); $('galGrid').innerHTML = all.map(id => cardTile(id, '', !have.has(id))).join('');
 }
 $('tGallery').addEventListener('click', () => { $('gallery').hidden = false; renderGallery(); });
-$('bGalClose').addEventListener('click', () => { $('gallery').hidden = true; });
+$('bGalClose').addEventListener('click', () => { $('gallery').hidden = true; renderRushTitle(); });
 // laufende Kurzzeit-Befehle mit Restzeit in echten Sekunden (bei der aktuellen Spielgeschwindigkeit), dazu ein laufender Aufklärungsflug
 const realSec = gs => Math.ceil(gs / (GAME_SPEED * params.speed));
 function cardTimers(ct) {
@@ -3466,7 +3466,10 @@ function startDemo() {
   $('titleScr').hidden = false; $('mainBox').hidden = false; $('settingsBox').hidden = true;
   $('hud').hidden = true; $('top').hidden = true; $('menu').hidden = true; $('end').hidden = true;
   store.get('save').then(sv => { $('tContinue').hidden = !sv; if (sv) $('tSaveInfo').textContent = sv.mapName || ''; });
+  renderRushTitle();
 }
+// Titel: Rush zeigt die nächste Stufe, die Sammlung den Stand (gehört sichtbar zum Rush)
+function renderRushTitle() { const all = Object.keys(CARDS).length; $('tRushInfo').textContent = `Stufe ${career.wins + 1} · Karten wählen, Truppen kämpfen`; $('tGalInfo').textContent = `${all - lockedCards().length} / ${all} Karten${career.offer ? ' · Belohnung wartet' : ''}`; }
 // Kamera im Titel folgt dem Gefecht: Schwerpunkt der Einheiten, die gerade schießen
 const demoFocus = new THREE.Vector3();
 function demoCam(dt) {
