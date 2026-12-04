@@ -5,7 +5,7 @@ import { hash, vnoise, fbm, smooth, seeded, makeHeap, N4 } from './math.js';
 import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
 import { createController } from './ai.js';
-import { createCardMode, CARD_DECIDE, CARD_EVERY } from './cards.js';
+import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP } from './cards.js';
 
 const $ = id => document.getElementById(id);
 // Öl-Symbol: Tropfen statt des Wortes in Zahlenangaben; oilHtml macht aus Klartext (Toast, Tooltip) HTML mit Tropfen
@@ -2095,7 +2095,9 @@ function renderCards(force) {
     const cost = cards.rerollCost(ME); $('cardReroll').hidden = !t.hand.length; $('cardReroll').innerHTML = `Neu würfeln<small>−${cost} Punkte</small>`; $('cardReroll').disabled = t.pts <= cost + 1;
   }
   const f = t.hand.length ? Math.max(0, 1 - (simTime - t.openT) / CARD_DECIDE) : Math.min(1, 1 - (t.nextT - simTime) / CARD_EVERY);
-  $('cardBar').style.width = `${Math.round(f * 100)}%`; $('cardBar').classList.toggle('wait', !t.hand.length);
+  const bank = t.hand.length && simTime - t.openT > CARD_DECIDE; // Balken abgelaufen: Abwarten sammelt Punkte
+  $('cardBar').style.width = `${bank ? 100 : Math.round(f * 100)}%`; $('cardBar').classList.toggle('wait', !t.hand.length); $('cardBar').classList.toggle('bank', !!bank);
+  $('cardBank').hidden = !bank; if (bank) $('cardBank').textContent = t.pts >= WAIT_CAP ? `Abwarten: Höchststand ${WAIT_CAP} erreicht` : `Abwarten: +${Math.floor(t.banked || 0)} Punkte (${(WAIT_GAIN * GAME_SPEED * params.speed).toLocaleString('de-DE')}/s)`;
   const seen = Object.entries(cards.state() ? (memories[players[ME].side] ? [...memories[players[ME].side].seen.values()].filter(m => !allied(m.team, ME) && !TYPES[m.type].building).reduce((a, m) => (a[m.type] = (a[m.type] || 0) + 1, a), {}) : {}) : {});
   $('cardSeen').textContent = seen.length ? 'Gesehen beim Gegner: ' + seen.map(([k, n]) => `${n} ${TYPES[k].name}`).join(', ') : 'Gegner noch nicht gesichtet';
 }

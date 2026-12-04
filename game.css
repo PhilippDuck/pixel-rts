@@ -282,3 +282,5 @@ body.cardmode #title #oil{white-space:normal;display:flex;flex-direction:column;
 #oil .cpts b{margin:0;font-size:13px}
 #oil .cinfo{font-size:11px;color:#c9d3e0;white-space:normal}
 #oil .cinfo b.cbuff{margin:0;font-size:11px;color:#ffe14d;font-weight:400;white-space:nowrap}
+#cardBar.bank{background:#5b8cff;animation:bankPulse 1s steps(2) infinite}@keyframes bankPulse{50%{opacity:.55}}
+#cardBank{font-size:12px;color:#9fc0ff;text-align:center}#cardBank[hidden]{display:none}

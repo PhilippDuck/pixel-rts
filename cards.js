@@ -9,6 +9,8 @@ export const CARD_POINTS = 500; // Siegpunkte zu Beginn
 export const CARD_DRAIN = 1.6;  // Punktverlust pro Sekunde und Bohrturm Rückstand
 export const CARD_OVERTIME = 240; // ab dieser Spielzeit wird der Punktverlust stetig größer (+100 % je weitere 120 s), damit Partien enden
 export const CARD_CAP = 40;     // höchstens so viele Einheiten je Seite
+export const WAIT_GAIN = 1.5;  // Punkte pro Sekunde Spielzeit, solange nach Ablauf des Entscheidungsbalkens keine Karte gewählt ist
+export const WAIT_CAP = 600;   // so hoch kann man durch Abwarten höchstens kommen
 export const REROLL = 15;       // Neu würfeln kostet 15, 30, 60 … Punkte (je Runde verdoppelt)
 
 export function createCardMode(api) {
@@ -30,7 +32,7 @@ export function createCardMode(api) {
     while (hand.length < 2 && troops.length) { const free = troops.filter(id => !hand.includes(id)); hand.push(draw(free.length ? free : troops)); }
     const rest = t.deck.filter(id => !hand.includes(id) && !(isOrder(id) && t.stance === CARDS[id].stance));
     hand.push(draw(rest.length ? rest : t.deck));
-    t.hand = hand; t.openT = now;
+    t.hand = hand; t.openT = now; t.banked = 0;
   }
   function rerollCost(team) { return REROLL * 2 ** T(team).rerolls; }
   function reroll(team, now) {
@@ -176,6 +178,7 @@ export function createCardMode(api) {
     if (!S || api.over()) return;
     for (const [team, t] of Object.entries(S.teams)) {
       if (!t.hand.length && now >= t.nextT) deal(team, now);
+      if (t.hand.length && now - t.openT > CARD_DECIDE && t.pts < WAIT_CAP) { const g = Math.min(WAIT_GAIN * dt, WAIT_CAP - t.pts); t.pts += g; t.banked = (t.banked || 0) + g; } // Abwarten bringt Punkte
       if (t.buffs.regen > now) for (const u of army(team)) u.hp = Math.min(u.def.hp, u.hp + u.def.hp * 0.04 * dt);
       if (!api.human(team) && t.stance === 'retreat' && now - t.stanceT > 40) t.stance = 'gather'; // KI: Rückzug ist nur kurz
       if (t.hand.length && !api.human(team) && now - t.openT > (t.aiT ||= (1 + api.rnd() * 3) * (1.3 - t.skill))) { pick(team, aiChoose(team), now); t.aiT = 0; }
