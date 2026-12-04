@@ -2158,7 +2158,7 @@ function startCards(seed) {
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 2, 8), true); // etwas näher als die ganze Kartenbreite
   camUserT = 0; renderCards(true);
-  toast(`Rush · Stufe ${career.wins + 1} · Karte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}${isl ? ' · Inseln: Transportschiffe setzen über' : ''}`);
+  toast(`Rush · Stufe ${career.wins + 1}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
 }
 // Rush-Inselkarte: Wasserfeld fürs Transportschiff mit Land der Insel comp in Reichweite (ab Punkt x/z nach außen gesucht)
 function coastSpot(x, z, comp, ship, maxR = 45) {
