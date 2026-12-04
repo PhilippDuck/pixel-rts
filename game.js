@@ -2177,7 +2177,7 @@ const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angri
 function renderCards(force) {
   const el = $('cards'); if (!cardMode || !cards.state()) { el.hidden = true; return; }
   const t = cards.team(ME); el.hidden = eco.over;
-  const key = t.hand.join(',') + '|' + Math.floor(t.pts) + '|' + cards.rerollCost(ME) + '|' + !!t.queued + '|' + t.pre;
+  const key = t.hand.join(',') + '|' + cards.rerollCost(ME) + '|' + !!t.queued + '|' + t.pre; // ohne Punktestand: sonst wird die Hand ständig neu gebaut (stört langes Drücken)
   const sk = t.stance + '|' + cards.stances(ME).join(',');
   if (force || sk !== stanceKey) { stanceKey = sk; // Haltung: feste Knöpfe statt Karten
     $('cardStance').innerHTML = cards.stances(ME).map(st => { const c = Object.values(CARDS).find(k => k.stance === st); return `<button data-stance="${st}" class="${t.stance === st ? 'on' : ''}" data-tip="${c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört'}"><img src="${symbol(SYMBOL[st])}" alt="">${STANCE_SHORT[st]}</button>`; }).join(''); }
@@ -2185,8 +2185,9 @@ function renderCards(force) {
     $('cardHand').classList.toggle('queued', !!t.queued);
     $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => cardTile(id, `data-card="${i}"${t.pre === i ? ' data-pre="1"' : ''}`)).join('')
       : '<div class="cardWait">Nächste Karten kommen …</div>';
-    const cost = cards.rerollCost(ME); $('cardReroll').hidden = !t.hand.length; $('cardReroll').innerHTML = `Neu würfeln<small>−${cost} Punkte</small>`; $('cardReroll').disabled = t.pts <= cost + 1;
+    const cost = cards.rerollCost(ME); $('cardReroll').hidden = !t.hand.length; $('cardReroll').innerHTML = `Neu würfeln<small>−${cost} Punkte</small>`; 
   }
+  $('cardReroll').disabled = t.pts <= cards.rerollCost(ME) + 1;
   const wait = !t.hand.length || t.queued, f = !wait ? Math.max(0, 1 - (simTime - t.openT) / CARD_DECIDE) : Math.max(0, Math.min(1, 1 - (t.nextT - simTime) / (t.waitLen || CARD_EVERY)));
   const bank = !wait && simTime - t.openT > CARD_DECIDE; // Balken abgelaufen: Abwarten sammelt Punkte
   $('cardBar').style.width = `${bank ? 100 : Math.round(f * 100)}%`; $('cardBar').classList.toggle('wait', wait); $('cardBar').classList.toggle('bank', !!bank);
@@ -3213,16 +3214,16 @@ document.addEventListener('contextmenu', e => e.preventDefault()); // Rechtsklic
     return t; };
   const place = e => { const r = tip.getBoundingClientRect(); tip.style.left = Math.max(4, Math.min(innerWidth - r.width - 4, e.clientX + 12)) + 'px'; tip.style.top = Math.max(4, Math.min(innerHeight - r.height - 4, e.clientY + 20 + r.height > innerHeight ? e.clientY - r.height - 10 : e.clientY + 20)) + 'px'; };
   const hide = () => { tip.hidden = true; cur = null; };
-  document.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return hide(); const el = e.target.closest?.('[title],[data-tip],button[aria-label]'), t = el ? textOf(el) : ''; if (!t) return hide();
+  document.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') { if (!lpShown) hide(); return; } // Finger: kleines Wackeln beim langen Drücken schließt das Fenster nicht const el = e.target.closest?.('[title],[data-tip],button[aria-label]'), t = el ? textOf(el) : ''; if (!t) return hide();
     if (el !== cur || tip.dataset.t !== t) { cur = el; tip.dataset.t = t; { const [a, ...r] = t.split('\n'); tip.innerHTML = oilHtml(a) + (r.length ? `<br><span class="tipc">${oilHtml(r.join(' '))}</span>` : ''); } tip.hidden = false; } place(e); }, true);
-  for (const ev of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(ev, hide, true); document.addEventListener('pointerleave', hide, true);
+  for (const ev of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(ev, hide, true); document.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); }, true);
   let lpT = 0, lpDown = null, lpShown = false, lpHide = 0;
   const lpClear = () => { clearTimeout(lpT); lpT = 0; };
   document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; lpClear(); lpShown = false; const el = e.target.closest?.('[data-tip]'); if (!el || !el.closest('#cmd,#build,#cards,#gallery,#endReward')) return; lpDown = [e.clientX, e.clientY];
     lpT = setTimeout(() => { const t = textOf(el); if (!t) return; const [a, ...r] = t.split('\n'); tip.innerHTML = oilHtml(a) + (r.length ? `<br><span class="tipc">${oilHtml(r.join(' '))}</span>` : ''); tip.hidden = false; lpShown = true; clearTimeout(lpHide);
       const rr = tip.getBoundingClientRect(), br = el.getBoundingClientRect(); tip.style.left = Math.max(4, Math.min(innerWidth - rr.width - 4, br.left + br.width / 2 - rr.width / 2)) + 'px'; tip.style.top = Math.max(4, br.top - rr.height - 8) + 'px'; uiSfx('select'); }, 420); }, true);
   document.addEventListener('pointermove', e => { if (lpT && lpDown && Math.hypot(e.clientX - lpDown[0], e.clientY - lpDown[1]) > 10) lpClear(); }, true);
-  for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { lpClear(); if (lpShown) { clearTimeout(lpHide); lpHide = setTimeout(hide, 1800); } }, true);
+  for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { lpClear(); if (lpShown) { clearTimeout(lpHide); lpHide = setTimeout(hide, 6000); } }, true); // bleibt nach dem Loslassen stehen, bis wieder getippt wird (höchstens 6 s)
   document.addEventListener('click', e => { if (lpShown) { lpShown = false; e.preventDefault(); e.stopPropagation(); } }, true);
   document.addEventListener('contextmenu', e => { if (e.target.closest?.('#cmd,#build,#cards,#gallery,#endReward')) e.preventDefault(); }, true);
   // eingebaute title-Tooltips (verzögert) komplett abschalten: jedes title wird sofort nach data-tip verschoben, auch bei späteren Änderungen
