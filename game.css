@@ -277,3 +277,7 @@ div.card{border:2px solid var(--edge);border-radius:6px;background:#1d3050;box-s
 .rt{font-size:13px}.rgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .rgrid .card{border-color:#ffe14d}
 .card.order{border-color:#ffe14d}.card.order b{color:#ffe14d}
+body.cardmode #title #oil{white-space:normal;display:flex;flex-direction:column;gap:2px;line-height:1.2}
+#oil .cpts,#oil .cinfo{display:block}
+#oil .cpts b{margin:0;font-size:13px}
+#oil .cinfo{font-size:11px;color:#c9d3e0;white-space:normal}

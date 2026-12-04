@@ -2847,7 +2847,8 @@ function boxSelect(b, add = false) {
   if (selected.size) uiSfx('select'); updateUi();
 }
 function updateUi() {
-  if (cardMode && cards.state()) { $('oil').innerHTML = Object.entries(cards.state().teams).map(([t, s]) => `<b style="color:${TEAM[t].main}">${t === ME ? 'Du' : colorNames[t]} ${Math.ceil(s.pts)}</b>`).join(' · ') + ` · Türme ${derricks.filter(d => d.owner === ME).length}:${derricks.filter(d => d.owner && !allied(d.owner, ME)).length} · ${STANCES[cards.team(ME).stance]}${Object.entries(cards.team(ME).buffs).filter(([, t]) => t > simTime).map(([k]) => ' · ' + BUFF_NAMES[k]).join('')}`; renderCards(); return; }
+  if (cardMode && cards.state()) { const ct = cards.team(ME); // Kartenmodus: oben Punkte, darunter Türme, Haltung und laufende Kurzzeit-Befehle (zweizeilig, damit nichts abgeschnitten wird)
+    $('oil').innerHTML = `<span class="cpts">${Object.entries(cards.state().teams).map(([t, s]) => `<b style="color:${TEAM[t].main}">${t === ME ? 'Du' : colorNames[t]} ${Math.ceil(s.pts)}</b>`).join(' · ')}</span><span class="cinfo">Türme ${derricks.filter(d => d.owner === ME).length}:${derricks.filter(d => d.owner && !allied(d.owner, ME)).length} · ${STANCES[ct.stance]}${Object.entries(ct.buffs).filter(([, t]) => t > simTime).map(([k]) => ' · ' + BUFF_NAMES[k]).join('')}</span>`; renderCards(); return; }
   const eb = econ[ME], bal = eb ? Math.round((eb.income - eb.need) * 10) / 10 : eco.income, left = eb && bal < 0 ? Math.floor(eco.oil / -bal) : -1;
   $('oil').innerHTML = `${OIL} ${Math.floor(eco.oil)} <b class="${bal < 0 || eb?.short ? 'neg' : 'pos'}">${bal >= 0 ? '+' : '−'}${Math.abs(bal).toLocaleString('de-DE')}/s${eb?.short ? ' · Mangel' : left >= 0 && left < 600 ? ` · leer in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}</b> ${$('title').getAttribute('aria-expanded') === 'true' ? '▴' : '▾'}`;
   if ($('title').getAttribute('aria-expanded') === 'true') {
