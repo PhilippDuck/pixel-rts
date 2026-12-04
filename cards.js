@@ -27,11 +27,13 @@ export function createCardMode(api) {
   // 3 verschiedene Karten aus dem Deck (bei kleinem Deck auch doppelt)
   // Hand: 2 Einheitenkarten (Truppen) + 1 beliebige weitere (höchstens eine Befehlskarte); kleine Decks dürfen doppeln
   function deal(team, now) {
-    const t = T(team), draw = list => list[Math.floor(api.rnd() * list.length)];
+    const t = T(team), wt = id => CARDS[id].rare ?? 1; // große Varianten (Panzerverband, Sturmtrupp) kommen seltener
+    const draw = list => { let r = api.rnd() * list.reduce((a, id) => a + wt(id), 0); for (const id of list) if ((r -= wt(id)) < 0) return id; return list[list.length - 1]; };
+    const clash = (id, hand) => hand.some(h => CARDS[h].alt === id || CARDS[id].alt === h || (CARDS[id].alt && CARDS[id].alt === CARDS[h].alt)); // nie Grundkarte und große Variante zusammen
     const usable = id => !CARDS[id].units || !CARDS[id].units.some(([ty]) => TYPES[ty].dom === 'sea') || api.hasYard(team); // Schiffe nur mit Werft
     const troops = t.deck.filter(id => CARDS[id].units && usable(id)), hand = [];
-    while (hand.length < 2 && troops.length) { const free = troops.filter(id => !hand.includes(id)); hand.push(draw(free.length ? free : troops)); }
-    const rest = t.deck.filter(id => usable(id) && !hand.includes(id) && !CARDS[id].stance); // Haltungen kommen nicht mehr als Karte, sie sind feste Knöpfe
+    while (hand.length < 2 && troops.length) { const free = troops.filter(id => !hand.includes(id) && !clash(id, hand)); hand.push(draw(free.length ? free : troops)); }
+    const rest = t.deck.filter(id => usable(id) && !hand.includes(id) && !clash(id, hand) && !CARDS[id].stance); // Haltungen kommen nicht mehr als Karte, sie sind feste Knöpfe
     const any = t.deck.filter(id => !CARDS[id].stance);
     hand.push(draw(rest.length ? rest : any.length ? any : troops.length ? troops : t.deck));
     t.hand = hand; t.openT = now; t.banked = 0;
@@ -75,7 +77,7 @@ export function createCardMode(api) {
   // Karte ausspielen: Einheiten an der Basis bzw. im Hangar; bei voller Armee heilt sie stattdessen alle eigenen Einheiten
   function pick(team, i, now, auto) {
     const t = T(team), id = t.hand[i]; if (!id || (t.queued && !auto)) return null; // vorgemerkte Hand erst, wenn der Balken voll ist
-    const card = CARDS[id], hq = hqOf(team); t.hand = []; t.rerolls = 0; t.pre = null; t.queued = false; t.nextT = now + Math.max(CARD_EVERY * 0.4, CARD_EVERY * (api.human(team) ? 1 : 1 - 0.25 * t.skill) - CATCHUP * behind(team)); t.waitLen = t.nextT - now; // starke KI schneller; Rückstand bei den Türmen: je Turm früher neue Karten
+    const card = CARDS[id], hq = hqOf(team); t.hand = []; t.rerolls = 0; t.pre = null; t.queued = false; t.nextT = now + Math.max(CARD_EVERY * 0.4, CARD_EVERY * (card.slow || 1) * (api.human(team) ? 1 : 1 - 0.25 * t.skill) - CATCHUP * behind(team)); t.waitLen = t.nextT - now; // starke KI schneller; Rückstand bei den Türmen: je Turm früher neue Karten
     if (api.human(team)) { deal(team, now); t.queued = true; } // Spieler sieht die nächste Hand sofort und kann vormerken
     let n = 0; const full = army(team).length >= CARD_CAP;
     if (card.stance) { t.stance = card.stance; t.stanceT = now; S.frontT = 0; redirect(team); return { id, order: true }; }

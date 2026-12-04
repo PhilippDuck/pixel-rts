@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '181';
+export const VERSION = '182';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10 };
 
 export const AI_LEVELS = {
@@ -122,9 +122,9 @@ export const CARDS = {
   // freischaltbar in der Karriere (Reihenfolge = Reihenfolge, in der auch die KI sie bekommt)
   jet: { name: 'Jets', units: [['fighter', 2]], info: 'jagen Flugzeuge, schwach gegen Bodenziele' },
   arty: { name: 'Artillerie', units: [['arty', 1]], info: 'beschießt von weit hinten, verwundbar im Nahkampf' },
-  elite: { name: 'Sturmtrupp', units: [['soldier', 5]], info: 'große Infanterie-Welle' },
+  elite: { name: 'Sturmtrupp', units: [['soldier', 5]], alt: 'inf', rare: 0.35, slow: 1.6, info: 'große Infanterie-Welle; selten, danach kommen die Karten später' },
   bunker: { name: 'Bunker', build: 'bunker', info: 'Stellung am vordersten eigenen Bohrturm' },
-  heavy: { name: 'Panzerverband', units: [['tank', 4]], info: 'vier Panzer auf einmal' },
+  heavy: { name: 'Panzerverband', units: [['tank', 4]], alt: 'tank', rare: 0.35, slow: 1.6, info: 'vier Panzer auf einmal; selten, danach kommen die Karten später' },
   bomber: { name: 'Bomber', units: [['bomber', 1]], info: 'zwei schwere Bomben auf Stellungen und Panzer' },
   flakpos: { name: 'Flak-Stellung', build: 'flak', info: 'Flugabwehr am vordersten eigenen Bohrturm' },
   drone: { name: 'Drohne', units: [['drone', 1]], info: 'deckt die Front auf, unbewaffnet' },
