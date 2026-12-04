@@ -1437,7 +1437,7 @@ function placeAt(cx, cy) {
   const x = tc(ti(p.x)), z = tc(ti(p.z)), why = canPlace('blue', placing, x, z);
   if (why) return toast(why, 'error');
   if (eco.oil < TYPES[placing].cost) { cancelPlace(); return toast('Nicht genug Öl', 'error'); }
-  eco.oil -= TYPES[placing].cost; const b = placeBuilding('blue', placing, x, z); marker(b.pos, '#7cdc5a'); uiSfx('place');
+  const b = unitById(command({ t: 'build', type: placing, x, z })); if (!b) return; marker(b.pos, '#7cdc5a'); uiSfx('place');
   placing = null; dropGhost(); refreshPlaceTiles(); clearSel(); setSelected(b, true); updateUi(); renderCmd(true);
 }
 // ---------- Hangar: Kapazität, Start, Landung ----------
@@ -1815,7 +1815,7 @@ function patrolTap(cx, cy) {
 }
 function patrolStart() {
   const pts = patrolMode.pts; if (pts.length < 2) return toast('Mindestens 2 Punkte antippen', 'error');
-  for (const u of selected) if (patrolOk(u)) { u.patrol = pts.map(p => ({ x: p.x, z: p.z })); u.patI = 0; u.patGo = false; u.patReturn = false; u.attack = null; u.bomb = null; u.path = null; u.wps = []; if (u.def.dom === 'air') u.anchorUnit = null; }
+  command({ t: 'patrol', ids: idsOf([...selected].filter(patrolOk)), pts });
   patrolMode = null; toast('Patrouille gestartet'); uiSfx('queue'); renderCmd(true);
 }
 function updatePatrol() {
@@ -1939,39 +1939,136 @@ const cmdClick = e => {
   const btn = e.target.closest('button'); if (!btn) return;
   if (btn.dataset.cancel) return cancelPlace();
   if (btn.dataset.only) { for (const u of [...selected]) if (u.type !== btn.dataset.only) setSelected(u, false); uiSfx('select'); updateUi(); return; }
-  if (btn.dataset.unload) { for (const t of selected) if (t.type === 'transport') { t.path = null; t.autoUnload = true; } uiSfx('move'); return; }
-  if (btn.dataset.board) { const list = [...selected].filter(canBoard); let n = 0;
-    for (const u of list) { let best = null, bd = 1e9; for (const t of units) if (t.alive && t.team === 'blue' && t.type === 'transport') { const free = CARGO - cargoUse(t) - list.filter(o => o.board === t).reduce((a, o) => a + SLOT[o.type], 0); if (free < SLOT[u.type]) continue; const dd = hd(u, t); if (dd < bd) { bd = dd; best = t; } } if (best) n += boardOrder([u], best); }
-    if (n) { uiSfx('move'); toast(`${n} Einheiten steigen ein`); } else toast('Kein Transportschiff mit freiem Platz', 'error'); return; }
-  if (btn.dataset.rtb) { for (const u of selected) if (u.def.dom === 'air') returnToBase(u); uiSfx('move'); clearSel(); updateUi(); return; }
-  if (btn.dataset.launch1 && cmdFor) { const p = units.find(o => o.uid === +btn.dataset.launch1 && o.alive); if (p && p.state === 'parked') { if (startTakeoff(p)) { if (cmdFor.rally) { p.anchor.copy(cmdFor.rally); p.anchorUnit = null; } uiSfx('ready'); } else toast('Jet tankt noch', 'error'); } updateCmd(); return; }
-  if (btn.dataset.launch && cmdFor) { let n = 0, wait = 0; for (const p of parkedAt(cmdFor)) { if (startTakeoff(p)) { n++; if (cmdFor.rally) { p.anchor.copy(cmdFor.rally); p.anchorUnit = null; } } else wait++; } if (n) uiSfx('ready'); if (wait) toast(`${wait} Jet${wait > 1 ? 's' : ''} tankt noch`); updateCmd(); return; }
-  if (btn.dataset.up) { const u = [...selected][0], t = btn.dataset.up; if (u && eco.oil >= TYPES[t].cost && startUpgrade(u, t)) { eco.oil -= TYPES[t].cost; uiSfx('ready'); } updateCmd(); return; }
+  if (btn.dataset.unload) { command({ t: 'unload', ids: idsOf(selected) }); uiSfx('move'); return; }
+  if (btn.dataset.board) { if (command({ t: 'boardAny', ids: idsOf(selected) })) uiSfx('move'); return; }
+  if (btn.dataset.rtb) { command({ t: 'rtb', ids: idsOf(selected) }); uiSfx('move'); clearSel(); updateUi(); return; }
+  if (btn.dataset.launch1 && cmdFor) { if (command({ t: 'launch', id: idOf(cmdFor), plane: +btn.dataset.launch1 })) uiSfx('ready'); updateCmd(); return; }
+  if (btn.dataset.launch && cmdFor) { if (command({ t: 'launch', id: idOf(cmdFor) })) uiSfx('ready'); updateCmd(); return; }
+  if (btn.dataset.up) { const u = [...selected][0]; if (u && command({ t: 'upgrade', id: idOf(u), to: btn.dataset.up })) uiSfx('ready'); updateCmd(); return; }
   if (btn.dataset.dismiss && !(dismissArm && performance.now() - dismissArm < 3500)) { dismissArm = performance.now(); btn.classList.add('armed'); toast(`Nochmal tippen: ${selected.size} Einheit${selected.size > 1 ? 'en' : ''} entlassen`); setTimeout(() => btn.classList.remove('armed'), 3500); return; }
-  if (btn.dataset.dismiss) { dismissArm = 0; btn.classList.remove('armed'); let r = 0, n = 0; for (const u of [...selected]) { if (u.team !== 'blue' || u.def.building) continue; if (u.type === 'transport' && cargoOf(u).length) { toast('Erst entladen', 'error'); continue; } r += refundOf(u); kill(u, true); n++; } eco.oil += r; if (n) { uiSfx('select'); toast(`${n} Einheiten entlassen, +${r} Öl`); } clearSel(); updateUi(); renderCmd(true); return; }
-  if (btn.dataset.toggle) { const b = cmdFor || [...selected][0]; if (b) { b.off = !b.off; if (b.off) b.starved = false; toast(`${b.def.name} ${b.off ? 'abgeschaltet' : 'eingeschaltet'}`); uiSfx('select'); } renderCmd(true); return; }
+  if (btn.dataset.dismiss) { dismissArm = 0; btn.classList.remove('armed'); if (command({ t: 'dismiss', ids: idsOf(selected) })) uiSfx('select'); clearSel(); updateUi(); renderCmd(true); return; }
+  if (btn.dataset.toggle) { const b = cmdFor || [...selected][0]; if (b && command({ t: 'toggle', id: idOf(b) })) uiSfx('select'); renderCmd(true); return; }
   if (btn.dataset.demolish) { const b = cmdFor || [...selected][0];
     if (b && b.type !== 'hq' && !(demoArm && demoArm.b === b && performance.now() - demoArm.t < 3500)) { demoArm = { b, t: performance.now() }; btn.classList.add('armed'); toast(`Nochmal tippen: ${b.def.name} abreißen (+${refundOf(b)} Öl)`); setTimeout(() => btn.classList.remove('armed'), 3500); return; }
-    demoArm = null; btn.classList.remove('armed'); if (b && b.type !== 'hq') { const r = refundOf(b); eco.oil += r; kill(b, true); toast(`${b.def.name} abgerissen, +${r} Öl`); uiSfx('place'); } clearSel(); updateUi(); renderCmd(true); return; }
+    demoArm = null; btn.classList.remove('armed'); if (b && command({ t: 'demolish', id: idOf(b) })) uiSfx('place'); clearSel(); updateUi(); renderCmd(true); return; }
   if (btn.dataset.pion) { const m = btn.dataset.pion; pionClearPreview(); pionMode = pionMode && pionMode.m === m ? null : { m }; renderCmd(true); return; }
-  if (btn.dataset.dive) { const on = btn.dataset.dive === '1'; for (const u of selected) if (u.type === 'sub' && u.team === 'blue') { u.dive = on; u.diveSet = simTime; if (on && u.attack) u.attack = null; } uiSfx('move'); toast(on ? 'U-Boot taucht ab' : 'U-Boot taucht auf'); renderCmd(true); return; }
+  if (btn.dataset.dive) { const on = btn.dataset.dive === '1'; command({ t: 'dive', ids: idsOf([...selected].filter(u => u.type === 'sub')), on }); uiSfx('move'); toast(on ? 'U-Boot taucht ab' : 'U-Boot taucht auf'); renderCmd(true); return; }
   if (btn.dataset.bomb) { bombPlacing = !bombPlacing; if (bombPlacing) toast('Bombardierung: Ziel auf der erkundeten Karte antippen – Splitter treffen auch eigene Truppen'); renderCmd(true); return; }
   if (btn.dataset.patrol) { patrolMode = { pts: [] }; pionMode = null; bombPlacing = false; toast('Patrouille: Punkte nacheinander antippen, dann „Start“'); renderCmd(true); return; }
   if (btn.dataset.patgo) { patrolStart(); return; }
   if (btn.dataset.patcancel) { patrolMode = null; renderCmd(true); return; }
-  if (btn.dataset.patstop) { for (const u of selected) if (u.patrol) { u.patrol = null; u.path = null; u.patReturn = false; if (u.def.dom === 'air') { u.anchor.set(u.pos.x, 0, u.pos.z); u.anchorUnit = null; } } uiSfx('move'); renderCmd(true); return; }
-  if (btn.dataset.stop) { for (const u of selected) { u.patrol = null; u.path = null; u.attack = null; u.bomb = null; u.jobs = []; u.work = null; u.wps = []; if (u.def.dom === 'air') { u.anchor.set(u.pos.x, 0, u.pos.z); u.anchorUnit = null; } } uiSfx('move'); return; }
-  if (btn.dataset.q && cmdFor) enqueueOrWait(cmdFor, btn.dataset.q);
+  if (btn.dataset.patstop) { command({ t: 'patstop', ids: idsOf(selected) }); uiSfx('move'); renderCmd(true); return; }
+  if (btn.dataset.stop) { command({ t: 'stop', ids: idsOf(selected) }); uiSfx('move'); return; }
+  if (btn.dataset.q && cmdFor) command({ t: 'enqueue', id: idOf(cmdFor), type: btn.dataset.q });
   if (btn.dataset.b) startPlace(btn.dataset.b);
   updateCmd();
 };
 $('cmdBtns').addEventListener('click', cmdClick); for (const b of ['bToggle', 'bDemo', 'bStop', 'bDismiss']) $(b).addEventListener('click', cmdClick);
 $('wait').addEventListener('click', e => { const bt = e.target.closest('button[data-k]'); if (!bt) return; const w = waitEntries[+bt.dataset.k]; if (!w) return;
-  if (w.kind === 'w') waitList.splice(w.i, 1);
-  else { w.b.queue.splice(w.i, 1); eco.oil += TYPES[w.type].cost; if (w.i === 0) w.b.prodT = 0; toast(`${TYPES[w.type].name} abgebrochen, Öl erstattet`); }
+  if (w.kind === 'w') command({ t: 'cancel', wait: true, i: w.i });
+  else command({ t: 'cancel', id: idOf(w.b), i: w.i });
   uiSfx('select'); renderWait(); });
 $('bRally').addEventListener('click', () => { rallyPlacing = rallyPlacing === cmdFor ? null : cmdFor; if (rallyPlacing) toast('Sammelpunkt: Ziel auf der Karte antippen'); renderCmd(true); });
 $('bCmdClose').addEventListener('click', () => { if (placing) { placing = null; refreshPlaceTiles(); } clearSel(); updateUi(); renderCmd(true); });
+// ---------- Befehle ----------
+// Jede Eingabe, die den Spielzustand ändert, wird als Befehl (reine Daten, Einheiten über uid) an applyCommand(team, c) gegeben.
+// Die Oberfläche löst nur Tippen/Klicken in Ziele auf und ruft command(c). Später geht derselbe Befehl übers Netz an den Server.
+const ME = 'blue'; // lokales Team (Phase 0.2 macht daraus eine Variable)
+const idOf = u => (u.uid ??= ++uidSeq);
+const unitById = id => units.find(u => u.uid === id && u.alive) || null;
+const idsOf = list => [...list].map(idOf);
+const own = (team, ids) => (ids || []).map(unitById).filter(u => u && u.team === team);
+const tell = (team, msg, sfx) => { if (team === ME) toast(msg, sfx); };
+const cmdLog = []; // letzte Befehle (Fehlersuche, später Wiederholungen)
+function command(c) { cmdLog.push({ t: simTime, c }); if (cmdLog.length > 200) cmdLog.shift(); return applyCommand(ME, c); }
+function applyCommand(team, c) { const f = c && CMD[c.t]; if (!f || eco.over) return false; return f(team, c) ?? true; }
+const stopPatrol = list => { for (const u of list) if (u.patrol) { u.patrol = null; u.patReturn = false; } };
+const CMD = {
+  // Bewegen: Bodentruppen und Schiffe per Wegfindung auf Zielkacheln, Flugzeuge kreisen am Punkt; queue = Wegpunkt anhängen
+  move(team, { ids, x, z, queue }) {
+    const sel = own(team, ids); if (!sel.length) return false; stopPatrol(sel);
+    const list = sel.filter(u => u.def.dom !== 'air' && u.def.speed), goals = goalTiles(list, x, z), oid = ++orderSeq;
+    for (const u of list) { u.orderId = oid; u.bomb = null; if (u.jobs && !queue) { u.jobs = []; u.work = null; } }
+    for (const u of list) {
+      const gt = goals.get(u); if (!gt) continue;
+      if (queue && !u.attack && u.path && u.path.length) { const last = u.path[u.path.length - 1]; u.path = u.path.concat(findPath(u, gt[0], gt[1], last.x, last.y) || []); }
+      else { u.attack = null; u.board = null; u.path = findPath(u, gt[0], gt[1]); }
+      if (u.type === 'transport') u.autoUnload = TH[tileAt(x, z)] > 0 && cargoOf(u).length > 0;
+    }
+    for (const u of sel) if (u.def.dom === 'air') {
+      if (queue && !u.attack) (u.wps ||= []).push(new THREE.Vector3(x, 0, z));
+      else { u.wps = []; u.anchor.set(x, 0, z); u.anchorUnit = null; u.attack = null; }
+    }
+    return true;
+  },
+  attack(team, { ids, target }) {
+    const sel = own(team, ids), t = unitById(target); if (!sel.length || !t || allied(t.team, team)) return false; stopPatrol(sel);
+    for (const s of sel) if (s.def.range > 0 && canHit(s, t)) { s.attack = t; s.bomb = null; s.path = null; s.repath = 0; } else if (s.def.recon) { s.attack = t; s.patrol = null; s.wps = []; s.anchorUnit = null; }
+    return true;
+  },
+  // Einsteigen in ein bestimmtes eigenes Transportschiff; Ergebnis = Zahl der Einheiten
+  board(team, { ids, ship }) {
+    const t = unitById(ship); if (!t || t.team !== team || t.type !== 'transport') return 0;
+    const sel = own(team, ids).filter(u => u !== t); stopPatrol(sel); const n = boardOrder(sel, t);
+    if (n) tell(team, `${n} Einheiten steigen ein`); return n;
+  },
+  // Einsteigen-Knopf: jede Einheit ins nächste Transportschiff mit Platz
+  boardAny(team, { ids }) {
+    const list = own(team, ids).filter(canBoard); let n = 0;
+    for (const u of list) { let best = null, bd = 1e9; for (const t of units) if (t.alive && t.team === team && t.type === 'transport') { const free = CARGO - cargoUse(t) - list.filter(o => o.board === t).reduce((a, o) => a + SLOT[o.type], 0); if (free < SLOT[u.type]) continue; const dd = hd(u, t); if (dd < bd) { bd = dd; best = t; } } if (best) n += boardOrder([u], best); }
+    if (n) tell(team, `${n} Einheiten steigen ein`); else tell(team, 'Kein Transportschiff mit freiem Platz', 'error'); return n;
+  },
+  unload(team, { ids }) { for (const t of own(team, ids)) if (t.type === 'transport') { t.path = null; t.autoUnload = true; } },
+  rtb(team, { ids }) { for (const u of own(team, ids)) if (u.def.dom === 'air') returnToBase(u); },
+  // Start aus dem Hangar: ein bestimmtes Flugzeug (plane) oder alle startbereiten
+  launch(team, { id, plane }) {
+    const b = unitById(id); if (!b || b.team !== team) return 0; let n = 0, wait = 0;
+    const list = plane != null ? [unitById(plane)].filter(p => p && p.home === b && p.state === 'parked') : parkedAt(b);
+    for (const p of list) { if (startTakeoff(p)) { n++; if (b.rally) { p.anchor.copy(b.rally); p.anchorUnit = null; } } else wait++; }
+    if (wait) tell(team, plane != null ? `${list[0].def.name} tankt noch` : `${wait} Flugzeug${wait > 1 ? 'e' : ''} tankt noch`, plane != null ? 'error' : undefined); return n;
+  },
+  upgrade(team, { id, to }) { const u = unitById(id), w = wallet(team); if (!u || u.team !== team || !w || w.oil < TYPES[to].cost || !startUpgrade(u, to)) return false; w.oil -= TYPES[to].cost; return true; },
+  dismiss(team, { ids }) {
+    const w = wallet(team); let r = 0, n = 0;
+    for (const u of own(team, ids)) { if (u.def.building) continue; if (u.type === 'transport' && cargoOf(u).length) { tell(team, 'Erst entladen', 'error'); continue; } r += refundOf(u); kill(u, true); n++; }
+    if (w) w.oil += r; if (n) tell(team, `${n} Einheiten entlassen, +${r} Öl`); return n;
+  },
+  toggle(team, { id }) { const b = unitById(id); if (!b || b.team !== team) return false; b.off = !b.off; if (b.off) b.starved = false; tell(team, `${b.def.name} ${b.off ? 'abgeschaltet' : 'eingeschaltet'}`); return true; },
+  demolish(team, { id }) { const b = unitById(id), w = wallet(team); if (!b || b.team !== team || b.type === 'hq') return false; const r = refundOf(b); if (w) w.oil += r; kill(b, true); tell(team, `${b.def.name} abgerissen, +${r} Öl`); return true; },
+  dive(team, { ids, on }) { for (const u of own(team, ids)) if (u.type === 'sub') { u.dive = !!on; u.diveSet = simTime; if (on && u.attack) u.attack = null; } },
+  patrol(team, { ids, pts }) {
+    if (!pts || pts.length < 2) return false;
+    for (const u of own(team, ids)) if (patrolOk(u)) { u.patrol = pts.map(p => ({ x: p.x, z: p.z })); u.patI = 0; u.patGo = false; u.patReturn = false; u.attack = null; u.bomb = null; u.path = null; u.wps = []; if (u.def.dom === 'air') u.anchorUnit = null; }
+    return true;
+  },
+  patstop(team, { ids }) { for (const u of own(team, ids)) if (u.patrol) { u.patrol = null; u.path = null; u.patReturn = false; if (u.def.dom === 'air') { u.anchor.set(u.pos.x, 0, u.pos.z); u.anchorUnit = null; } } },
+  stop(team, { ids }) { for (const u of own(team, ids)) { u.patrol = null; u.path = null; u.attack = null; u.bomb = null; u.jobs = []; u.work = null; u.wps = []; if (u.def.dom === 'air') { u.anchor.set(u.pos.x, 0, u.pos.z); u.anchorUnit = null; } } },
+  // Ausbilden: sofort in die Gebäude-Warteschlange oder auf die Warteliste (nur lokales Team)
+  enqueue(team, { id, type }) { const b = unitById(id); if (!b || b.team !== team || !(PRODUCE[b.type] || []).includes(type)) return false; if (team === ME) enqueueOrWait(b, type); else queueUnit(b, type); return true; },
+  // Abbrechen: Eintrag i der Warteliste (wait) oder Platz i der Gebäude-Warteschlange (Öl zurück)
+  cancel(team, { id, i, wait }) {
+    if (wait) { if (team !== ME || !waitList[i]) return false; waitList.splice(i, 1); return true; }
+    const b = unitById(id), w = wallet(team); if (!b || b.team !== team || !b.queue[i]) return false; const type = b.queue[i];
+    b.queue.splice(i, 1); if (w) w.oil += TYPES[type].cost; if (i === 0) b.prodT = 0; tell(team, `${TYPES[type].name} abgebrochen, Öl erstattet`); return true;
+  },
+  // Bauen: Ergebnis ist die uid des neuen Gebäudes (oder 0)
+  build(team, { type, x, z }) {
+    const w = wallet(team); if (!w || !BUILD_LIST.includes(type)) return 0; const why = canPlace(team, type, x, z);
+    if (why) { tell(team, why, 'error'); return 0; } if (w.oil < TYPES[type].cost) { tell(team, 'Nicht genug Öl', 'error'); return 0; }
+    w.oil -= TYPES[type].cost; return idOf(placeBuilding(team, type, x, z));
+  },
+  rally(team, { id, x, z }) { const b = unitById(id); if (!b || b.team !== team) return false; b.rally = new THREE.Vector3(x, surfAt(x, z), z); return true; },
+  bomb(team, { ids, x, z }) { for (const u of own(team, ids)) if (u.def.arty || u.def.shell) { u.bomb = { x, z }; syncCross(u); u.attack = null; u.board = null; u.path = null; u.repath = 0; } },
+  // Pionier-Auftrag (Räumen, Abholzen, Abbauen für alle; Mine/Sperre/Boje/Brücke/Kanal für einen); Brücke kommt als Plan {a, b}
+  job(team, { ids, job, shift }) {
+    const all = own(team, ids).filter(u => u.def.pion);
+    if (job.kind === 'bridge' && job.plan) { if (!all.some(u => canJob(u, job))) return tell(team, 'Dafür braucht es den Pionier an Land', 'error'), false; const pl = planBridge(job.plan.a, job.plan.b); if (pl.err) return tell(team, pl.err, 'error'), false; job = { kind: 'bridge', b: makeBridge(team, pl) }; }
+    const ps = all.filter(u => canJob(u, job)); if (!ps.length) return tell(team, job.sea ? 'Seeminen legt das Bergungsschiff' : 'Dafür braucht es den Pionier an Land', 'error'), false;
+    const area = ['clear', 'cut', 'dismantle'].includes(job.kind), u = ps.length === 1 || job.kind === 'mine' || job.kind === 'trap' ? ps.reduce((a, b) => (a.jobs?.length || 0) <= (b.jobs?.length || 0) ? a : b) : ps[0];
+    for (const p of area ? ps : [u]) { if (!shift && job.kind !== 'mine' && job.kind !== 'trap') { p.jobs = []; p.work = null; } (p.jobs ||= []).push(area ? { ...job } : job); p.attack = null; p.bomb = null; }
+    return true;
+  },
+};
 // ---------- Miniaturen: Einheiten/Gebäude im Pixel-Look klein rendern ----------
 const MINI = 56, miniRT = new THREE.WebGLRenderTarget(MINI, MINI, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
 const GAMMA = new Uint8Array(256).map((_, i) => Math.round(255 * Math.pow(i / 255, 1 / 2.2))); // Render-Target ist linear -> für die Anzeige umrechnen
@@ -2475,7 +2572,7 @@ function canalPending() {
 }
 function pionConfirm() {
   const pd = pionMode && pionMode.pending; if (!pd) return; pionClearPreview();
-  if (pd.kind === 'bridge') { const pl = planBridge(pd.plan.a, pd.plan.b); if (pl.err) toast(pl.err, 'error'); else giveJob({ kind: 'bridge', b: makeBridge('blue', pl) }, false); }
+  if (pd.kind === 'bridge') { const pl = planBridge(pd.plan.a, pd.plan.b); if (pl.err) toast(pl.err, 'error'); else giveJob({ kind: 'bridge', plan: { a: pd.plan.a, b: pd.plan.b } }, false); }
   else { const pl = planCanal(pd.a, pd.b, pd.w); if (pl.err) toast(pl.err, 'error'); else giveJob({ kind: 'canal', tiles: pl.tiles, depth: pl.need, half: pl.half, perp: pl.perp, side: pd.side, lanes: Object.fromEntries(pl.lanes) }, false); }
   pionMode = null; renderCmd(true); updateConfirm();
 }
@@ -2500,9 +2597,7 @@ function pionPreview(kind, tiles, ys, ok) {
 }
 const pions = () => [...selected].filter(u => u.def.pion && u.team === 'blue');
 const canJob = (u, job) => u.def.dom === 'sea' ? (job.kind === 'mine' ? !!job.sea : ['clear', 'dismantle'].includes(job.kind)) : !job.sea;
-function giveJob(job, shift) { const ps = pions().filter(u => canJob(u, job)); if (!ps.length) return toast(job.sea ? 'Seeminen legt das Bergungsschiff' : 'Dafür braucht es den Pionier an Land', 'error'); const u = ps.length === 1 || job.kind === 'mine' || job.kind === 'trap' ? ps.reduce((a, b) => (a.jobs?.length || 0) <= (b.jobs?.length || 0) ? a : b) : ps[0];
-  for (const p of ['clear', 'cut', 'dismantle'].includes(job.kind) ? ps : [u]) { if (!shift && job.kind !== 'mine' && job.kind !== 'trap') { p.jobs = []; p.work = null; } (p.jobs ||= []).push(['clear', 'cut', 'dismantle'].includes(job.kind) ? { ...job } : job); p.attack = null; p.bomb = null; }
-  uiSfx('move'); renderCmd(true); updateCmd(); }
+function giveJob(job, shift) { if (command({ t: 'job', ids: idsOf(pions()), job, shift })) uiSfx('move'); renderCmd(true); updateCmd(); }
 function areaJob(kind, r, shift) { giveJob({ kind, r }, shift); }
 function pionRect(b, shift) {
   const pts = [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]].map(([x, y]) => groundHit(x, y)).filter(Boolean); if (pts.length < 2) return;
@@ -2545,14 +2640,14 @@ function bombAt(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;
   const k = tileAt(p.x, p.z); if (k < 0 || !explored[k]) return toast('Dieses Gelände ist noch nicht erkundet', 'error');
   const list = [...selected].filter(u => (u.def.arty || u.def.shell) && u.team === 'blue'); bombPlacing = false;
-  for (const u of list) { u.bomb = { x: p.x, z: p.z }; syncCross(u); u.attack = null; u.board = null; u.path = null; u.repath = 0; }
+  command({ t: 'bomb', ids: idsOf(list), x: p.x, z: p.z });
   marker(p, '#ff5a4a'); uiSfx('attack'); renderCmd(true); updateCmd();
 }
 // Sammelpunkt per Flaggen-Taste: nächster Tipp oder Klick setzt ihn (auch auf Einheiten), Maus und Touch gleich
 function rallyAt(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;
   const b = rallyPlacing; if (!b.alive) { rallyPlacing = null; renderCmd(true); return; }
-  b.rally = new THREE.Vector3(p.x, surfAt(p.x, p.z), p.z); rallyPlacing = null; marker(p, '#7cdc5a'); uiSfx('move'); renderCmd(true); updateCmd();
+  command({ t: 'rally', id: idOf(b), x: p.x, z: p.z }); rallyPlacing = null; marker(p, '#7cdc5a'); uiSfx('move'); renderCmd(true); updateCmd();
 }
 function tap(cx, cy, mouse, shift = false) {
   if (patrolMode) return patrolTap(cx, cy);
@@ -2574,23 +2669,11 @@ function tap(cx, cy, mouse, shift = false) {
 // Befehl (lange drücken / Rechtsklick): Feind angreifen oder Ziel anfahren
 function order(cx, cy, queue = false) {
   if (!selected.size) return false;
-  for (const u of selected) if (u.patrol) { u.patrol = null; u.patReturn = false; }
-  const best = pickUnit(cx, cy);
-  if (best && best.team === 'blue' && best.type === 'transport') { const n = boardOrder([...selected].filter(u => u !== best), best); if (n) { marker(best.pos, '#7cdc5a'); uiSfx('move'); toast(`${n} Einheiten steigen ein`); return true; } }
-  if (best && !allied(best.team, 'blue')) { for (const s of selected) if (s.def.range > 0 && canHit(s, best)) { s.attack = best; s.bomb = null; s.path = null; s.repath = 0; } else if (s.def.recon) { s.attack = best; s.patrol = null; s.wps = []; s.anchorUnit = null; } marker(best.pos, '#ff5a4a'); uiSfx('attack'); return true; }
+  const best = pickUnit(cx, cy), ids = idsOf(selected);
+  if (best && best.team === ME && best.type === 'transport' && command({ t: 'board', ids, ship: idOf(best) })) { marker(best.pos, '#7cdc5a'); uiSfx('move'); return true; }
+  if (best && !allied(best.team, ME)) { command({ t: 'attack', ids, target: idOf(best) }); marker(best.pos, '#ff5a4a'); uiSfx('attack'); return true; }
   const p = groundHit(cx, cy); if (!p) return false;
-  const list = [...selected].filter(u => u.def.dom !== 'air' && u.def.speed), goals = goalTiles(list, p.x, p.z), oid = ++orderSeq;
-  for (const u of list) { u.orderId = oid; u.bomb = null; if (u.jobs && !queue) { u.jobs = []; u.work = null; } }
-  for (const u of list) {
-    const gt = goals.get(u); if (!gt) continue;
-    if (queue && !u.attack && u.path && u.path.length) { const last = u.path[u.path.length - 1]; u.path = u.path.concat(findPath(u, gt[0], gt[1], last.x, last.y) || []); }
-    else { u.attack = null; u.board = null; u.path = findPath(u, gt[0], gt[1]); }
-    if (u.type === 'transport') u.autoUnload = TH[tileAt(p.x, p.z)] > 0 && cargoOf(u).length > 0;
-  }
-  for (const u of selected) if (u.def.dom === 'air') {
-    if (queue && !u.attack) (u.wps ||= []).push(new THREE.Vector3(p.x, 0, p.z));
-    else { u.wps = []; u.anchor.set(p.x, 0, p.z); u.anchorUnit = null; u.attack = null; }
-  }
+  command({ t: 'move', ids, x: p.x, z: p.z, queue });
   marker(p, '#ffe14d'); uiSfx('move'); updateCmd(); return true;
 }
 // Doppeltippen schaltet den Modus, einfaches Tippen wird kurz verzögert ausgeführt
