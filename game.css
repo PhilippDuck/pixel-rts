@@ -281,3 +281,4 @@ body.cardmode #title #oil{white-space:normal;display:flex;flex-direction:column;
 #oil .cpts,#oil .cinfo{display:block}
 #oil .cpts b{margin:0;font-size:13px}
 #oil .cinfo{font-size:11px;color:#c9d3e0;white-space:normal}
+#oil .cinfo b.cbuff{margin:0;font-size:11px;color:#ffe14d;font-weight:400;white-space:nowrap}
