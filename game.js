@@ -695,7 +695,7 @@ function clearGame() {
     scene.remove(d.g);
     d.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
   }
-  units = []; shots = []; booms = []; decals = []; derricks = []; for (const p of puffs) scene.remove(p.m); puffs = []; for (const w of wrecks) { scene.remove(w.g); if (w.pool) { scene.remove(w.pool); w.pool.material.dispose(); } } wrecks = []; selected.clear(); occupied.clear();
+  for (const d of derricks) if (d.zone) scene.remove(d.zone); units = []; shots = []; booms = []; decals = []; derricks = []; for (const p of puffs) scene.remove(p.m); puffs = []; for (const w of wrecks) { scene.remove(w.g); if (w.pool) { scene.remove(w.pool); w.pool.material.dispose(); } } wrecks = []; selected.clear(); occupied.clear();
 }
 // Karte erzeugen: Gelände, Bohrtürme (an allen möglichen Standorten + umkämpfte) – noch keine Basen
 function generateWorld(startCount = 0, previewOnly = false, fixed = null) {
@@ -2389,12 +2389,28 @@ function updateEconomy(dt, counts) {
     if (id === ME) { const left = e.need > e.income ? w.oil / (e.need - e.income) : Infinity; if (left < 30 && left > 0 && simTime > e.warnT) { e.warnT = simTime + 60; toast(`Öl reicht noch ${Math.ceil(left)} s – Bilanz negativ`, 'error'); } }
   }
 }
+// Rush: Bohrturm hat einen kleinen Eroberungskreis; die Seite mit mehr Einheiten darin nimmt ihn ein, auch mitten im Gefecht (Gleichstand: nichts passiert)
+const RUSH_ZONE = { land: 3.5, water: 5 };
+function rushCapture(d, dt) {
+  const R = d.water ? RUSH_ZONE.water : RUSH_ZONE.land, n = {};
+  for (const u of units) if (u.alive && !u.def.building && !stowed(u) && !u.scoutCard && (d.water ? u.def.dom === 'sea' : u.def.dom === 'ground') && hd(u, d) < R) n[u.team] = (n[u.team] || 0) + 1;
+  const ranked = Object.entries(n).sort((a, b) => b[1] - a[1]), top = ranked[0], before = d.owner;
+  const lead = top && (!ranked[1] || top[1] > ranked[1][1]) ? top[0] : null; d.fight = !!top && !lead; // Gleichstand = umkämpft
+  if (lead) {
+    if (d.claim && !allied(d.claim, lead)) { d.prog = Math.max(0, d.prog - dt * 0.2); if (!d.prog) d.owner = d.claim = null; }
+    else { d.claim ??= lead; d.prog = Math.min(1, d.prog + dt * 0.2); if (d.prog >= 1) d.owner = d.claim; }
+  }
+  if (d.owner !== before) { if (d.owner === ME) toast('Bohrturm erobert', 'capture'); else if (before === ME) toast('Bohrturm verloren', 'lost'); }
+  if (!d.zone) { const g = new THREE.RingGeometry(R - 0.18, R, 40); g.rotateX(-Math.PI / 2); d.zone = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#9aa1a8', transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false })); d.zone.position.set(d.pos.x, d.pos.y + 0.06, d.pos.z); scene.add(d.zone); }
+  const o = d.shownOwner === undefined ? d.owner : d.shownOwner, c = o ? TEAM[o].main : '#9aa1a8'; // Kreis zeigt nur den bekannten Besitzer (wie die Fahne) if (d.zoneC !== c) { d.zoneC = c; d.zone.material.color.set(c); }
+}
 function updateMission(dt, time) {
   if (demo) { demoTick(dt); for (const d of derricks) if (d.owner) d.arm.rotation.z = Math.sin(time * 2 + d.pos.x) * 0.25; return; }
   if (eco.over) return;
   if (!dt || mode !== 'game') return;
   const counts = {};
   for (const d of derricks) {
+    if (cardMode) { rushCapture(d, dt); if (d.owner) counts[d.owner] = (counts[d.owner] || 0) + 1; d.arm.rotation.z = d.owner ? Math.sin(time * 2 + d.pos.x) * 0.25 : 0; continue; }
     const nearby = units.filter(u => u.alive && !u.def.building && !stowed(u) && (d.water ? u.def.dom === 'sea' : u.def.dom !== 'air' && !['carrier','transport'].includes(u.type)) && hd(u, d) < (d.water ? 4.5 : u.def.dom === 'sea' ? 3.6 : 2.6));
     const present = nearby[0]?.team, before = d.owner;
     const fighting = nearby.some(u => simTime - (u.shotT ?? -99) < 4 || simTime - (u.hitAt ?? -99) < 4); // im Gefecht wird nicht erobert

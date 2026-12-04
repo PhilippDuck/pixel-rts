@@ -48,8 +48,8 @@ export function createCardMode(api) {
   // Vormerken: Karte der kommenden Hand wählen (erneut tippen hebt auf); gespielt wird, sobald der Balken voll ist
   function preselect(team, i) { const t = T(team); if (!t.queued || !t.hand[i]) return false; t.pre = t.pre === i ? null : i; return true; }
   // Karte ausspielen: Einheiten an der Basis bzw. im Hangar; bei voller Armee heilt sie stattdessen alle eigenen Einheiten
-  function pick(team, i, now) {
-    const t = T(team), id = t.hand[i]; if (!id) return null;
+  function pick(team, i, now, auto) {
+    const t = T(team), id = t.hand[i]; if (!id || (t.queued && !auto)) return null; // vorgemerkte Hand erst, wenn der Balken voll ist
     const card = CARDS[id], hq = hqOf(team); t.hand = []; t.rerolls = 0; t.pre = null; t.queued = false; t.nextT = now + Math.max(CARD_EVERY * 0.4, CARD_EVERY * (api.human(team) ? 1 : 1 - 0.25 * t.skill) - CATCHUP * behind(team)); t.waitLen = t.nextT - now; // starke KI schneller; Rückstand bei den Türmen: je Turm früher neue Karten
     if (api.human(team)) { deal(team, now); t.queued = true; } // Spieler sieht die nächste Hand sofort und kann vormerken
     let n = 0; const full = army(team).length >= CARD_CAP;
@@ -235,7 +235,7 @@ export function createCardMode(api) {
     if (!S || api.over()) return;
     for (const [team, t] of Object.entries(S.teams)) {
       if (!t.hand.length && now >= t.nextT) deal(team, now);
-      if (t.queued && now >= t.nextT) { t.queued = false; t.openT = now; t.banked = 0; if (t.pre != null) { const r = pick(team, t.pre, now); if (r) api.played?.(team, r); } }
+      if (t.queued && now >= t.nextT) { t.queued = false; t.openT = now; t.banked = 0; if (t.pre != null) { const r = pick(team, t.pre, now, true); if (r) api.played?.(team, r); } }
       if (t.hand.length && !t.queued && now - t.openT > CARD_DECIDE && t.pts < WAIT_CAP) { const g = Math.min(WAIT_GAIN * dt, WAIT_CAP - t.pts); t.pts += g; t.banked = (t.banked || 0) + g; } // Abwarten bringt Punkte
       if (t.buffs.regen > now) for (const u of army(team)) u.hp = Math.min(u.def.hp, u.hp + u.def.hp * 0.04 * dt);
       if (!api.human(team) && t.stance === 'retreat' && now - t.stanceT > 40) t.stance = 'gather'; // KI: Rückzug ist nur kurz
