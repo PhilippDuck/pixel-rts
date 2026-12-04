@@ -2081,8 +2081,43 @@ function cardDetail(id) {
   return `${c.name}\n${t}`;
 }
 const cardIcon = c => c.units ? c.units[0][0] : c.icon || c.build || 'pioneer';
+// Pixel-Symbole für Befehls-, Einsatz- und Haltungskarten (statt Einheitenbildern): 16×16 aus Grundformen, automatisch dunkel umrandet
+const SYMS = {}, SYMBOL = { gather: 'flag', assault: 'up', hold: 'wall', retreat: 'down', scout: 'eye', aim: 'target', reach: 'binoc', rush: 'bolt', armor: 'shield', rapid: 'ammo', smoke: 'cloud', medic: 'cross', heal: 'heart', barrage: 'blast', jam: 'jam', morale: 'star', advance: 'go' };
+function symbol(name) {
+  if (SYMS[name] !== undefined) return SYMS[name];
+  const G = 16, px = Array.from({ length: G * G }, () => null), set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < G && y < G) px[y * G + x] = c; };
+  const each = (f, c) => { for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (f(x + 0.5, y + 0.5)) px[y * G + x] = c; };
+  const disc = (cx, cy, r, c) => each((x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r, c), rect = (x0, y0, w, h, c) => each((x, y) => x > x0 && x < x0 + w && y > y0 && y < y0 + h, c);
+  const ring = (cx, cy, r, w, c) => each((x, y) => Math.abs(Math.hypot(x - cx, y - cy) - r) <= w / 2, c);
+  const line = (x0, y0, x1, y1, c, w = 1) => each((x, y) => { const dx = x1 - x0, dy = y1 - y0, t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy))); return Math.hypot(x - x0 - t * dx, y - y0 - t * dy) <= w / 2; }, c);
+  const poly = (pts, c) => each((x, y) => { let inside = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside; } return inside; }, c);
+  const Y = '#ffe14d', O = '#ff8f3a', R = '#e8453c', W = '#f2f4f7', S = '#9aa6b5', D = '#4a5566', B = '#5b9dff', C = '#8fe0ff', N = '#b87a45', L = '#d8dde4';
+  switch (name) {
+    case 'flag': rect(2.5, 1.5, 1.5, 13, S); poly([[4, 2], [14, 2], [11.5, 5], [14, 8], [4, 8]], Y); rect(0.5, 13.5, 6, 2, D); break;
+    case 'up': line(2.5, 8, 8, 2.5, R, 2.4); line(8, 2.5, 13.5, 8, R, 2.4); line(2.5, 14, 8, 8.5, R, 2.4); line(8, 8.5, 13.5, 14, R, 2.4); break;
+    case 'down': line(2.5, 2, 8, 7.5, B, 2.4); line(8, 7.5, 13.5, 2, B, 2.4); line(2.5, 8, 8, 13.5, B, 2.4); line(8, 13.5, 13.5, 8, B, 2.4); break;
+    case 'go': line(2, 8, 13, 8, Y, 2.4); poly([[9, 3], [15, 8], [9, 13]], Y); break;
+    case 'wall': rect(0.5, 5.5, 15, 9, N); for (const y of [8, 11]) rect(0.5, y - 1, 15, 1, '#7a4f2c'); for (const [x, y0] of [[5, 5.5], [11, 5.5], [2, 8], [8, 8], [14, 8], [5, 11], [11, 11]]) rect(x - 1, y0, 1, 2.6, '#7a4f2c'); rect(0.5, 5, 15, 1.2, '#d49a62'); break;
+    case 'shield': poly([[2, 2], [14, 2], [14, 8], [8, 14.5], [2, 8]], S); poly([[8, 3], [13, 3], [13, 8], [8, 13]], L); break;
+    case 'target': ring(8, 8, 5.6, 1.6, R); ring(8, 8, 2.6, 1.3, R); rect(7.3, 0.5, 1.4, 4, W); rect(7.3, 11.5, 1.4, 4, W); rect(0.5, 7.3, 4, 1.4, W); rect(11.5, 7.3, 4, 1.4, W); break;
+    case 'binoc': rect(2.5, 3.5, 4, 6, D); rect(9.5, 3.5, 4, 6, D); rect(6, 5.5, 4, 2.5, S); disc(4.5, 11, 3.2, D); disc(11.5, 11, 3.2, D); disc(4.5, 11, 1.7, C); disc(11.5, 11, 1.7, C); break;
+    case 'bolt': poly([[10, 0.5], [3, 9], [7.5, 9], [5, 15.5], [13, 6], [8.5, 6]], Y); break;
+    case 'ammo': for (const x of [3, 8, 13]) { rect(x - 1.7, 6, 3.4, 8.5, '#d9a441'); disc(x, 6, 1.7, O); rect(x - 1.7, 12.5, 3.4, 2, '#a8772c'); } break;
+    case 'cloud': disc(4.5, 9.5, 3.2, L); disc(8, 7, 4.3, L); disc(11.8, 9, 3.4, L); rect(1.3, 9.5, 13.9, 3.6, L); rect(1.3, 12, 13.9, 1.4, S); disc(6.5, 5.8, 1.2, W); break;
+    case 'cross': disc(8, 8, 7, W); rect(6, 2.5, 4, 11, R); rect(2.5, 6, 11, 4, R); break;
+    case 'heart': disc(5, 6, 3.4, R); disc(11, 6, 3.4, R); poly([[1.7, 7], [14.3, 7], [8, 14.5]], R); disc(4.5, 5, 1, '#ff9b92'); break;
+    case 'blast': for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.2; line(8, 8, 8 + Math.cos(a) * 7.2, 8 + Math.sin(a) * 7.2, O, 2.2); } disc(8, 8, 4, O); disc(8, 8, 2.6, Y); break;
+    case 'jam': rect(7.3, 6, 1.4, 8.5, S); rect(4.5, 13.5, 7, 2, D); disc(8, 5.5, 1.5, W); ring(8, 5.5, 4, 1.1, C); line(1.5, 14.5, 14.5, 1.5, R, 2); break;
+    case 'eye': each((x, y) => (x - 8) ** 2 / 50 + (y - 8) ** 2 / 14 < 1, W); disc(8, 8, 3, B); disc(8, 8, 1.4, '#141824'); set(9, 7, W); break;
+    case 'star': { const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 3.2 : 7.6; pts.push([8 + Math.cos(a) * r, 8.4 + Math.sin(a) * r]); } poly(pts, Y); break; }
+  }
+  const K = '#141824', out = px.slice(); for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (!px[y * G + x] && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => x + dx >= 0 && y + dy >= 0 && x + dx < G && y + dy < G && px[(y + dy) * G + x + dx] && px[(y + dy) * G + x + dx] !== K)) out[y * G + x] = K;
+  try { const cv = document.createElement('canvas'), sc = 4; cv.width = cv.height = G * sc; const ctx = cv.getContext('2d'); for (let i = 0; i < out.length; i++) if (out[i]) { ctx.fillStyle = out[i]; ctx.fillRect((i % G) * sc, ((i / G) | 0) * sc, sc, sc); } SYMS[name] = cv.toDataURL(); } catch (_) { SYMS[name] = ''; }
+  return SYMS[name];
+}
+const cardImg = c => { const id = Object.keys(CARDS).find(k => CARDS[k] === c), sy = SYMBOL[id]; return sy && !c.units && !c.build ? symbol(sy) : thumb(cardIcon(c)); };
 function cardTile(id, attr = '', locked = false) { const c = CARDS[id], n = c.units ? c.units.reduce((a, [, k]) => a + k, 0) : 0;
-  const inner = `<span class="ci"><img src="${thumb(cardIcon(c))}" alt=""><b>${locked ? '???' : (n > 1 ? n + '× ' : '') + c.name}</b><small>${locked ? 'Noch gesperrt' : c.info}</small></span>`, cls = `card${locked ? ' locked' : ''}${c.stance || c.op || c.buff ? ' order' : ''}`;
+  const inner = `<span class="ci"><img src="${cardImg(c)}" alt=""><b>${locked ? '???' : (n > 1 ? n + '× ' : '') + c.name}</b><small>${locked ? 'Noch gesperrt' : c.info}</small></span>`, cls = `card${locked ? ' locked' : ''}${c.stance || c.op || c.buff ? ' order' : ''}`;
   const tip = ` data-tip="${(locked ? `???\nNoch gesperrt – nach einem Sieg kannst du neue Karten wählen.` : cardDetail(id)).replace(/"/g, '&quot;')}"`;
   return attr ? `<button class="${cls}" ${attr}${tip}>${inner}</button>` : `<div class="${cls}"${tip}>${inner}</div>`; } // Sammlung: div statt button (Safari rechnet Flex-Inhalt in Buttons falsch)
 function renderGallery() {
@@ -2142,7 +2177,7 @@ function renderCards(force) {
   const key = t.hand.join(',') + '|' + Math.floor(t.pts) + '|' + cards.rerollCost(ME) + '|' + !!t.queued + '|' + t.pre;
   const sk = t.stance + '|' + cards.stances(ME).join(',');
   if (force || sk !== stanceKey) { stanceKey = sk; // Haltung: feste Knöpfe statt Karten
-    $('cardStance').innerHTML = cards.stances(ME).map(st => { const c = Object.values(CARDS).find(k => k.stance === st); return `<button data-stance="${st}" class="${t.stance === st ? 'on' : ''}" data-tip="${c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört'}">${STANCE_SHORT[st]}</button>`; }).join(''); }
+    $('cardStance').innerHTML = cards.stances(ME).map(st => { const c = Object.values(CARDS).find(k => k.stance === st); return `<button data-stance="${st}" class="${t.stance === st ? 'on' : ''}" data-tip="${c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört'}"><img src="${symbol(SYMBOL[st])}" alt="">${STANCE_SHORT[st]}</button>`; }).join(''); }
   if (force || key !== cardsKey) { cardsKey = key;
     $('cardHand').classList.toggle('queued', !!t.queued);
     $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => cardTile(id, `data-card="${i}"${t.pre === i ? ' data-pre="1"' : ''}`)).join('')
