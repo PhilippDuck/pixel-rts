@@ -342,7 +342,7 @@ function generateMap(startCount = 0, previewOnly = false) {
     else {
       h = -2.5 + ((n - 0.3) * 7 + 2.5) * edge;
       if (type === 'front') { h -= smooth(0.02, 0.4, v * (mapOpts.sea || 1) + wz * 0.5) * 7; // Rush: Meer auf einer Längsseite
-        if (mapOpts.split && Math.abs(x + (fbm(z * 0.15 + ox, 3.3) - 0.5) * 3) < 2.6) h = Math.min(h, -1.6); } // Rush: Meeresarm quer durch die Mitte (Brücken bzw. Inseln)
+        if (mapOpts.split && Math.abs(x + (fbm(z * 0.15 + ox, 3.3) - 0.5) * 3) < (mapOpts.split < 0 ? 4 : 2.6)) h = Math.min(h, -1.6); } // Inselkarte: breiter, damit Transporter durch den Arm fahren // Rush: Meeresarm quer durch die Mitte (Brücken bzw. Inseln)
       if (type === 'mountains' && edge > 0.6) {
         const river = 1 - Math.abs(2 * fbm(x * F * 0.6 + oz2 + 77, z * F * 0.6 + ox + 33) - 1);
         if (river > 0.955) h = -1;
@@ -2161,9 +2161,9 @@ function startCards(seed) {
   toast(`Rush · Stufe ${career.wins + 1} · Karte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}${isl ? ' · Inseln: Transportschiffe setzen über' : ''}`);
 }
 // Rush-Inselkarte: Wasserfeld fürs Transportschiff mit Land der Insel comp in Reichweite (ab Punkt x/z nach außen gesucht)
-function coastSpot(x, z, comp, ship) {
+function coastSpot(x, z, comp, ship, maxR = 45) {
   return findTile(x, z, k => { if (TH[k] >= 0 || !tileOk(ship, k)) return false; const i = k % N, j = (k / N) | 0;
-    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { if (!inMap(i + di, j + dj)) continue; const n = (j + dj) * N + i + di; if (TH[n] > 0 && compOf(n) === comp) return true; } return false; }, 45, false);
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { if (!inMap(i + di, j + dj)) continue; const n = (j + dj) * N + i + di; if (TH[n] > 0 && compOf(n) === comp) return true; } return false; }, maxR, false);
 }
 // Werftplatz an der Küste nahe dem HQ (erst Baubereich, dann weiter draußen)
 function cardYardSpot(team, hq) {

@@ -51,10 +51,19 @@ export function createCardMode(api) {
   }
   // KI prüft regelmäßig, welche Haltung zur Lage passt (starke KI öfter)
   function aiStance(team, now) {
-    const t = T(team), seen = api.seenTypes(team); let best = null, bs = 0;
-    for (const st of stances(team)) { if (st === 'advance') continue; const sc = orderScore(team, { stance: st }, seen); if (sc > bs) { bs = sc; best = st; } }
-    if (best) setStance(team, best, now);
-    else if (t.stance === 'gather' || t.stance === 'hold' ? now - t.stanceT > 30 : t.stance === 'assault' && now - t.stanceT > 60) setStance(team, 'advance', now); // nichts Besseres: wieder vorrücken
+    // Lage: Kräfteverhältnis r (eigene Armee gegen gesehene gegnerische), Türme-Vorsprung, Gesundheit. Wer hinten liegt, verliert Punkte und muss raus.
+    const t = T(team), seen = api.seenTypes(team), list = army(team), own = list.reduce((a, u) => a + u.def.cost * u.hp / u.def.hp, 0);
+    const foe = Object.entries(seen).reduce((a, [k, n]) => a + TYPES[k].cost * n, 0) || 1, r = own / foe, lead = towerLead(team);
+    const hp = list.reduce((a, u) => a + u.hp / u.def.hp, 0) / Math.max(1, list.length), has = st => stances(team).includes(st);
+    let want = 'advance';
+    if (has('retreat') && r < 0.45 && hp < 0.5 && own > 300 && now - (t.retreatT || -99) > 90) { want = 'retreat'; t.retreatT = now; }
+    else if (t.stance === 'retreat' && now - t.stanceT < 20) want = 'retreat';
+    else if (lead < 0) want = r > 1.1 && has('assault') ? 'assault' : r < 0.7 && has('gather') && now - (t.gatherT || -99) > 50 ? 'gather' : 'advance'; // im Rückstand höchstens kurz sammeln
+    else if (lead > 0) want = r > 1.4 && has('assault') ? 'assault' : r < 0.8 && has('hold') ? 'hold' : 'advance';
+    else want = r > 1.3 && has('assault') ? 'assault' : 'advance';
+    if (t.stance === 'gather' && want === 'gather' && now - t.stanceT > 20) want = 'advance'; // genug gesammelt
+    if (want === 'gather' && t.stance !== 'gather') t.gatherT = now;
+    setStance(team, want, now);
   }
   function rerollCost(team) { return REROLL * 2 ** T(team).rerolls; }
   function reroll(team, now) {
@@ -189,11 +198,17 @@ export function createCardMode(api) {
   const SHIPS = 2, FULL = 4, WAIT = 20;
   function ferry(team, obj, now) {
     const t = T(team), ships = army(team).filter(u => u.type === 'transport'), stuck = new Set();
-    if (!t.shipT && ships.length < SHIPS) t.shipT = now + 40; // versenkte Transporter kommen nach 40 s kostenlos nach
+    if (!t.shipT && ships.length < SHIPS) t.shipT = now + 30; // versenkte Transporter kommen nach 30 s kostenlos nach
     if (t.shipT && now >= t.shipT) { t.shipT = 0; const hq = hqOf(team); if (hq && ships.length < SHIPS) { const s = spawnRaw(team, 'transport', hq); if (s) { s.wave = false; ships.push(s); } } }
     const oc = api.compAt(obj.x, obj.z); if (oc < 0 || !ships.length) return stuck;
     const ground = army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u) && SLOT[u.type] !== undefined);
     for (const u of ground) { const c = api.compAt(u.pos.x, u.pos.z); if (c >= 0 && c !== oc) stuck.add(u); }
+    // Fährstelle: eigenes Ufer möglichst nah am Ziel (P), gegenüber auf der Zielinsel (D) – kurze Überfahrt statt Fahrt von der Werft
+    const hq = hqOf(team), hc = hq ? api.compAt(hq.pos.x, hq.pos.z) : -1, first = [...stuck][0];
+    const sc = [...stuck].some(u => api.compAt(u.pos.x, u.pos.z) === hc) ? hc : first ? api.compAt(first.pos.x, first.pos.z) : null;
+    if (sc != null) { const key = `${oc}|${sc}|${Math.round(obj.x / 6)},${Math.round(obj.z / 6)}`;
+      if (t.ferryKey !== key) { t.ferryKey = key; const P = api.coastSpot(obj.x, obj.z, sc, ships[0], 160), D = P && api.coastSpot(P[0], P[1], oc, ships[0], 60); t.ferryP = P; t.ferryD = D; } }
+    const P = t.ferryP, D = t.ferryD, far = (u, p) => !p || Math.hypot(u.pos.x - p[0], u.pos.z - p[1]) > 4;
     const coming = s => [...stuck].filter(u => u.board === s).reduce((a, u) => a + SLOT[u.type], 0);
     for (const s of ships) {
       s.wave = false; if (s.attack) s.attack = null;
@@ -201,20 +216,24 @@ export function createCardMode(api) {
       s.ferry ||= 'load';
       if (s.ferry === 'load') {
         if (!load) s.loadT = now;
+        if (!load && !moving && stuck.size && P && far(s, P)) s.path = api.findPath(s, P[0], P[1]); // zur Fährstelle
         let free = CARGO - load - coming(s);
         for (const u of stuck) { if (free < SLOT[u.type]) break; if (u.board && u.board.alive) continue; api.boardOrder([u], s); free -= SLOT[u.type]; }
         const waiting = [...stuck].some(u => u.board === s);
         if (load && (load >= FULL || now - s.loadT > WAIT || !waiting)) { // ablegen
-          const p = api.coastSpot(obj.x, obj.z, oc, s); if (p) { s.path = api.findPath(s, p[0], p[1]); s.autoUnload = true; s.dropComp = oc; s.ferry = 'sail'; s.ferryT = now; for (const u of stuck) if (u.board === s) u.board = null; }
+          const p = D || api.coastSpot(obj.x, obj.z, oc, s); if (p) { s.path = api.findPath(s, p[0], p[1]); s.autoUnload = true; s.dropComp = oc; s.ferry = 'sail'; s.ferryT = now; for (const u of stuck) if (u.board === s) u.board = null; }
         }
       } else if (s.ferry === 'sail') {
-        if (!moving && !s.autoUnload) { // angekommen und entladen (oder keine Küste): zurück an die Werft
+        if (!moving && !s.autoUnload) { // angekommen und entladen (oder keine Küste): zurück zur Fährstelle
           if (load && now - s.ferryT < 60) { const p = api.coastSpot(s.pos.x, s.pos.z, oc, s); if (p) { s.path = api.findPath(s, p[0], p[1]); s.autoUnload = true; continue; } }
-          const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'), p = yd && api.seaSpot(yd.pos.x, yd.pos.z, 'transport'); s.ferry = 'back';
+          s.ferry = 'back'; const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'), p = P || (yd && api.seaSpot(yd.pos.x, yd.pos.z, 'transport'));
           if (p) s.path = api.findPath(s, p[0], p[1]);
         }
       } else if (s.ferry === 'back' && !moving) s.ferry = 'load';
     }
+    // wer noch nicht einsteigt, läuft schon zur Fährstelle
+    if (P) { const go = [...stuck].filter(u => !u.board && !(u.attack && u.attack.alive) && (!(u.path && u.path.length) || (() => { const e = u.path[u.path.length - 1]; return Math.hypot(e.x - P[0], e.y - P[1]) > 9; })()));
+      if (go.length) { const goals = api.goalTiles(go, P[0], P[1]); for (const u of go) { const g = goals.get(u); if (g) u.path = api.findPath(u, g[0], g[1]); } } }
     return stuck;
   }
   function front(team) {
@@ -258,7 +277,7 @@ export function createCardMode(api) {
       if (t.hand.length && !t.queued && now - t.openT > CARD_DECIDE && t.pts < WAIT_CAP) { const g = Math.min(WAIT_GAIN * dt, WAIT_CAP - t.pts); t.pts += g; t.banked = (t.banked || 0) + g; } // Abwarten bringt Punkte
       if (t.buffs.regen > now) for (const u of army(team)) u.hp = Math.min(u.def.hp, u.hp + u.def.hp * 0.04 * dt);
       if (!api.human(team) && t.stance === 'retreat' && now - t.stanceT > 40) t.stance = 'gather'; // KI: Rückzug ist nur kurz
-      if (!api.human(team) && now >= (t.stanceAt || 0)) { t.stanceAt = now + 6 - 3 * t.skill; if (now - t.stanceT > 15) aiStance(team, now); }
+      if (!api.human(team) && now >= (t.stanceAt || 0)) { t.stanceAt = now + 6 - 3 * t.skill; if (now - t.stanceT > 10) aiStance(team, now); }
       if (t.hand.length && !api.human(team) && now - t.openT > (t.aiT ||= (1 + api.rnd() * 3) * (1.3 - t.skill))) { pick(team, aiChoose(team), now); t.aiT = 0; }
     }
     // Siegpunkte: Rückstand bei den Bohrtürmen kostet Punkte
