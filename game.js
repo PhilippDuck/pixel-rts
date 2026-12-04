@@ -341,7 +341,8 @@ function generateMap(startCount = 0, previewOnly = false) {
     else if (type === 'islands') { const n2 = fbm(x * F * 1.5 + ox2, z * F * 1.5 + oz2); h = -2 + ((n2 - 0.52) * 16 + 2) * edge; }
     else {
       h = -2.5 + ((n - 0.3) * 7 + 2.5) * edge;
-      if (type === 'front') h -= smooth(0.02, 0.4, v * (mapOpts.sea || 1) + wz * 0.5) * 7; // Kartenmodus: Meer auf einer Längsseite
+      if (type === 'front') { h -= smooth(0.02, 0.4, v * (mapOpts.sea || 1) + wz * 0.5) * 7; // Rush: Meer auf einer Längsseite
+        if (mapOpts.split && Math.abs(x + (fbm(z * 0.15 + ox, 3.3) - 0.5) * 3) < 2.6) h = Math.min(h, -1.6); } // Rush: Meeresarm quer durch die Mitte (Brücken bzw. Inseln)
       if (type === 'mountains' && edge > 0.6) {
         const river = 1 - Math.abs(2 * fbm(x * F * 0.6 + oz2 + 77, z * F * 0.6 + ox + 33) - 1);
         if (river > 0.955) h = -1;
@@ -375,7 +376,7 @@ function generateMap(startCount = 0, previewOnly = false) {
         if (TH[n] > 0 && TH[k] > base + lim[k]) { TH[k] = base + lim[k]; changed = true; } else if (TH[n] <= 0 && TH[k] > 0.5 + lim[k] * 2) { TH[k] = 0.5 + lim[k] * 2; changed = true; } } } }
   // Alle Standorte untereinander verbinden (außer bei Inseln)
   const c0 = tileAt(...all[0]); let allLinked = true;
-  for (const p of all.slice(1)) { const k = tileAt(...p); if (!groundConnected(c0, k)) { if (type !== 'islands') carveLink(c0, k, mapOpts.seed + k); else allLinked = false; } }
+  for (const p of all.slice(1)) { const k = tileAt(...p); if (!groundConnected(c0, k)) { if (type !== 'islands' && !(type === 'front' && mapOpts.split)) carveLink(c0, k, mapOpts.seed + k); else allLinked = false; } }
   const q = []; for (let k = 0; k < N * N; k++) if (TH[k] > 0) { WD[k] = 0; q.push(k); }
   for (let h = 0; h < q.length; h++) { const k = q[h], i = k % N, j = (k / N) | 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const x = i + di, y = j + dj; if (!inMap(x, y)) continue; const n = y * N + x; if (WD[n] === 255) { WD[n] = WD[k] + 1; q.push(n); } } }
   // Wälder: für Fahrzeuge unpassierbar, Infanterie kommt durch
@@ -2049,6 +2050,16 @@ const playerDeck = () => [...CARD_START, ...career.unlocked.filter(id => CARDS[i
 const aiDeck = () => [...CARD_START, ...CARD_UNLOCKS.slice(0, Math.min(CARD_UNLOCKS.length, Math.ceil(career.wins * 0.8)))];
 const aiSkill = () => Math.min(1, 0.2 + career.wins * 0.08);
 // Karte wächst mit der Karrierestufe: Stufe 1 = 84 × 36, je Sieg 12 Felder länger bis 180 × 72; mehr Fläche = mehr Bohrtürme (Kartengenerator: Fläche / 750)
+// Kartenform je Stufe: 0 = durchgehendes Land, 1/2 = Meeresarm mit 1 bzw. 2 Brücken (ab Stufe 3), -1 = zwei Inseln ohne Brücke (später, mit Transportschiffen)
+function cardSplit() { return career.wins < 2 ? 0 : [0, 0, 1, 2][Math.floor(Math.random() * 4)]; }
+// Brücken über den Meeresarm bei x ≈ 0: Reihen, in denen Land – Wasser (≤ Brückenlänge) – Land quer liegt; bei zwei Brücken möglichst weit auseinander
+function cardBridges(n) {
+  const cand = []; for (let j = Z0 + 2; j < Z1 - 2; j++) { let i = ti(-10); while (i < ti(10) && TH[j * N + i] <= 0) i++; for (; i < ti(10); i++) { const k = j * N + i; if (TH[k] > 0 && !WALL[k] && TH[k + 1] <= 0) { const pl = planBridge(k, k + 1); if (!pl.err && pl.water.length <= PION.bridgeMax && tc((pl.b % N)) > 0 && tc(i) < 0) { cand.push({ j, pl }); break; } } } }
+  if (!cand.length) return;
+  const mid = cand[Math.floor(cand.length / 2)], pick = n === 1 || cand.length < 8 ? [mid] : [cand[Math.floor(cand.length * 0.2)], cand[Math.floor(cand.length * 0.8)]];
+  for (const { pl } of pick) { const b = makeBridge(null, pl); for (let t = 0; t < pl.water.length; t++) finishBridgeTile(b, t); b.hp = 1e9; } // im Rush unzerstörbar
+}
+function cardLinked() { const [a, b] = previewSlots.map(i => sites()[i]); if (!a || !b) return false; const u = { type: 'tank', def: TYPES.tank, pos: new THREE.Vector3(a[0], 0, a[1]) }, p = findPath(u, b[0], b[1], a[0], a[1]); const e = p && p[p.length - 1]; return !!e && Math.hypot(e.x - b[0], e.y - b[1]) < 4; }
 const cardMapSize = () => Math.min(180, 84 + 12 * career.wins);
 const lockedCards = () => CARD_UNLOCKS.filter(id => !career.unlocked.includes(id));
 function cardEnd(win) {
@@ -2091,9 +2102,14 @@ const BUFF_NAMES = { acc: 'Präzision', range: 'Weitsicht', speed: 'Eilmarsch', 
 let camUserT = 0; // letzte Kamerabewegung durch den Spieler (Frontkamera pausiert 8 s)
 function startCards(seed) {
   cardMode = true; demo = false; mode = 'game'; document.body.classList.add('cardmode');
-  Object.assign(mapOpts, { size: seed != null ? mapOpts.size : cardMapSize(), format: 2.2, type: 'front', sea: seed != null ? mapOpts.sea : Math.random() < 0.5 ? 1 : -1, seed: seed ?? (Math.random() * 1e6) | 0 }); // Revanche: gleiche Karte und Größe
+  Object.assign(mapOpts, { size: seed != null ? mapOpts.size : cardMapSize(), format: 2.2, type: 'front', sea: seed != null ? mapOpts.sea : Math.random() < 0.5 ? 1 : -1, split: seed != null ? mapOpts.split : cardSplit(), seed: seed ?? (Math.random() * 1e6) | 0 }); // Revanche: gleiche Karte und Größe
   lobby = [{ id: 'blue', side: 1, human: true }, { id: 'red', side: 2, level: 'normal' }];
-  generateWorld(2); previewSlots = chooseStarts(lobby) || []; startGame(); showGameUi();
+  for (let tries = 0; ; tries++) { // Karte mit Brücken: beide Basen müssen für Fahrzeuge verbunden sein, sonst neuer Seed (höchstens 6 Versuche, dann ohne Meeresarm)
+    generateWorld(2); if (mapOpts.split > 0) cardBridges(mapOpts.split); previewSlots = chooseStarts(lobby) || [];
+    if (!(mapOpts.split > 0) || cardLinked()) break;
+    if (tries >= 5) { mapOpts.split = 0; } else mapOpts.seed = (mapOpts.seed + 7919) % 1e6;
+  }
+  startGame(); showGameUi();
   for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && freeSpot(hq.pos.x, hq.pos.z, 'airfield', 14, false); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; }
     const y = hq && cardYardSpot(team, hq); if (y) { const b = placeBuilding(team, 'yard', y[0], y[1]); b.built = 1; } }
   cards.start(['blue', 'red'], { blue: playerDeck(), red: aiDeck() }, { red: aiSkill() }); $('endReward').hidden = true;
@@ -2101,7 +2117,7 @@ function startCards(seed) {
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 2, 8), true); // etwas näher als die ganze Kartenbreite
   camUserT = 0; renderCards(true);
-  toast(`Rush · Stufe ${career.wins + 1} · Karte ${W} × ${D} · ${derricks.length} Bohrtürme`);
+  toast(`Rush · Stufe ${career.wins + 1} · Karte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}`);
 }
 // Werftplatz an der Küste nahe dem HQ (erst Baubereich, dann weiter draußen)
 function cardYardSpot(team, hq) {
