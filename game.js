@@ -2047,7 +2047,7 @@ const CAREER_KEY = 'pixelrts-career';
 const career = (() => { try { return JSON.parse(localStorage.getItem(CAREER_KEY)) || {}; } catch { return {}; } })();
 career.wins ??= 0; career.games ??= 0; career.unlocked ??= []; career.offer ??= null;
 const saveCareer = () => { try { localStorage.setItem(CAREER_KEY, JSON.stringify(career)); } catch {} };
-const playerDeck = () => [...CARD_START, ...career.unlocked.filter(id => CARDS[id])];
+const playerDeck = () => [...new Set([...CARD_START, ...career.unlocked.filter(id => CARDS[id])])]; // doppelt nur einmal (z. B. früher freigeschaltete Schnellboote)
 const aiDeck = () => [...CARD_START, ...CARD_UNLOCKS.slice(0, Math.min(CARD_UNLOCKS.length, Math.ceil(career.wins * 0.8)))];
 const aiSkill = () => Math.min(1, 0.2 + career.wins * 0.08);
 // Karte wächst mit der Karrierestufe: Stufe 1 = 84 × 36, je Sieg 12 Felder länger bis 180 × 72; mehr Fläche = mehr Bohrtürme (Kartengenerator: Fläche / 750)

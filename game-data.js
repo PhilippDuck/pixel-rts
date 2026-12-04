@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '177';
+export const VERSION = '178';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10 };
 
 export const AI_LEVELS = {
@@ -153,7 +153,7 @@ export const CARDS = {
   jam: { name: 'Funkstörung', op: 'jam', icon: 'drone', info: 'die nächste Hand des Gegners kommt 10 s später' , desc: 'Einsatz: Die nächste Hand des Gegners kommt 10 s später. Gut, wenn er gerade auf Nachschub angewiesen ist.' },
   morale: { name: 'Moral', op: 'morale', icon: 'hq', info: '+40 Siegpunkte' , desc: 'Einsatz: Du bekommst sofort 40 Siegpunkte.' },
 };
-export const CARD_START = ['inf', 'tank', 'aa', 'jabo', 'gather', 'assault', 'aim']; // Startdeck: Schere-Stein-Papier plus Sammeln/Großangriff/Präzision
-export const CARD_UNLOCKS = ['boats', 'jet', 'rush', 'destroyer', 'arty', 'hold', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'morale', 'heal'];
+export const CARD_START = ['inf', 'tank', 'aa', 'jabo', 'boats', 'gather', 'assault', 'aim']; // Startdeck: Schere-Stein-Papier, Schnellboote für die Bohrinseln, Sammeln/Großangriff/Präzision
+export const CARD_UNLOCKS = ['jet', 'rush', 'destroyer', 'arty', 'hold', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'morale', 'heal'];
 export const BUFF_TIME = 10; // Spielzeit-Sekunden der Kurzzeit-Befehle
 export const STANCES = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Großangriff', hold: 'Halten', retreat: 'Rückzug' };
