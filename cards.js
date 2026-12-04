@@ -1,9 +1,9 @@
 // Kartenmodus „Frontlinie“ (Auto-Battler): Der Spieler wählt nur Karten, Einheiten kämpfen selbst.
 // Siegpunkte statt Öl: Wer weniger Bohrtürme hält, verliert laufend Punkte. Alle Zeiten in Spielzeit-Sekunden (1× = halbes Tempo).
-import { TYPES, MULT, CARDS, SUPPLY, BUFF_TIME } from './game-data.js';
+import { TYPES, MULT, CARDS, SUPPLY, BUFF_TIME, CARGO, SLOT } from './game-data.js';
 const isOrder = id => !!(CARDS[id].stance || CARDS[id].op || CARDS[id].buff);
 
-export const CARD_EVERY = 10;   // Abstand zwischen zwei Händen nach einer Wahl (bei 1× = 20 s echte Zeit)
+export const CARD_EVERY = 15, CATCHUP = 2.5;   // Abstand zwischen zwei Händen nach einer Wahl (bei 1× = 30 s echte Zeit), je Bohrturm Rückstand 5 s früher
 export const CARD_DECIDE = 5;   // Entscheidungsbalken (bei 1× = 10 s); danach bleiben die Karten einfach liegen
 export const CARD_POINTS = 500; // Siegpunkte zu Beginn
 export const CARD_DRAIN = 1.6;  // Punktverlust pro Sekunde und Bohrturm Rückstand
@@ -20,9 +20,9 @@ export function createCardMode(api) {
   const hqOf = team => api.units().find(u => u.alive && u.team === team && u.type === 'hq');
 
   // skill (0…1) = Stärke der KI-Seite: schnellere und genauere Kartenwahl
-  function start(teams, decks, skill = {}) {
-    S = { teams: {}, frontT: 0 };
-    for (const t of teams) S.teams[t] = { pts: CARD_POINTS, deck: decks[t].slice(), hand: [], nextT: 1, openT: 0, rerolls: 0, aiT: 0, obj: null, skill: skill[t] ?? 0.3, stance: 'advance', stanceT: 0, buffs: {} };
+  function start(teams, decks, skill = {}, opts = {}) {
+    S = { teams: {}, frontT: 0, islands: !!opts.islands };
+    for (const t of teams) S.teams[t] = { pts: CARD_POINTS, deck: decks[t].slice(), hand: [], nextT: 1, openT: 0, rerolls: 0, aiT: 0, obj: null, shipT: 0, skill: skill[t] ?? 0.3, stance: 'advance', stanceT: 0, buffs: {} };
   }
   // 3 verschiedene Karten aus dem Deck (bei kleinem Deck auch doppelt)
   // Hand: 2 Einheitenkarten (Truppen) + 1 beliebige weitere (höchstens eine Befehlskarte); kleine Decks dürfen doppeln
@@ -35,15 +35,23 @@ export function createCardMode(api) {
     hand.push(draw(rest.length ? rest : t.deck));
     t.hand = hand; t.openT = now; t.banked = 0;
   }
+  // Aufholen: um wie viele Bohrtürme liegt das Team hinter dem stärksten Gegner
+  function behind(team) {
+    const own = {}; for (const d of api.derricks()) if (d.owner) own[d.owner] = (own[d.owner] || 0) + 1;
+    return Math.max(0, Math.max(0, ...Object.keys(S.teams).filter(o => !api.allied(o, team)).map(o => own[o] || 0)) - (own[team] || 0));
+  }
   function rerollCost(team) { return REROLL * 2 ** T(team).rerolls; }
   function reroll(team, now) {
     const t = T(team), c = rerollCost(team); if (!t.hand.length || t.pts <= c + 1) return false;
-    t.pts -= c; t.rerolls++; deal(team, now); return true;
+    t.pts -= c; t.rerolls++; const q = t.queued; deal(team, now); t.queued = q; t.pre = null; return true;
   }
+  // Vormerken: Karte der kommenden Hand wählen (erneut tippen hebt auf); gespielt wird, sobald der Balken voll ist
+  function preselect(team, i) { const t = T(team); if (!t.queued || !t.hand[i]) return false; t.pre = t.pre === i ? null : i; return true; }
   // Karte ausspielen: Einheiten an der Basis bzw. im Hangar; bei voller Armee heilt sie stattdessen alle eigenen Einheiten
   function pick(team, i, now) {
     const t = T(team), id = t.hand[i]; if (!id) return null;
-    const card = CARDS[id], hq = hqOf(team); t.hand = []; t.rerolls = 0; t.nextT = now + CARD_EVERY * (api.human(team) ? 1 : 1 - 0.25 * t.skill); // starke KI bekommt ihre Hände schneller
+    const card = CARDS[id], hq = hqOf(team); t.hand = []; t.rerolls = 0; t.pre = null; t.queued = false; t.nextT = now + Math.max(CARD_EVERY * 0.4, CARD_EVERY * (api.human(team) ? 1 : 1 - 0.25 * t.skill) - CATCHUP * behind(team)); t.waitLen = t.nextT - now; // starke KI schneller; Rückstand bei den Türmen: je Turm früher neue Karten
+    if (api.human(team)) { deal(team, now); t.queued = true; } // Spieler sieht die nächste Hand sofort und kann vormerken
     let n = 0; const full = army(team).length >= CARD_CAP;
     if (card.stance) { t.stance = card.stance; t.stanceT = now; S.frontT = 0; return { id, order: true }; }
     if (card.buff) { t.buffs[card.buff] = now + BUFF_TIME; return { id, order: true }; }
@@ -160,9 +168,42 @@ export function createCardMode(api) {
     if (ds.length) return { x: ds[0].pos.x, z: ds[0].pos.z, rig: ds[0] };
     const foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)); return foe ? { x: foe.pos.x, z: foe.pos.z, hq: foe } : null;
   }
+  // Inselkarte: Transportschiffe pendeln Bodentruppen automatisch zur Insel des Ziels (beide Seiten gleich)
+  const SHIPS = 2, FULL = 4, WAIT = 20;
+  function ferry(team, obj, now) {
+    const t = T(team), ships = army(team).filter(u => u.type === 'transport'), stuck = new Set();
+    if (!t.shipT && ships.length < SHIPS) t.shipT = now + 40; // versenkte Transporter kommen nach 40 s kostenlos nach
+    if (t.shipT && now >= t.shipT) { t.shipT = 0; const hq = hqOf(team); if (hq && ships.length < SHIPS) { const s = spawnRaw(team, 'transport', hq); if (s) { s.wave = false; ships.push(s); } } }
+    const oc = api.compAt(obj.x, obj.z); if (oc < 0 || !ships.length) return stuck;
+    const ground = army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u) && SLOT[u.type] !== undefined);
+    for (const u of ground) { const c = api.compAt(u.pos.x, u.pos.z); if (c >= 0 && c !== oc) stuck.add(u); }
+    const coming = s => [...stuck].filter(u => u.board === s).reduce((a, u) => a + SLOT[u.type], 0);
+    for (const s of ships) {
+      s.wave = false; if (s.attack) s.attack = null;
+      const load = api.cargoUse(s), moving = s.path && s.path.length;
+      s.ferry ||= 'load';
+      if (s.ferry === 'load') {
+        if (!load) s.loadT = now;
+        let free = CARGO - load - coming(s);
+        for (const u of stuck) { if (free < SLOT[u.type]) break; if (u.board && u.board.alive) continue; api.boardOrder([u], s); free -= SLOT[u.type]; }
+        const waiting = [...stuck].some(u => u.board === s);
+        if (load && (load >= FULL || now - s.loadT > WAIT || !waiting)) { // ablegen
+          const p = api.coastSpot(obj.x, obj.z, oc, s); if (p) { s.path = api.findPath(s, p[0], p[1]); s.autoUnload = true; s.dropComp = oc; s.ferry = 'sail'; s.ferryT = now; for (const u of stuck) if (u.board === s) u.board = null; }
+        }
+      } else if (s.ferry === 'sail') {
+        if (!moving && !s.autoUnload) { // angekommen und entladen (oder keine Küste): zurück an die Werft
+          if (load && now - s.ferryT < 60) { const p = api.coastSpot(s.pos.x, s.pos.z, oc, s); if (p) { s.path = api.findPath(s, p[0], p[1]); s.autoUnload = true; continue; } }
+          const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'), p = yd && api.seaSpot(yd.pos.x, yd.pos.z, 'transport'); s.ferry = 'back';
+          if (p) s.path = api.findPath(s, p[0], p[1]);
+        }
+      } else if (s.ferry === 'back' && !moving) s.ferry = 'load';
+    }
+    return stuck;
+  }
   function front(team) {
     const t = T(team), st = t.stance, hq = hqOf(team);
     const obj = t.obj = st === 'gather' || st === 'hold' ? rally(team) : st === 'retreat' ? hq && { x: hq.pos.x, z: hq.pos.z } : st === 'assault' ? assaultObj(team) : objective(team); if (!obj) return;
+    const stuck = S.islands ? ferry(team, obj, api.now()) : new Set();
     const go = [], toObj = u => Math.hypot(u.pos.x - obj.x, u.pos.z - obj.z), behind = u => hq && Math.hypot(u.pos.x - hq.pos.x, u.pos.z - hq.pos.z) < Math.hypot(obj.x - hq.pos.x, obj.z - hq.pos.z) - 4;
     // Großangriff im Verband: wer weit vor dem Durchschnitt ist, wartet
     const ground = army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u)), mid = ground.length ? ground.map(toObj).sort((a, b) => a - b)[Math.floor(ground.length / 2)] : 0;
@@ -175,7 +216,9 @@ export function createCardMode(api) {
         else if (u.state === 'fly' && !u.attack) { u.anchor.set(obj.x, 0, obj.z); u.anchorUnit = null; }
         continue;
       }
+      if (u.type === 'transport') continue; // pendelt in ferry()
       if (u.def.dom === 'sea') { seaMove(team, u, st, obj); continue; }
+      if (stuck.has(u)) continue; // wartet aufs Übersetzen
       if (!u.def.speed) continue;
       u.wave = st !== 'retreat'; // im Rückzug keine neuen Ziele unterwegs
       if (st === 'retreat') { if (u.attack) u.attack = null; if (toObj(u) > 4 && !(u.path && u.path.length)) go.push(u); continue; } // Rückzug: nicht mehr kämpfen, heim
@@ -192,7 +235,8 @@ export function createCardMode(api) {
     if (!S || api.over()) return;
     for (const [team, t] of Object.entries(S.teams)) {
       if (!t.hand.length && now >= t.nextT) deal(team, now);
-      if (t.hand.length && now - t.openT > CARD_DECIDE && t.pts < WAIT_CAP) { const g = Math.min(WAIT_GAIN * dt, WAIT_CAP - t.pts); t.pts += g; t.banked = (t.banked || 0) + g; } // Abwarten bringt Punkte
+      if (t.queued && now >= t.nextT) { t.queued = false; t.openT = now; t.banked = 0; if (t.pre != null) { const r = pick(team, t.pre, now); if (r) api.played?.(team, r); } }
+      if (t.hand.length && !t.queued && now - t.openT > CARD_DECIDE && t.pts < WAIT_CAP) { const g = Math.min(WAIT_GAIN * dt, WAIT_CAP - t.pts); t.pts += g; t.banked = (t.banked || 0) + g; } // Abwarten bringt Punkte
       if (t.buffs.regen > now) for (const u of army(team)) u.hp = Math.min(u.def.hp, u.hp + u.def.hp * 0.04 * dt);
       if (!api.human(team) && t.stance === 'retreat' && now - t.stanceT > 40) t.stance = 'gather'; // KI: Rückzug ist nur kurz
       if (t.hand.length && !api.human(team) && now - t.openT > (t.aiT ||= (1 + api.rnd() * 3) * (1.3 - t.skill))) { pick(team, aiChoose(team), now); t.aiT = 0; }
@@ -213,5 +257,5 @@ export function createCardMode(api) {
     list.sort((a, b) => api.dist(a.pos, foe.pos) - api.dist(b.pos, foe.pos)); const k = list.slice(0, 5);
     return { x: k.reduce((a, u) => a + u.pos.x, 0) / k.length, z: k.reduce((a, u) => a + u.pos.z, 0) / k.length };
   }
-  return { start, tick, pick, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
+  return { spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
 }

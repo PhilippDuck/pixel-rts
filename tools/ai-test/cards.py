@@ -12,7 +12,7 @@ JS = r"""(cfg) => { try {
  R.ende=eco.over; R.sieg=stats.win; R.zeit=Math.round(simTime); R.picks=picks; R.log=log;
  R.typen={blau:[...new Set(cards.army('blue').map(u=>u.type))], rot:[...new Set(cards.army('red').map(u=>u.type))]};
  R.flugzeugeRot=units.filter(u=>u.team==='red'&&u.def.dom==='air').map(u=>u.state);
- renderCards(true); R.ui={hand:document.querySelectorAll('#cardHand .card').length, seen:document.getElementById('cardSeen').textContent.slice(0,60), oil:document.getElementById('oil').textContent.slice(0,60)};
+ renderCards(true); R.ui={hand:document.querySelectorAll('#cardHand .card').length, oil:document.getElementById('oil').textContent.slice(0,60)};
  return JSON.stringify(R); } catch(e) { return 'ERR '+e.stack; } }"""
 async def run(seed):
     async with async_playwright() as p:

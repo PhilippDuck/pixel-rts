@@ -647,7 +647,7 @@ function loadUnit(u, t) { u.state = 'cargo'; u.carrier = t; u.board = null; u.pa
 function unload(t) {
   const list = cargoOf(t), taken = new Set(); let n = 0;
   for (const c of list) {
-    const p = findTile(t.pos.x, t.pos.z, k => !taken.has(k) && tileOk(c, k), 5, false); if (!p) continue;
+    const p = findTile(t.pos.x, t.pos.z, k => !taken.has(k) && tileOk(c, k) && (t.dropComp == null || compOf(k) === t.dropComp), 5, false); if (!p) continue; // Rush-Fähre: nur auf der Zielinsel
     taken.add(tileAt(p[0], p[1])); c.state = null; c.carrier = null; c.pos.set(p[0], surfAt(p[0], p[1]), p[1]); c.g.position.copy(c.pos); c.stillT = 0; c.path = null; n++;
   }
   if (n && t.team === ME) { uiSfx('ready'); updateUi(); }
@@ -2035,9 +2035,9 @@ function updateStrikes() {
   }
 }
 const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f).length;
-const cards = createCardMode({ units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
+const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
   rnd: () => rnd(), human, placeBuilding, hasYard: team => units.some(b => b.alive && b.team === team && b.type === 'yard'),
-  seaSpot: (x, z, type) => freeSpot(x, z, type, 18, false), now: () => simTime, strike: cardStrike,
+  seaSpot: (x, z, type) => freeSpot(x, z, type, 18, false), now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), boardOrder, cargoUse, coastSpot, strike: cardStrike,
   seenFoes: team => { const mem = memories[players[team]?.side]; return mem ? [...mem.seen.values()].filter(m => !allied(m.team, team) && TYPES[m.type].dom !== 'air' && simTime - (m.t ?? simTime) < 20) : []; }, remove: u => kill(u, true), returnToBase, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
   seenTypes: team => { const mem = memories[players[team]?.side], c = {}; if (mem) for (const m of mem.seen.values()) if (!allied(m.team, team) && !TYPES[m.type].building) c[m.type] = (c[m.type] || 0) + 1; return c; },
   lose: team => endGame(!allied(team, ME)) });
@@ -2051,7 +2051,7 @@ const aiDeck = () => [...CARD_START, ...CARD_UNLOCKS.slice(0, Math.min(CARD_UNLO
 const aiSkill = () => Math.min(1, 0.2 + career.wins * 0.08);
 // Karte wächst mit der Karrierestufe: Stufe 1 = 84 × 36, je Sieg 12 Felder länger bis 180 × 72; mehr Fläche = mehr Bohrtürme (Kartengenerator: Fläche / 750)
 // Kartenform je Stufe: 0 = durchgehendes Land, 1/2 = Meeresarm mit 1 bzw. 2 Brücken (ab Stufe 3), -1 = zwei Inseln ohne Brücke (später, mit Transportschiffen)
-function cardSplit() { return career.wins < 2 ? 0 : [0, 0, 1, 2][Math.floor(Math.random() * 4)]; }
+function cardSplit() { const v = career.wins < 2 ? [0] : career.wins < 4 ? [0, 0, 1, 2] : [0, 1, 2, -1, -1]; return v[Math.floor(Math.random() * v.length)]; } // -1 = Inseln ohne Brücke (Transportschiffe)
 // Brücken über den Meeresarm bei x ≈ 0: Reihen, in denen Land – Wasser (≤ Brückenlänge) – Land quer liegt; bei zwei Brücken möglichst weit auseinander
 function cardBridges(n) {
   const cand = []; for (let j = Z0 + 2; j < Z1 - 2; j++) { let i = ti(-10); while (i < ti(10) && TH[j * N + i] <= 0) i++; for (; i < ti(10); i++) { const k = j * N + i; if (TH[k] > 0 && !WALL[k] && TH[k + 1] <= 0) { const pl = planBridge(k, k + 1); if (!pl.err && pl.water.length <= PION.bridgeMax && tc((pl.b % N)) > 0 && tc(i) < 0) { cand.push({ j, pl }); break; } } } }
@@ -2112,12 +2112,19 @@ function startCards(seed) {
   startGame(); showGameUi();
   for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && freeSpot(hq.pos.x, hq.pos.z, 'airfield', 14, false); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; }
     const y = hq && cardYardSpot(team, hq); if (y) { const b = placeBuilding(team, 'yard', y[0], y[1]); b.built = 1; } }
-  cards.start(['blue', 'red'], { blue: playerDeck(), red: aiDeck() }, { red: aiSkill() }); $('endReward').hidden = true;
+  const isl = mapOpts.split < 0 && ['blue', 'red'].every(team => units.some(u => u.team === team && u.type === 'yard')); // Inseln: Fähren brauchen die Werft
+  cards.start(['blue', 'red'], { blue: playerDeck(), red: aiDeck() }, { red: aiSkill() }, { islands: isl });
+  if (isl) for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'); for (let k = 0; k < 2; k++) cards.spawnShip(team, hq); } $('endReward').hidden = true;
   const me = units.find(u => u.team === ME && u.type === 'hq'), foe = units.find(u => u.team !== ME && u.type === 'hq');
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 2, 8), true); // etwas näher als die ganze Kartenbreite
   camUserT = 0; renderCards(true);
-  toast(`Rush · Stufe ${career.wins + 1} · Karte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}`);
+  toast(`Rush · Stufe ${career.wins + 1} · Karte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}${isl ? ' · Inseln: Transportschiffe setzen über' : ''}`);
+}
+// Rush-Inselkarte: Wasserfeld fürs Transportschiff mit Land der Insel comp in Reichweite (ab Punkt x/z nach außen gesucht)
+function coastSpot(x, z, comp, ship) {
+  return findTile(x, z, k => { if (TH[k] >= 0 || !tileOk(ship, k)) return false; const i = k % N, j = (k / N) | 0;
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { if (!inMap(i + di, j + dj)) continue; const n = (j + dj) * N + i + di; if (TH[n] > 0 && compOf(n) === comp) return true; } return false; }, 45, false);
 }
 // Werftplatz an der Küste nahe dem HQ (erst Baubereich, dann weiter draußen)
 function cardYardSpot(team, hq) {
@@ -2130,20 +2137,24 @@ let cardsKey = '';
 function renderCards(force) {
   const el = $('cards'); if (!cardMode || !cards.state()) { el.hidden = true; return; }
   const t = cards.team(ME); el.hidden = eco.over;
-  const key = t.hand.join(',') + '|' + Math.floor(t.pts) + '|' + cards.rerollCost(ME);
+  const key = t.hand.join(',') + '|' + Math.floor(t.pts) + '|' + cards.rerollCost(ME) + '|' + !!t.queued + '|' + t.pre;
   if (force || key !== cardsKey) { cardsKey = key;
-    $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => cardTile(id, `data-card="${i}"`)).join('')
+    $('cardHand').classList.toggle('queued', !!t.queued);
+    $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => cardTile(id, `data-card="${i}"${t.pre === i ? ' data-pre="1"' : ''}`)).join('')
       : '<div class="cardWait">Nächste Karten kommen …</div>';
     const cost = cards.rerollCost(ME); $('cardReroll').hidden = !t.hand.length; $('cardReroll').innerHTML = `Neu würfeln<small>−${cost} Punkte</small>`; $('cardReroll').disabled = t.pts <= cost + 1;
   }
-  const f = t.hand.length ? Math.max(0, 1 - (simTime - t.openT) / CARD_DECIDE) : Math.min(1, 1 - (t.nextT - simTime) / CARD_EVERY);
-  const bank = t.hand.length && simTime - t.openT > CARD_DECIDE; // Balken abgelaufen: Abwarten sammelt Punkte
-  $('cardBar').style.width = `${bank ? 100 : Math.round(f * 100)}%`; $('cardBar').classList.toggle('wait', !t.hand.length); $('cardBar').classList.toggle('bank', !!bank);
-  $('cardBank').hidden = !bank; if (bank) $('cardBank').textContent = t.pts >= WAIT_CAP ? `Abwarten: Höchststand ${WAIT_CAP} erreicht` : `Abwarten: +${Math.floor(t.banked || 0)} Punkte (${(WAIT_GAIN * GAME_SPEED * params.speed).toLocaleString('de-DE')}/s)`;
-  const seen = Object.entries(cards.state() ? (memories[players[ME].side] ? [...memories[players[ME].side].seen.values()].filter(m => !allied(m.team, ME) && !TYPES[m.type].building).reduce((a, m) => (a[m.type] = (a[m.type] || 0) + 1, a), {}) : {}) : {});
-  $('cardSeen').textContent = seen.length ? 'Gesehen beim Gegner: ' + seen.map(([k, n]) => `${n} ${TYPES[k].name}`).join(', ') : 'Gegner noch nicht gesichtet';
+  const wait = !t.hand.length || t.queued, f = !wait ? Math.max(0, 1 - (simTime - t.openT) / CARD_DECIDE) : Math.max(0, Math.min(1, 1 - (t.nextT - simTime) / (t.waitLen || CARD_EVERY)));
+  const bank = !wait && simTime - t.openT > CARD_DECIDE; // Balken abgelaufen: Abwarten sammelt Punkte
+  $('cardBar').style.width = `${bank ? 100 : Math.round(f * 100)}%`; $('cardBar').classList.toggle('wait', wait); $('cardBar').classList.toggle('bank', !!bank);
+  $('cardBank').hidden = !bank && !t.queued; $('cardBank').classList.toggle('pre', !!t.queued);
+  if (t.queued) $('cardBank').textContent = t.pre != null ? `Vorgemerkt: ${CARDS[t.hand[t.pre]].name} – kommt, sobald der Balken voll ist` : 'Nächste Karten – antippen zum Vormerken';
+  else if (bank) $('cardBank').textContent = t.pts >= WAIT_CAP ? `Abwarten: Höchststand ${WAIT_CAP} erreicht` : `Abwarten: +${Math.floor(t.banked || 0)} Punkte (${(WAIT_GAIN * GAME_SPEED * params.speed).toLocaleString('de-DE')}/s)`;
 }
-$('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; const r = cards.pick(ME, +b.dataset.card, simTime); if (r) { uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); } renderCards(true); });
+function cardPlayed(team, r) { if (team !== ME || !r) return; uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); renderCards(true); }
+$('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; const t = cards.team(ME); // kommende Hand: nur vormerken
+  if (t && t.queued) { if (cards.preselect(ME, +b.dataset.card)) uiSfx('select'); renderCards(true); return; }
+  cardPlayed(ME, cards.pick(ME, +b.dataset.card, simTime)); renderCards(true); });
 $('cardReroll').addEventListener('click', () => { if (cards.reroll(ME, simTime)) uiSfx('select'); else toast('Zu wenige Punkte', 'error'); renderCards(true); });
 $('cardFront').addEventListener('click', () => { camUserT = 0; });
 // ---------- Befehle ----------
@@ -3011,7 +3022,7 @@ function thump(sp, vol, f0, f1, dur, type = 'sine', delay = 0) {
 }
 // Mündungsknall: sehr kurzer, heller Transient
 function crack(sp, vol, delay = 0) { noiseBurst(sp, vol, 'highpass', 4200, 2200, 0.014 + (1 - (sp.far || 0)) * 0.01, delay, 0.7); }
-function ping(sp, vol, delay = 0) { for (const [f, v] of [[1870, 1], [2790, 0.6], [4130, 0.35]]) thump(sp, vol * v, f * (0.96 + Math.random() * 0.08), f * 0.97, 0.18, 'sine', delay); }
+function ping(sp, vol, delay = 0) { noiseBurst(sp, vol * 1.4, 'bandpass', 1100 + Math.random() * 300, 500, 0.04, delay, 1.6); thump(sp, vol * 0.5, 420 + Math.random() * 80, 260, 0.045, 'triangle', delay); } // Treffer auf Metall: kurzes, dumpfes Klacken statt Glockenklang
 function canPlay(key, gap) { const now = audio.ctx.currentTime; if ((audio.last[key] || 0) > now - gap) return false; audio.last[key] = now; return true; }
 function sfxShot(u) {
   if (!audio.ctx || !audio.on) return; const sp0 = spatial(u.pos); if (!sp0) return;
@@ -3077,7 +3088,7 @@ function sfxWork(kind, pos, final) {
 function sfxHit(pos, metal) {
   if (!audio.ctx || !audio.on || !canPlay('hit', 0.05)) return; const sp = spatial(pos); if (!sp) return;
   noiseBurst(sp, 0.13 * sp.vol, 'bandpass', 1800, 600, 0.09, 0, 1.2);
-  if (metal) ping(sp, 0.05 * sp.vol); else noiseBurst(sp, 0.08 * sp.vol, 'lowpass', 600, 120, 0.15);
+  if (metal && canPlay('ping', 0.25)) ping(sp, 0.05 * sp.vol); else noiseBurst(sp, 0.08 * sp.vol, 'lowpass', 600, 120, 0.15);
 }
 // Oberflächen-Klänge (nicht räumlich): Auswahl, Befehle, Bau, Alarm
 function uiSfx(kind) {
