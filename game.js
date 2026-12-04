@@ -2149,7 +2149,7 @@ function startCards(seed) {
     if (tries >= 5) { mapOpts.split = 0; } else mapOpts.seed = (mapOpts.seed + 7919) % 1e6;
   }
   startGame(); showGameUi();
-  for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && freeSpot(hq.pos.x, hq.pos.z, 'airfield', 14, false); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; }
+  for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && cardBuildSpot(team, 'airfield', hq); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; }
     const y = hq && cardYardSpot(team, hq); if (y) { const b = placeBuilding(team, 'yard', y[0], y[1]); b.built = 1; } }
   const isl = mapOpts.split < 0 && ['blue', 'red'].every(team => units.some(u => u.team === team && u.type === 'yard')); // Inseln: Fähren brauchen die Werft
   cards.start(['blue', 'red'], { blue: playerDeck(), red: aiDeck() }, { red: aiSkill() }, { islands: isl });
@@ -2166,9 +2166,17 @@ function coastSpot(x, z, comp, ship, maxR = 45) {
     for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { if (!inMap(i + di, j + dj)) continue; const n = (j + dj) * N + i + di; if (TH[n] > 0 && compOf(n) === comp) return true; } return false; }, maxR, false);
 }
 // Werftplatz an der Küste nahe dem HQ (erst Baubereich, dann weiter draußen)
-function cardYardSpot(team, hq) {
-  let best = null, bd = 1e9; for (let dz = -16; dz <= 16; dz++) for (let dx = -16; dx <= 16; dx++) { const x = tc(ti(hq.pos.x + dx)), z = tc(ti(hq.pos.z + dz)), d = Math.hypot(dx, dz); if (d >= bd) continue; if (!canPlace(team, 'yard', x, z)) { best = [x, z]; bd = d; } }
-  return best;
+function cardYardSpot(team, hq) { return cardBuildSpot(team, 'yard', hq); }
+// Rush-Gebäude (Werft, Flugplatz) nahe dem HQ, aber nie so, dass sie den Landweg aus der Basis versperren (z. B. auf einem schmalen Strand)
+function cardBuildSpot(team, type, hq) {
+  const c = []; for (let dz = -16; dz <= 16; dz++) for (let dx = -16; dx <= 16; dx++) { const x = tc(ti(hq.pos.x + dx)), z = tc(ti(hq.pos.z + dz)); if (!canPlace(team, type, x, z)) c.push([x, z, Math.hypot(dx, dz)]); }
+  c.sort((a, b) => a[2] - b[2]); if (!c.length) return null;
+  const tank = { type: 'tank', def: TYPES.tank }, s0 = findTile(hq.pos.x, hq.pos.z, k => tileOk(tank, k), 6, false); if (!s0) return c[0];
+  const reach = () => { const st = tileAt(s0[0], s0[1]); if (!tileOk(tank, st)) return 0; const seen = new Uint8Array(N * N), q = [st]; seen[st] = 1;
+    for (let h = 0; h < q.length; h++) { const k = q[h], i = k % N, j = (k / N) | 0; for (const [di, dj] of N4) { if (!inMap(i + di, j + dj)) continue; const n = k + dj * N + di; if (!seen[n] && stepOk(tank, k, n)) { seen[n] = 1; q.push(n); } } } return q.length; };
+  const base = reach(), r = footprint(type);
+  for (const [x, z] of c.slice(0, 40)) { setBlock(x, z, r, 1); const n = reach(); setBlock(x, z, r, -1); if (n >= base - (2 * r + 1) ** 2 - 4) return [x, z]; }
+  return c[0];
 }
 function stopCards() { strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
