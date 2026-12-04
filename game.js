@@ -983,7 +983,17 @@ function updateUnits(dt, time) {
     if (!u.alive) continue;
     if (u.state === 'cargo') { if (u.carrier && u.carrier.alive) u.pos.copy(u.carrier.pos); continue; }
     const foes = enemies.get(u.team), d = u.def;
+    // Angriffsziel aus der Sicht verloren (z. B. Drohne weg): Spieler-Einheiten ziehen zur letzten bekannten Stelle weiter und greifen wieder an, sobald sie es sehen
+    if (u.attack && human(u.team) && !demo && u.attack.alive && !submerged(u.attack) && !seenBy(u, u.attack) && u.def.speed) {
+      const t = u.attack; u.hunt = { ref: t, x: t.pos.x, z: t.pos.z }; u.attack = null;
+      if (d.dom === 'air') { u.anchor.set(t.pos.x, 0, t.pos.z); u.anchorUnit = null; u.wps = []; } else { u.path = findPath(u, t.pos.x, t.pos.z); u.repath = 1e9; }
+    }
     if (u.attack && (!u.attack.alive || !seenBy(u, u.attack) || submerged(u.attack))) { u.attack = null; u.path = null; }
+    if (u.hunt) { const h = u.hunt;
+      if (!h.ref.alive || u.bomb || u.board) u.hunt = null;
+      else if (seenBy(u, h.ref) && canHit(u, h.ref)) { u.attack = h.ref; u.hunt = null; u.path = null; u.repath = 0; } // wieder in Sicht: Angriff fortsetzen
+      else if (Math.hypot(u.pos.x - h.x, u.pos.z - h.z) < 2 || (d.dom !== 'air' && !(u.path && u.path.length))) u.hunt = null; // angekommen (oder kein Weg): Ziel aufgeben, in Reichweite feuert die Einheit selbst
+    }
     const ownHq = bases.get(u.team), enemyHq = demo && foes.find(f => f.type === 'hq');
     if ((!human(u.team) || demo) && d.range > 0 && d.dom !== 'air' && !d.building && !u.board && !u.retreat && (!u.attack || u.attack.type === 'hq') && (u.wave || !u.path)) {
       let best = null, bs = 1e9; for (const f of foes) if (f.alive && !f.def.building && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f), sc = focusScore(u, f, dd); if (dd < 12 && sc < bs) { bs = sc; best = f; } }
@@ -2008,7 +2018,7 @@ const own = (team, ids) => (ids || []).map(unitById).filter(u => u && u.team ===
 const tell = (team, msg, sfx) => { if (team === ME) toast(msg, sfx); };
 const cmdLog = []; // letzte Befehle (Fehlersuche, später Wiederholungen)
 function command(c) { cmdLog.push({ t: simTime, c }); if (cmdLog.length > 200) cmdLog.shift(); return applyCommand(ME, c); }
-function applyCommand(team, c) { const f = c && CMD[c.t]; if (!f || eco.over) return false; return f(team, c) ?? true; }
+function applyCommand(team, c) { const f = c && CMD[c.t]; if (!f || eco.over) return false; if (c.ids) for (const u of own(team, c.ids)) u.hunt = null; return f(team, c) ?? true; } // neuer Befehl beendet die Verfolgung
 const stopPatrol = list => { for (const u of list) if (u.patrol) { u.patrol = null; u.patReturn = false; } };
 const CMD = {
   // Bewegen: Bodentruppen und Schiffe per Wegfindung auf Zielkacheln, Flugzeuge kreisen am Punkt; queue = Wegpunkt anhängen
