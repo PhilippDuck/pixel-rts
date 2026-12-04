@@ -16,7 +16,7 @@ JS = r"""(cfg) => {
  const d=derricks.find(d=>d.water&&!d.owner); d.pos.x=tc(ti(cx)); d.pos.z=tc(ti(cz));
  for(const m of Object.values(memories)) m.towers.set(d,null);
  const out=['See bei '+Math.round(cx-rh.pos.x)+','+Math.round(cz-rh.pos.z)+' vom HQ'];
- let t=0; while(t<cfg.T){ t+=0.2; simTime=t; updateUnits(0.2,t,0.2); updateMission(0.2,t);
+ let t=0; while(t<cfg.T){ t+=0.2; simTime=t; updateUnits(0.2,t,0.2); updateMission(0.2,t); updateFx(0.2,0.2);
    if(Math.round(t*5)%(5*30)===0){ const c=controllers[cfg.side], dbg=c.debug(); out.push(Math.round(t)+' '+(dbg.harbor||'-')+' | wants '+JSON.stringify(dbg.wants)+' | bld '+units.filter(u=>u.team===cfg.side&&u.def.building&&u.alive).map(u=>u.type+(u.built<1?'*':'')+'@'+Math.round(u.pos.x-rh.pos.x)+','+Math.round(u.pos.z-rh.pos.z)).join(' ')+' | See-Turm '+(d.owner||'-')+' | oel '+Math.round(c.state.oil)+' need '+c.state.need+' site '+JSON.stringify(c.state.harborSite)+' cp '+(c.state.harborSite?canPlace(cfg.side,'yard',...c.state.harborSite):'')+' | boote '+units.filter(u=>u.team===cfg.side&&u.alive&&u.def.dom==='sea').length); } }
  return out.join('\n');
 }"""

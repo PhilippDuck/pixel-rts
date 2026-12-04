@@ -11,7 +11,7 @@
  const q=(b,t)=>{ if(b&&b.built>=1&&b.queue.length<3&&eco.oil>=TYPES[t].cost) queueUnit(b,t); };
  let t=0, res=null;
  while(t<CFG.T && !eco.over){
-   t+=0.2; simTime=t; updateUnits(0.2,t,0.2); updateMission(0.2,t);
+   t+=0.2; simTime=t; updateUnits(0.2,t,0.2); updateMission(0.2,t); updateFx(0.2,0.2);
    if(t>=nextThink){ nextThink=t+3;
      const facs=mine('factory'), sold=mine('soldier'), tanks=mine('tank'), aas=mine('aa'), arts=mine('arty'), pio=mine('pioneer');
      const en=enemies(), near=en.filter(e=>Math.hypot(e.pos.x-bh.pos.x,e.pos.z-bh.pos.z)<26 && !e.def.building);

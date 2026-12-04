@@ -5,7 +5,7 @@ from playwright.async_api import async_playwright
 JS = r"""(cfg) => {
  demo=false; mode='game'; Object.assign(mapOpts,{size:cfg.size,format:2,type:cfg.type,seed:cfg.seed}); generateWorld(2); lobby=defaultRoster(); const rl=lobby.find(p=>p.id!=='blue'); rl.level='normal'; previewSlots=[0,mapInfo.sites.blue.length]; startGame(); params.paused=false; eco.over=false;
  const mem=memories[players.red.side]; let t=0, full=null, half=null; const tot=derricks.length;
- while(t<cfg.T && full===null){ t+=0.2; simTime=t; updateUnits(0.2,t,0.2); updateMission(0.2,t); const k=mem.towers.size; if(half===null && k>=tot-1) half=Math.round(t); if(k>=tot) full=Math.round(t); }
+ while(t<cfg.T && full===null){ t+=0.2; simTime=t; updateUnits(0.2,t,0.2); updateMission(0.2,t); updateFx(0.2,0.2); const k=mem.towers.size; if(half===null && k>=tot-1) half=Math.round(t); if(k>=tot) full=Math.round(t); }
  return JSON.stringify({full, allBut1: half, tot, water: derricks.filter(d=>d.water).length, missingW: derricks.filter(d=>!mem.towers.has(d)&&d.water).length, missingL: derricks.filter(d=>!mem.towers.has(d)&&!d.water).length});
 }"""
 async def one(cfg, port):

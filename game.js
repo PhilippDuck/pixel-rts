@@ -972,7 +972,7 @@ function subAuto(u, foes) {
 }
 // Zielwertung der KI-Einheiten: nah, gut zu kontern (MULT), schon angeschlagen und Artillerie bevorzugt (kleiner = besser)
 function focusScore(u, f, dd) { const m = MULT[u.type]?.[f.type] ?? 1; return dd - 3 * (m - 1) - 3 * (1 - f.hp / f.def.hp) - (f.def.arty ? 4 : 0); }
-function updateUnits(dt, time, realDt) {
+function updateUnits(dt, time) {
   const factions = new Set(units.map(u => u.team));
   const enemies = new Map([...factions].map(id => [id, units.filter(u => !allied(id, u.team))]));
   const bases = new Map(units.filter(u => u.type === 'hq' && u.alive).map(u => [u.team, u]));
@@ -1062,8 +1062,7 @@ function updateUnits(dt, time, realDt) {
   for (const s of shots) {
     if (s.delay > 0) { s.delay -= dt; if (s.delay > 0) continue; }
     if (!s.started) { s.started = true; if (s.vis && s.sp.flash) puff(tmp.copy(s.from).addScaledVector(s.dir, 0.5), '#fff2a0', s.sp.flash, 0.09); }
-    s.t += dt / s.dur; const k = Math.min(1, s.t), to = s.target.pos.clone().setY(s.target.pos.y + 0.3).add(s.off);
-    s.m.position.lerpVectors(s.from, to, k); if (s.arc) s.m.position.y += Math.sin(k * Math.PI) * s.arc; s.m.lookAt(to);
+    s.t += dt / s.dur; const to = placeShot(s, Math.min(1, s.t));
     s.m.visible = allied(s.team, 'blue') || visibleAt(s.m.position);
     if (s.m.visible && s.sp.trail && (s.trailT -= dt) <= 0) { s.trailT = s.sp.trail === 'smoke' ? 0.05 : 0.025; if (s.sp.trail === 'smoke') puff(s.m.position, '#8c8c90', 0.14, 0.6, 0.25, 0.9); else puff(s.m.position, '#ff9d3a', 0.05, 0.16); }
     if (s.t >= 1) { scene.remove(s.m); s.done = true;
@@ -1079,22 +1078,8 @@ function updateUnits(dt, time, realDt) {
       if (s.target.alive) { if (!(demo && s.target.def.building)) { s.target.lastBy = s.team; s.target.hp -= s.dmg; s.target.hitAt = simTime; updateMembers(s.target); } if (visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
   }
   shots = shots.filter(s => !s.done);
-  for (const b of booms) {
-    b.t += (b.marker ? realDt : dt) / b.dur; const k = Math.min(1, b.t);
-    b.m.scale.setScalar(b.size * Math.sin(k * Math.PI * 0.5) * (1 - k * 0.3)); b.m.material.opacity = 1 - k * k;
-    if (!b.marker) { b.m.material.color.set(k < 0.3 ? '#ffe066' : k < 0.6 ? '#ff8a3d' : '#5a5550'); b.m.position.y += dt * 0.6; }
-    if (b.t >= 1) { scene.remove(b.m); if (!b.marker) b.m.geometry.dispose(); b.m.material.dispose(); b.done = true; }
-  }
-  booms = booms.filter(b => !b.done);
-  for (const p of puffs) { p.t += dt / p.life; const k = Math.min(1, p.t); p.m.scale.setScalar(p.size * (1 + p.grow * k) * (1 - k * k)); p.m.position.y += p.vy * dt; if (p.t >= 1) { scene.remove(p.m); p.done = true; } }
-  puffs = puffs.filter(p => !p.done); updateWrecks(dt);
+  updateWrecks(dt);
   units = units.filter(u => u.alive);
-  // Glitzern
-  if (deepTiles.length) sparkLife.forEach((s, i) => {
-    s.t -= dt; if (s.t <= 0) { const k = deepTiles[(rnd() * deepTiles.length) | 0]; s.x = tc(k % N) + (rnd() - 0.5) * 0.6; s.z = tc((k / N) | 0) + (rnd() - 0.5) * 0.6; s.t = 1.2 + rnd() * 2; }
-    const on = s.t < 0.6 ? 1 : 0; m4.makeScale(on, 1, on); m4.setPosition(s.x, 0.01, s.z); sparks.setMatrixAt(i, m4);
-  });
-  if (sparks) sparks.instanceMatrix.needsUpdate = true;
 }
 
 // ---------- Nebel des Krieges: Wolken über Unerforschtem, Gegner nur in Sichtweite ----------
@@ -1970,6 +1955,46 @@ $('wait').addEventListener('click', e => { const bt = e.target.closest('button[d
   uiSfx('select'); renderWait(); });
 $('bRally').addEventListener('click', () => { rallyPlacing = rallyPlacing === cmdFor ? null : cmdFor; if (rallyPlacing) toast('Sammelpunkt: Ziel auf der Karte antippen'); renderCmd(true); });
 $('bCmdClose').addEventListener('click', () => { if (placing) { placing = null; refreshPlaceTiles(); } clearSel(); updateUi(); renderCmd(true); });
+// ---------- Fester Simulationstakt ----------
+// Die Simulation rechnet in festen Schritten SIM_DT (Spielzeit); dazwischen werden Einheiten und Geschosse für die Anzeige interpoliert.
+// Effekte (Explosionen, Rauch, Glitzern) laufen pro Bild. So rechnen Einzelspieler und später der Server gleich.
+const SIM_DT = 0.05; let simAcc = 0;
+function placeShot(s, k) { const to = s.target.pos.clone().setY(s.target.pos.y + 0.3).add(s.off); s.m.position.lerpVectors(s.from, to, k); if (s.arc) s.m.position.y += Math.sin(k * Math.PI) * s.arc; s.m.lookAt(to); return to; }
+// Lage jeder Einheit nach einem Schritt merken (ip0 = vorheriger, ip1 = letzter Schritt)
+function captureInterp() {
+  for (const u of units) { const g = u.g; if (!g) continue; const a = u.ip0 || new Array(8); u.ip0 = u.ip1 || null; u.ip1 = a;
+    a[0] = g.position.x; a[1] = g.position.y; a[2] = g.position.z; a[3] = g.rotation.x; a[4] = g.rotation.y; a[5] = g.rotation.z; a[6] = u.tur ? u.tur.rotation.y : 0; a[7] = u.tur2 ? u.tur2.rotation.y : 0; }
+}
+function simStep(dt) { simTime += dt; updateUnits(dt, simTime); updateMission(dt, simTime); captureInterp(); }
+// Anzeige zwischen zwei Schritten: f = 0 … 1 Anteil des nächsten Schritts
+// Anzeigeposition für Overlay (Balken, Symbole): x/z wie das gleitende Modell, Höhe aus der Simulation
+const vp = u => u.ip0 && u.g ? tmp.set(u.g.position.x, u.pos.y, u.g.position.z) : tmp.copy(u.pos);
+function renderInterp(f) {
+  for (const u of units) { const a = u.ip0, b = u.ip1, g = u.g; if (!a || !b || !g) continue;
+    if (Math.abs(b[0] - a[0]) + Math.abs(b[2] - a[2]) > 3) continue; // Sprung (Ausladen, Start): nicht gleiten
+    g.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f);
+    g.rotation.x = a[3] + angDiff(a[3], b[3]) * f; g.rotation.y = a[4] + angDiff(a[4], b[4]) * f; g.rotation.z = a[5] + angDiff(a[5], b[5]) * f;
+    if (u.tur) u.tur.rotation.y = a[6] + angDiff(a[6], b[6]) * f; if (u.tur2) u.tur2.rotation.y = a[7] + angDiff(a[7], b[7]) * f; }
+  for (const s of shots) if (s.started && !s.done && !(s.delay > 0)) placeShot(s, Math.min(1, s.t + f * SIM_DT / s.dur));
+}
+// Effekte pro Bild: dt = Spielzeit (0 in der Pause), realDt = echte Zeit (Wegmarken laufen auch in der Pause aus)
+function updateFx(dt, realDt) {
+  for (const b of booms) {
+    b.t += (b.marker ? realDt : dt) / b.dur; const k = Math.min(1, b.t);
+    b.m.scale.setScalar(b.size * Math.sin(k * Math.PI * 0.5) * (1 - k * 0.3)); b.m.material.opacity = 1 - k * k;
+    if (!b.marker) { b.m.material.color.set(k < 0.3 ? '#ffe066' : k < 0.6 ? '#ff8a3d' : '#5a5550'); b.m.position.y += dt * 0.6; }
+    if (b.t >= 1) { scene.remove(b.m); if (!b.marker) b.m.geometry.dispose(); b.m.material.dispose(); b.done = true; }
+  }
+  booms = booms.filter(b => !b.done);
+  for (const p of puffs) { p.t += dt / p.life; const k = Math.min(1, p.t); p.m.scale.setScalar(p.size * (1 + p.grow * k) * (1 - k * k)); p.m.position.y += p.vy * dt; if (p.t >= 1) { scene.remove(p.m); p.done = true; } }
+  puffs = puffs.filter(p => !p.done);
+  // Glitzern
+  if (deepTiles.length) sparkLife.forEach((s, i) => {
+    s.t -= dt; if (s.t <= 0) { const k = deepTiles[(rnd() * deepTiles.length) | 0]; s.x = tc(k % N) + (rnd() - 0.5) * 0.6; s.z = tc((k / N) | 0) + (rnd() - 0.5) * 0.6; s.t = 1.2 + rnd() * 2; }
+    const on = s.t < 0.6 ? 1 : 0; m4.makeScale(on, 1, on); m4.setPosition(s.x, 0.01, s.z); sparks.setMatrixAt(i, m4);
+  });
+  if (sparks) sparks.instanceMatrix.needsUpdate = true;
+}
 // ---------- Befehle ----------
 // Jede Eingabe, die den Spielzustand ändert, wird als Befehl (reine Daten, Einheiten über uid) an applyCommand(team, c) gegeben.
 // Die Oberfläche löst nur Tippen/Klicken in Ziele auf und ruft command(c). Später geht derselbe Befehl übers Netz an den Server.
@@ -2432,11 +2457,11 @@ function drawOverlay() {
   ctx.lineWidth = Math.max(1, k * 0.75);
   for (const u of units) {
     if (u.team !== 'blue' || !(params.paused || u.ring) || drawnByTroop.has(u)) continue;
-    const [x0, y0] = toScreen(tmp.copy(u.pos));
+    const [x0, y0] = toScreen(vp(u));
     if (u.attack && u.attack.alive) { const [x1, y1] = toScreen(tmp.copy(u.attack.pos)); ctx.strokeStyle = 'rgba(255,110,90,.9)'; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
     else if (u.path && u.path.length) { ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.moveTo(x0, y0); for (const p of u.path) { const [x1, y1] = toScreen(tmp.set(p.x, u.def.dom === 'ground' ? surfAt(p.x, p.y) : 0, p.y)); ctx.lineTo(x1, y1); } ctx.stroke(); }
   }
-  for (const u of units) if (u.team === 'blue' && u.ring && u.rally && PRODUCE[u.type]) { const [x0, y0] = toScreen(tmp.copy(u.pos)), [x1, y1] = toScreen(tmp.copy(u.rally)); ctx.strokeStyle = 'rgba(124,220,90,.9)'; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
+  for (const u of units) if (u.team === 'blue' && u.ring && u.rally && PRODUCE[u.type]) { const [x0, y0] = toScreen(vp(u)), [x1, y1] = toScreen(tmp.copy(u.rally)); ctx.strokeStyle = 'rgba(124,220,90,.9)'; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
   { ctx.setLineDash([6, 5]); ctx.strokeStyle = 'rgba(111,227,255,.9)'; ctx.fillStyle = 'rgba(111,227,255,.95)'; ctx.lineWidth = Math.max(1, k * 0.75);
     const drawLoop = (pts, close) => { ctx.beginPath(); pts.forEach((p, i) => { const [x1, y1] = toScreen(tmp.set(p.x, surfAt(p.x, p.z), p.z)); i ? ctx.lineTo(x1, y1) : ctx.moveTo(x1, y1); }); if (close) { const [x1, y1] = toScreen(tmp.set(pts[0].x, surfAt(pts[0].x, pts[0].z), pts[0].z)); ctx.lineTo(x1, y1); } ctx.stroke(); pts.forEach(p => { const [x1, y1] = toScreen(tmp.set(p.x, surfAt(p.x, p.z), p.z)); ctx.fillRect(x1 - 3, y1 - 3, 6, 6); }); };
     const seenP = new Set(); for (const u of units) if (u.patrol && u.team === 'blue' && (params.paused || u.ring) && !seenP.has(u.patrol)) { seenP.add(u.patrol); drawLoop(u.patrol, true); }
@@ -2449,7 +2474,7 @@ function drawOverlay() {
   ctx.setLineDash([]);
   for (const u of units) {
     if (!u.shown || !(u.built < 1 || u.queue.length || u.upTo)) continue;
-    const [x, y] = toScreen(tmp.copy(u.pos).setY(u.pos.y + u.def.top * (u.built < 1 ? u.built : 1))), bw = 12 * Math.max(2, k), x0 = Math.round(x - bw / 2), y0 = Math.round(y + 6);
+    const [x, y] = toScreen(vp(u).setY(u.pos.y + u.def.top * (u.built < 1 ? u.built : 1))), bw = 12 * Math.max(2, k), x0 = Math.round(x - bw / 2), y0 = Math.round(y + 6);
     const f = u.built < 1 ? u.built : u.upTo ? u.upT / TYPES[u.upTo].bt : u.prodT / TYPES[u.queue[0]].bt;
     ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - 2, y0 - 2, bw + 4, 6); ctx.fillStyle = '#ffd166'; ctx.fillRect(x0, y0, Math.round(bw * f), 2);
   }
@@ -2466,7 +2491,7 @@ function drawOverlay() {
   const groups = [];
   for (const u of units) {
     if ((!u.shown && !knownHQ(u)) || stowed(u)) continue;
-    const [x, y] = toScreen(tmp.copy(u.pos).setY(u.pos.y + u.def.top)); if (x < -40 || y < -40 || x > innerWidth + 40 || y > innerHeight + 40) continue;
+    const [x, y] = toScreen(vp(u).setY(u.pos.y + u.def.top)); if (x < -40 || y < -40 || x > innerWidth + 40 || y > innerHeight + 40) continue;
     const ic = iconFor(u), g = ic ? groups.find(c => c.ic && c.team === u.team && c.type === u.type && Math.hypot(c.x - x, c.y - y) < 24) : null;
     if (g) { g.us.push(u); g.sx += x; g.sy += y; g.x = g.sx / g.us.length; g.y = g.sy / g.us.length; }
     else groups.push({ team: u.team, type: u.type, def: u.def, us: [u], sx: x, sy: y, x, y, ic });
@@ -2515,7 +2540,7 @@ function drawOverlay() {
   // Stillgelegt (Ölmangel: rotes Kanister-Symbol) oder abgeschaltet (grauer Schalter)
   { const CAN = [' ### ', '#####', '## ##', '#####', '#####'], PWR = ['  #  ', '# # #', '#   #', '#   #', ' ### '];
     for (const u of units) { if (!u.alive || !inactive(u) || !(u.team === 'blue' || u.shown) || stowed(u)) continue;
-      const [x, y] = toScreen(tmp.copy(u.pos).setY(u.pos.y + u.def.top)); if (x < -20 || y < -20 || x > innerWidth + 20 || y > innerHeight + 20) continue;
+      const [x, y] = toScreen(vp(u).setY(u.pos.y + u.def.top)); if (x < -20 || y < -20 || x > innerWidth + 20 || y > innerHeight + 20) continue;
       const ic = u.off ? PWR : CAN, s = 2, x0 = Math.round(x + 8), y0 = Math.round(y - 22);
       ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - 2, y0 - 2, 14, 14); ctx.fillStyle = u.off ? '#a0a5ad' : '#ff6b5a';
       ic.forEach((row, r) => { for (let c = 0; c < 5; c++) if (row[c] === '#') ctx.fillRect(x0 + c * s, y0 + r * s, s, s); }); } }
@@ -2538,7 +2563,7 @@ function drawOverlay() {
 function marker(p, color) { const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide })); m.position.set(p.x, surfAt(p.x, p.z) + 0.05, p.z); scene.add(m); booms.push({ m, t: 0, dur: 0.6, size: 1.2, marker: true }); }
 function pickUnit(cx, cy) {
   let best = null, bd = 32;
-  for (const u of units) { if (!u.shown || stowed(u)) continue; const iconMode = iconFor(u); const [sx, sy] = toScreen(tmp.copy(u.pos).setY(u.pos.y + (iconMode ? u.def.top : 0.2))); const d = Math.hypot(sx - cx, sy - (iconMode ? cy + 8 : cy)) / (1 + u.def.r * 0.4); if (d < bd) { bd = d; best = u; } }
+  for (const u of units) { if (!u.shown || stowed(u)) continue; const iconMode = iconFor(u); const [sx, sy] = toScreen(vp(u).setY(u.pos.y + (iconMode ? u.def.top : 0.2))); const d = Math.hypot(sx - cx, sy - (iconMode ? cy + 8 : cy)) / (1 + u.def.r * 0.4); if (d < bd) { bd = d; best = u; } }
   return best;
 }
 // Info-Auswahl: gegnerische Einheit oder Bohrturm nur ansehen (roter bzw. weißer Ring, keine Befehle)
@@ -2717,7 +2742,7 @@ function selectGroup(g, add) { if (!add) clearSel(); for (const u of g.us) if (u
 function boxSelect(b, add = false) {
   const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1), y0 = Math.min(b.y0, b.y1), y1 = Math.max(b.y0, b.y1);
   if (!add) clearSel();
-  for (const u of units) { if (u.team !== 'blue' || u.def.building || stowed(u)) continue; const [sx, sy] = toScreen(tmp.copy(u.pos).setY(u.pos.y + 0.2)); if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) setSelected(u, true); }
+  for (const u of units) { if (u.team !== 'blue' || u.def.building || stowed(u)) continue; const [sx, sy] = toScreen(vp(u).setY(u.pos.y + 0.2)); if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) setSelected(u, true); }
   if (selected.size) uiSfx('select'); updateUi();
 }
 function updateUi() {
@@ -3336,8 +3361,10 @@ renderer.setAnimationLoop(() => {
     if (mouseX <= E) pan(ke, 0); else if (mouseX >= innerWidth - E) pan(-ke, 0);
     if (mouseY <= E) pan(0, ke); else if (mouseY >= innerHeight - E) pan(0, -ke); }
   }
-  const sdt = params.paused || eco.over || menuOpen ? 0 : dt * (demo ? 1 : params.speed * GAME_SPEED); simTime += sdt;
-  updateUnits(sdt, simTime, dt); updateMission(sdt, simTime);
+  const rate = params.paused || eco.over || menuOpen ? 0 : demo ? 1 : params.speed * GAME_SPEED;
+  simAcc = Math.min(simAcc + dt * rate, SIM_DT * 6); // höchstens 6 Schritte nachholen
+  while (simAcc >= SIM_DT) { simAcc -= SIM_DT; simStep(SIM_DT); }
+  renderInterp(simAcc / SIM_DT); updateFx(dt * rate, dt);
   if ((fogT += dt) > 0.2) { fogT = 0; updateFog(false); } updateClouds(dt); updateAudio();
   if ((uiT += dt) > 0.3) { uiT = 0; updateUi(); updateBuild(); if (!$('army').hidden && (army.t += 0.3) >= 1.2 && performance.now() - army.touchT > 900) renderArmy(); }
   if (terrainDirty && (terrT += dt) > 0.15) { terrT = 0; terrainDirty = false; buildWorld(); }

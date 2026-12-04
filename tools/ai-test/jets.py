@@ -11,7 +11,7 @@ JS = r"""(cfg) => {
  for(const f of [0.35,0.5,0.65]) put('flak', bh.pos.x+(rh.pos.x-bh.pos.x)*f + (f===0.5?0:(f<0.5?8:-8)), bh.pos.z+(rh.pos.z-bh.pos.z)*f + (f===0.5?6:-6));
  const rec=[]; const q0=queueUnit; queueUnit=(b,ty)=>{ const n=b.queue.length; const r=q0(b,ty); if(ty==='plane'&&b.team==='red'&&b.queue.length>n) controllers.red.state.boughtPlanes=(controllers.red.state.boughtPlanes||0)+1; return r; }; const k0=kill; kill=(u,...a)=>{ if(u.type==='plane'&&u.team==='red'&&u.alive) rec.push(u.scouting?'scout':(u.op?u.op.plan:'frei')); return k0(u,...a); };
  const mem=memories[players.red.side]; let t=0, all1=null; const tot=derricks.length;
- while(t<cfg.T && !eco.over){ t+=0.2; simTime=t; updateUnits(0.2,t,0.2); updateMission(0.2,t); if(Math.round(t*5)%2===0) updateFog(); if(all1===null && mem.towers.size>=tot-1) all1=Math.round(t); }
+ while(t<cfg.T && !eco.over){ t+=0.2; simTime=t; updateUnits(0.2,t,0.2); updateMission(0.2,t); updateFx(0.2,0.2); if(Math.round(t*5)%2===0) updateFog(); if(all1===null && mem.towers.size>=tot-1) all1=Math.round(t); }
  const L=controllers.red.state.buyLog||[]; kill=k0;
  const bought=L.filter(x=>x[1]==='plane').length; const aaB=units.filter(u=>u.team==='blue'&&(u.type==='aa'||u.type==='flak')&&u.alive).length; return JSON.stringify({aaB, jetL: controllers.red.state.tele?.jetL||0, scoutL: controllers.red.state.tele?.scoutL||0, gekauft: (controllers.red.state.boughtPlanes||0), alive: units.filter(u=>u.team==='red'&&u.type==='plane'&&u.alive).length, lost: stats.teams?.red?.lost, tot: rec.length, scout: rec.filter(r=>r==='scout').length, other: rec.filter(r=>r!=='scout'), allBut1: all1, hqSeen: [...mem.seen.values()].some(m=>m.type==='hq'&&m.team==='blue')});
 }"""

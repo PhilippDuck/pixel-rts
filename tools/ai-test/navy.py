@@ -7,7 +7,7 @@ JS = r"""(cfg) => {
  const rh=units.find(u=>u.team==='red'&&u.type==='hq'); let t=0, fleet=[]; const buys=[];
  const q0=queueUnit; queueUnit=(b,ty)=>{ const n=b.queue.length; const r=q0(b,ty); if(b.team==='red'&&b.queue.length>n&&t>=cfg.at) buys.push(ty); return r; };
  const pb=placeBuilding; placeBuilding=(team,ty,x,z)=>{ const r=pb(team,ty,x,z); if(team==='red'&&t>=cfg.at) buys.push(ty); return r; };
- while(t<cfg.T && !eco.over){ t+=0.2; simTime=t; updateUnits(0.2,t,0.2); updateMission(0.2,t); if(Math.round(t*5)%2===0) updateFog();
+ while(t<cfg.T && !eco.over){ t+=0.2; simTime=t; updateUnits(0.2,t,0.2); updateMission(0.2,t); updateFx(0.2,0.2); if(Math.round(t*5)%2===0) updateFog();
    if(t>=cfg.at && !fleet.length){ const sea=k=>TH[k]<-0.6&&WD[k]>=3; for(const [ty,r,a] of [['cruiser',16,0],['cruiser',16,1.2],['destroyer',11,0.6],['destroyer',11,-0.6]]){ for(let i=0;i<24;i++){ const ang=a+i*0.26, x=rh.pos.x+Math.cos(ang)*r, z=rh.pos.z+Math.sin(ang)*r, k=tileAt(x,z); if(k>=0&&sea(k)){ const u=spawn(ty,'blue',tc(ti(x)),tc(ti(z))); u.attack=rh; fleet.push(u); break; } } } } }
  queueUnit=q0; placeBuilding=pb; const c={}; for(const b of buys) c[b]=(c[b]||0)+1;
  return JSON.stringify({flotte: fleet.length, flotteLebt: fleet.filter(u=>u.alive).length, hqHp: rh.alive?Math.round(rh.hp):0, kaeufe: c, wants: controllers.red.state.wants});

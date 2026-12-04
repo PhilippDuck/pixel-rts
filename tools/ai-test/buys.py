@@ -4,7 +4,7 @@ import asyncio, subprocess, time, sys
 from playwright.async_api import async_playwright
 JS = r"""(cfg) => {
  demo=false; mode='game'; Object.assign(mapOpts,{size:96,format:2,type:cfg.type,seed:cfg.seed}); generateWorld(2); lobby=defaultRoster(); const rl=lobby.find(p=>p.id!=='blue'); rl.level='normal'; previewSlots=[0,mapInfo.sites.blue.length]; startGame(); params.paused=false; eco.over=false;
- const out=[]; let t=0, seen=0; while(t<cfg.T){ t+=0.2; simTime=t; updateUnits(0.2,t,0.2); updateMission(0.2,t);
+ const out=[]; let t=0, seen=0; while(t<cfg.T){ t+=0.2; simTime=t; updateUnits(0.2,t,0.2); updateMission(0.2,t); updateFx(0.2,0.2);
    const c=controllers.red, L=c.state.buyLog||[]; const last=L[L.length-1]; if(last && (last[0]!==seen)) { seen=last[0]; out.push(last[0]+'s '+last[1]+' | oel '+Math.round(c.state.oil)+' | wants '+JSON.stringify(c.state.wants)+' | needs '+JSON.stringify(c.state.needs)); } }
  return out.join('\n');
 }"""

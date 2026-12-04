@@ -3,7 +3,7 @@ import asyncio, subprocess, time, re
 from playwright.async_api import async_playwright
 JS = r"""(cfg) => {
  demo=false; mode='game'; Object.assign(mapOpts,{size:96,format:2,type:'continents',seed:3}); generateWorld(2); lobby=defaultRoster(); previewSlots=[0,mapInfo.sites.blue.length]; startGame(); params.paused=false; eco.over=false; revealAll=true;
- let t=0; const run=s=>{ for(const e=t+s;t<e&&!eco.over;){ t+=0.1; simTime=t; updateUnits(0.1,t,0.1); updateMission(0.1,t); updateFuel(0.1); updateFog(); } };
+ let t=0; const run=s=>{ for(const e=t+s;t<e&&!eco.over;){ t+=0.1; simTime=t; updateUnits(0.1,t,0.1); updateMission(0.1,t); updateFx(0.1,0.1); updateFuel(0.1); updateFog(); } };
  const R={}, ok=(k,v)=>R[k]=!!v; eco.oil=5000; run(0.2);
  const hq=units.find(u=>u.team==='blue'&&u.type==='hq'), rh=units.find(u=>u.team==='red'&&u.type==='hq');
  const spot=ty=>{ for(let r=2;r<12;r++) for(let a=0;a<24;a++){ const x=tc(ti(hq.pos.x+Math.cos(a/24*6.283)*r)), z=tc(ti(hq.pos.z+Math.sin(a/24*6.283)*r)); if(!canPlace('blue',ty,x,z)) return [x,z]; } return null; };
