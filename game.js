@@ -2070,8 +2070,8 @@ function startCards(seed) {
   for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && freeSpot(hq.pos.x, hq.pos.z, 'airfield', 14, false); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; } }
   cards.start(['blue', 'red'], { blue: playerDeck(), red: aiDeck() }, { red: aiSkill() }); $('endReward').hidden = true;
   const me = units.find(u => u.team === ME && u.type === 'hq'), foe = units.find(u => u.team !== ME && u.type === 'hq');
-  if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 4)) * (Math.PI / 4); target.set(me.pos.x, 0, me.pos.z); }
-  let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0, 6), true);
+  if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner
+  let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 2, 8), true); // etwas näher als die ganze Kartenbreite
   camUserT = 0; renderCards(true);
 }
 function stopCards() { strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
