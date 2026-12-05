@@ -976,8 +976,11 @@ function fire(u, t, w = null) {
   }
   if (w) { u.cd2 = w.cd * (0.8 + rnd() * 0.4) * (u.starved ? 2 : 1); return; }
   if (u.def.bombs) { u.ammo = (u.ammo ?? u.def.bombs) - 1; if (u.ammo < 1) { u.attack = null; returnToBase(u); if (u.team === ME) toast(`${u.def.name}: Bomben abgeworfen – fliegt zum Nachladen`); } }
-  const su = SUPPLY[u.type]; if (su && !demo && !cardMode) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot); }
+  const su = SUPPLY[u.type]; if (su && !demo && !cardMode) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot * (u.def.mag ? u.def.cd : 1)); } // Dauerfeuer: Nachschub je Sekunde Feuer statt je Schuss
   u.cd = u.def.cd * (0.8 + rnd() * 0.4) * (buff(u.team, 'rapid') ? 0.6 : 1) * (u.starved ? 2 : 1) * (su && u.sup <= 0 ? 2.5 : 1); // ohne Treibstoff/Nachschub seltener
+  const mg = u.def.mag; if (mg) { // Flak: Dauerfeuer aus dem Magazin (15 s Spielzeit), dann Nachladen; Pause ≥ Nachladezeit füllt das Magazin wieder
+    if (simTime - (u.lastShot ?? -99) > mg.reload + 0.5) u.magLeft = mg.fire; u.lastShot = simTime; u.magLeft = (u.magLeft ?? mg.fire) - u.cd;
+    if (u.magLeft <= 0) { u.cd = mg.reload; u.magLeft = mg.fire; u.reloadUntil = simTime + mg.reload; } }
 }
 
 // Artillerie: Granate auf einen Punkt; Splitter treffen jede Einheit und jedes Gebäude im Umkreis, auch eigene

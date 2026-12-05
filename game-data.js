@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '210';
+export const VERSION = '211';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
 
 export const AI_LEVELS = {
@@ -19,7 +19,7 @@ export const colorNames = { blue: 'Blau', red: 'Rot', green: 'Grün', gold: 'Gol
 export const TYPES = {
   soldier: { name: 'Infanterie', info: 'Trupp aus 3 Soldaten; stark gegen Flak-Panzer, schwach gegen Panzer', cost: 90, bt: 10, dom: 'ground', hp: 180, speed: 1.0, range: 5, dmg: 15, cd: 0.8, hits: ['ground'], r: 0.42, top: 0.5, icon: ['###', '###', '###'] },
   tank: { name: 'Panzer', veh: true, info: 'stark gegen Infanterie, schwach gegen Flugzeuge', cost: 120, bt: 14, dom: 'ground', hp: 190, speed: 1.6, range: 7, dmg: 40, cd: 2.8, hits: ['ground', 'sea'], r: 0.55, top: 0.6, icon: [' ### ', '#####', '#####', '#####'] },
-  aa: { name: 'Flak-Panzer', veh: true, info: 'stark gegen Flugzeuge, schwach gegen Infanterie', cost: 100, bt: 12, dom: 'ground', hp: 120, speed: 1.5, range: 8, dmg: 12, cd: 1.0, hits: ['air', 'ground'], r: 0.55, top: 0.6, icon: ['# # #', ' ### ', '#####', '#####'] },
+  aa: { name: 'Flak-Panzer', veh: true, info: 'stark gegen Flugzeuge, schwach gegen Infanterie; Dauerfeuer, nach 30 s (bei 1×) 5 s Nachladen', cost: 100, bt: 12, dom: 'ground', hp: 120, speed: 1.5, range: 8, dmg: 4.2, cd: 0.3, mag: { fire: 15, reload: 2.5 }, hits: ['air', 'ground'], r: 0.55, top: 0.6, icon: ['# # #', ' ### ', '#####', '#####'] },
   arty: { name: 'Artillerie', veh: true, arty: true, info: 'extrem langsam, sehr große Reichweite, sehr hoher Flächenschaden, kaum Leben; feuert nicht auf nahe Ziele. Bombardierungsziel auf erkundeter Karte markieren – Splitter treffen auch eigene Truppen', cost: 260, bt: 24, dom: 'ground', hp: 80, speed: 0.5, range: 24, minRange: 7, dmg: 300, cd: 9, hits: ['ground', 'sea'], r: 0.6, top: 0.7, icon: ['  #  ', ' ####', '#####', '#####'] },
   // nur im Rush (Karten), nicht im Kommando-Baumenü
   sam: { name: 'Raketen-Flak', veh: true, rush: true, info: 'Flugabwehr mit Lenkraketen auf große Entfernung: Bomber und Drohnen trifft sie sicher, wendige Flieger seltener; gegen Bodenziele wehrlos', cost: 180, bt: 16, dom: 'ground', hp: 110, speed: 1.3, range: 13, dmg: 45, cd: 2.6, hits: ['air'], r: 0.55, top: 0.6, icon: ['#   #', ' ### ', '#####', '#####'] },
@@ -48,7 +48,7 @@ export const TYPES = {
   outpost: { name: 'Außenposten', info: 'erweitert den Baubereich, bildet Infanterie aus; an fremden Küsten in Reichweite eines eigenen Transportschiffs baubar', cost: 150, bt: 15, building: true, dom: 'ground', hp: 300, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.0, top: 1.6, icon: ['  #  ', ' ### ', '#####', '#####'] },
   bunker: { name: 'Bunker', info: 'MG-Stellung, nur im Baubereich; stark gegen Infanterie. Ausbau zur Kanonen- oder Flak-Stellung möglich', cost: 150, bt: 15, building: true, dom: 'ground', hp: 500, speed: 0, range: 7, dmg: 14, cd: 1.0, hits: ['ground'], r: 0.75, top: 0.7, icon: [' ### ', '#####', '#####'] },
   cannon: { name: 'Kanonen-Stellung', info: 'ausgebauter Bunker; stark gegen Panzer und Schiffe, schwach gegen Flugzeuge', cost: 160, bt: 14, building: true, dom: 'ground', hp: 650, speed: 0, range: 8.5, dmg: 51, cd: 3.0, hits: ['ground', 'sea'], r: 0.75, top: 0.8, icon: [' ### ', '#####', '#####'] },
-  flak: { name: 'Flak-Stellung', info: 'ausgebauter Bunker; feste Flugabwehr, trifft nur Flugzeuge', cost: 110, bt: 12, building: true, dom: 'ground', hp: 350, speed: 0, range: 9, dmg: 14, cd: 0.9, hits: ['air'], r: 0.75, top: 0.8, icon: ['# # #', ' # # ', '#####', '#####'] },
+  flak: { name: 'Flak-Stellung', info: 'ausgebauter Bunker; feste Flugabwehr, trifft nur Flugzeuge; Dauerfeuer, nach 30 s (bei 1×) 5 s Nachladen', cost: 110, bt: 12, building: true, dom: 'ground', hp: 350, speed: 0, range: 9, dmg: 4.9, cd: 0.3, mag: { fire: 15, reload: 2.5 }, hits: ['air'], r: 0.75, top: 0.8, icon: ['# # #', ' # # ', '#####', '#####'] },
   airfield: { name: 'Flugplatz', info: 'baut Flugzeuge an Land', cost: 220, bt: 22, building: true, dom: 'ground', hp: 400, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.3, top: 1.2, icon: ['#     #', '#######', '#     #'] },
   yard: { name: 'Werft', info: 'an der Küste, baut Kriegsschiffe, Transporter, Bergungsschiffe und Flugzeugträger', cost: 250, bt: 25, building: true, dom: 'ground', hp: 450, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.3, top: 1.9, icon: ['   #   ', '  ###  ', '#######', ' ##### '] }
 };
@@ -105,8 +105,8 @@ export const MAP_NAMES = { continents: 'Kontinente', islands: 'Inseln', pangaea:
 export const SHOT = {
   tank: { size: 0.16, len: 0.38, color: '#ffd28a', speed: 21, arc: 0, count: 1, flash: 0.55, trail: 'streak', impact: 'dust', boom: 0.34 },
   soldier: { size: 0.05, len: 0.3, color: '#fff7b0', speed: 34, arc: 0, count: 3, stagger: 0.07, spread: 0.18, flash: 0.16, impact: 'spark', boom: 0.12 },
-  aa: { size: 0.07, len: 0.36, color: '#ffa94d', speed: 30, arc: 0, count: 4, stagger: 0.11, spread: 0.22, flash: 0.28, trail: 'streak', impact: 'air', boom: 0.22 },
-  flak: { size: 0.07, len: 0.36, color: '#ffa94d', speed: 30, arc: 0, count: 4, stagger: 0.11, spread: 0.22, flash: 0.3, trail: 'streak', impact: 'air', boom: 0.22 },
+  aa: { size: 0.07, len: 0.36, color: '#ffa94d', speed: 30, arc: 0, count: 2, stagger: 0.1, spread: 0.22, flash: 0.28, trail: 'streak', impact: 'air', boom: 0.22 },
+  flak: { size: 0.07, len: 0.36, color: '#ffa94d', speed: 30, arc: 0, count: 2, stagger: 0.1, spread: 0.22, flash: 0.3, trail: 'streak', impact: 'air', boom: 0.22 },
   hq: { size: 0.19, len: 0.42, color: '#ffd28a', speed: 20, arc: 0.4, count: 1, flash: 0.75, trail: 'smoke', impact: 'blast', boom: 0.45, splash: 1.6 },
   arty: { size: 0.2, len: 0.4, color: '#ffd28a', speed: 13, arc: 7, count: 1, flash: 0.9, trail: 'smoke', impact: 'blast', boom: 0.8, splash: 2.4 },
   cannon: { size: 0.15, len: 0.36, color: '#ffd28a', speed: 22, arc: 0, count: 1, flash: 0.6, trail: 'streak', impact: 'dust', boom: 0.34, splash: 1.2 },
