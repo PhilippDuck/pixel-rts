@@ -951,7 +951,7 @@ function hitChance(u, t, key = u.type, range = u.def.range) {
   a += [-0.1, 0, 0.1][heightEdge(u, t) + 1];
   if (entrenched(t)) a -= 0.15; if (inCover(t)) a -= 0.25;
   if (key === 'fighter' || key === 'sam') a += { bomber: 0.3, drone: 0.2, plane: 0, fighter: -0.05 }[t.type] ?? 0; // Lenkraketen: träge Ziele leicht, wendige schwer
-  if (buff(u.team, 'acc')) a += 0.25; if (buff(t.team, 'smoke')) a -= 0.25;
+  if (buff(u.team, 'acc')) a += 0.25; if (buff(t.team, 'smoke')) a -= 0.25; if (zones.length) { if (inSmoke(t)) a -= 0.35; if (inSmoke(u)) a -= 0.15; } // Nebelwand
   if (t.def.high && u.def.dom !== 'air' && key !== 'sam') return Math.min(0.98, Math.max(0.08, a - HIGH_ACC));
   return Math.min(0.98, Math.max(0.15, a));
 }
@@ -2058,18 +2058,39 @@ function updateFx(dt, realDt) {
 // ---------- Kartenmodus (Steuerung und Oberfläche; Regeln in cards.js) ----------
 // Sperrfeuer: n Einschläge über einige Sekunden Spielzeit verteilt (läuft mit der Simulation, steht in der Pause), Schaden an Gegnern im Umkreis r (nicht an Flugzeugen)
 const strikes = [];
+// Ziel-Einsätze entlang einer Linie (Rush): Napalm (brennender Streifen), Luftschlag (Bombenreihe), Nebelwand (Nebel, beide Seiten treffen schlechter)
+let zones = []; const LINE_MAX = 12;
+const NAPALM_M = { soldier: 2.0, atinf: 2.0, pioneer: 1.2, aa: 0.5, sam: 0.5, tank: 0.3, arty: 0.6, mrls: 0.6, medtruck: 0.6, bunker: 0.3, cannon: 0.2, flak: 0.3, coastgun: 0.2 };
+const BOMB_M = { tank: 1.5, aa: 1.5, sam: 1.5, arty: 1.5, mrls: 1.5, medtruck: 1.5, pioneer: 1.5, bunker: 1.4, cannon: 1.4, flak: 1.4, coastgun: 1.4, soldier: 0.55, atinf: 0.55 };
+const segDist = (x, z, a, b) => { const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l2)); return Math.hypot(x - a.x - t * dx, z - a.z - t * dz); };
+const inSmoke = u => zones.some(z => z.kind === 'smoke' && simTime < z.end && segDist(u.pos.x, u.pos.z, z.a, z.b) < 1.8);
+function lineStrike(team, kind, a, b) {
+  let dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz); if (l < 1) { const al = cards.autoLine(team, kind); if (al) { dx = al.b.x - al.a.x; dz = al.b.z - al.a.z; l = Math.hypot(dx, dz); a = { x: a.x - dx / 2, z: a.z - dz / 2 }; } else { dx = 8; dz = 0; l = 8; a = { x: a.x - 4, z: a.z }; } }
+  if (l > LINE_MAX) { dx *= LINE_MAX / l; dz *= LINE_MAX / l; l = LINE_MAX; } b = { x: a.x + dx, z: a.z + dz };
+  if (kind === 'bombrun') { for (let i = 0; i < 7; i++) { const k = i / 6; strikes.push({ team, x: a.x + dx * k, z: a.z + dz * k, r: 1.9, dmg: 120, t: simTime + 0.6 + i * 0.25, exact: true, mult: BOMB_M }); } return; }
+  zones.push({ team, kind, a, b, t0: simTime, end: simTime + (kind === 'smoke' ? 20 : 7), fx: 0 });
+  if (kind === 'napalm') for (let i = 0; i <= Math.ceil(l); i++) { const k = tileAt(a.x + dx * i / Math.max(1, l), a.z + dz * i / Math.max(1, l)); if (k >= 0) cutForest(k); } // Wald brennt ab
+}
+function updateZones(dt) {
+  for (const z of zones) { if (simTime >= z.end) continue; const len = Math.hypot(z.b.x - z.a.x, z.b.z - z.a.z), lit = z.kind === 'napalm' ? Math.min(1, (simTime - z.t0) / 1.2) : 1;
+    z.fx -= dt; if (z.fx <= 0) { z.fx = z.kind === 'smoke' ? 0.5 : 0.15; const k = Math.random() * lit, p = new THREE.Vector3(z.a.x + (z.b.x - z.a.x) * k + (Math.random() - 0.5), 0, z.a.z + (z.b.z - z.a.z) * k + (Math.random() - 0.5)); p.y = surfAt(p.x, p.z) + 0.2;
+      if (visibleAt(p)) { if (z.kind === 'smoke') puff(p, '#c8cdd4', 0.9 + Math.random() * 0.5, 4, 0.15, 1.2); else puff(p, Math.random() < 0.5 ? '#ff7a2a' : '#ffd166', 0.35, 0.7, 1.2, 0.8); } }
+    if (z.kind !== 'napalm') continue; const e = { x: z.a.x + (z.b.x - z.a.x) * lit, z: z.a.z + (z.b.z - z.a.z) * lit };
+    for (const v of units) if (v.alive && !allied(v.team, z.team) && v.def.dom === 'ground' && !stowed(v) && segDist(v.pos.x, v.pos.z, z.a, e) < 1.4) { v.lastBy = z.team; v.hp -= 26 * (NAPALM_M[v.type] ?? 1) * dt * (buff(v.team, 'armor') ? 0.6 : 1); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
+  zones = zones.filter(z => simTime < z.end);
+}
 function cardStrike(team, x, z, r, dmg, n) { for (let i = 0; i < n; i++) strikes.push({ team, x, z, r, dmg, t: simTime + 0.4 + i * 0.4 }); }
 function updateStrikes() {
   for (let i = strikes.length - 1; i >= 0; i--) { const st = strikes[i]; if (simTime < st.t) continue; strikes.splice(i, 1);
-    const px = st.x + (rnd() - 0.5) * st.r, pz = st.z + (rnd() - 0.5) * st.r, p = new THREE.Vector3(px, surfAt(px, pz), pz);
+    const sc = st.exact ? 0.4 : st.r, px = st.x + (rnd() - 0.5) * sc, pz = st.z + (rnd() - 0.5) * sc, p = new THREE.Vector3(px, surfAt(px, pz), pz);
     if (visibleAt(p)) { boom(p, 1.1, false); sfxBoom(p, 1); }
-    for (const v of units) if (v.alive && !allied(v.team, st.team) && v.def.dom !== 'air' && !stowed(v)) { const d = Math.hypot(v.pos.x - px, v.pos.z - pz); if (d < st.r) { v.lastBy = st.team; v.hp -= st.dmg * (1 - d / st.r * 0.6) * (buff(v.team, 'armor') ? 0.6 : 1); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
+    for (const v of units) if (v.alive && !allied(v.team, st.team) && v.def.dom !== 'air' && !stowed(v)) { const d = Math.hypot(v.pos.x - px, v.pos.z - pz); if (d < st.r) { v.lastBy = st.team; v.hp -= st.dmg * (st.mult ? st.mult[v.type] ?? 1 : 1) * (1 - d / st.r * 0.6) * (buff(v.team, 'armor') ? 0.6 : 1); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
   }
 }
 const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f).length;
 const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
   rnd: () => rnd(), human, placeBuilding, hasYard: team => units.some(b => b.alive && b.team === team && b.type === 'yard'),
-  seaSpot: (x, z, type) => freeSpot(x, z, type, 18, false), now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, strike: cardStrike,
+  seaSpot: (x, z, type) => freeSpot(x, z, type, 18, false), now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
   seenFoes: team => { const mem = memories[players[team]?.side]; return mem ? [...mem.seen.values()].filter(m => !allied(m.team, team) && TYPES[m.type].dom !== 'air' && simTime - (m.t ?? simTime) < 20) : []; }, remove: u => kill(u, true), returnToBase, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
   seenTypes: team => { const mem = memories[players[team]?.side], c = {}; if (mem) for (const m of mem.seen.values()) if (!allied(m.team, team) && !TYPES[m.type].building) c[m.type] = (c[m.type] || 0) + 1; return c; },
   lose: team => endGame(!allied(team, ME)) });
@@ -2146,7 +2167,7 @@ function cardDetail(id) {
 }
 const cardIcon = c => c.units ? c.units[0][0] : c.icon || c.build || 'pioneer';
 // Pixel-Symbole für Befehls-, Einsatz- und Haltungskarten (statt Einheitenbildern): 16×16 aus Grundformen, automatisch dunkel umrandet
-const SYMS = {}, SYMBOL = { gather: 'flag', assault: 'up', hold: 'wall', retreat: 'down', scout: 'eye', aim: 'target', reach: 'binoc', rush: 'bolt', armor: 'shield', rapid: 'ammo', smoke: 'cloud', medic: 'cross', heal: 'heart', barrage: 'blast', jam: 'jam', morale: 'star', advance: 'go' };
+const SYMS = {}, SYMBOL = { gather: 'flag', assault: 'up', hold: 'wall', retreat: 'down', scout: 'eye', aim: 'target', reach: 'binoc', rush: 'bolt', armor: 'shield', rapid: 'ammo', smoke: 'cloud', medic: 'cross', heal: 'heart', barrage: 'blast', jam: 'jam', morale: 'star', advance: 'go', napalm: 'fire', bombrun: 'bomb' };
 function symbol(name) {
   if (SYMS[name] !== undefined) return SYMS[name];
   const G = 16, px = Array.from({ length: G * G }, () => null), set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < G && y < G) px[y * G + x] = c; };
@@ -2175,6 +2196,8 @@ function symbol(name) {
     case 'eye': each((x, y) => (x - 8) ** 2 / 50 + (y - 8) ** 2 / 14 < 1, W); disc(8, 8, 3, B); disc(8, 8, 1.4, '#141824'); set(9, 7, W); break;
     case 'base': rect(1.5, 8, 13, 6.5, S); poly([[0.5, 8.5], [8, 3.5], [15.5, 8.5]], B); rect(6.5, 10.5, 3, 4, D); rect(2.5, 10, 2.5, 2, C); rect(11, 10, 2.5, 2, C); rect(7.4, 0.5, 1.2, 4, D); poly([[8.6, 0.5], [13, 1.6], [8.6, 2.8]], R); break;
     case 'cards': poly([[2, 5], [8, 3.5], [10.5, 13], [4.5, 14.5]], L); poly([[6, 2.5], [12.5, 2.5], [12.5, 12.5], [6, 12.5]], W); rect(7.5, 4, 3.5, 3.5, B); rect(7.5, 8.5, 3.5, 1, S); rect(7.5, 10.2, 2.5, 1, S); break;
+    case 'fire': poly([[8, 0.5], [12.5, 7], [13, 11], [10.5, 15], [5.5, 15], [3, 11], [4, 6.5], [6, 8.5]], O); poly([[8.5, 5.5], [11, 10], [10, 14], [6.5, 14], [5.5, 11], [7, 9]], Y); rect(1, 14.4, 14, 1.2, R); break;
+    case 'bomb': poly([[8, 1], [10.5, 4], [10.5, 11], [8, 14], [5.5, 11], [5.5, 4]], D); poly([[5.5, 1], [10.5, 1], [9.5, 3], [6.5, 3]], S); rect(5.5, 6.5, 5, 1.2, Y); line(8, 14, 8, 15.5, O, 1.2); disc(8, 15.2, 0.9, Y); break;
     case 'star': { const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 3.2 : 7.6; pts.push([8 + Math.cos(a) * r, 8.4 + Math.sin(a) * r]); } poly(pts, Y); break; }
   }
   const K = '#141824', out = px.slice(); for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (!px[y * G + x] && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => x + dx >= 0 && y + dy >= 0 && x + dx < G && y + dy < G && px[(y + dy) * G + x + dx] && px[(y + dy) * G + x + dx] !== K)) out[y * G + x] = K;
@@ -2254,7 +2277,7 @@ function cardBuildSpot(team, type, hq, R = 16, anyZone = false) {
   for (const [x, z] of c.slice(0, 40)) { setBlock(x, z, r, 1); const n = reach(); setBlock(x, z, r, -1); if (n >= base - (2 * r + 1) ** 2 - 4) return [x, z]; }
   return c[0];
 }
-function stopCards() { if (rushMarkMesh) rushMarkMesh.visible = false; strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
+function stopCards() { if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; zones = []; rushAim = null; strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';
 const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
@@ -2264,7 +2287,7 @@ function renderCards(force) {
   const key = t.hand.join(',') + '|' + cards.rerollCost(ME) + '|' + !!t.queued + '|' + t.pre + '|' + t.pile.length; // ohne Punktestand: sonst wird die Hand ständig neu gebaut (stört langes Drücken)
   const sk = t.stance + '|' + cards.stances(ME).join(',') + '|' + JSON.stringify(t.marks || {}); renderRushMark();
   if (force || sk !== stanceKey) { stanceKey = sk; // Haltung: feste Knöpfe statt Karten
-    $('cardStance').innerHTML = cards.stances(ME).map(st => { const c = Object.values(CARDS).find(k => k.stance === st); return `<button data-stance="${st}" class="${t.stance === st ? 'on' : ''}" data-tip="${(c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört') + (st === 'gather' || st === 'assault' ? '\nTipp auf die Karte: Punkt selbst festlegen. Knopf erneut tippen: wieder automatisch.' : '')}"><img src="${symbol(SYMBOL[st])}" alt="">${STANCE_SHORT[st]}${t.marks && t.marks[st] ? ' •' : ''}</button>`; }).join(''); }
+    $('cardStance').innerHTML = cards.stances(ME).map(st => { const c = Object.values(CARDS).find(k => k.stance === st); return `<button data-stance="${st}" class="${t.stance === st ? 'on' : ''}" data-tip="${(c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört') + (st === 'gather' || st === 'assault' ? '\nTipp aufs Land: Punkt für die Bodentruppen, Tipp aufs Wasser: Punkt für die Schiffe. Knopf erneut tippen: wieder automatisch.' : '')}"><img src="${symbol(SYMBOL[st])}" alt="">${STANCE_SHORT[st]}${t.marks && (t.marks[st] || t.marks[st + 'Sea']) ? ' •' : ''}</button>`; }).join(''); }
   if (force || key !== cardsKey) { cardsKey = key;
     $('cardHand').classList.toggle('queued', !!t.queued);
     $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => cardTile(id, `data-card="${i}"${t.pre === i ? ' data-pre="1"' : ''}`)).join('')
@@ -2276,15 +2299,16 @@ function renderCards(force) {
   const bank = !wait && simTime - t.openT > CARD_DECIDE; // Balken abgelaufen: Abwarten sammelt Punkte
   $('cardBar').style.width = `${bank ? 100 : Math.round(f * 100)}%`; $('cardBar').classList.toggle('wait', wait); $('cardBar').classList.toggle('bank', !!bank);
   $('cardBank').hidden = !bank && !t.queued; $('cardBank').classList.toggle('pre', !!t.queued);
-  if (t.queued) $('cardBank').textContent = t.pre != null ? `Vorgemerkt: ${CARDS[t.hand[t.pre]].name} – kommt, sobald der Balken voll ist` : 'Nächste Karten – antippen zum Vormerken';
+  if (rushAim) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = `${AIM_NAMES[rushAim.kind]}: ${rushAim.a ? 'jetzt das Ende der Linie antippen' : 'Anfang der Linie auf der Karte antippen'}`; }
+  else if (t.queued) $('cardBank').textContent = t.pre != null ? `Vorgemerkt: ${CARDS[t.hand[t.pre]].name} – kommt, sobald der Balken voll ist` : 'Nächste Karten – antippen zum Vormerken';
   else if (bank) $('cardBank').textContent = t.pts >= WAIT_CAP ? `Abwarten: Höchststand ${WAIT_CAP} erreicht` : `Abwarten: +${Math.floor(t.banked || 0)} Punkte (${(WAIT_GAIN * GAME_SPEED * params.speed).toLocaleString('de-DE')}/s)`;
 }
-function cardPlayed(team, r) { if (team !== ME || !r) return; uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); renderCards(true); }
+function cardPlayed(team, r) { if (team !== ME || !r) return; if (r.aim) { rushAim = { kind: r.aim, a: null, t0: simTime }; uiSfx('select'); renderCards(true); return; } uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); renderCards(true); }
 $('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; const t = cards.team(ME); // kommende Hand: nur vormerken
   if (t && t.queued) { if (cards.preselect(ME, +b.dataset.card)) uiSfx('select'); renderCards(true); return; }
   cardPlayed(ME, cards.pick(ME, +b.dataset.card, simTime)); renderCards(true); });
 $('cardStance').addEventListener('click', e => { const b = e.target.closest('[data-stance]'); if (!b || !cardMode) return; const st = b.dataset.stance, t = cards.team(ME);
-  if (t.stance === st && t.marks && t.marks[st]) { cards.setMark(ME, st, null); uiSfx('move'); } // erneut tippen: Markierung weg, wieder automatisch
+  if (t.stance === st && t.marks && (t.marks[st] || t.marks[st + 'Sea'])) { cards.setMark(ME, st, null); cards.setMark(ME, st + 'Sea', null); uiSfx('move'); } // erneut tippen: Markierung weg, wieder automatisch
   else if (cards.setStance(ME, st, simTime)) uiSfx('move'); renderRushMark(); renderCards(true); });
 $('cardReroll').addEventListener('click', () => { if (cards.reroll(ME, simTime)) uiSfx('select'); else toast('Zu wenige Punkte', 'error'); renderCards(true); });
 $('cardFront').addEventListener('click', () => { camUserT = 0; });
@@ -2563,7 +2587,7 @@ function updateMission(dt, time) {
     if (d.owner) counts[d.owner] = (counts[d.owner] || 0) + 1;
     d.arm.rotation.z = (d.shownOwner === undefined ? d.owner : d.shownOwner) ? Math.sin(time * 2 + d.pos.x) * 0.25 : 0; // Pumpe bewegt sich nur, wenn der Besitz bekannt ist (sonst verrät sie ihn)
   }
-  if (cardMode) { cards.tick(dt, simTime); updateStrikes(); medHeal(dt); } else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); }
+  if (cardMode) { cards.tick(dt, simTime); updateStrikes(); updateZones(dt); medHeal(dt); if (rushAim && simTime - rushAim.t0 > 15) { const l = cards.autoLine(ME, rushAim.kind); if (l) lineStrike(ME, rushAim.kind, l.a, l.b); rushAim = null; renderCards(true); } } // Ziel nicht gewählt: nach 15 s selbst zielen else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); }
   for (const [side, memory] of Object.entries(memories)) if (+side !== players[ME].side && (memory.senseT -= dt) <= 0) {
     senseTeam(+side, memory); memory.senseT = 0.2;
   }
@@ -2984,17 +3008,21 @@ function bombAt(cx, cy) {
 }
 // Sammelpunkt per Flaggen-Taste: nächster Tipp oder Klick setzt ihn (auch auf Einheiten), Maus und Touch gleich
 // Rush: bei Sammeln/Angriff setzt ein Tipp auf die Karte den Punkt (dauerhaft markiert); in anderen Haltungen passiert nichts
-let rushMarkMesh = null;
+let rushMarkMesh = null, rushSeaMesh = null, rushAim = null; // rushAim: Ziel-Einsatz wartet auf zwei Tipps (Anfang, Ende)
+const AIM_NAMES = { napalm: 'Napalm', bombrun: 'Luftschlag', smoke: 'Nebelwand' };
 function rushTap(cx, cy) {
+  const p = groundHit(cx, cy); if (!p) return;
+  if (rushAim) { if (!rushAim.a) { rushAim.a = { x: p.x, z: p.z }; marker(p, '#ffe14d'); uiSfx('select'); } else { marker(p, '#ffe14d'); lineStrike(ME, rushAim.kind, rushAim.a, { x: p.x, z: p.z }); rushAim = null; uiSfx('ready'); } renderCards(true); return; }
   const t = cards.team(ME), st = t && t.stance; if (!t || !['gather', 'assault'].includes(st)) return;
-  const p = groundHit(cx, cy); if (!p) return; const k = tileAt(p.x, p.z); if (k < 0 || TH[k] <= 0) return toast('Nur auf Land', 'error');
-  cards.setMark(ME, st, p); uiSfx('move'); renderRushMark(); renderCards(true);
+  const k = tileAt(p.x, p.z); if (k < 0) return; const sea = TH[k] <= 0; // Wasser: eigener Punkt für die Schiffe
+  cards.setMark(ME, sea ? st + 'Sea' : st, p); uiSfx('move'); renderRushMark(); renderCards(true);
 }
+function flagMesh(buoy) { const g = new THREE.Group(); part(g, B(0.08, 1.6, 0.08), '#3a3d42', 0, 0.8, 0); g.userData.flag = part(g, B(0.7, 0.42, 0.05), '#ffe14d', 0.38, 1.35, 0); part(g, buoy ? new THREE.CylinderGeometry(0.4, 0.45, 0.3, 8) : B(0.9, 0.08, 0.9), buoy ? '#e8ecf0' : '#2d2f33', 0, buoy ? 0.1 : 0.04, 0); scene.add(g); return g; }
 function renderRushMark() {
-  const t = cardMode && cards.state() && cards.team(ME), st = t && t.stance, mk = t && t.marks && t.marks[st];
-  if (!mk) { if (rushMarkMesh) rushMarkMesh.visible = false; return; }
-  if (!rushMarkMesh) { const g = new THREE.Group(); part(g, B(0.08, 1.6, 0.08), '#3a3d42', 0, 0.8, 0); g.userData.flag = part(g, B(0.7, 0.42, 0.05), '#ffe14d', 0.38, 1.35, 0); part(g, B(0.9, 0.08, 0.9), '#2d2f33', 0, 0.04, 0); scene.add(g); rushMarkMesh = g; }
-  if (!rushMarkMesh.parent) scene.add(rushMarkMesh); rushMarkMesh.visible = true; rushMarkMesh.position.set(mk.x, surfAt(mk.x, mk.z), mk.z); rushMarkMesh.userData.flag.material.color.set(st === 'assault' ? '#e8453c' : '#ffe14d');
+  const t = cardMode && cards.state() && cards.team(ME), st = t && t.stance;
+  for (const [key, sea] of [[st, false], [st + 'Sea', true]]) { const mk = t && t.marks && t.marks[key]; let m = sea ? rushSeaMesh : rushMarkMesh;
+    if (!mk) { if (m) m.visible = false; continue; } if (!m) { m = flagMesh(sea); if (sea) rushSeaMesh = m; else rushMarkMesh = m; }
+    if (!m.parent) scene.add(m); m.visible = true; m.position.set(mk.x, sea ? 0 : surfAt(mk.x, mk.z), mk.z); m.userData.flag.material.color.set(st === 'assault' ? '#e8453c' : '#ffe14d'); }
 }
 function rallyAt(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;

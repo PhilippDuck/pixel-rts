@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '198';
+export const VERSION = '199';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8 };
 
 export const AI_LEVELS = {
@@ -174,13 +174,15 @@ export const CARDS = {
   rush: { name: 'Eilmarsch', buff: 'speed', icon: 'speedboat', info: '20 s: Bodentruppen 50 % schneller' , desc: 'Kurzzeit-Befehl, 20 s: Bodentruppen bewegen sich 50 % schneller. Gut für einen Vorstoß oder einen schnellen Rückzug.' },
   armor: { name: 'Panzerung', buff: 'armor', icon: 'bunker', info: '20 s: 40 % weniger Schaden' , desc: 'Kurzzeit-Befehl, 20 s: Alle eigenen Einheiten nehmen 40 % weniger Schaden, auch von Splittern und Sperrfeuer.' },
   rapid: { name: 'Schnellfeuer', buff: 'rapid', icon: 'aa', info: '20 s: 40 % schneller nachladen' , desc: 'Kurzzeit-Befehl, 20 s: Alle eigenen Einheiten laden 40 % schneller nach.' },
-  smoke: { name: 'Nebelwand', buff: 'smoke', icon: 'pioneer', info: '20 s: Gegner treffen deine Truppen schlechter' , desc: 'Kurzzeit-Befehl, 20 s: Der Gegner trifft deine Truppen deutlich schlechter (−25 Prozentpunkte).' },
+  smoke: { name: 'Nebelwand', op: 'smoke', aim: 'line', info: 'Nebel entlang einer Linie, 40 s: wer drinsteht, wird viel schlechter getroffen' , desc: 'Einsatz mit Ziel: Tippe Anfang und Ende einer Linie (bis 12 Felder). Dort steht 40 s lang (bei 1×) dichter Nebel: Einheiten darin werden um 35 Prozentpunkte schlechter getroffen und treffen selbst schlechter. Gilt für beide Seiten.' },
+  napalm: { name: 'Napalm', op: 'napalm', aim: 'line', info: 'Feuerstreifen entlang einer Linie: stark gegen Infanterie, schwach gegen Panzer' , desc: 'Einsatz mit Ziel: Tippe Anfang und Ende einer Linie (bis 12 Felder). Ein Flugzeug legt einen brennenden Streifen, der 14 s lang (bei 1×) gegnerische Bodentruppen darin verbrennt – Infanterie schwer, Fahrzeuge kaum. Der Wald dort brennt ab.' },
+  bombrun: { name: 'Luftschlag', op: 'bombrun', aim: 'line', rare: true, info: 'Bombenreihe entlang einer Linie: stark gegen Panzer und Stellungen' , desc: 'Einsatz mit Ziel: Tippe Anfang und Ende einer Linie (bis 12 Felder). Sieben schwere Bomben schlagen nacheinander entlang der Linie ein – stark gegen Fahrzeuge, Schiffe und Stellungen, Infanterie kann eher ausweichen. Trifft nur Gegner.' },
   medic: { name: 'Sanitäter', buff: 'regen', icon: 'outpost', info: '20 s: alle heilen 4 % pro Sekunde' , desc: 'Kurzzeit-Befehl, 20 s: Alle eigenen Einheiten heilen 4 % ihres Lebens pro Sekunde, auch mitten im Kampf.' },
   barrage: { name: 'Sperrfeuer', op: 'barrage', icon: 'arty', info: 'Salve auf die größte gesehene Feindgruppe' , desc: 'Einsatz: Drei Artillerie-Einschläge auf die größte Gruppe gegnerischer Bodentruppen, die du gerade siehst oder zuletzt gesehen hast.' },
   jam: { name: 'Funkstörung', op: 'jam', icon: 'drone', info: 'die nächste Hand des Gegners kommt 10 s später' , desc: 'Einsatz: Die nächste Hand des Gegners kommt 10 s später. Gut, wenn er gerade auf Nachschub angewiesen ist.' },
   morale: { name: 'Moral', op: 'morale', icon: 'hq', info: '+40 Siegpunkte' , desc: 'Einsatz: Du bekommst sofort 40 Siegpunkte.' },
 };
 export const CARD_START = ['inf', 'tank', 'aa', 'jabo', 'boats', 'gather', 'assault', 'aim']; // Startdeck: Schere-Stein-Papier, Schnellboote für die Bohrinseln, Sammeln/Großangriff/Präzision
-export const CARD_UNLOCKS = ['atinf', 'sam', 'lcraft', 'medtruck', 'coastgun', 'heli', 'mrls', 'jet', 'rush', 'destroyer', 'arty', 'hold', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'morale', 'heal'];
+export const CARD_UNLOCKS = ['atinf', 'napalm', 'sam', 'lcraft', 'medtruck', 'coastgun', 'bombrun', 'heli', 'mrls', 'jet', 'rush', 'destroyer', 'arty', 'hold', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'morale', 'heal'];
 export const BUFF_TIME = 10; // Spielzeit-Sekunden der Kurzzeit-Befehle
 export const STANCES = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Großangriff', hold: 'Halten', retreat: 'Rückzug' };
