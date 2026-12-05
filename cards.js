@@ -367,16 +367,24 @@ export function createCardMode(api) {
   }
   // Kamerapunkt: die vordersten eigenen Einheiten (Richtung Gegner), sonst das Ziel
   // Frontkamera: vorderste eigene Einheit (am nächsten an gesehenen Gegnern, sonst am gegnerischen HQ), ein Stück in Richtung Gegner vorgeschoben
+  // Frontkamera mit Gewichtung: Kandidat ist jede eigene Boden-/See-Einheit und jeder Flieger im Einsatz (nicht auf dem Rückflug).
+  // Punkte: Nähe zum nächsten gesehenen Gegner (bzw. gegnerischen HQ), dazu Bonus für laufende Aktion – Bomber im Anflug auf ein Ziel am meisten,
+  // gerade geschossen oder getroffen. Gewechselt wird erst bei deutlichem Vorsprung und frühestens nach 3 s (kein Springen).
   function focus(team) {
-    const t = S && T(team); if (!t) return null; const foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)), hq = hqOf(team);
-    let list = army(team).filter(u => u.def.dom !== 'air' && !api.stowed(u)); const flying = army(team).filter(u => u.def.dom === 'air' && u.state === 'fly' && !u.scoutCard); if (!list.length) list = flying; // nur Flieger unterwegs: dann ihnen folgen
-    else list = list.concat(flying.filter(u => api.now() - (u.shotT ?? -99) < 4)); // Flieger, die gerade kämpfen, zählen mit
+    const t = S && T(team); if (!t) return null; const foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)), hq = hqOf(team), now = api.now();
+    const list = army(team).filter(u => u.def.dom !== 'air' ? !api.stowed(u) : u.state === 'fly' && !u.scoutCard && !u.bingo && !u.autoRtb);
     if (!list.length || !foe) return t.obj || (hq && { x: hq.pos.x, z: hq.pos.z });
     const foes = api.seenFoes(team).filter(m => !m.building || m.type === 'hq'), near = u => { let b = null, bd = 1e9; for (const m of foes) { const d = Math.hypot(m.x - u.pos.x, m.z - u.pos.z); if (d < bd) { bd = d; b = m; } } return b ? [b, bd] : [{ x: foe.pos.x, z: foe.pos.z }, api.dist(u.pos, foe.pos)]; };
-    let lead = null, ld = 1e9, lf = null; for (const u of list) { const [m, d] = near(u); if (d < ld) { ld = d; lead = u; lf = m; } }
-    const prev = t.camLead && list.includes(t.camLead) ? t.camLead : null; if (prev && prev !== lead) { const [m, d] = near(prev); if (d < ld + 3) { lead = prev; ld = d; lf = m; } } t.camLead = lead; // nicht zwischen zwei fast gleich weiten Einheiten hin und her springen
-    const ahead = Math.min(ld * 0.5, 6), dx = lf.x - lead.pos.x, dz = lf.z - lead.pos.z, n = Math.hypot(dx, dz) || 1;
-    return { x: lead.pos.x + dx / n * ahead, z: lead.pos.z + dz / n * ahead };
+    const score = u => { let [m, d] = near(u); if (u.def.bombs && u.attack && u.attack.alive) { m = { x: u.attack.pos.x, z: u.attack.pos.z }; d = api.dist(u.pos, u.attack.pos); } let sc = -d; const air = u.def.dom === 'air', busy = u.attack && u.attack.alive;
+      if (air) sc -= busy || now - (u.shotT ?? -99) < 4 ? 0 : 12; // kreisende Flieger ohne Ziel zählen kaum
+      if (busy && u.def.bombs) sc += 25; else if (busy) sc += 4; // Bomberanflug zeigen
+      if (now - (u.shotT ?? -99) < 3) sc += 6; if (now - (u.hitAt ?? -99) < 3) sc += 4; return [sc, m, d]; };
+    let lead = null, best = -1e9, lf = null, ld = 0; for (const u of list) { const [sc, m, d] = score(u); if (sc > best) { best = sc; lead = u; lf = m; ld = d; } }
+    const prev = t.camLead && list.includes(t.camLead) ? t.camLead : null;
+    if (prev && prev !== lead) { const [sc, m, d] = score(prev); if (sc > best - 5 || now - (t.camT ?? -99) < 3) { lead = prev; lf = m; ld = d; } }
+    if (lead !== t.camLead) { t.camLead = lead; t.camT = now; }
+    const target = lead.def.bombs && lead.attack && lead.attack.alive ? lead.attack.pos : lf, ahead = Math.min(ld * 0.5, 6), dx = target.x - lead.pos.x, dz = target.z - lead.pos.z, n = Math.hypot(dx, dz) || 1;
+    return { x: lead.pos.x + dx / n * Math.min(ahead, n * 0.5), z: lead.pos.z + dz / n * Math.min(ahead, n * 0.5) };
   }
   // Spielstand: Kartenzustand ohne Verweise auf Einheiten (Ziele werden neu bestimmt)
   function save() { return S && JSON.parse(JSON.stringify({ ...S, teams: Object.fromEntries(Object.entries(S.teams).map(([k, t]) => [k, { ...t, obj: null, camLead: null }])) })); }
