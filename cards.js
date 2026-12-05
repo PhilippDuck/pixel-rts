@@ -192,7 +192,10 @@ export function createCardMode(api) {
         const d = TYPES[type]; let adv = 0;
         for (const [e, c] of Object.entries(seen)) { const de = TYPES[e]; const atk = d.hits.includes(de.dom) ? (MULT[type]?.[e] ?? 1) : 0, def = de.hits.includes(d.dom) ? (MULT[e]?.[type] ?? 1) : 0; adv += c * (atk - 0.6 * def); }
         sc += d.cost * cnt * (1 + 0.5 * (tot ? adv / tot : 0));
-        if (d.dom === 'sea') sc += 90 * api.derricks().filter(r => r.water && r.owner !== team).length * (type === 'speedboat' ? 1.5 : 1) - (api.derricks().some(r => r.water) ? 0 : 400);
+        if (d.dom === 'sea') { // Bonus nur für Wasser-Inseln, die noch kein eigenes Schiff übernehmen kann (Schiffe unterwegs zählen mit)
+          const rigs = api.derricks().filter(r => r.water), free = rigs.filter(r => r.owner !== team).length, mine = army(team).filter(u => u.def.dom === 'sea' && (type === 'speedboat' ? u.type === 'speedboat' : u.def.hits.includes('ground') || u.def.hits.includes('sea'))).length;
+          sc += 90 * Math.max(0, free - mine) * (type === 'speedboat' ? 1.5 : 1) - (rigs.length ? 0 : 400);
+        }
       }
       if (id === 'carrier') { const air = army(team).filter(u => u.def.dom === 'air' && !u.def.bombs).length; sc = air >= 2 ? 60 + 70 * air : -200; } // Träger lohnt erst mit Fliegern
       const noise = 0.4 - 0.3 * T(team).skill; sc *= 1 - noise / 2 + api.rnd() * noise; if (sc > bs) { bs = sc; best = i; }
