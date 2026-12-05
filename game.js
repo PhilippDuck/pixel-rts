@@ -2115,6 +2115,7 @@ function symbol(name) {
     case 'jam': rect(7.3, 6, 1.4, 8.5, S); rect(4.5, 13.5, 7, 2, D); disc(8, 5.5, 1.5, W); ring(8, 5.5, 4, 1.1, C); line(1.5, 14.5, 14.5, 1.5, R, 2); break;
     case 'eye': each((x, y) => (x - 8) ** 2 / 50 + (y - 8) ** 2 / 14 < 1, W); disc(8, 8, 3, B); disc(8, 8, 1.4, '#141824'); set(9, 7, W); break;
     case 'base': rect(1.5, 8, 13, 6.5, S); poly([[0.5, 8.5], [8, 3.5], [15.5, 8.5]], B); rect(6.5, 10.5, 3, 4, D); rect(2.5, 10, 2.5, 2, C); rect(11, 10, 2.5, 2, C); rect(7.4, 0.5, 1.2, 4, D); poly([[8.6, 0.5], [13, 1.6], [8.6, 2.8]], R); break;
+    case 'cards': poly([[2, 5], [8, 3.5], [10.5, 13], [4.5, 14.5]], L); poly([[6, 2.5], [12.5, 2.5], [12.5, 12.5], [6, 12.5]], W); rect(7.5, 4, 3.5, 3.5, B); rect(7.5, 8.5, 3.5, 1, S); rect(7.5, 10.2, 2.5, 1, S); break;
     case 'star': { const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 3.2 : 7.6; pts.push([8 + Math.cos(a) * r, 8.4 + Math.sin(a) * r]); } poly(pts, Y); break; }
   }
   const K = '#141824', out = px.slice(); for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (!px[y * G + x] && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => x + dx >= 0 && y + dy >= 0 && x + dx < G && y + dy < G && px[(y + dy) * G + x + dx] && px[(y + dy) * G + x + dx] !== K)) out[y * G + x] = K;
@@ -3482,14 +3483,15 @@ function startDemo() {
   setZoom(innerWidth < 700 ? 11 : 13, true); target.set(0, 0, 0); demoFocus.set(0, 0, 0); yaw = yawTarget = Math.PI / 4;
   $('titleScr').hidden = false; $('mainBox').hidden = false; $('settingsBox').hidden = true;
   $('hud').hidden = true; $('top').hidden = true; $('menu').hidden = true; $('end').hidden = true;
-  store.get('save').then(sv => { $('tContinue').hidden = !sv; if (sv) $('tSaveInfo').textContent = sv.mapName || ''; });
+  store.get('save').then(sv => { $('tContinue').hidden = !sv; if (sv) { $('tSaveInfo').textContent = sv.mapName || ''; $('tContIco').src = symbol(sv.rush ? 'bolt' : 'base'); } }); // Symbol zeigt den Modus der gespeicherten Partie
   renderRushTitle();
 }
 // Titel: Rush zeigt die nächste Stufe, die Sammlung den Stand (gehört sichtbar zum Rush)
 // Titel: Symbole in den Modus-Knöpfen, Info-Knöpfe (Tippen zeigt das Infofenster, Maus: Überfahren)
 for (const [id, sym] of [['tNew', 'base'], ['tCards', 'bolt']]) $(id).insertAdjacentHTML('afterbegin', `<img class="tico" src="${symbol(sym)}" alt="">`);
+$('tGallery').innerHTML = `<img src="${symbol('cards')}" alt="">`;
 for (const b of document.querySelectorAll('.tinfo')) b.addEventListener('click', e => { e.stopPropagation(); tipAt(b); });
-function renderRushTitle() { const all = Object.keys(CARDS).length; $('tRushInfo').textContent = `Stufe ${career.wins + 1} · Karten wählen, Truppen kämpfen`; $('tGalInfo').textContent = `${all - lockedCards().length} / ${all} Karten${career.offer ? ' · Belohnung wartet' : ''}`; }
+function renderRushTitle() { const all = Object.keys(CARDS).length; $('tRushInfo').textContent = `Stufe ${career.wins + 1} · ${all - lockedCards().length} / ${all} Karten${career.offer ? ' · Belohnung wartet' : ''}`; $('tGallery').classList.toggle('badge', !!career.offer); }
 // Kamera im Titel folgt dem Gefecht: Schwerpunkt der Einheiten, die gerade schießen
 const demoFocus = new THREE.Vector3();
 function demoCam(dt) {

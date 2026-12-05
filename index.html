@@ -105,14 +105,11 @@
     <h1 class="logo">Pixelfront</h1>
     <p class="sub">Kurze Gefechte auf schwebenden Inseln</p>
     <small class="version">Spielversion <span data-version></span></small>
-    <button id="tContinue" class="primary" hidden>Weiterspielen<small id="tSaveInfo"></small></button>
-    <div class="trow"><button id="tNew"><span class="tlbl">Kommando<small>Basis, Öl und Truppen selbst steuern</small></span></button><button class="tinfo" aria-label="Info zu Kommando" data-tip="Kommando: das volle Strategiespiel
+    <button id="tContinue" class="primary tmode" hidden><img class="tico" id="tContIco" alt=""><span class="tlbl">Weiterspielen<small id="tSaveInfo"></small></span></button>
+    <div class="trow"><button id="tNew" class="tmode"><span class="tlbl">Kommando<small>Basis, Öl und Truppen selbst steuern</small></span></button><button class="tinfo" aria-label="Info zu Kommando" data-tip="Kommando: das volle Strategiespiel
 Du steuerst alles selbst: Pioniere bauen die Basis, Bohrtürme liefern Öl, Fabrik, Werft und Flugplatz bauen Truppen, und jede Einheit kannst du einzeln befehligen. Mehrere Karten, Gegnerzahl und Schwierigkeit einstellbar. Am besten mit etwas Zeit, gern am PC oder Tablet.">i</button></div>
-    <div class="tgroup">
-      <div class="trow"><button id="tCards"><span class="tlbl">Rush<small id="tRushInfo">nur Karten wählen, Einheiten kämpfen selbst</small></span></button><button class="tinfo" aria-label="Info zu Rush" data-tip="Rush: schnelle Partien fürs Smartphone
+    <div class="trow"><button id="tCards" class="tmode"><span class="tlbl">Rush<small id="tRushInfo">nur Karten wählen, Einheiten kämpfen selbst</small></span></button><button id="tGallery" class="tside" aria-label="Kartensammlung" data-tip="Kartensammlung (Rush)\nAlle Rush-Karten: freigeschaltete, gesperrte und die Belohnung nach einem Sieg."></button><button class="tinfo" aria-label="Info zu Rush" data-tip="Rush: schnelle Partien fürs Smartphone
 Du baust und steuerst nichts selbst: Alle paar Sekunden wählst du eine von drei Karten – Truppen, Befehle oder Sondereinsätze –, und deine Armee kämpft automatisch um die Bohrtürme. Wer mehr Türme hält, gewinnt. Eine Partie dauert nur wenige Minuten, mit einer Hand spielbar. Nach Siegen schaltest du neue Karten frei, die Stufen werden größer und schwerer.">i</button></div>
-      <button id="tGallery">Kartensammlung<small id="tGalInfo"></small></button>
-    </div>
     <button id="tSettings">Einstellungen</button>
   </div>
   <div class="tbox" id="settingsBox" hidden>
