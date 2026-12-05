@@ -22,6 +22,7 @@ export function createCardMode(api) {
   let S = null;
   const T = team => S.teams[team];
   const army = team => api.units().filter(u => u.alive && u.team === team && !u.def.building);
+  const slotsFree = team => Math.max(0, CARD_CAP - army(team).length - (api.pendingDrops?.(team) || 0));
   const hqOf = team => api.units().find(u => u.alive && u.team === team && u.type === 'hq');
 
   // skill (0…1) = Stärke der KI-Seite: schnellere und genauere Kartenwahl
@@ -107,18 +108,24 @@ export function createCardMode(api) {
   // Vorrat: Karte an Stelle i auslösen (Ziel-Karten fragen danach nach dem Ort)
   function useStash(team, i, now) { const t = T(team); if (!t || !t.stash || !t.stash[i]) return null; const id = t.stash.splice(i, 1)[0]; return applyCard(team, id, now); }
   function applyCard(team, id, now) {
-    const t = T(team), card = CARDS[id], hq = hqOf(team); let n = 0; const full = army(team).length >= CARD_CAP;
+    const t = T(team), card = CARDS[id], hq = hqOf(team); let n = 0; const full = slotsFree(team) <= 0;
     if (!card.units && !card.stance) api.used?.(team, id); if (card.heal) t.healFx = now + 3; // Anzeige: wer setzt was ein
     if (card.stance) { t.stance = card.stance; t.stanceT = now; S.frontT = 0; redirect(team); return { id, order: true }; }
     if (card.buff) { t.buffs[card.buff] = now + BUFF_TIME; return { id, order: true }; }
-    if (card.aim) { if (api.human(team)) return { id, order: true, aim: card.op }; const l = autoLine(team, card.op); if (l) api.lineStrike(team, card.op, l.a, l.b); return { id, order: true }; } // Ziel-Einsatz: Spieler tippt die Linie, KI wählt selbst
+    if (card.drop && slotsFree(team) < card.drop.length) { healAll(team, true); t.healFx = now + 3; return { id, heal: true }; }
+    if (card.aim) {
+      if (api.human(team)) return { id, order: true, aim: card.op };
+      const l = autoLine(team, card.op), ok = l && api.lineStrike(team, card.op, l.a, l.b);
+      if (card.drop && !ok) { healAll(team, true); t.healFx = now + 3; return { id, heal: true }; }
+      return { id, order: true };
+    } // Ziel-Einsatz: Spieler tippt die Linie, KI wählt selbst
     if (card.op === 'barrage') { const c = cluster(team); if (c) api.strike(team, c.x, c.z, 3.2, 70, 3); return { id, order: true }; }
     if (card.op === 'jam') { for (const [o, ot] of Object.entries(S.teams)) if (!api.allied(o, team)) { if (ot.hand.length) ot.openT = now; ot.nextT = Math.max(ot.nextT, now) + 10; ot.jamT = now + 10; } return { id, order: true }; }
     if (card.op === 'morale') { t.pts += 40; return { id, order: true }; }
     if (card.op === 'scout') { const d = scoutFlight(team, now); return d ? { id, order: true } : { id, heal: false, n: 0 }; }
     if (card.build && api.human(team)) return { id, aim: 'build', build: card.build }; // Spieler wählt den Bohrturm (bzw. das Ufer) per Tipp
     if (card.build) { const b = buildCard(team, card.build); return b ? { id, n: 1 } : (healAll(team), { id, heal: true }); }
-    if (!full && hq && card.units) for (const [type, cnt] of card.units) for (let k = 0; k < cnt; k++) if (spawnAt(team, type, hq)) n++;
+    if (!full && hq && card.units) for (const [type, cnt] of card.units) for (let k = 0; k < cnt; k++) if (slotsFree(team) >= (TYPES[type].carry ? 2 : 1) && spawnAt(team, type, hq)) n++;
     if (!n) { for (const u of api.units()) if (u.alive && u.team === team && !u.def.building) { if (u.hp < u.def.hp) u.healing = now + 2.4; u.hp = u.def.hp; } t.healFx = now + 3; return { id, heal: true }; }
     return { id, n };
   }
@@ -131,7 +138,7 @@ export function createCardMode(api) {
   // Linie für Ziel-Einsätze (KI, oder wenn der Spieler nicht zielt): quer zur Front durch die größte Feindgruppe, Nebel vor die eigenen kämpfenden Truppen
   function autoLine(team, kind) {
     const hq = hqOf(team), foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)); if (!hq || !foe) return null;
-    if (kind === 'airdrop') { const o = objective(team); return o ? { a: { x: o.x, z: o.z }, b: { x: o.x, z: o.z } } : null; } // Fallschirmjäger direkt an den nächsten Turm
+    if (CARDS[kind]?.drop) { const o = objective(team), p = api.autoDropTarget(team, kind, o); return p ? { a: p, b: p } : null; }
     let c = cluster(team, kind === 'napalm' ? { soldier: 1.6, atinf: 1.6 } : kind === 'bombrun' ? { tank: 1.5, aa: 1.3, sam: 1.3, mrls: 1.3, arty: 1.3, bunker: 1.3, cannon: 1.3, flak: 1.3 } : null);
     if (kind === 'smoke') { const f = army(team).filter(u => u.def.dom === 'ground' && api.now() - (u.hitAt ?? -99) < 4); if (f.length) c = { x: f.reduce((a, u) => a + u.pos.x, 0) / f.length, z: f.reduce((a, u) => a + u.pos.z, 0) / f.length }; }
     if (!c) return null; const dx = foe.pos.x - hq.pos.x, dz = foe.pos.z - hq.pos.z, n = Math.hypot(dx, dz) || 1, px = -dz / n * 4, pz = dx / n * 4;
@@ -144,7 +151,7 @@ export function createCardMode(api) {
     return best && { x: best.x, z: best.z, v: bv };
   }
   const buffOn = (team, k) => !!(S && S.teams[team] && S.teams[team].buffs[k] > api.now());
-  function healAll(team) { for (const u of api.units()) if (u.alive && u.team === team) { if (u.hp < u.def.hp) u.healing = api.now() + 2.4; u.hp = u.def.hp; } }
+  function healAll(team, troopsOnly = false) { for (const u of api.units()) if (u.alive && u.team === team && (!troopsOnly || !u.def.building)) { if (u.hp < u.def.hp) u.healing = api.now() + 2.4; u.hp = u.def.hp; } }
   // Stellung am vordersten eigenen Land-Bohrturm (Richtung Gegner), sonst am HQ; baut sich in der normalen Bauzeit auf
   function buildAtFront(team, type) {
     const hq = hqOf(team), foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)); if (!hq) return null;
@@ -206,6 +213,16 @@ export function createCardMode(api) {
   function orderScore(team, card, seen) {
     const t = T(team), own = army(team).reduce((a, u) => a + u.def.cost * u.hp / u.def.hp, 0), foe = Object.entries(seen).reduce((a, [k, n]) => a + TYPES[k].cost * n, 0) || 1, r = own / foe;
     const hp = army(team).reduce((a, u) => a + u.hp / u.def.hp, 0) / Math.max(1, army(team).length), lead = towerLead(team);
+    if (card.drop) {
+      if (slotsFree(team) < card.drop.length) return 0;
+      const air = Object.entries(seen).reduce((sum, [k, n]) => sum + (TYPES[k].dom === 'air' && TYPES[k].hits.includes('ground') ? n : 0), 0);
+      const inf = (seen.soldier || 0) + (seen.atinf || 0);
+      const armor = Object.entries(seen).reduce((sum, [k, n]) => sum + (TYPES[k].veh ? n : 0), 0);
+      const hq = hqOf(team), obj = objective(team), distance = hq && obj ? api.dist(hq.pos, obj) : 0;
+      const logistics = Math.min(100, distance) + (S.islands ? 100 : 0) + Math.max(0, -lead) * 20;
+      const counter = card.op === 'aadrop' ? 100 * air - (air ? 0 : 100) : card.op === 'tankdrop' ? 45 * inf : card.op === 'airassault' ? 40 * armor : card.op === 'airbridge' ? 35 * air + 20 * inf : 0;
+      return Math.max(0, 100 + logistics + counter + (card.drop.length - 1) * 35);
+    }
     switch (card.stance || card.op || card.buff) {
       case 'gather': return t.stance !== 'gather' && r < 0.9 ? 320 : 0;
       case 'assault': return t.stance !== 'assault' && r > 1.3 && own > 600 ? 380 + 40 * r : 0;
@@ -219,7 +236,6 @@ export function createCardMode(api) {
       case 'napalm': { const c = cluster(team, { soldier: 1.6, atinf: 1.6 }); return c ? c.v * 0.6 : 0; }
       case 'bombrun': { const c = cluster(team, { tank: 1.5, aa: 1.3, sam: 1.3, mrls: 1.3, arty: 1.3, bunker: 1.3, cannon: 1.3, flak: 1.3 }); return c ? c.v * 0.7 : 0; }
       case 'smoke': return fighting(team) * 0.4;
-      case 'airdrop': return S.islands ? 320 : 220;
       case 'jam': return 180;
       case 'morale': return t.pts < Math.max(...Object.entries(S.teams).filter(([o]) => !api.allied(o, team)).map(([, o]) => o.pts)) ? 260 : 100;
     }
@@ -476,5 +492,5 @@ export function createCardMode(api) {
   function waitCap() { return Math.round(WAIT_CAP * (S?.scale || 1) / 10) * 10; } // Abwarte-Deckel wächst mit der Karte
   function save() { return S && JSON.parse(JSON.stringify({ ...S, teams: Object.fromEntries(Object.entries(S.teams).map(([k, t]) => [k, { ...t, obj: null, camLead: null }])) })); }
   function load(d) { S = JSON.parse(JSON.stringify(d)); S.frontT = 0; for (const t of Object.values(S.teams)) { t.pile ||= pileOf(t.deck); t.discard ||= []; } }
-  return { waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
+  return { healAll, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
 }
