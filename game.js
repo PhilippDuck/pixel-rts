@@ -2268,7 +2268,7 @@ function startCards(seed) {
   if (isl) for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'); for (let k = 0; k < 2; k++) cards.spawnShip(team, hq); } $('endReward').hidden = true;
   const me = units.find(u => u.team === ME && u.type === 'hq'), foe = units.find(u => u.team !== ME && u.type === 'hq');
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner
-  let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 2, 8), true); // etwas näher als die ganze Kartenbreite
+  let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 4, 10), true); // deutlich näher als die ganze Kartenbreite (Front im Blick, Rest per Wischen)
   camUserT = 0; renderCards(true);
   toast(`Rush · Stufe ${career.wins + 1}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
 }
