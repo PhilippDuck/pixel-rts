@@ -158,7 +158,15 @@ export function createCardMode(api) {
       const fields = api.units().filter(b => b.alive && b.team === team && b.type === 'airfield'), fld = fields.find(f => api.hangarFree(f) > 0);
       if (!fld) return null; const u = api.spawn(type, team, fld.pos.x, fld.pos.z); u.home = fld; u.state = 'parked'; u.anchor.set(fld.pos.x, 0, fld.pos.z); u.wave = true; return u;
     }
-    if (d.dom === 'sea') { const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'); const p = yd ? api.seaSpot(yd.pos.x, yd.pos.z, type) : type === 'transport' && hq ? api.coastSpot(hq.pos.x, hq.pos.z, api.compAt(hq.pos.x, hq.pos.z), { type, def: d }, 70) : null; if (!p) return null; const u = api.spawn(type, team, p[0], p[1]); u.wave = true; if (d.carry) { const c = api.spawn(d.carry, team, p[0], p[1]); c.wave = true; api.loadUnit(c, u); } return u; } // Fähre ohne Werft; Landungsboot mit Trupp an Bord: an der nächsten Küste der eigenen Insel
+    if (d.dom === 'sea') {
+      const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard');
+      let p = yd && api.launchSpot(yd.pos.x, yd.pos.z, type);
+      if (!p && type === 'transport' && hq) p = api.coastSpot(hq.pos.x, hq.pos.z, api.compAt(hq.pos.x, hq.pos.z), { type, def: d }, 70);
+      if (!p) return null;
+      const u = api.spawn(type, team, p[0], p[1]); u.wave = true;
+      if (d.carry) { const c = api.spawn(d.carry, team, p[0], p[1]); c.wave = true; api.loadUnit(c, u); }
+      return u;
+    }
     const foe = api.units().find(b => b.alive && b.type === 'hq' && !api.allied(b.team, team)), fx = foe ? foe.pos.x - hq.pos.x : 0, fz = foe ? foe.pos.z - hq.pos.z : 1, fn = Math.hypot(fx, fz) || 1;
     const p = api.freeSpot(hq.pos.x + fx / fn * 3.5, hq.pos.z + fz / fn * 3.5, type, 10, false); if (!p) return null; // auf der Feindseite des HQ, nicht hinter den Gebäuden
     const u = api.spawn(type, team, p[0], p[1]); u.wave = true; return u;
@@ -240,7 +248,7 @@ export function createCardMode(api) {
     else { const rigs = api.derricks().filter(d => d.water && d.owner !== team).sort((a, b) => api.dist(a.pos, from) - api.dist(b.pos, from)); goal = rigs[0] ? { x: rigs[0].pos.x, z: rigs[0].pos.z } : obj; }
     if (!goal) return; if (Math.hypot(u.pos.x - goal.x, u.pos.z - goal.z) < 4) return;
     if (u.path && u.path.length) { const e = u.path[u.path.length - 1]; if (Math.hypot(e.x - goal.x, e.y - goal.z) < 10) return; } // Weg führt noch zum aktuellen Ziel
-    const p = api.seaSpot(goal.x, goal.z, u.type); if (p && Math.hypot(u.pos.x - p[0], u.pos.z - p[1]) > 3) u.path = api.findPath(u, p[0], p[1]);
+    const p = api.seaSpot(goal.x, goal.z, u); if (p && Math.hypot(u.pos.x - p[0], u.pos.z - p[1]) > 3) u.path = api.findPath(u, p[0], p[1]);
   }
   // vorderster eigener Land-Bohrturm (Richtung Gegner), sonst das HQ: Sammelpunkt für Sammeln/Halten
   function rally(team) {
@@ -316,7 +324,7 @@ export function createCardMode(api) {
       } else if (s.ferry === 'sail') {
         if (!moving && !s.autoUnload) { // angekommen und entladen (oder keine Küste): zurück zur Fährstelle
           if (load && now - s.ferryT < 60) { const p = api.coastSpot(s.pos.x, s.pos.z, oc, s); if (p) { s.path = api.findPath(s, p[0], p[1]); s.autoUnload = true; continue; } }
-          s.ferry = 'back'; const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'), p = P || (yd && api.seaSpot(yd.pos.x, yd.pos.z, 'transport'));
+          s.ferry = 'back'; const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'), p = P || (yd && api.seaSpot(yd.pos.x, yd.pos.z, s));
           if (p) s.path = api.findPath(s, p[0], p[1]);
         }
       } else if (s.ferry === 'back' && !moving) s.ferry = 'load';
@@ -326,7 +334,7 @@ export function createCardMode(api) {
       if (!(now - (s.hitAt ?? -99) < 4)) continue;
       let foe = null, fd = 11; for (const e of api.units()) if (e.alive && !api.allied(e.team, team) && !e.def.building && e.def.range && api.canHit(e, s)) { const d = api.dist(e.pos, s.pos); if (d < fd) { fd = d; foe = e; } }
       if (foe) for (const u of army(team)) if (u !== s && u.type !== 'transport' && u.def.range && api.canHit(u, foe) && (u.def.dom === 'sea' || u.def.dom === 'air') && api.dist(u.pos, s.pos) < 30 && !(u.attack && u.attack.alive && api.dist(u.attack.pos, s.pos) < 12)) { u.attack = foe; u.repath = 0; u.escortT = now; }
-      if (!api.cargoUse(s) && s.ferry === 'load' && !(s.hideT > now)) { const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'), p = yd && api.seaSpot(yd.pos.x, yd.pos.z, 'transport'); if (p) { s.path = api.findPath(s, p[0], p[1]); s.hideT = now + 15; } }
+      if (!api.cargoUse(s) && s.ferry === 'load' && !(s.hideT > now)) { const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'), p = yd && api.seaSpot(yd.pos.x, yd.pos.z, s); if (p) { s.path = api.findPath(s, p[0], p[1]); s.hideT = now + 15; } }
     }
     // wer noch nicht einsteigt, läuft schon zur Fährstelle
     if (P) for (const u of stuck) {

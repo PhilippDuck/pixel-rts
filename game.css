@@ -292,8 +292,26 @@ body.cardmode #rushScore{display:grid;gap:6px;flex:0 1 270px;padding:7px 8px;bor
 #rushTowers{display:grid;gap:4px;border-top:1px solid #496183;padding-top:5px;color:#dce6f5}
 .rushTowerIcons{display:flex;flex-wrap:wrap;gap:2px;color:#94a3b8}
 .rushTowerIcons svg{flex:none}
+.rushTowerGroup{display:contents}
+.rushTowerCount{display:none}
 #rushTimers{display:flex;flex-wrap:wrap;gap:3px 8px;color:#ffe14d;font-size:11px}
 #rushTimers:empty{display:none}
+@media (max-width:760px),(pointer:coarse) and (max-height:520px){
+  body.cardmode #rushScore{flex-basis:208px;gap:4px;padding:4px 5px}
+  #rushPoints{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .rushPoint{grid-template-columns:minmax(0,1fr) max-content 10px;gap:3px}
+  .rushValue{display:contents}
+  .rushValue b{font-variant-numeric:tabular-nums}
+  .rushTrack{grid-column:1/-1;grid-row:2;height:4px}
+  .rushTrend{width:10px;height:10px}
+  #rushTowers{border-top:0;padding-top:0}
+  .rushTowerRow{grid-template-columns:auto minmax(0,1fr)}
+  .rushTowerIcons{gap:2px 6px}
+  .rushTowerGroup{display:inline-flex;align-items:center;gap:2px}
+  .rushTowerGroup svg{width:10px;height:12px}
+  .rushTowerGroup svg:not(:first-child){display:none}
+  .rushTowerCount{display:inline;font-variant-numeric:tabular-nums}
+}
 @media (prefers-reduced-motion:reduce){.rushFill{transition:none}.rushPoint[data-trend] .rushTrend{animation:none}}
 #cardBar.bank{background:#5b8cff;animation:bankPulse 1s steps(2) infinite}@keyframes bankPulse{50%{opacity:.55}}
 #cardBank{font-size:12px;color:#9fc0ff;text-align:center}#cardBank[hidden]{display:none}
@@ -312,9 +330,9 @@ body.cardmode #rushScore{display:grid;gap:6px;flex:0 1 270px;padding:7px 8px;bor
 #tutBox{position:fixed;z-index:71;left:50%;transform:translateX(-50%);width:min(360px,92vw);background:#16253f;border:2px solid #ffe14d;border-radius:8px;padding:10px 12px;box-shadow:var(--bevel-hi),var(--bevel-lo),6px 6px 0 rgba(0,0,0,.45)}#tutBox[hidden]{display:none}
 #tutBox b{display:block;color:#ffe14d;font-size:16px;margin-bottom:4px}#tutBox p{margin:0 0 8px;font-size:14px;line-height:1.4}#tutBox p i{color:#9fd3ff;font-style:normal}.tutRow{display:flex;gap:6px;align-items:center}#tutN{flex:1;font-size:11px;opacity:.7}#tutBox button{min-height:36px;font-size:13px;padding:0 10px}#tutOk[hidden]{display:none}
 button.danger{background:#5a1f1f!important;border-color:#e8453c!important;font-size:13px}
-#aimBar{position:fixed;z-index:30;left:50%;transform:translateX(-50%);top:calc(84px + env(safe-area-inset-top));width:min(380px,94vw);display:flex;gap:8px;align-items:center;background:#16253f;border:2px solid #ffe14d;border-radius:8px;padding:8px 10px;box-shadow:var(--bevel-hi),var(--bevel-lo),4px 4px 0 rgba(0,0,0,.4);animation:pxDrop .18s steps(3) both}#aimBar[hidden]{display:none}#aimTxt{flex:1;font-size:14px;line-height:1.35}#aimTxt b{color:#ffe14d;display:block}#aimBar button{min-height:38px;font-size:13px;padding:0 10px}
+#aimBar{position:fixed;z-index:30;left:50%;transform:translateX(-50%);top:calc(84px + env(safe-area-inset-top));width:min(380px,94vw);display:flex;gap:8px;align-items:center;background:#16253f;border:2px solid var(--aim-color,#ffe14d);border-radius:8px;padding:8px 10px;box-shadow:var(--bevel-hi),var(--bevel-lo),4px 4px 0 rgba(0,0,0,.4);animation:pxDrop .18s steps(3) both}#aimBar[hidden]{display:none}#aimTxt{flex:1;font-size:14px;line-height:1.35}#aimTxt b{color:var(--aim-color,#ffe14d);display:block}#aimBar button{min-height:44px;font-size:13px;padding:0 10px}
 @media (max-width:760px){
-  body.cardmode #aimBar,body.cardmode #paused{top:calc(max(96px,var(--rush-score-height,0px) + 24px) + env(safe-area-inset-top))}
+  body.cardmode #aimBar,body.cardmode #paused{top:calc(max(68px,var(--rush-score-height,0px) + 24px) + env(safe-area-inset-top))}
   body.cardmode #toast{top:calc(max(140px,var(--rush-score-height,0px) + 62px) + env(safe-area-inset-top))}
 }
 #cardStash{position:fixed;right:calc(10px + env(safe-area-inset-right));display:flex;flex-direction:column-reverse;gap:6px;z-index:6}#cardStash[hidden]{display:none}#cardStash button{width:52px;height:52px;min-height:0;padding:4px;border:2px solid #ffe14d;border-radius:6px;background:rgba(16,28,48,.92);box-shadow:var(--bevel-hi),var(--bevel-lo)}#cardStash button.order{border-color:#5b9dff}#cardStash img{width:100%;height:100%;image-rendering:pixelated;display:block;pointer-events:none}

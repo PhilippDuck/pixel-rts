@@ -712,6 +712,7 @@ function spawn(type, team, x, z, heading = team === 'blue' ? Math.PI / 2 : -Math
   if (def.building) setBlock(x, z, footprint(type), 1); return u;
 }
 function clearGame() {
+  clearAirStrikes();
   revealAll = devView === 1; $('endBack').hidden = true; inspect = null; inspRing = null; pionMode = null;
   for (const o of [...bridges, ...mines, ...traps]) scene.remove(o.g); bridges = []; mines = []; traps = []; for (const b of buoys) scene.remove(b.g); buoys = []; canalTiles = []; forestCut = [];
   $('army').hidden = true;
@@ -1300,7 +1301,7 @@ const seenBy = (u, f) => demo ? !(inCover(f) && hd(u, f) > COVER_SIGHT)
   : allied(u.team, ME) ? f.visNow : memories[players[u.team].side].visible.has(f);
 
 // ---------- Mission: Bohrtürme, Öl, Nachschub, Wellen ----------
-function freeSpot(x, z, type, maxR = 20, fallback = true) { const u = { type, def: TYPES[type] }, gap = u.def.dom === 'sea' ? 3 : 0.9; return findTile(x, z, k => tileOk(u, k) && !units.some(o => o.def.dom === u.def.dom && Math.hypot(o.pos.x - tc(k % N), o.pos.z - tc((k / N) | 0)) < Math.max(gap, o.def.r + 0.5)), maxR, fallback); }
+function freeSpot(x, z, type, maxR = 20, fallback = true, allowed = () => true) { const u = { type, def: TYPES[type] }, gap = u.def.dom === 'sea' ? 3 : 0.9; return findTile(x, z, k => tileOk(u, k) && allowed(k) && !units.some(o => o.def.dom === u.def.dom && Math.hypot(o.pos.x - tc(k % N), o.pos.z - tc((k / N) | 0)) < Math.max(gap, o.def.r + 0.5)), maxR, fallback); }
 // ---------- Gebäude und Produktion ----------
 let placing = null, rallyPlacing = null, bombPlacing = false, cmdFor = null;
 const nearSea = (x, z) => { for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) { const k = tileAt(x + di, z + dj); if (k >= 0 && TH[k] < 0 && WD[k] >= 2) return true; } return false; };
@@ -1707,15 +1708,17 @@ function digCanal(k, depth = 2) {
 // Flaches Land wird ausgehoben, zu seichtes Wasser an den Enden ausgebaggert.
 // Offenes Meer für Schiffe: zusammenhängende Wasserfläche mit Tiefe ≥ need und genug Größe (kein Tümpel); neu berechnet nach Geländeänderung
 const seaComps = {};
-function bigSea(k, need) {
+function seaRegions(need) {
   let c = seaComps[need];
   if (!c || c.ver !== landVer || c.comp.length !== N * N) { const comp = new Int32Array(N * N).fill(-1), size = []; let id = 0;
-    for (let s0 = 0; s0 < N * N; s0++) { if (comp[s0] >= 0 || TH[s0] > 0 || WD[s0] < need) continue; const q = [s0]; comp[s0] = id;
-      for (let h = 0; h < q.length; h++) { const cc = q[h], i = cc % N, j = (cc / N) | 0; for (const [di, dj] of N4) { if (!inMap(i + di, j + dj)) continue; const n = cc + dj * N + di; if (comp[n] < 0 && TH[n] <= 0 && WD[n] >= need) { comp[n] = id; q.push(n); } } }
+    const navigable = k => TH[k] < 0 && TH[k] !== VOID && WD[k] >= need && BRIDGE[k] !== 2;
+    for (let s0 = 0; s0 < N * N; s0++) { if (comp[s0] >= 0 || !navigable(s0)) continue; const q = [s0]; comp[s0] = id;
+      for (let h = 0; h < q.length; h++) { const cc = q[h], i = cc % N, j = (cc / N) | 0; for (const [di, dj] of N4) { if (!inMap(i + di, j + dj)) continue; const n = cc + dj * N + di; if (comp[n] < 0 && navigable(n)) { comp[n] = id; q.push(n); } } }
       size.push(q.length); id++; }
     c = seaComps[need] = { ver: landVer, comp, size }; }
-  return c.comp[k] >= 0 && c.size[c.comp[k]] >= 30;
+  return c;
 }
+function bigSea(k, need) { const { comp, size } = seaRegions(need); return comp[k] >= 0 && size[comp[k]] >= 30; }
 function planCanal(a, b, w = 1) {
   const ai = a % N, aj = (a / N) | 0, bi = b % N, bj = (b / N) | 0, n = Math.max(Math.abs(bi - ai), Math.abs(bj - aj)), line = [];
   for (let s = 0; s <= n; s++) { const k = Math.round(aj + (bj - aj) * s / (n || 1)) * N + Math.round(ai + (bi - ai) * s / (n || 1)); if (!line.includes(k)) line.push(k); }
@@ -2073,6 +2076,7 @@ function renderInterp(f) {
     g.rotation.x = a[3] + angDiff(a[3], b[3]) * f; g.rotation.y = a[4] + angDiff(a[4], b[4]) * f; g.rotation.z = a[5] + angDiff(a[5], b[5]) * f;
     if (u.tur) u.tur.rotation.y = a[6] + angDiff(a[6], b[6]) * f; if (u.tur2) u.tur2.rotation.y = a[7] + angDiff(a[7], b[7]) * f; }
   for (const s of shots) if (s.started && !s.done && !(s.delay > 0)) placeShot(s, Math.min(1, s.t + f * SIM_DT / s.dur));
+  renderAirStrikes(simTime - (1 - f) * SIM_DT);
 }
 // Effekte pro Bild: dt = Spielzeit (0 in der Pause), realDt = echte Zeit (Wegmarken laufen auch in der Pause aus)
 function updateFx(dt, realDt) {
@@ -2094,20 +2098,91 @@ function updateFx(dt, realDt) {
 }
 // ---------- Kartenmodus (Steuerung und Oberfläche; Regeln in cards.js) ----------
 // Sperrfeuer: n Einschläge über einige Sekunden Spielzeit verteilt (läuft mit der Simulation, steht in der Pause), Schaden an Gegnern im Umkreis r (nicht an Flugzeugen)
-const strikes = [];
+const strikes = [], airRuns = [], airMeshes = new WeakMap();
 // Ziel-Einsätze entlang einer Linie (Rush): Napalm (brennender Streifen), Luftschlag (Bombenreihe), Nebelwand (Nebel, beide Seiten treffen schlechter)
 let zones = []; const LINE_MAX = 12;
 const NAPALM_M = { soldier: 2.0, atinf: 2.0, pioneer: 1.2, aa: 0.5, sam: 0.5, tank: 0.3, arty: 0.6, mrls: 0.6, medtruck: 0.6, bunker: 0.3, cannon: 0.2, flak: 0.3, coastgun: 0.2 };
 const BOMB_M = { tank: 1.5, aa: 1.5, sam: 1.5, arty: 1.5, mrls: 1.5, medtruck: 1.5, pioneer: 1.5, bunker: 1.4, cannon: 1.4, flak: 1.4, coastgun: 1.4, soldier: 0.55, atinf: 0.55 };
 const segDist = (x, z, a, b) => { const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l2)); return Math.hypot(x - a.x - t * dx, z - a.z - t * dz); };
 const inSmoke = u => zones.some(z => z.kind === 'smoke' && simTime < z.end && segDist(u.pos.x, u.pos.z, z.a, z.b) < 1.8);
+function strikeEnd(a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z, k = Math.min(1, LINE_MAX / (Math.hypot(dx, dz) || 1));
+  return { x: a.x + dx * k, z: a.z + dz * k };
+}
 function lineStrike(team, kind, a, b) {
-  if (kind === 'airdrop') return airdrop(team, b || a);
-  let dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz); if (l < 1) { const al = cards.autoLine(team, kind); if (al) { dx = al.b.x - al.a.x; dz = al.b.z - al.a.z; l = Math.hypot(dx, dz); a = { x: a.x - dx / 2, z: a.z - dz / 2 }; } else { dx = 8; dz = 0; l = 8; a = { x: a.x - 4, z: a.z }; } }
-  if (l > LINE_MAX) { dx *= LINE_MAX / l; dz *= LINE_MAX / l; l = LINE_MAX; } b = { x: a.x + dx, z: a.z + dz };
-  if (kind === 'bombrun') { for (let i = 0; i < 7; i++) { const k = i / 6; strikes.push({ team, x: a.x + dx * k, z: a.z + dz * k, r: 1.9, dmg: 120, t: simTime + 0.6 + i * 0.25, exact: true, mult: BOMB_M }); } return; }
+  const inside = p => ({ x: Math.max(X0 - HALF + 0.1, Math.min(X1 - HALF - 0.1, p.x)),
+    z: Math.max(Z0 - HALF + 0.1, Math.min(Z1 - HALF - 0.1, p.z)) });
+  if (kind === 'airdrop') a = inside(b || a);
+  else { a = inside(a); b = strikeEnd(a, inside(b)); }
+  const point = kind === 'airdrop', hq = units.find(u => u.alive && u.team === team && u.type === 'hq');
+  let dx = point ? a.x - (hq?.pos.x ?? a.x - 1) : b.x - a.x;
+  let dz = point ? a.z - (hq?.pos.z ?? a.z) : b.z - a.z;
+  const length = Math.hypot(dx, dz);
+  if (length) { dx /= length; dz /= length; } else dx = 1;
+  // Die Linie des Einsatzes bis über beide Kartenränder verlängern.
+  const edge = (x, z) => Math.min(
+    x ? ((x > 0 ? X1 : X0) - HALF - a.x) / x : Infinity,
+    z ? ((z > 0 ? Z1 : Z0) - HALF - a.z) / z : Infinity,
+  ) + 4;
+  const entry = edge(-dx, -dz), exit = edge(dx, dz);
+  const speed = Math.max(12, entry / 3), pass = simTime + entry / speed;
+  airRuns.push({ team, kind, a, b: point ? a : b, dx, dz, speed, start: simTime, pass, end: pass + exit / speed, entry });
+  if (point) { strikes.push({ team, kind, x: a.x, z: a.z, release: pass, t: pass + 1.5, drop: true }); return; }
+  const count = kind === 'bombrun' ? 7 : 4;
+  for (let i = 0; i < count; i++) {
+    const f = i / (count - 1), release = pass + length * f / speed;
+    const payload = { team, kind, x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, release, t: release + 0.65 };
+    if (kind === 'bombrun') Object.assign(payload, { r: 1.9, dmg: 120, exact: true, mult: BOMB_M });
+    else if (i === 0) Object.assign(payload, { a, b });
+    strikes.push(payload);
+  }
+}
+function strikeZone(team, kind, a, b) {
   zones.push({ team, kind, a, b, t0: simTime, end: simTime + (kind === 'smoke' ? 20 : 7), fx: 0 });
-  if (kind === 'napalm') for (let i = 0; i <= Math.ceil(l); i++) { const k = tileAt(a.x + dx * i / Math.max(1, l), a.z + dz * i / Math.max(1, l)); if (k >= 0) cutForest(k); } // Wald brennt ab
+  const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z)));
+  if (kind === 'napalm') for (let i = 0; i <= steps; i++) { const k = tileAt(a.x + (b.x - a.x) * i / steps, a.z + (b.z - a.z) * i / steps); if (k >= 0) cutForest(k); }
+}
+const AIR_STRIKE_ALT = 9;
+function removeAirMesh(data) {
+  const g = airMeshes.get(data);
+  if (!g) return;
+  scene.remove(g); g.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
+  airMeshes.delete(data);
+}
+function clearAirStrikes() {
+  for (const data of [...airRuns, ...strikes]) removeAirMesh(data);
+  airRuns.length = strikes.length = zones.length = 0;
+}
+function renderAirStrikes(time) {
+  for (const run of airRuns) {
+    let g = airMeshes.get(run);
+    if (!g) {
+      g = MODELS.bomber(run.team).g; g.scale.setScalar(run.kind === 'airdrop' ? 1.6 : 1.35);
+      g.rotation.y = Math.atan2(run.dx, run.dz); scene.add(g); airMeshes.set(run, g);
+    }
+    const d = Math.max(-run.entry, (time - run.pass) * run.speed);
+    g.position.set(run.a.x + run.dx * d, AIR_STRIKE_ALT, run.a.z + run.dz * d);
+    g.visible = allied(run.team, ME) || visibleAt(g.position);
+  }
+  for (const st of strikes) {
+    if (st.release == null || time < st.release) continue;
+    let g = airMeshes.get(st);
+    if (!g) {
+      g = new THREE.Group();
+      if (st.drop) {
+        for (const x of [-1.2, 1.2]) {
+          part(g, B(0.25, 0.38, 0.25), TEAM[st.team].main, x);
+          part(g, B(0.04, 0.65, 0.04), '#c8cdd4', x, 0.45);
+          part(g, new THREE.SphereGeometry(0.55, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), '#f3edc8', x, 0.75);
+        }
+      } else part(g, B(0.25, 0.38, 0.25), st.kind === 'napalm' ? '#ff8a3d' : '#c8cdd4');
+      scene.add(g); airMeshes.set(st, g);
+    }
+    let f = Math.max(0, Math.min(1, (time - st.release) / (st.t - st.release)));
+    if (!st.drop) f *= f;
+    g.position.set(st.x, AIR_STRIKE_ALT * (1 - f) + (surfAt(st.x, st.z) + 0.2) * f, st.z);
+    g.visible = allied(st.team, ME) || visibleAt(g.position);
+  }
 }
 function updateZones(dt) {
   for (const z of zones) { if (simTime >= z.end) continue; const len = Math.hypot(z.b.x - z.a.x, z.b.z - z.a.z), lit = z.kind === 'napalm' ? Math.min(1, (simTime - z.t0) / 1.2) : 1;
@@ -2137,12 +2212,16 @@ function buildAt(team, type, p) {
   const foe = units.find(u => u.alive && u.type === 'hq' && !allied(u.team, team)), dx = foe ? Math.sign(foe.pos.x - d.pos.x) * 2 : 0, dz = foe ? Math.sign(foe.pos.z - d.pos.z) * 2 : 0;
   const q = freeSpot(d.pos.x + dx, d.pos.z + dz, type, 8, false); return q ? placeBuilding(team, type, q[0], q[1]) : null;
 }
-// Luftlandung: zwei Trupps erscheinen nach kurzer Verzögerung auf freiem Land am Zielpunkt
-function airdrop(team, p) { strikes.push({ team, x: p.x, z: p.z, t: simTime + 1.5, drop: true }); }
 function cardStrike(team, x, z, r, dmg, n) { for (let i = 0; i < n; i++) strikes.push({ team, x, z, r, dmg, t: simTime + 0.4 + i * 0.4 }); }
 function updateStrikes() {
+  for (let i = airRuns.length - 1; i >= 0; i--) {
+    if (simTime < airRuns[i].end) continue;
+    removeAirMesh(airRuns[i]); airRuns.splice(i, 1);
+  }
   for (let i = strikes.length - 1; i >= 0; i--) { const st = strikes[i]; if (simTime < st.t) continue; strikes.splice(i, 1);
+    removeAirMesh(st);
     if (st.drop) { for (let n = 0; n < 2; n++) { const q = freeSpot(st.x + (n ? 1.2 : -1.2), st.z, 'soldier', 8, false); if (!q) continue; const s = spawn('soldier', st.team, q[0], q[1]); s.wave = true; if (visibleAt(s.pos)) puff(s.pos.clone().setY(s.pos.y + 1.5), '#e8ecf0', 0.5, 1.2, -0.6); } continue; } // Fallschirmjäger
+    if (st.kind === 'smoke' || st.kind === 'napalm') { if (st.a) strikeZone(st.team, st.kind, st.a, st.b); continue; }
     const sc = st.exact ? 0.4 : st.r, px = st.x + (rnd() - 0.5) * sc, pz = st.z + (rnd() - 0.5) * sc, p = new THREE.Vector3(px, surfAt(px, pz), pz);
     if (visibleAt(p)) { boom(p, 1.1, false); sfxBoom(p, 1); }
     for (const v of units) if (v.alive && !allied(v.team, st.team) && v.def.dom !== 'air' && !stowed(v)) { const d = Math.hypot(v.pos.x - px, v.pos.z - pz); if (d < st.r) { v.lastBy = st.team; v.hp -= st.dmg * (st.mult ? st.mult[v.type] ?? 1 : 1) * (1 - d / st.r * 0.6) * (buff(v.team, 'armor') ? 0.6 : 1); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
@@ -2151,7 +2230,7 @@ function updateStrikes() {
 const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f).length;
 const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), used: (team, id) => { if (!allied(team, ME)) toast(`Gegner setzt ${CARDS[id].name} ein`); }, units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
   rnd: () => rnd(), human, placeBuilding, hasYard: team => units.some(b => b.alive && b.team === team && b.type === 'yard'),
-  seaSpot: (x, z, type) => freeSpot(x, z, type, 18, false),
+  seaSpot: rushSeaSpot, launchSpot: rushLaunchSpot,
   findPathInRange: (u, x, z, radius) => findPath(u, x, z, u.pos.x, u.pos.z, null, radius), attackRange: effRange,
   now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), engineer: (u, obj) => engineerStep(u, obj), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
   seenFoes: team => { const mem = memories[players[team]?.side]; return mem ? [...mem.seen.values()].filter(m => !allied(m.team, team) && TYPES[m.type].dom !== 'air' && simTime - (m.t ?? simTime) < 20) : []; }, remove: u => kill(u, true), returnToBase, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
@@ -2334,16 +2413,65 @@ function coastBuild(team, type, near = null) {
 }
 // Rush-Inselkarte: Wasserfeld fürs Transportschiff mit Land der Insel comp in Reichweite (ab Punkt x/z nach außen gesucht)
 function coastSpot(x, z, comp, ship, maxR = 45) {
-  return findTile(x, z, k => { if (TH[k] >= 0 || !tileOk(ship, k)) return false; const i = k % N, j = (k / N) | 0;
+  const need = ship.type === 'carrier' ? 3 : 2, water = seaRegions(need).comp;
+  const id = ship.pos ? water[tileAt(ship.pos.x, ship.pos.z)] : -1;
+  const harbor = ship.pos ? null : rushHarborWaters(need);
+  return findTile(x, z, k => { if (!tileOk(ship, k) || (harbor ? !harbor.has(water[k]) : water[k] !== id)) return false; const i = k % N, j = (k / N) | 0;
     for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { if (!inMap(i + di, j + dj)) continue; const n = (j + dj) * N + i + di; if (TH[n] > 0 && compOf(n) === comp) return true; } return false; }, maxR, false);
 }
-// Werftplatz an der Küste nahe dem HQ (erst Baubereich, dann weiter draußen)
-function cardYardSpot(team, hq) { return cardBuildSpot(team, 'yard', hq) || cardBuildSpot(team, 'yard', hq, 40, true); } // Küste weiter weg: lieber eine entfernte Werft als keine (Inselkarten brauchen sie)
+const rushRigWaters = new WeakMap();
+function rigWaters(d, need) {
+  const { comp } = seaRegions(need), cached = rushRigWaters.get(d);
+  if (cached?.comp === comp) return cached.ids;
+  const ids = new Set(), ci = ti(d.pos.x), cj = ti(d.pos.z);
+  for (let j = cj - RUSH_ZONE.water; j <= cj + RUSH_ZONE.water; j++) for (let i = ci - RUSH_ZONE.water; i <= ci + RUSH_ZONE.water; i++) {
+    if (!inMap(i, j) || Math.hypot(tc(i) - d.pos.x, tc(j) - d.pos.z) >= RUSH_ZONE.water - 0.4) continue;
+    const id = comp[j * N + i]; if (id >= 0) ids.add(id);
+  }
+  rushRigWaters.set(d, { comp, ids });
+  return ids;
+}
+function rushHarborWaters(need) {
+  const { size } = seaRegions(need);
+  const targets = new Set();
+  for (const d of derricks) if (d.water) {
+    for (const id of rigWaters(d, need)) if (size[id] >= 30) targets.add(id);
+  }
+  if (!targets.size) {
+    const largest = size.indexOf(Math.max(30, ...size));
+    if (largest >= 0) targets.add(largest);
+  }
+  return targets;
+}
+function rushLaunchSpot(x, z, type) {
+  const need = type === 'carrier' ? 3 : 2, { comp } = seaRegions(need);
+  const targets = rushHarborWaters(need);
+  const harbor = findTile(x, z, k => targets.has(comp[k]), 18, false);
+  if (!harbor) return null;
+  const id = comp[tileAt(...harbor)];
+  return freeSpot(x, z, type, 18, false, k => comp[k] === id);
+}
+function rushSeaSpot(x, z, ship) {
+  const { comp } = seaRegions(ship.type === 'carrier' ? 3 : 2), id = comp[tileAt(ship.pos.x, ship.pos.z)];
+  if (id == null || id < 0) return null;
+  return freeSpot(x, z, ship.type, 18, false, k => comp[k] === id);
+}
+// Werft am Fahrwasser zu den Bohrinseln suchen, bei Bedarf weiter außerhalb der Basis.
+function cardYardSpot(team, hq) {
+  const targets = rushHarborWaters(2), { comp } = seaRegions(2);
+  if (!targets.size) return null;
+  const onRoute = (x, z) => {
+    const shore = findTile(x, z, k => comp[k] >= 0, 4, false);
+    return shore && targets.has(comp[tileAt(...shore)]);
+  };
+  return cardBuildSpot(team, 'yard', hq, 16, false, onRoute) || cardBuildSpot(team, 'yard', hq, 40, true, onRoute)
+    || cardBuildSpot(team, 'yard', hq, Math.ceil(Math.hypot(W, D)), true, onRoute);
+}
 // Rush-Gebäude (Werft, Flugplatz) nahe dem HQ, aber nie so, dass sie den Landweg aus der Basis versperren (z. B. auf einem schmalen Strand)
-function cardBuildSpot(team, type, hq, R = 16, anyZone = false) {
+function cardBuildSpot(team, type, hq, R = 16, anyZone = false, allowed = () => true) {
   // hinter das HQ (vom Feind abgewandt) und mit Abstand, damit vorne Platz zum Ausrücken bleibt
   const foe = units.find(u => u.type === 'hq' && u.team !== team), fx = foe ? foe.pos.x - hq.pos.x : 0, fz = foe ? foe.pos.z - hq.pos.z : 0, fn = Math.hypot(fx, fz) || 1;
-  const c = []; for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) { const x = tc(ti(hq.pos.x + dx)), z = tc(ti(hq.pos.z + dz)), d = Math.hypot(dx, dz); if (d < 5 || (anyZone && compOf(tileAt(x, z)) !== compOf(tileAt(hq.pos.x, hq.pos.z)))) continue; if (!canPlace(team, type, x, z, anyZone ? [{ type: 'hq', pos: { x, z } }] : undefined)) c.push([x, z, d + Math.max(0, (dx * fx + dz * fz) / fn) * 1.5]); }
+  const c = []; for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) { const x = tc(ti(hq.pos.x + dx)), z = tc(ti(hq.pos.z + dz)), d = Math.hypot(dx, dz); if (d < 5 || (anyZone && compOf(tileAt(x, z)) !== compOf(tileAt(hq.pos.x, hq.pos.z)))) continue; if (!canPlace(team, type, x, z, anyZone ? [{ type: 'hq', pos: { x, z } }] : undefined) && allowed(x, z)) c.push([x, z, d + Math.max(0, (dx * fx + dz * fz) / fn) * 1.5]); }
   c.sort((a, b) => a[2] - b[2]); if (!c.length) return null;
   const tank = { type: 'tank', def: TYPES.tank }, s0 = findTile(hq.pos.x, hq.pos.z, k => tileOk(tank, k), 6, false); if (!s0) return c[0];
   const reach = () => { const st = tileAt(s0[0], s0[1]); if (!tileOk(tank, st)) return 0; const seen = new Uint8Array(N * N), q = [st]; seen[st] = 1;
@@ -2352,7 +2480,7 @@ function cardBuildSpot(team, type, hq, R = 16, anyZone = false) {
   for (const [x, z] of c.slice(0, 40)) { setBlock(x, z, r, 1); const n = reach(); setBlock(x, z, r, -1); if (n >= base - (2 * r + 1) ** 2 - 4) return [x, z]; }
   return c[0];
 }
-function stopCards() { rushAutoKey = null; kb.pointing = false; tutEnd(false); $('aimBar').hidden = true; $('cardStash').hidden = true; rushHist = []; $('cardHist').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; zones = []; rushAim = null; strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
+function stopCards() { rushAutoKey = null; kb.pointing = false; tutEnd(false); $('aimBar').hidden = true; $('cardStash').hidden = true; rushHist = []; $('cardHist').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; clearAirStrikes(); rushAim = null; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';
 const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
@@ -2452,7 +2580,7 @@ function rushKey(e) {
   const code = e.code, t = cards.team(ME);
   if (kbActive()) {
     const st = e.shiftKey ? 48 : 14, mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[code];
-    if (mv) { kb.x = Math.max(8, Math.min(innerWidth - 8, kb.x + mv[0])); kb.y = Math.max(8, Math.min(innerHeight - 8, kb.y + mv[1])); kbShow(); return true; }
+    if (mv) { if (rushAim) rushAim.keyboard = true; kb.x = Math.max(8, Math.min(innerWidth - 8, kb.x + mv[0])); kb.y = Math.max(8, Math.min(innerHeight - 8, kb.y + mv[1])); kbShow(); return true; }
     if (code === 'Enter' || code === 'NumpadEnter') { if (kb.pointing && !rushAim) kb.pointing = false; rushTap(kb.x, kb.y); kbShow(); renderCards(true); return true; }
     if (code === 'Escape') { if (rushAim) { aimAuto(); uiSfx('ready'); } else { kb.pointing = false; renderCards(true); } kbShow(); return true; }
   }
@@ -3195,16 +3323,67 @@ function aimStart(a) { rushAim = { ...a, t0: simTime, wasPaused: params.paused }
 function aimDone() { const p = rushAim && !rushAim.wasPaused; rushAim = null; $('aimBar').hidden = true; kbShow(); if (p && !tut) setPaused(false); renderCards(true); }
 function aimRender() {
   if (!rushAim) { $('aimBar').hidden = true; return; } const k = rushAim.kind, b = rushAim.build, coast = b && !TYPES[b].hits.includes('ground') && !TYPES[b].hits.includes('air');
-  const [title, what] = k === 'build' ? [`${TYPES[b].name} platzieren`, coast ? 'Tippe auf eine Stelle am eigenen Ufer.' : 'Tippe auf einen deiner Bohrtürme (gelb markiert).'] : k === 'airdrop' ? ['Luftlandung', 'Tippe auf den Landepunkt.'] : [AIM_NAMES[k], rushAim.a ? 'Jetzt das Ende der Linie antippen.' : 'Tippe den Anfang der Linie an.'];
-  $('aimTxt').innerHTML = `<b>${title}</b>${what} Das Spiel ist pausiert.${PC ? ' <i>Tastatur: Pfeile bewegen das Fadenkreuz, Enter setzt, Esc = automatisch.</i>' : ''}`; $('aimBar').hidden = false;
+  const [title, what] = k === 'build' ? [`${TYPES[b].name} platzieren`, coast ? 'Tippe auf eine Stelle am eigenen Ufer.' : 'Tippe auf einen deiner Bohrtürme (gelb markiert).'] : k === 'airdrop' ? ['Luftlandung', 'Landepunkt auf festem Boden wählen.'] : [AIM_NAMES[k], rushAim.a ? 'Ende der Abwurflinie wählen.' : 'Start der Abwurflinie wählen.'];
+  const bar = $('aimBar'); bar.style.setProperty('--aim-color', AIR_AIM_COLOR[k] || '#ffe14d');
+  $('aimTxt').innerHTML = `<b>${title}</b>${what}${PC ? ' <i>Pfeile bewegen das Fadenkreuz. Enter bestätigt.</i>' : rushAim.a ? ' Ziehen zeigt die Vorschau.' : ''}`;
+  bar.hidden = false;
 }
 function aimAuto() { if (!rushAim) return; if (rushAim.kind === 'build') cards.buildCard(ME, rushAim.build); else { const l = cards.autoLine(ME, rushAim.kind); if (l) lineStrike(ME, rushAim.kind, l.a, l.b); } aimDone(); } // rushAim: Ziel-Einsatz wartet auf zwei Tipps (Anfang, Ende)
 const AIM_NAMES = { napalm: 'Napalm', bombrun: 'Luftschlag', smoke: 'Nebelwand', airdrop: 'Luftlandung' }, AIM_POINT = new Set(['airdrop', 'build']);
+const AIR_AIM_COLOR = { napalm: '#ff9a54', bombrun: '#ff7470', smoke: '#a5dcff', airdrop: '#b8ee88' };
+const AIR_AIM_RADIUS = { napalm: 1.4, bombrun: 1.9, smoke: 1.8, airdrop: 2 };
+// Wirkungskreis oder Abwurfstreifen auf der Karte, auch während das Spiel pausiert ist.
+function drawStrikeGuide(kind, a, b = a, invalid = false) {
+  const radius = AIR_AIM_RADIUS[kind], angle = Math.atan2(b.z - a.z, b.x - a.x);
+  const project = (x, z) => toScreen(tmp.set(x, surfAt(x, z) + 0.14, z));
+  ctx.save();
+  ctx.beginPath();
+  for (const [p, base] of [[a, angle + Math.PI / 2], [b, angle - Math.PI / 2]]) {
+    for (let i = 0; i <= 8; i++) {
+      const phi = base + Math.PI * i / 8;
+      ctx.lineTo(...project(p.x + Math.cos(phi) * radius, p.z + Math.sin(phi) * radius));
+    }
+  }
+  ctx.closePath();
+  const color = invalid ? '#ff7470' : AIR_AIM_COLOR[kind];
+  ctx.fillStyle = color; ctx.globalAlpha = 0.2; ctx.fill(); ctx.globalAlpha = 1;
+  ctx.lineWidth = 4; ctx.strokeStyle = '#152137'; ctx.stroke();
+  ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.setLineDash([6, 4]); ctx.stroke();
+  ctx.setLineDash([]);
+  const markers = kind === 'bombrun' && a !== b ? 7 : a === b ? 1 : 2;
+  for (let i = 0; i < markers; i++) {
+    const f = i / Math.max(1, markers - 1), [x, y] = project(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f);
+    ctx.fillStyle = '#152137'; ctx.fillRect(x - 4, y - 4, 8, 8);
+    ctx.fillStyle = color; ctx.fillRect(x - 2, y - 2, 4, 4);
+  }
+  ctx.restore();
+}
+function drawRushAirAim() {
+  if (!cardMode || mode !== 'game' || menuOpen || eco.over) return;
+  for (const run of airRuns) if (run.team === ME && simTime < run.pass) drawStrikeGuide(run.kind, run.a, run.b);
+  if (!rushAim || !AIR_AIM_COLOR[rushAim.kind]) return;
+  const touch = pts.size === 1 && down && !down.mouse && (!down.moved || rushAim.a) ? pts.values().next().value : null;
+  const p = touch ? groundHit(touch.x, touch.y) : rushAim.keyboard ? groundHit(kb.x, kb.y)
+    : mouseIn && document.elementFromPoint(mouseX, mouseY) === canvas ? groundHit(mouseX, mouseY) : null;
+  const tile = p ? tileAt(p.x, p.z) : -1;
+  const a = rushAim.a || p;
+  if (a) drawStrikeGuide(rushAim.kind, a, rushAim.a && tile >= 0 ? strikeEnd(a, p) : a,
+    !!p && (tile < 0 || (rushAim.kind === 'airdrop' && TH[tile] <= 0)));
+}
 function rushTap(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;
   if (rushAim && rushAim.kind === 'build') { const b = buildAt(ME, rushAim.build, p); if (b === false) return toast('Tippe auf einen eigenen Bohrturm', 'error'); if (!b) { toast('Dort ist kein Platz', 'error'); return; } marker(p, '#ffe14d'); uiSfx('ready'); aimDone(); return; }
   if (rushAim && AIM_POINT.has(rushAim.kind)) { const k = tileAt(p.x, p.z); if (k < 0 || TH[k] <= 0) return toast('Nur auf Land', 'error'); marker(p, '#ffe14d'); lineStrike(ME, rushAim.kind, { x: p.x, z: p.z }); uiSfx('ready'); aimDone(); return; }
-  if (rushAim) { if (!rushAim.a) { rushAim.a = { x: p.x, z: p.z }; marker(p, '#ffe14d'); uiSfx('select'); aimRender(); } else { marker(p, '#ffe14d'); lineStrike(ME, rushAim.kind, rushAim.a, { x: p.x, z: p.z }); uiSfx('ready'); aimDone(); } renderCards(true); return; }
+  if (rushAim) {
+    if (tileAt(p.x, p.z) < 0) return toast('Wähle ein Ziel auf der Karte', 'error');
+    const at = { x: p.x, z: p.z };
+    if (!rushAim.a) { rushAim.a = at; uiSfx('select'); aimRender(); }
+    else {
+      if (Math.hypot(at.x - rushAim.a.x, at.z - rushAim.a.z) < 1) return toast('Ziehe die Abwurflinie mindestens ein Feld weit', 'error');
+      lineStrike(ME, rushAim.kind, rushAim.a, at); uiSfx('ready'); aimDone();
+    }
+    renderCards(true); return;
+  }
   const t = cards.team(ME), st = t && t.stance; if (!t || !['gather', 'assault'].includes(st)) return;
   const k = tileAt(p.x, p.z); if (k < 0) return; const sea = TH[k] <= 0; // Wasser: eigener Punkt für die Schiffe
   cards.setMark(ME, sea ? st + 'Sea' : st, p); uiSfx('move'); renderRushMark(); renderCards(true);
@@ -3340,7 +3519,7 @@ function renderRushScore(state) {
       if (!n) continue;
       counts.push(`${owner ? rushName(owner) : 'Neutral'} ${n}`);
       const icon = `<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"${owner ? ` style="color:${TEAM[owner].main}"` : ''}><path d="M3 1h6v2H8l2 8H8L7 7H5l-1 4H2l2-8H3zm2 4h2l-.5-2h-1z M1 11h10v2H1z" fill="currentColor"/></svg>`;
-      icons.push(icon.repeat(n));
+      icons.push(`<span class="rushTowerGroup">${icon.repeat(n)}<b class="rushTowerCount">${n}</b></span>`);
     }
     $('rushTowers').innerHTML = `<div class="rushTowerRow"><span aria-hidden="true">Türme</span><span class="rushTowerIcons" role="img" aria-label="Türme: ${counts.join(', ')}">${icons.join('')}</span></div>`;
   }
@@ -3625,6 +3804,7 @@ canvas.addEventListener('pointermove', e => {
   const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
   if (pts.size === 1 && down && !down.used) {
     if (!down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) { down.moved = true; cancelHold(); }
+    if (rushAim?.a && !down.mouse) return; // Zweiten Punkt mit dem Finger ziehen, die Karte bleibt dabei stehen.
     if (down.moved && down.pan) pan(dx, dy);
     else if (down.moved && params.mode === 'pan' && !down.mouse) pan(dx, dy);
     else if (down.moved) box = { x0: down.x, y0: down.y, x1: e.clientX, y1: e.clientY };
@@ -3636,7 +3816,7 @@ canvas.addEventListener('pointermove', e => {
 });
 canvas.addEventListener('pointerup', e => {
   cancelHold();
-  if (pts.size === 1 && down && !down.used) { if (box && pionMode && ['clear', 'cut', 'dismantle'].includes(pionMode.m)) pionRect(box, e.shiftKey); else if (box) boxSelect(box, e.shiftKey); else if (!down.moved) handleTap(e.clientX, e.clientY, e.pointerType === 'mouse', e.shiftKey); }
+  if (pts.size === 1 && down && !down.used) { if (rushAim?.a && !down.mouse) rushTap(e.clientX, e.clientY); else if (box && pionMode && ['clear', 'cut', 'dismantle'].includes(pionMode.m)) pionRect(box, e.shiftKey); else if (box) boxSelect(box, e.shiftKey); else if (!down.moved) handleTap(e.clientX, e.clientY, e.pointerType === 'mouse', e.shiftKey); }
   box = null; pts.delete(e.pointerId);
   if (pts.size < 2) pinch0 = 0;
   if (pts.size === 0) down = null; else if (down) down.used = true;
@@ -3674,7 +3854,7 @@ addEventListener('keydown', e => {
 });
 // Kantenscrollen mit der Maus
 let mouseX = -1, mouseY = -1, mouseIn = false;
-addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mouseX = e.clientX; mouseY = e.clientY; mouseIn = true; } });
+addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { if (rushAim) rushAim.keyboard = false; mouseX = e.clientX; mouseY = e.clientY; mouseIn = true; } });
 document.documentElement.addEventListener('mouseleave', () => mouseIn = false);
 addEventListener('blur', () => mouseIn = false);
 addEventListener('keydown', e => { if (e.key === 'F9') { e.preventDefault(); cycleDevView(); return; } if (mode !== 'game') return; const k = e.key.toLowerCase(); keys.add(k); if (k === ' ') { e.preventDefault(); setPaused(!params.paused); } if (k === 'b' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleBuild(); if (k === 'u' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleArmy(); if (k === 'q') rotate(1); if (k === 'e') rotate(-1); if (k === '+') setZoom(zi + 1); if (k === '-') setZoom(zi - 1); });
@@ -3773,6 +3953,7 @@ function snapshot() {
   const list = units.filter(u => u.alive), idx = new Map(list.map((u, i) => [u, i]));
   return {
     v: 2, startCount: mapInfo.startCount, roster: Object.values(players), at: Date.now(), opts: { ...mapOpts }, mapName: cardMode ? `Rush · Stufe ${career.wins + 1} · ${W}×${D}` : `${MAP_NAMES[mapInfo.type]} · ${W}×${D}`, rush: cardMode ? cards.save() : undefined, blue: mapInfo.blue, red: mapInfo.red, groundLink: mapInfo.groundLink,
+    rushAir: cardMode ? { runs: [...airRuns], strikes: [...strikes], zones: [...zones], aim: rushAim } : undefined,
     eco: { oil: eco.oil, income: eco.income }, terrain: [...terrainEdits], flat: terrainFlat.slice(),
     pion: { canal: canalTiles.slice(), cut: forestCut.slice(), bridges: bridges.map(b => ({ id: b.id, team: b.team, a: b.a, b: b.b, tiles: b.tiles, dir: b.dir, ys: b.ys, ya: b.ya, yb: b.yb, built: b.built, hp: b.hp })),
       mines: mines.map(m => ({ x: m.x, z: m.z, team: m.team, sea: !!m.sea, seen: [...m.seen] })), traps: traps.map(t => ({ k: t.k, team: t.team, built: t.built })) },
@@ -3838,7 +4019,12 @@ async function continueGame() {
   for (let c = 0; c < CN * CN; c++) { const ci = (c % CN) * CS, cj = ((c / CN) | 0) * CS; let seen = false; for (let j = cj; j < cj + CS && !seen; j++) for (let i = ci; i < ci + CS; i++) if (explored[j * N + i]) { seen = true; break; } if (seen) { cloudGone[c] = 1; cloudFade[c] = 0; cloudMatrix(c * 2, 0); cloudMatrix(c * 2 + 1, 0); } }
   clouds.instanceMatrix.needsUpdate = true; sightedGroups = new Set(s.v === 1 ? s.sighted.map(g => 'red/' + g) : s.sighted); updateFog(true);
   showGameUi(); setZoom(s.cam.zi, true); target.set(s.cam.x, 0, s.cam.z); yaw = yawTarget = s.cam.yaw; setPaused(true); toast('Spielstand geladen');
-  if (s.rush) { cards.load(s.rush); $('endReward').hidden = true; camUserT = performance.now(); renderRushScore(cards.state()); renderCards(true); toast(`${s.mapName} · Spielstand geladen`); } // Rush: Kartenstand dazu
+  if (s.rush) {
+    cards.load(s.rush);
+    airRuns.push(...(s.rushAir?.runs || [])); strikes.push(...(s.rushAir?.strikes || [])); zones.push(...(s.rushAir?.zones || []));
+    if (s.rushAir?.aim) { rushAim = { ...s.rushAir.aim, wasPaused: true }; kbReset(); aimRender(); kbShow(); }
+    $('endReward').hidden = true; camUserT = performance.now(); renderRushScore(cards.state()); renderCards(true); toast(`${s.mapName} · Spielstand geladen`);
+  }
 }
 // ---------- Bildschirme: Titel mit Demo-Gefecht, Kartenmenü, Spiel ----------
 function showGameUi() { $('titleScr').hidden = true; $('menu').hidden = true; $('hud').hidden = false; $('top').hidden = false; $('end').hidden = true; if (clouds) clouds.visible = fogClouds.visible = true; }
@@ -4009,7 +4195,7 @@ renderer.setAnimationLoop(() => {
   cam.layers.disable(1); renderer.setRenderTarget(rtNormal); renderer.render(scene, cam); cam.layers.enable(1);
   scene.overrideMaterial = null; scene.background = SKY;
   renderer.setRenderTarget(null); renderer.render(postScene, postCam);
-  drawOverlay(); drawAiDebug();
+  drawOverlay(); drawRushAirAim(); drawAiDebug();
 });
 $('msg').remove();
 try { if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !location.hostname.endsWith('claude.ai') && !location.hostname.endsWith('claudeusercontent.com')) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (_) {}
