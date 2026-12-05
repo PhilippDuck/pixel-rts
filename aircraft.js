@@ -1,6 +1,6 @@
 // Flugzustände und Zielwahl für Jets
 const HELI_CLEAR = 1.8; // Mindestabstand des Hubschraubers über dem Gelände
-export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell, isAI, seenBy, canHit, stowed, surfAt, counterTier = () => 0 }) {
+export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell, isAI, seenBy, canHit, stowed, surfAt, counterTier = () => 0, rushAirThreats = () => [] }) {
   return function updateAircraft(u, dt, foes, ownHq, enemyHq, demo) {
     const d = u.def;
     if (d.dom !== 'air') return false;
@@ -47,7 +47,24 @@ export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, re
       if (u.wps && u.wps.length && !u.attack && !(u.anchorUnit && u.anchorUnit.alive) && Math.hypot(u.pos.x - u.anchor.x, u.pos.z - u.anchor.z) < 2.5) u.anchor.copy(u.wps.shift());
       const a = u.attack ? u.attack.pos : u.anchorUnit && u.anchorUnit.alive ? u.anchorUnit.pos : u.anchor;
       const R = u.wps && u.wps.length && !u.attack ? 0.6 : d.hover ? 1.2 : d.recon ? 6 : d.bombs && u.attack ? 0.9 : u.attack && u.attack.def.dom === 'air' ? 1.2 : 4.5; u.ang += dt * d.speed / R * 0.85; // Bomber überfliegen ihr Ziel, Luftkampf: dem Gegner direkt nach
-      const cx = a.x + Math.cos(u.ang) * R, cz = a.z + Math.sin(u.ang) * R;
+      let cx = a.x + Math.cos(u.ang) * R, cz = a.z + Math.sin(u.ang) * R;
+      // Im Rush bekannte Flugabwehr umfliegen. Die Projektion bezieht den Orbit-Radius mit ein,
+      // damit nicht nur der Kreismittelpunkt, sondern auch die Flugbahn außerhalb der Reichweite bleibt.
+      const threats = u.wave ? rushAirThreats(u, foes) : [];
+      for (let it = 0; it < 5; it++) for (const threat of threats) {
+        const dx = cx - threat.x, dz = cz - threat.z, dist = Math.hypot(dx, dz), safe = threat.r + R + 1.5;
+        if (dist < safe) {
+          const ax = dist > 0.1 ? dx / dist : u.pos.x - threat.x, az = dist > 0.1 ? dz / dist : u.pos.z - threat.z, n = Math.hypot(ax, az) || 1;
+          cx = threat.x + ax / n * safe; cz = threat.z + az / n * safe;
+        }
+      }
+      // Gerät das Flugzeug in eine bekannte Feuerzone, steuert es erst aus dieser heraus.
+      const danger = threats.filter(t => Math.hypot(u.pos.x - t.x, u.pos.z - t.z) < t.r + 1)
+        .sort((x, y) => Math.hypot(u.pos.x - x.x, u.pos.z - x.z) - Math.hypot(u.pos.x - y.x, u.pos.z - y.z))[0];
+      if (danger) {
+        const dx = u.pos.x - danger.x, dz = u.pos.z - danger.z, n = Math.hypot(dx, dz) || 1;
+        cx = danger.x + dx / n * (danger.r + 3); cz = danger.z + dz / n * (danger.r + 3);
+      }
       const turn = THREE.MathUtils.clamp(angDiff(u.heading, Math.atan2(cx - u.pos.x, cz - u.pos.z)), -(d.turn ?? 2.4) * dt, (d.turn ?? 2.4) * dt);
       u.heading += turn; u.roll += (-turn / Math.max(dt, 1e-3) * 0.3 - u.roll) * Math.min(1, dt * 5);
       u.pos.x += Math.sin(u.heading) * d.speed * dt; u.pos.z += Math.cos(u.heading) * d.speed * dt;

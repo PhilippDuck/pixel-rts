@@ -299,11 +299,31 @@ export function createCardMode(api) {
     if (open) return { x: open.pos.x, z: open.pos.z, rig: open };
     const foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)); return foe ? { x: foe.pos.x, z: foe.pos.z, hq: foe } : null;
   }
+  // Für Landungsboote einen nahen Küstenabschnitt mit weniger sichtbarem Beschuss bevorzugen.
+  function safeCoast(team, goal, comp, ship, radius = 60) {
+    const base = api.coastSpot(goal.x, goal.z, comp, ship, radius);
+    if (!base) return null;
+    const visible = api.visibleFoes?.(team) || [], threats = visible.filter(f => f.alive && !api.stowed(f) &&
+      (f.def.hits?.includes('sea') || f.def.aux?.hits?.includes('sea')));
+    if (!threats.length) return base;
+    const candidates = [base];
+    for (const r of [5, 9, 13]) for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4, p = api.coastSpot(goal.x + Math.cos(a) * r, goal.z + Math.sin(a) * r, comp, ship, radius);
+      if (p && !candidates.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 2)) candidates.push(p);
+    }
+    const dangerRange = f => Math.max(f.def.range || 0, f.def.shell?.range || 0, f.def.aux?.range || 0) + 4;
+    const danger = p => threats.reduce((sum, f) => {
+      const gap = dangerRange(f) - Math.hypot(f.pos.x - p[0], f.pos.z - p[1]);
+      return sum + (gap > 0 ? gap * 5 : 0);
+    }, 0);
+    const safe = candidates.filter(p => danger(p) === 0).sort((a, b) => Math.hypot(a[0] - goal.x, a[1] - goal.z) - Math.hypot(b[0] - goal.x, b[1] - goal.z));
+    return safe[0] || base; // falls jede Küste bedroht ist, bleibt der direkte Anlandepunkt erhalten
+  }
   // Schiffe: Rückzug zur Werft; sonst nächste nicht eigene Bohrinsel (von der Werft aus), sonst Wasser vor dem Landziel
   function seaMove(team, u, st, obj) {
     if (u.def.carry && api.cargoUse(u) && st !== 'retreat') { // Landungsboot mit Trupp: an die Küste beim Landziel, dort absetzen (unterwegs nicht kämpfen)
       u.wave = false; u.attack = null; if (u.autoUnload && u.path && u.path.length) return; const oc = api.compAt(obj.x, obj.z); if (oc < 0) return;
-      const p = api.coastSpot(obj.x, obj.z, oc, u, 60); if (p) { u.path = api.findPath(u, p[0], p[1]); u.autoUnload = true; u.dropComp = oc; } return;
+      const p = safeCoast(team, obj, oc, u, 60); if (p) { u.path = api.findPath(u, p[0], p[1]); u.autoUnload = true; u.dropComp = oc; } return;
     }
     if (u.def.carry) u.wave = st !== 'retreat';
     if (u.attack && u.attack.alive && st !== 'retreat') return;
@@ -392,7 +412,7 @@ export function createCardMode(api) {
     const hq = hqOf(team), hc = hq ? api.compAt(hq.pos.x, hq.pos.z) : -1, first = [...stuck][0];
     const sc = [...stuck].some(u => api.compAt(u.pos.x, u.pos.z) === hc) ? hc : first ? api.compAt(first.pos.x, first.pos.z) : null;
     if (sc != null) { const key = `${oc}|${sc}|${Math.round(obj.x / 6)},${Math.round(obj.z / 6)}`;
-      if (t.ferryKey !== key) { t.ferryKey = key; const P = api.coastSpot(obj.x, obj.z, sc, ships[0], 160), D = P && api.coastSpot(P[0], P[1], oc, ships[0], 60); t.ferryP = P; t.ferryD = D; } }
+      if (t.ferryKey !== key) { t.ferryKey = key; const P = api.coastSpot(obj.x, obj.z, sc, ships[0], 160), D = P && safeCoast(team, { x: P[0], z: P[1] }, oc, ships[0], 60); t.ferryP = P; t.ferryD = D; } }
     const P = t.ferryP, D = t.ferryD, far = (u, p) => !p || Math.hypot(u.pos.x - p[0], u.pos.z - p[1]) > 4;
     const coming = s => [...stuck].filter(u => u.board === s).reduce((a, u) => a + SLOT[u.type], 0);
     for (const s of ships) {
@@ -409,11 +429,11 @@ export function createCardMode(api) {
         }
         const waiting = [...stuck].some(u => u.board === s);
         if (load && (load >= FULL || now - s.loadT > WAIT || !waiting)) { // ablegen
-          const p = D || api.coastSpot(obj.x, obj.z, oc, s); if (p) { s.path = api.findPath(s, p[0], p[1]); s.autoUnload = true; s.dropComp = oc; s.ferry = 'sail'; s.ferryT = now; for (const u of stuck) if (u.board === s) u.board = null; }
+          const p = D || safeCoast(team, obj, oc, s); if (p) { s.path = api.findPath(s, p[0], p[1]); s.autoUnload = true; s.dropComp = oc; s.ferry = 'sail'; s.ferryT = now; for (const u of stuck) if (u.board === s) u.board = null; }
         }
       } else if (s.ferry === 'sail') {
         if (!moving && !s.autoUnload) { // angekommen und entladen (oder keine Küste): zurück zur Fährstelle
-          if (load && now - s.ferryT < 60) { const p = api.coastSpot(s.pos.x, s.pos.z, oc, s); if (p) { s.path = api.findPath(s, p[0], p[1]); s.autoUnload = true; continue; } }
+          if (load && now - s.ferryT < 60) { const p = safeCoast(team, s.pos, oc, s); if (p) { s.path = api.findPath(s, p[0], p[1]); s.autoUnload = true; continue; } }
           s.ferry = 'back'; const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'), p = P || (yd && api.seaSpot(yd.pos.x, yd.pos.z, s));
           if (p) s.path = api.findPath(s, p[0], p[1]);
         }
@@ -468,6 +488,56 @@ export function createCardMode(api) {
     u.path = null; if (!plan.threat) { u.supporting = false; return false; } return true;
   }
 
+  // Sanitäts- und Pionierfahrzeuge bleiben dicht hinter einem gesunden Frontpanzer.
+  // Bei sichtbarer unmittelbarer Gefahr weichen sie erst kurz zurück.
+  function supportVehicleMove(u, ground, visible, obj) {
+    const comp = api.compAt(u.pos.x, u.pos.z), dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+    if (comp < 0) return false;
+    const danger = visible.filter(f => f.alive && !f.def.building && f.def.hits.includes('ground') &&
+      api.compAt(f.pos.x, f.pos.z) === comp && dist(f.pos, u.pos) < Math.max(5, f.def.range + 1))
+      .sort((a, b) => dist(a.pos, u.pos) - dist(b.pos, u.pos))[0];
+    let goal;
+    if (danger) {
+      const dx = u.pos.x - danger.pos.x, dz = u.pos.z - danger.pos.z, n = Math.hypot(dx, dz) || 1;
+      goal = { x: u.pos.x + dx / n * 5, z: u.pos.z + dz / n * 5 };
+    } else {
+      const tanks = ground.filter(g => g.type === 'tank' && g.alive && !g.board && !g.retreat &&
+        api.compAt(g.pos.x, g.pos.z) === comp && dist(g.pos, u.pos) < 18);
+      const lead = tanks.sort((a, b) => dist(a.pos, obj) - dist(b.pos, obj))[0];
+      if (!lead) return true; // noch keine Panzer in Reichweite: Unterstützung wartet, statt vorzupreschen
+      const back = { x: lead.pos.x - obj.x, z: lead.pos.z - obj.z }, n = Math.hypot(back.x, back.z) || 1;
+      goal = { x: lead.pos.x + back.x / n * (u.type === 'medtruck' ? 3.4 : 2.8), z: lead.pos.z + back.z / n * (u.type === 'medtruck' ? 3.4 : 2.8) };
+      if (api.compAt(goal.x, goal.z) !== comp) return false;
+    }
+    if (api.dist(u.pos, goal) < 1.8) { u.path = null; u.roleSupport = true; return true; }
+    const end = u.path?.at(-1);
+    if (u.roleSupport && end && Math.hypot(end.x - goal.x, end.y - goal.z) < 2) return true;
+    const path = api.findPathInRange(u, goal.x, goal.z, 1.2);
+    if (!path?.length || path.length > 24) { u.roleSupport = false; return !!danger; }
+    if (danger) {
+      const last = path.at(-1);
+      if (Math.hypot(last.x - danger.pos.x, last.y - danger.pos.z) < api.dist(u.pos, danger.pos)) { u.path = null; return true; }
+    }
+    u.path = path; u.roleSupport = true; return true;
+  }
+
+  // Artillerie marschiert nur bis in eine sichere Feuerzone und hält Abstand zum Einsatzziel.
+  function artilleryMove(u, obj, hq) {
+    if (u.bomb || u.attack?.alive || !obj) return false;
+    const d = u.def, dist = api.dist(u.pos, obj), low = (d.minRange || 0) + 2, high = d.range - 2;
+    if (dist >= low && dist <= high) { if (u.path?.length) u.path = null; u.artyPosition = true; return true; }
+    let dx = u.pos.x - obj.x, dz = u.pos.z - obj.z, n = Math.hypot(dx, dz);
+    if (n < 0.1 && hq) { dx = hq.pos.x - obj.x; dz = hq.pos.z - obj.z; n = Math.hypot(dx, dz); }
+    if (n < 0.1) return false;
+    const preferred = Math.max(low + 1, Math.min(high - 1, d.range * 0.72));
+    const gx = obj.x + dx / n * preferred, gz = obj.z + dz / n * preferred;
+    const end = u.path?.at(-1);
+    if (u.artyPosition && end && Math.hypot(end.x - gx, end.y - gz) < 3) return true;
+    const path = api.findPathInRange(u, gx, gz, 1.4);
+    if (!path?.length || path.length > 60) { u.artyPosition = false; return false; }
+    u.path = path; u.artyPosition = true; return true;
+  }
+
   function front(team) {
     const t = T(team), st = t.stance, hq = hqOf(team);
     const mk = t.marks && t.marks[st]; // vom Spieler gesetzter Sammel- bzw. Angriffspunkt
@@ -482,7 +552,7 @@ export function createCardMode(api) {
     const foesSeen = api.seenFoes(team), airAt = (() => { let best = null, bs = 0; for (const d of api.derricks()) { const n = foesSeen.filter(m => !m.building && Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 7).length; if (!n) continue; const sc = n * (d.owner === team || d.claim === team ? 2 : 1) - Math.hypot(d.pos.x - obj.x, d.pos.z - obj.z) / 40; if (sc > bs) { bs = sc; best = d.pos; } } return best || obj; })();
     // Besatzung: je nicht eigenem Turm bleiben die (höchstens 2) nächsten eigenen Bodeneinheiten im Eroberungskreis stehen
     const holders = new Set(); if (st === 'advance') for (const d of api.derricks()) { if (d.water || d.owner === team) continue;
-      army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u) && api.dist(u.pos, d.pos) < ZONE_IN).sort((a, b) => api.dist(a.pos, d.pos) - api.dist(b.pos, d.pos)).slice(0, 2).forEach(u => holders.add(u)); }
+      army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !u.def.arty && u.type !== 'medtruck' && u.type !== 'engtank' && !api.stowed(u) && api.dist(u.pos, d.pos) < ZONE_IN).sort((a, b) => api.dist(a.pos, d.pos) - api.dist(b.pos, d.pos)).slice(0, 2).forEach(u => holders.add(u)); }
     const go = [], toObj = u => Math.hypot(u.pos.x - obj.x, u.pos.z - obj.z), behind = u => hq && Math.hypot(u.pos.x - hq.pos.x, u.pos.z - hq.pos.z) < Math.hypot(obj.x - hq.pos.x, obj.z - hq.pos.z) - 4;
     // Großangriff im Verband: wer weit vor dem Durchschnitt ist, wartet
     const ground = army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u)), visible = api.visibleFoes?.(team) || [], mid = ground.length ? ground.map(toObj).sort((a, b) => a - b)[Math.floor(ground.length / 2)] : 0;
@@ -507,7 +577,9 @@ export function createCardMode(api) {
       if (defensiveFlak(u, st) && !u.board && supportMove(u, ground, visible, obj, st)) continue;
       if (st === 'advance' && holders.has(u)) { if (u.path && u.path.length) u.path = null; continue; } // bleibt am Turm, bis er eingenommen ist
       if (st === 'retreat') { if (u.attack) u.attack = null; if (toObj(u) > 4 && idle(u)) go.push(u); continue; } // Rückzug: nicht mehr kämpfen, heim
+      if (u.def.arty || u.def.shell) { if (u.attack) { u.attack = null; u.repath = 0; } artilleryMove(u, obj, hq); continue; }
       if (u.attack && u.attack.alive) continue;
+      if (u.type === 'medtruck' || u.type === 'engtank') { supportVehicleMove(u, ground, visible, obj); continue; }
       if (st === 'hold' && !behind(u)) { if (u.path && u.path.length && !u.holdSet) { u.path = null; } u.holdSet = true; continue; } // stehen bleiben (eingraben passiert von selbst)
       u.holdSet = false;
       if (st === 'assault' && toObj(u) < mid - 6) { if (u.path && u.path.length) u.path = null; continue; }

@@ -1113,7 +1113,7 @@ function updateUnits(dt, time) {
     const rushGround = cardMode && d.dom === 'ground' && !d.building;
     const support = rushGround && defensiveFlak(u, cards.state()?.teams[u.team]?.stance);
     if (support && u.attack) { u.attack = null; u.repath = 0; } // Feuerziel getrennt vom taktischen Marsch
-    if (!support && autoCtl(u.team) && d.range > 0 && d.dom !== 'air' && !d.building && !u.board && !u.retreat && (!u.attack || u.attack.type === 'hq') && (u.wave || !u.path)) {
+    if (!support && autoCtl(u.team) && d.range > 0 && d.dom !== 'air' && !d.building && !(rushGround && (d.arty || d.shell)) && !u.board && !u.retreat && (!u.attack || u.attack.type === 'hq') && (u.wave || !u.path)) {
       let best = null, bs = 1e9, bt = -1; for (const f of foes) if (f.alive && !f.def.building && !stowed(f) && canHit(u, f) && seenBy(u, f)) {
         const dd = hd(u, f), sc = focusScore(u, f, dd);
         const tier = counterTier(u, f);
@@ -1619,7 +1619,22 @@ function startTakeoff(u) {
 // nächster eigener Landeplatz (Flugplatz oder Träger; Bomber nur Flugplatz) – im Rush ohne Platzgrenze
 function nearHome(u) { let best = null, bd = 1e9; for (const o of units) { if (!o.alive || o.team !== u.team || !HANGAR[o.type] || o.built < 1 || (o.type === 'carrier' && u.def.bombs)) continue; const d = Math.hypot(o.pos.x - u.pos.x, o.pos.z - u.pos.z); if (d < bd) { bd = d; best = o; } } return best; }
 function returnToBase(u) { if (u.home && u.home.alive && u.state !== 'parked') { u.state = 'rtb'; u.attack = null; u.wps = []; } }
-const updateAircraft = createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell: (...a) => tell(...a), isAI: team => autoCtl(team), seenBy, canHit, stowed, surfAt, counterTier });
+const rushAirThreats = (u, foes) => {
+  if (!cardMode || !u.wave) return [];
+  const threats = [];
+  for (const f of foes) {
+    if (!f.alive || stowed(f) || !seenBy(u, f)) continue; // kein Ausweichen vor ungesehenen Gegnern
+    const add = (range, type) => {
+      if (!(range > 0)) return;
+      const effective = range * (u.def.high && type !== 'sam' ? HIGH_RANGE : 1);
+      threats.push({ x: f.pos.x, z: f.pos.z, r: effective + 2.5 });
+    };
+    if (f.def.hits?.includes('air')) add(f.def.rangeAir ?? f.def.range, f.type);
+    if (f.def.aux?.hits?.includes('air')) add(f.def.aux.range, f.def.aux.key);
+  }
+  return threats;
+};
+const updateAircraft = createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell: (...a) => tell(...a), isAI: team => autoCtl(team), seenBy, canHit, stowed, surfAt, counterTier, rushAirThreats });
 function queueUnit(b, type) {
   if (TYPES[type].dom === 'air' && HANGAR[b.type] && hangarUse(b) >= HANGAR[b.type]) return b.team === ME ? toast(`Hangar voll (${HANGAR[b.type]} Plätze)`, 'error') : null;
   if (b.built < 1) return b.team === ME ? toast('Gebäude ist noch im Bau', 'error') : null;

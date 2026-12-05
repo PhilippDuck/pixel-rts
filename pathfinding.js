@@ -14,7 +14,7 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
     return tileOk(u, b) && (u.def.dom !== 'ground' || Math.abs(h(a) - h(b)) <= 0.5);
   }
   function findPath(u, gx, gz, sx = u.pos.x, sz = u.pos.z, cost = null, radius = 0) {
-    const { N, FOREST, CRUSH } = getMap(), crush = CRUSH && u.def.veh; // Rush: Wald ist für Fahrzeuge befahrbar, aber teuer (nur, wenn der Umweg sonst sehr lang wäre)
+    const { N, FOREST, CRUSH } = getMap(), crush = CRUSH && u.def.veh, infantryCover = CRUSH && (u.type === 'soldier' || u.type === 'atinf'); // Rush: Fahrzeuge brechen langsam durch den Wald, Infanterie nutzt ihn als leichte Deckung
     const start = tileAt(sx, sz), goal = tileAt(gx, gz);
     if (start < 0 || goal < 0) return null;
     const g = new Float32Array(N * N).fill(Infinity), from = new Int32Array(N * N).fill(-1), closed = new Uint8Array(N * N);
@@ -44,7 +44,7 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
         const next = b * N + a;
         if (closed[next] || !stepOk(u, k, next)) continue;
         if (di && dj && (!stepOk(u, k, j * N + a) || !stepOk(u, k, b * N + i))) continue;
-        const nextCost = g[k] + (di && dj ? 1.414 : 1) + (next !== goal && busy.has(next) ? 3 : 0) + (cost ? cost[next] : 0) + (crush && FOREST[next] === 1 ? 4 : 0);
+        const nextCost = g[k] + (di && dj ? 1.414 : 1) + (next !== goal && busy.has(next) ? 3 : 0) + (cost ? cost[next] : 0) + (crush && FOREST[next] === 1 ? 4 : 0) + (infantryCover && !FOREST[next] ? 0.18 : 0);
         if (nextCost < g[next]) {
           g[next] = nextCost; from[next] = k;
           const h = heuristic(next);
