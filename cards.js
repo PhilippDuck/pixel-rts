@@ -369,7 +369,8 @@ export function createCardMode(api) {
   // Frontkamera: vorderste eigene Einheit (am nächsten an gesehenen Gegnern, sonst am gegnerischen HQ), ein Stück in Richtung Gegner vorgeschoben
   function focus(team) {
     const t = S && T(team); if (!t) return null; const foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)), hq = hqOf(team);
-    let list = army(team).filter(u => u.def.dom !== 'air' && !api.stowed(u)); if (!list.length) list = army(team).filter(u => u.def.dom === 'air' && u.state === 'fly' && !u.scoutCard); // nur Flieger unterwegs: dann ihnen folgen
+    let list = army(team).filter(u => u.def.dom !== 'air' && !api.stowed(u)); const flying = army(team).filter(u => u.def.dom === 'air' && u.state === 'fly' && !u.scoutCard); if (!list.length) list = flying; // nur Flieger unterwegs: dann ihnen folgen
+    else list = list.concat(flying.filter(u => api.now() - (u.shotT ?? -99) < 4)); // Flieger, die gerade kämpfen, zählen mit
     if (!list.length || !foe) return t.obj || (hq && { x: hq.pos.x, z: hq.pos.z });
     const foes = api.seenFoes(team).filter(m => !m.building || m.type === 'hq'), near = u => { let b = null, bd = 1e9; for (const m of foes) { const d = Math.hypot(m.x - u.pos.x, m.z - u.pos.z); if (d < bd) { bd = d; b = m; } } return b ? [b, bd] : [{ x: foe.pos.x, z: foe.pos.z }, api.dist(u.pos, foe.pos)]; };
     let lead = null, ld = 1e9, lf = null; for (const u of list) { const [m, d] = near(u); if (d < ld) { ld = d; lead = u; lf = m; } }
