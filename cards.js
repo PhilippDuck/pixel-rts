@@ -93,7 +93,8 @@ export function createCardMode(api) {
     if (card.op === 'jam') { for (const [o, ot] of Object.entries(S.teams)) if (!api.allied(o, team)) { if (ot.hand.length) ot.openT = now; ot.nextT = Math.max(ot.nextT, now) + 10; ot.jamT = now + 10; } return { id, order: true }; }
     if (card.op === 'morale') { t.pts += 40; return { id, order: true }; }
     if (card.op === 'scout') { const d = scoutFlight(team, now); return d ? { id, order: true } : { id, heal: false, n: 0 }; }
-    if (card.build) { const b = TYPES[card.build].hits.includes('sea') && !TYPES[card.build].hits.includes('ground') ? api.coastBuild(team, card.build) : buildAtFront(team, card.build); return b ? { id, n: 1 } : (healAll(team), { id, heal: true }); } // Küstenstellung ans Ufer
+    if (card.build && api.human(team)) return { id, aim: 'build', build: card.build }; // Spieler wählt den Bohrturm (bzw. das Ufer) per Tipp
+    if (card.build) { const b = buildCard(team, card.build); return b ? { id, n: 1 } : (healAll(team), { id, heal: true }); }
     if (!full && hq && card.units) for (const [type, cnt] of card.units) for (let k = 0; k < cnt; k++) if (spawnAt(team, type, hq)) n++;
     if (!n) { for (const u of api.units()) if (u.alive && u.team === team && !u.def.building) u.hp = u.def.hp; return { id, heal: true }; }
     return { id, n };
@@ -128,6 +129,8 @@ export function createCardMode(api) {
     const at = mine[0] ? mine[0].pos : hq.pos, dx = foe ? Math.sign(foe.pos.x - at.x) * 2 : 0, dz = foe ? Math.sign(foe.pos.z - at.z) * 2 : 0;
     const p = api.freeSpot(at.x + dx, at.z + dz, type, 8, false); return p ? api.placeBuilding(team, type, p[0], p[1]) : null;
   }
+  // Stellung ohne gewählten Ort: Küstenstellung ans Ufer, sonst an den vordersten eigenen Bohrturm
+  function buildCard(team, type) { return TYPES[type].hits.includes('sea') && !TYPES[type].hits.includes('ground') ? api.coastBuild(team, type) : buildAtFront(team, type); }
   function spawnAt(team, type, hq) {
     const u = spawnRaw(team, type, hq); if (u) api.noteBuilt(team, type); return u;
   }
@@ -389,5 +392,5 @@ export function createCardMode(api) {
   // Spielstand: Kartenzustand ohne Verweise auf Einheiten (Ziele werden neu bestimmt)
   function save() { return S && JSON.parse(JSON.stringify({ ...S, teams: Object.fromEntries(Object.entries(S.teams).map(([k, t]) => [k, { ...t, obj: null, camLead: null }])) })); }
   function load(d) { S = JSON.parse(JSON.stringify(d)); S.frontT = 0; for (const t of Object.values(S.teams)) { t.pile ||= pileOf(t.deck); t.discard ||= []; } }
-  return { autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
+  return { buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
 }

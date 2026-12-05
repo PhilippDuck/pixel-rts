@@ -2108,6 +2108,13 @@ function engineerStep(u, obj) {
   if (Math.hypot(u.pos.x - ax, u.pos.z - az) < 1.3) { u.bridge = makeBridge(u.team, pl); u.bridgeT = simTime + 1.5; u.path = null; return true; }
   if (!(u.path && u.path.length)) u.path = findPath(u, ax, az); return true;
 }
+// Stellungskarte mit gewähltem Ort: Küstenstellung ans eigene Ufer beim Tipp, sonst an den eigenen Bohrturm beim Tipp (Richtung Gegner versetzt)
+function buildAt(team, type, p) {
+  if (TYPES[type].hits.includes('sea') && !TYPES[type].hits.includes('ground')) return coastBuild(team, type, p);
+  const d = derricks.filter(d => !d.water && d.owner === team && Math.hypot(d.pos.x - p.x, d.pos.z - p.z) < 7).sort((a, b) => Math.hypot(a.pos.x - p.x, a.pos.z - p.z) - Math.hypot(b.pos.x - p.x, b.pos.z - p.z))[0]; if (!d) return false;
+  const foe = units.find(u => u.alive && u.type === 'hq' && !allied(u.team, team)), dx = foe ? Math.sign(foe.pos.x - d.pos.x) * 2 : 0, dz = foe ? Math.sign(foe.pos.z - d.pos.z) * 2 : 0;
+  const q = freeSpot(d.pos.x + dx, d.pos.z + dz, type, 8, false); return q ? placeBuilding(team, type, q[0], q[1]) : null;
+}
 // Luftlandung: zwei Trupps erscheinen nach kurzer Verzögerung auf freiem Land am Zielpunkt
 function airdrop(team, p) { strikes.push({ team, x: p.x, z: p.z, t: simTime + 1.5, drop: true }); }
 function cardStrike(team, x, z, r, dmg, n) { for (let i = 0; i < n; i++) strikes.push({ team, x, z, r, dmg, t: simTime + 0.4 + i * 0.4 }); }
@@ -2286,9 +2293,9 @@ function startCards(seed) {
   if (!career.tutDone) tutStart();
 }
 // Rush: Küstenstellung am eigenen Ufer, möglichst nah an der nächsten nicht eigenen Bohrinsel (sonst am Ufer vor dem HQ)
-function coastBuild(team, type) {
+function coastBuild(team, type, near = null) {
   const hq = units.find(u => u.alive && u.team === team && u.type === 'hq'); if (!hq) return null; const hc = compOf(tileAt(hq.pos.x, hq.pos.z));
-  const rig = derricks.filter(d => d.water && d.owner !== team).sort((a, b) => Math.hypot(a.pos.x - hq.pos.x, a.pos.z - hq.pos.z) - Math.hypot(b.pos.x - hq.pos.x, b.pos.z - hq.pos.z))[0], at = rig ? rig.pos : hq.pos;
+  const rig = derricks.filter(d => d.water && d.owner !== team).sort((a, b) => Math.hypot(a.pos.x - hq.pos.x, a.pos.z - hq.pos.z) - Math.hypot(b.pos.x - hq.pos.x, b.pos.z - hq.pos.z))[0], at = near ? near : rig ? rig.pos : hq.pos;
   const probe = { type, def: TYPES[type] }, p = findTile(at.x, at.z, k => { const x = tc(k % N), z = tc((k / N) | 0); return TH[k] > 0 && tileOk(probe, k) && !FOREST[k] && compOf(k) === hc && nearSea(x, z) && !units.some(o => o.alive && o.def.building && Math.hypot(o.pos.x - x, o.pos.z - z) < 2.6); }, 60, false);
   return p ? placeBuilding(team, type, p[0], p[1]) : null;
 }
@@ -2335,7 +2342,7 @@ function renderCards(force) {
   const bank = !wait && simTime - t.openT > CARD_DECIDE; // Balken abgelaufen: Abwarten sammelt Punkte
   $('cardBar').style.width = `${bank ? 100 : Math.round(f * 100)}%`; $('cardBar').classList.toggle('wait', wait); $('cardBar').classList.toggle('bank', !!bank);
   $('cardBank').hidden = !bank && !t.queued; $('cardBank').classList.toggle('pre', !!t.queued);
-  if (rushAim) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = AIM_POINT.has(rushAim.kind) ? `${AIM_NAMES[rushAim.kind]}: Landepunkt auf der Karte antippen` : `${AIM_NAMES[rushAim.kind]}: ${rushAim.a ? 'jetzt das Ende der Linie antippen' : 'Anfang der Linie auf der Karte antippen'}`; }
+  if (rushAim) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = rushAim.kind === 'build' ? `${TYPES[rushAim.build].name}: ${TYPES[rushAim.build].hits.includes('ground') || TYPES[rushAim.build].hits.includes('air') ? 'eigenen Bohrturm antippen' : 'Stelle am eigenen Ufer antippen'}` : AIM_POINT.has(rushAim.kind) ? `${AIM_NAMES[rushAim.kind]}: Landepunkt auf der Karte antippen` : `${AIM_NAMES[rushAim.kind]}: ${rushAim.a ? 'jetzt das Ende der Linie antippen' : 'Anfang der Linie auf der Karte antippen'}`; }
   else if (t.queued) $('cardBank').textContent = t.pre != null ? `Vorgemerkt: ${CARDS[t.hand[t.pre]].name} – kommt, sobald der Balken voll ist` : 'Nächste Karten – antippen zum Vormerken';
   else if (bank) $('cardBank').textContent = t.pts >= WAIT_CAP ? `Abwarten: Höchststand ${WAIT_CAP} erreicht` : `Abwarten: +${Math.floor(t.banked || 0)} Punkte (${(WAIT_GAIN * GAME_SPEED * params.speed).toLocaleString('de-DE')}/s)`;
 }
@@ -2393,7 +2400,7 @@ $('sReset').addEventListener('click', () => {
   store.get('save').then(sv => { if (sv && sv.rush) { store.del('save'); $('tContinue').hidden = true; } }); b.textContent = 'Rush-Fortschritt zurücksetzen'; b.classList.remove('danger'); renderRushTitle(); toast('Rush zurückgesetzt – die nächste Partie startet mit der Einführung');
 });
 addEventListener('resize', () => { if (tut && tut.i >= 0) tutPlace(); });
-function cardPlayed(team, r) { if (team === ME && r) { rushHist = [...rushHist, r.id].slice(-3); renderCardHist(); } if (team !== ME || !r) return; if (r.aim) { rushAim = { kind: r.aim, a: null, t0: simTime }; uiSfx('select'); renderCards(true); return; } uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); renderCards(true); }
+function cardPlayed(team, r) { if (team === ME && r) { rushHist = [...rushHist, r.id].slice(-3); renderCardHist(); } if (team !== ME || !r) return; if (r.aim) { rushAim = { kind: r.aim, build: r.build, a: null, t0: simTime }; if (r.aim === 'build' && !TYPES[r.build].hits.includes('sea') || (r.build && TYPES[r.build].hits.includes('ground'))) for (const d of derricks) if (!d.water && d.owner === ME) marker(d.pos, '#ffe14d'); uiSfx('select'); renderCards(true); return; } uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); renderCards(true); } // Stellung: eigene Bohrtürme kurz markieren
 $('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; const t = cards.team(ME); // kommende Hand: nur vormerken
   if (t && t.queued) { if (cards.preselect(ME, +b.dataset.card)) uiSfx('select'); renderCards(true); return; }
   cardPlayed(ME, cards.pick(ME, +b.dataset.card, simTime)); renderCards(true); });
@@ -2677,7 +2684,7 @@ function updateMission(dt, time) {
     if (d.owner) counts[d.owner] = (counts[d.owner] || 0) + 1;
     d.arm.rotation.z = (d.shownOwner === undefined ? d.owner : d.shownOwner) ? Math.sin(time * 2 + d.pos.x) * 0.25 : 0; // Pumpe bewegt sich nur, wenn der Besitz bekannt ist (sonst verrät sie ihn)
   }
-  if (cardMode) { cards.tick(dt, simTime); updateStrikes(); updateZones(dt); medHeal(dt); if (rushAim && simTime - rushAim.t0 > 15) { const l = cards.autoLine(ME, rushAim.kind); if (l) lineStrike(ME, rushAim.kind, l.a, l.b); rushAim = null; renderCards(true); } } else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); } // Ziel nicht gewählt: nach 15 s selbst zielen
+  if (cardMode) { cards.tick(dt, simTime); updateStrikes(); updateZones(dt); medHeal(dt); if (rushAim && rushAim.kind === 'build' && simTime - rushAim.t0 > 15) { cards.buildCard(ME, rushAim.build); rushAim = null; renderCards(true); } if (rushAim && simTime - rushAim.t0 > 15) { const l = cards.autoLine(ME, rushAim.kind); if (l) lineStrike(ME, rushAim.kind, l.a, l.b); rushAim = null; renderCards(true); } } else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); } // Ziel nicht gewählt: nach 15 s selbst zielen
   for (const [side, memory] of Object.entries(memories)) if (+side !== players[ME].side && (memory.senseT -= dt) <= 0) {
     senseTeam(+side, memory); memory.senseT = 0.2;
   }
@@ -3099,9 +3106,10 @@ function bombAt(cx, cy) {
 // Sammelpunkt per Flaggen-Taste: nächster Tipp oder Klick setzt ihn (auch auf Einheiten), Maus und Touch gleich
 // Rush: bei Sammeln/Angriff setzt ein Tipp auf die Karte den Punkt (dauerhaft markiert); in anderen Haltungen passiert nichts
 let rushMarkMesh = null, rushSeaMesh = null, rushAim = null; // rushAim: Ziel-Einsatz wartet auf zwei Tipps (Anfang, Ende)
-const AIM_NAMES = { napalm: 'Napalm', bombrun: 'Luftschlag', smoke: 'Nebelwand', airdrop: 'Luftlandung' }, AIM_POINT = new Set(['airdrop']);
+const AIM_NAMES = { napalm: 'Napalm', bombrun: 'Luftschlag', smoke: 'Nebelwand', airdrop: 'Luftlandung' }, AIM_POINT = new Set(['airdrop', 'build']);
 function rushTap(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;
+  if (rushAim && rushAim.kind === 'build') { const b = buildAt(ME, rushAim.build, p); if (b === false) return toast('Tippe auf einen eigenen Bohrturm', 'error'); if (!b) { toast('Dort ist kein Platz', 'error'); return; } marker(p, '#ffe14d'); rushAim = null; uiSfx('ready'); renderCards(true); return; }
   if (rushAim && AIM_POINT.has(rushAim.kind)) { const k = tileAt(p.x, p.z); if (k < 0 || TH[k] <= 0) return toast('Nur auf Land', 'error'); marker(p, '#ffe14d'); lineStrike(ME, rushAim.kind, { x: p.x, z: p.z }); rushAim = null; uiSfx('ready'); renderCards(true); return; }
   if (rushAim) { if (!rushAim.a) { rushAim.a = { x: p.x, z: p.z }; marker(p, '#ffe14d'); uiSfx('select'); } else { marker(p, '#ffe14d'); lineStrike(ME, rushAim.kind, rushAim.a, { x: p.x, z: p.z }); rushAim = null; uiSfx('ready'); } renderCards(true); return; }
   const t = cards.team(ME), st = t && t.stance; if (!t || !['gather', 'assault'].includes(st)) return;
