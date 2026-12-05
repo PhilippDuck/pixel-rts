@@ -92,7 +92,7 @@ export function createCardMode(api) {
     if (card.op === 'jam') { for (const [o, ot] of Object.entries(S.teams)) if (!api.allied(o, team)) { if (ot.hand.length) ot.openT = now; ot.nextT = Math.max(ot.nextT, now) + 10; ot.jamT = now + 10; } return { id, order: true }; }
     if (card.op === 'morale') { t.pts += 40; return { id, order: true }; }
     if (card.op === 'scout') { const d = scoutFlight(team, now); return d ? { id, order: true } : { id, heal: false, n: 0 }; }
-    if (card.build) { const b = buildAtFront(team, card.build); return b ? { id, n: 1 } : (healAll(team), { id, heal: true }); }
+    if (card.build) { const b = TYPES[card.build].hits.includes('sea') && !TYPES[card.build].hits.includes('ground') ? api.coastBuild(team, card.build) : buildAtFront(team, card.build); return b ? { id, n: 1 } : (healAll(team), { id, heal: true }); } // Küstenstellung ans Ufer
     if (!full && hq && card.units) for (const [type, cnt] of card.units) for (let k = 0; k < cnt; k++) if (spawnAt(team, type, hq)) n++;
     if (!n) { for (const u of api.units()) if (u.alive && u.team === team && !u.def.building) u.hp = u.def.hp; return { id, heal: true }; }
     return { id, n };
@@ -127,7 +127,7 @@ export function createCardMode(api) {
       const fields = api.units().filter(b => b.alive && b.team === team && b.type === 'airfield'), fld = fields.find(f => api.hangarFree(f) > 0);
       if (!fld) return null; const u = api.spawn(type, team, fld.pos.x, fld.pos.z); u.home = fld; u.state = 'parked'; u.anchor.set(fld.pos.x, 0, fld.pos.z); u.wave = true; return u;
     }
-    if (d.dom === 'sea') { const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'); const p = yd ? api.seaSpot(yd.pos.x, yd.pos.z, type) : type === 'transport' && hq ? api.coastSpot(hq.pos.x, hq.pos.z, api.compAt(hq.pos.x, hq.pos.z), { type, def: d }, 70) : null; if (!p) return null; const u = api.spawn(type, team, p[0], p[1]); u.wave = true; return u; } // Fähre ohne Werft: an der nächsten Küste der eigenen Insel
+    if (d.dom === 'sea') { const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'); const p = yd ? api.seaSpot(yd.pos.x, yd.pos.z, type) : type === 'transport' && hq ? api.coastSpot(hq.pos.x, hq.pos.z, api.compAt(hq.pos.x, hq.pos.z), { type, def: d }, 70) : null; if (!p) return null; const u = api.spawn(type, team, p[0], p[1]); u.wave = true; if (d.carry) { const c = api.spawn(d.carry, team, p[0], p[1]); c.wave = true; api.loadUnit(c, u); } return u; } // Fähre ohne Werft; Landungsboot mit Trupp an Bord: an der nächsten Küste der eigenen Insel
     const foe = api.units().find(b => b.alive && b.type === 'hq' && !api.allied(b.team, team)), fx = foe ? foe.pos.x - hq.pos.x : 0, fz = foe ? foe.pos.z - hq.pos.z : 1, fn = Math.hypot(fx, fz) || 1;
     const p = api.freeSpot(hq.pos.x + fx / fn * 3.5, hq.pos.z + fz / fn * 3.5, type, 10, false); if (!p) return null; // auf der Feindseite des HQ, nicht hinter den Gebäuden
     const u = api.spawn(type, team, p[0], p[1]); u.wave = true; return u;
@@ -181,6 +181,11 @@ export function createCardMode(api) {
   }
   // Schiffe: Rückzug zur Werft; sonst nächste nicht eigene Bohrinsel (von der Werft aus), sonst Wasser vor dem Landziel
   function seaMove(team, u, st, obj) {
+    if (u.def.carry && api.cargoUse(u) && st !== 'retreat') { // Landungsboot mit Trupp: an die Küste beim Landziel, dort absetzen (unterwegs nicht kämpfen)
+      u.wave = false; u.attack = null; if (u.autoUnload && u.path && u.path.length) return; const oc = api.compAt(obj.x, obj.z); if (oc < 0) return;
+      const p = api.coastSpot(obj.x, obj.z, oc, u, 60); if (p) { u.path = api.findPath(u, p[0], p[1]); u.autoUnload = true; u.dropComp = oc; } return;
+    }
+    if (u.def.carry) u.wave = st !== 'retreat';
     if (u.attack && u.attack.alive && st !== 'retreat') return;
     const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'), from = yd ? yd.pos : u.pos;
     let goal = null;

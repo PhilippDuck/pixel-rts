@@ -45,7 +45,7 @@ export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, re
       else if (isAI(u.team) && ownHq && !u.scouting && !u.retreat && d.range > 0) { let best = null, bd = 22; for (const f of foes) if (f.alive && (f.def.dom !== 'air' || d.hits.includes('air')) && canHit(u, f) && !stowed(f) && seenBy(u, f)) { const dd = Math.hypot(f.pos.x - ownHq.pos.x, f.pos.z - ownHq.pos.z) - (f.def.dom === 'air' ? 6 : 0); if (dd < bd) { bd = dd; best = f; } } u.attack = best; }
       if (u.wps && u.wps.length && !u.attack && !(u.anchorUnit && u.anchorUnit.alive) && Math.hypot(u.pos.x - u.anchor.x, u.pos.z - u.anchor.z) < 2.5) u.anchor.copy(u.wps.shift());
       const a = u.attack ? u.attack.pos : u.anchorUnit && u.anchorUnit.alive ? u.anchorUnit.pos : u.anchor;
-      const R = u.wps && u.wps.length && !u.attack ? 0.6 : d.recon ? 6 : d.bombs && u.attack ? 0.9 : u.attack && u.attack.def.dom === 'air' ? 1.2 : 4.5; u.ang += dt * d.speed / R * 0.85; // Bomber überfliegen ihr Ziel, Luftkampf: dem Gegner direkt nach
+      const R = u.wps && u.wps.length && !u.attack ? 0.6 : d.hover ? 1.2 : d.recon ? 6 : d.bombs && u.attack ? 0.9 : u.attack && u.attack.def.dom === 'air' ? 1.2 : 4.5; u.ang += dt * d.speed / R * 0.85; // Bomber überfliegen ihr Ziel, Luftkampf: dem Gegner direkt nach
       const cx = a.x + Math.cos(u.ang) * R, cz = a.z + Math.sin(u.ang) * R;
       const turn = THREE.MathUtils.clamp(angDiff(u.heading, Math.atan2(cx - u.pos.x, cz - u.pos.z)), -(d.turn ?? 2.4) * dt, (d.turn ?? 2.4) * dt);
       u.heading += turn; u.roll += (-turn / Math.max(dt, 1e-3) * 0.3 - u.roll) * Math.min(1, dt * 5);

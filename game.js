@@ -598,6 +598,14 @@ const MODELS = {
   medtruck(t) { const g = new THREE.Group(); part(g, B(0.56, 0.36, 0.95), '#e8ecf0', 0, 0.3); part(g, B(0.5, 0.26, 0.3), TEAM[t].main, 0, 0.3, 0.52); part(g, B(0.4, 0.1, 0.03), '#9fd3ff', 0, 0.36, 0.68);
     for (const [x, z] of [[-0.28, 0.36], [0.28, 0.36], [-0.28, -0.3], [0.28, -0.3]]) part(g, B(0.1, 0.2, 0.22), '#2d2f33', x, 0.1, z);
     part(g, B(0.4, 0.02, 0.12), '#e8453c', 0, 0.49, -0.05); part(g, B(0.12, 0.02, 0.4), '#e8453c', 0, 0.49, -0.05); part(g, B(0.03, 0.14, 0.12), '#e8453c', 0.285, 0.32, -0.05); part(g, B(0.03, 0.14, 0.12), '#e8453c', -0.285, 0.32, -0.05); return { g }; },
+  lcraft(t) { const g = new THREE.Group(); part(g, B(0.7, 0.24, 1.3), '#7d8a7a', 0, 0.08); part(g, B(0.7, 0.34, 0.08), '#6b7769', 0, 0.2, 0.66); part(g, B(0.06, 0.24, 1.2), '#6b7769', -0.33, 0.28, -0.04); part(g, B(0.06, 0.24, 1.2), '#6b7769', 0.33, 0.28, -0.04);
+    part(g, B(0.3, 0.26, 0.26), TEAM[t].main, 0, 0.33, -0.5); for (const [x, z] of [[-0.14, 0.2], [0.14, 0.2], [0, -0.05]]) { part(g, new THREE.CylinderGeometry(0.07, 0.08, 0.2, 6), TEAM[t].main, x, 0.3, z); part(g, new THREE.SphereGeometry(0.065, 6, 4), '#f0c8a0', x, 0.45, z); } return { g }; },
+  coastgun(t) { const g = new THREE.Group(); part(g, B(1.3, 0.34, 1.3), '#8a8478', 0, 0.17); part(g, B(1.4, 0.08, 1.4), TEAM[t].dark, 0, 0.38);
+    const tur = new THREE.Group(); tur.position.y = 0.42; g.add(tur); part(tur, B(0.5, 0.16, 0.5), TEAM[t].main, 0, 0.08); const box = new THREE.Group(); box.position.set(0, 0.3, 0); box.rotation.x = -0.35; tur.add(box);
+    for (const x of [-0.16, 0.16]) { part(box, B(0.22, 0.2, 0.95), '#5b6470', x, 0, 0); part(box, B(0.14, 0.12, 0.02), '#e8453c', x, 0, 0.48); } return { g, tur }; },
+  heli(t) { const g = new THREE.Group(); g.rotation.order = 'YXZ'; part(g, B(0.32, 0.3, 0.75), TEAM[t].main, 0, 0, 0.05); part(g, B(0.24, 0.16, 0.2), '#cfe8ff', 0, 0.06, 0.42); part(g, B(0.08, 0.08, 0.8), TEAM[t].dark, 0, 0.05, -0.65); part(g, B(0.04, 0.22, 0.14), TEAM[t].dark, 0, 0.14, -1.0);
+    for (const s of [-1, 1]) { part(g, B(0.3, 0.04, 0.1), TEAM[t].dark, s * 0.26, -0.04, 0.05); part(g, B(0.08, 0.08, 0.3), '#3a3d42', s * 0.4, -0.08, 0.08); part(g, B(0.03, 0.03, 0.6), '#2d2f33', s * 0.14, -0.22, 0.05); }
+    const rotor = new THREE.Group(); rotor.position.y = 0.24; g.add(rotor); part(rotor, B(0.06, 0.08, 0.06), '#2d2f33', 0, -0.03); part(rotor, B(1.7, 0.02, 0.08), '#2d2f33'); part(rotor, B(0.08, 0.02, 1.7), '#2d2f33'); g.userData.rotor = rotor; return { g }; },
   aa(t) { const g = new THREE.Group(); part(g, B(0.6, 0.24, 0.95), TEAM[t].dark, 0, 0.17); for (const s of [-1, 1]) part(g, B(0.15, 0.2, 1.0), '#2d2f33', s * 0.32, 0.1);
     const tur = new THREE.Group(); tur.position.y = 0.29; g.add(tur); part(tur, B(0.38, 0.18, 0.38), TEAM[t].main, 0, 0.09); for (const s of [-1, 1]) { const b = part(tur, barrel(0.55, 0.035), '#3a3d42', s * 0.1, 0.16, 0.05); b.rotation.x = -0.65; } return { g, tur }; },
   factory(t) { const g = new THREE.Group(); part(g, B(2.1, 0.7, 1.7), '#9aa0a8', 0, 0.35); for (const i of [-1, 0, 1]) { const r = part(g, B(0.66, 0.22, 1.7), i ? TEAM[t].dark : '#7d848c', i * 0.7, 0.81); r.rotation.z = 0.35; }
@@ -889,7 +897,7 @@ function kill(u, quiet = false) {
   u.alive = false; setSelected(u, false); scene.remove(u.g); if (!quiet) spawnWreck(u);
   if (!quiet && !demo && players[u.team]) { const v = TYPES[u.type].cost, l = stT(u.team); l.lostN++; l.lostV += v; if (u.lastBy && players[u.lastBy] && !allied(u.lastBy, u.team)) { const k = stT(u.lastBy); k.killV += v; if (u.def.building) k.killB++; else k.killN++; } }
   if (!u.def.building && !quiet) { if (controllers[u.team]) { controllers[u.team].state.lost++; controllers[u.team].noteLoss(u); } for (const [cid, c] of Object.entries(controllers)) if (cid !== u.team && !allied(cid, u.team)) c.state.kills++; } if (u.def.building) setBlock(u.pos.x, u.pos.z, footprint(u.type), -1); if (observed) { boom(u.pos.clone().setY(u.pos.y + 0.3), u.def.r * 1.3 + 0.4, u.def.dom === 'ground'); sfxBoom(u.pos, u.def.r * 1.3 + 0.4); }
-  if (u.type === 'transport') { const lost = cargoOf(u); for (const c of lost) { c.alive = false; setSelected(c, false); scene.remove(c.g); } if (lost.length && u.team === ME) { autoPause(`Transportschiff mit ${lost.length} Einheiten versenkt`, 'lost'); return; } }
+  if (u.type === 'transport' || u.def.carry) { const lost = cargoOf(u); for (const c of lost) { c.alive = false; setSelected(c, false); scene.remove(c.g); } if (lost.length && u.team === ME) { autoPause(`Transportschiff mit ${lost.length} Einheiten versenkt`, 'lost'); return; } }
   if (HANGAR[u.type]) for (const p of units) if (p.alive && p.home === u) {
     if (p.state === 'parked') kill(p);
     else { p.home = units.find(o => o.alive && o !== u && o.team === p.team && HANGAR[o.type] && o.built >= 1 && hangarUse(o) < HANGAR[o.type]) || null; if (['rtb', 'final', 'roll'].includes(p.state) && !p.home) { p.state = 'fly'; p.pos.y = 8; } }
@@ -2022,7 +2030,7 @@ function simStep(dt) { simTime += dt; updateUnits(dt, simTime); updateMission(dt
 // Anzeigeposition für Overlay (Balken, Symbole): x/z wie das gleitende Modell, Höhe aus der Simulation
 const vp = u => u.ip0 && u.g ? tmp.set(u.g.position.x, u.pos.y, u.g.position.z) : tmp.copy(u.pos);
 function renderInterp(f) {
-  for (const u of units) { const a = u.ip0, b = u.ip1, g = u.g; if (!a || !b || !g) continue;
+  for (const u of units) { const a = u.ip0, b = u.ip1, g = u.g; if (g && g.userData.rotor) g.userData.rotor.rotation.y = performance.now() * (u.state === 'parked' ? 0.004 : 0.03); if (!a || !b || !g) continue; // Hubschrauber-Rotor
     if (Math.abs(b[0] - a[0]) + Math.abs(b[2] - a[2]) > 3) continue; // Sprung (Ausladen, Start): nicht gleiten
     g.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f);
     g.rotation.x = a[3] + angDiff(a[3], b[3]) * f; g.rotation.y = a[4] + angDiff(a[4], b[4]) * f; g.rotation.z = a[5] + angDiff(a[5], b[5]) * f;
@@ -2061,7 +2069,7 @@ function updateStrikes() {
 const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f).length;
 const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
   rnd: () => rnd(), human, placeBuilding, hasYard: team => units.some(b => b.alive && b.team === team && b.type === 'yard'),
-  seaSpot: (x, z, type) => freeSpot(x, z, type, 18, false), now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), boardOrder, cargoUse, coastSpot, strike: cardStrike,
+  seaSpot: (x, z, type) => freeSpot(x, z, type, 18, false), now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, strike: cardStrike,
   seenFoes: team => { const mem = memories[players[team]?.side]; return mem ? [...mem.seen.values()].filter(m => !allied(m.team, team) && TYPES[m.type].dom !== 'air' && simTime - (m.t ?? simTime) < 20) : []; }, remove: u => kill(u, true), returnToBase, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
   seenTypes: team => { const mem = memories[players[team]?.side], c = {}; if (mem) for (const m of mem.seen.values()) if (!allied(m.team, team) && !TYPES[m.type].building) c[m.type] = (c[m.type] || 0) + 1; return c; },
   lose: team => endGame(!allied(team, ME)) });
@@ -2218,6 +2226,13 @@ function startCards(seed) {
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 2, 8), true); // etwas näher als die ganze Kartenbreite
   camUserT = 0; renderCards(true);
   toast(`Rush · Stufe ${career.wins + 1}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
+}
+// Rush: Küstenstellung am eigenen Ufer, möglichst nah an der nächsten nicht eigenen Bohrinsel (sonst am Ufer vor dem HQ)
+function coastBuild(team, type) {
+  const hq = units.find(u => u.alive && u.team === team && u.type === 'hq'); if (!hq) return null; const hc = compOf(tileAt(hq.pos.x, hq.pos.z));
+  const rig = derricks.filter(d => d.water && d.owner !== team).sort((a, b) => Math.hypot(a.pos.x - hq.pos.x, a.pos.z - hq.pos.z) - Math.hypot(b.pos.x - hq.pos.x, b.pos.z - hq.pos.z))[0], at = rig ? rig.pos : hq.pos;
+  const probe = { type, def: TYPES[type] }, p = findTile(at.x, at.z, k => { const x = tc(k % N), z = tc((k / N) | 0); return TH[k] > 0 && tileOk(probe, k) && !FOREST[k] && compOf(k) === hc && nearSea(x, z) && !units.some(o => o.alive && o.def.building && Math.hypot(o.pos.x - x, o.pos.z - z) < 2.6); }, 60, false);
+  return p ? placeBuilding(team, type, p[0], p[1]) : null;
 }
 // Rush-Inselkarte: Wasserfeld fürs Transportschiff mit Land der Insel comp in Reichweite (ab Punkt x/z nach außen gesucht)
 function coastSpot(x, z, comp, ship, maxR = 45) {
@@ -2509,7 +2524,7 @@ function updateEconomy(dt, counts) {
 const RUSH_ZONE = { land: 3.5, water: 5 };
 function rushCapture(d, dt) {
   const R = d.water ? RUSH_ZONE.water : RUSH_ZONE.land, n = {};
-  for (const u of units) if (u.alive && !u.def.building && !stowed(u) && !u.scoutCard && (d.water ? u.def.dom === 'sea' : u.def.dom === 'ground') && hd(u, d) < R) n[u.team] = (n[u.team] || 0) + 1;
+  for (const u of units) if (u.alive && !u.def.building && !stowed(u) && !u.scoutCard && (d.water ? u.def.dom === 'sea' : u.def.dom === 'ground') && hd(u, d) < R) n[u.team] = (n[u.team] || 0) + (d.water && u.def.crew ? u.def.crew : 1); // Landungsboot zählt doppelt
   const ranked = Object.entries(n).sort((a, b) => b[1] - a[1]), top = ranked[0], before = d.owner;
   const lead = top && (!ranked[1] || top[1] > ranked[1][1]) ? top[0] : null; d.fight = !!top && !lead; // Gleichstand = umkämpft
   if (lead) {
@@ -3193,12 +3208,12 @@ function sfxShot(u) {
       for (const dl of [0, 0.09]) { crack(sp, 0.55 * v, dl); noiseBurst(sp, 0.85 * v, 'lowpass', 1800, 80, 1.1, dl); thump(sp, 1.0 * v, 52, 18, 0.8, 'sine', dl); } noiseBurst(sp, 0.24 * v, 'lowpass', 260, 50, 2.2, 0.12); break;
     case 'sub': if (!canPlay('sub', 0.25)) return; // Torpedoausstoß: dumpfer Druckstoß mit Blubbern
       thump(sp, 0.55 * v, 130, 40, 0.5); noiseBurst(sp, 0.3 * v, 'lowpass', 900, 150, 0.8); break;
-    case 'speedboat': if (!canPlay('speedboat', 0.06)) return; // leichtes MG, kurze Feuerstöße
+    case 'speedboat': case 'lcraft': if (!canPlay('speedboat', 0.06)) return; // leichtes MG, kurze Feuerstöße
       for (let i = 0; i < 3; i++) { const dl = i * 0.06 + j() * 0.5; crack(sp, 0.1 * v, dl); noiseBurst(sp, 0.12 * v, 'bandpass', 1900, 800, 0.05, dl, 1.4); } break;
     case 'bomber': if (!canPlay('bomber', 0.5)) return; thump(sp, 0.5 * v, 70, 28, 0.5); noiseBurst(sp, 0.2 * v, 'lowpass', 900, 120, 0.7); break; // Bombe klinkt aus, Einschlag kommt mit dem Treffer
     case 'mrls': if (!canPlay('mrls', 1)) return; for (let i = 0; i < 8; i++) { noiseBurst(sp, 0.11 * v, 'bandpass', 700, 2600, 0.4, i * 0.14, 1.1); thump(sp, 0.12 * v, 110, 60, 0.12, 'sine', i * 0.14); } break; // Salve: Zischen in schneller Folge
-    case 'atinf': if (!canPlay('atinf', 0.12)) return; thump(sp, 0.35 * v, 140, 60, 0.15); noiseBurst(sp, 0.18 * v, 'bandpass', 1200, 2600, 0.3, 0.02, 1.2); break; // Panzerfaust: dumpfer Abschuss, Zischen
-    case 'sam': case 'fighter': if (!canPlay('missile', 0.15)) return; noiseBurst(sp, 0.16 * v, 'bandpass', 900, 3200, 0.45, 0, 1.2); noiseBurst(sp, 0.08 * v, 'highpass', 2500, 1800, 0.25, 0.05, 0.8); break; // Lenkrakete: Zischen beim Start
+    case 'atinf': case 'heli': if (!canPlay('atinf', 0.12)) return; thump(sp, 0.35 * v, 140, 60, 0.15); noiseBurst(sp, 0.18 * v, 'bandpass', 1200, 2600, 0.3, 0.02, 1.2); break; // Panzerfaust: dumpfer Abschuss, Zischen
+    case 'sam': case 'coastgun': case 'fighter': if (!canPlay('missile', 0.15)) return; noiseBurst(sp, 0.16 * v, 'bandpass', 900, 3200, 0.45, 0, 1.2); noiseBurst(sp, 0.08 * v, 'highpass', 2500, 1800, 0.25, 0.05, 0.8); break; // Lenkrakete: Zischen beim Start
     case 'plane': if (!canPlay('plane', 0.08)) return; // Bordkanone: schnelles Rattern
       for (let i = 0; i < 8; i++) { const dl = i * 0.042; noiseBurst(sp, 0.09 * v, 'bandpass', 2600, 1700, 0.035, dl, 2); thump(sp, 0.07 * v, 230, 120, 0.03, 'square', dl); } break;
   }
