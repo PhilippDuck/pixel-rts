@@ -1,6 +1,6 @@
 // Spielregeln und statische Daten
-export const VERSION = '200';
-export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8 };
+export const VERSION = '201';
+export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
 
 export const AI_LEVELS = {
   easy: { name: 'Leicht', refund: 0.75, income: 0.8, firstWave: 240, waveGap: 110, waveMin: 3, think: 5, sight: false, counter: 0.2, capture: 0.5, defense: 0.5, retreat: 0, tactics: 0.2, naval: 0.25, scout: 0.4, explore: 0.1, arty: 0, react: 0 },
@@ -29,6 +29,7 @@ export const TYPES = {
   lcraft: { name: 'Landungsboot', rush: true, carry: 'soldier', crew: 2, info: 'schnelles Boot mit einem Infanterietrupp an Bord: setzt ihn an der feindlichen Küste ab, zählt beim Einnehmen von Bohrinseln doppelt; leichtes MG', cost: 110, bt: 10, dom: 'sea', hp: 140, speed: 2.4, range: 5, dmg: 7, cd: 0.6, hits: ['ground', 'sea'], r: 0.8, top: 0.5, icon: ['#####', '#   #', ' ### '] },
   coastgun: { name: 'Küsten-Raketenstellung', rush: true, info: 'feste Stellung am Ufer: Seezielraketen gegen Schiffe auf große Entfernung, trifft nur Schiffe', cost: 200, bt: 14, building: true, dom: 'ground', hp: 450, speed: 0, range: 16, dmg: 60, cd: 3.5, hits: ['sea'], r: 0.75, top: 0.8, icon: ['  #  ', ' ### ', '#####'] },
   heli: { name: 'Kampfhubschrauber', rush: true, hover: true, alt: 2.6, info: 'fliegt tief und langsam, steht fast über dem Ziel: Raketen gegen Panzer und Schiffe; leichte Beute für Flak und Jets; Tank für etwa 70 s, tankt im Hangar', fuel: 70, cost: 160, bt: 14, dom: 'air', hp: 150, speed: 2.2, turn: 4.5, range: 6, dmg: 32, cd: 2.2, hits: ['ground', 'sea'], r: 0.6, top: 0.3, icon: [' ### ', '#####', '  #  '] },
+  engtank: { name: 'Pionier-Panzer', veh: true, rush: true, repairs: 3.5, info: 'repariert Fahrzeuge in der Nähe; auf Inselkarten baut er selbst eine Brücke über den Meeresarm zur Front; schwaches MG', cost: 200, bt: 16, dom: 'ground', hp: 260, speed: 1.3, range: 4, dmg: 8, cd: 0.8, hits: ['ground'], r: 0.6, top: 0.6, icon: ['#### ', '#####', '#####'] },
   pioneer: { name: 'Pionier', veh: true, pion: true, info: 'gepanzerter Pionier-Jeep ohne Waffe: repariert Fahrzeuge und Gebäude in der Nähe, räumt Wracks (Öl zurück), fällt Wald, baut Brücken, Kanäle, Minen und Panzersperren', cost: 100, bt: 12, dom: 'ground', hp: 140, speed: 2.0, range: 0, dmg: 0, cd: 1, hits: [], r: 0.5, top: 0.6, icon: ['  ## ', '#####', '#####', ' # # '] },
   destroyer: { name: 'Zerstörer', info: 'Allrounder auf dem Wasser: Kanone gegen Land- und Seeziele, dazu eine Flak gegen Flugzeuge (kurze Reichweite)', aux: { key: 'dflak', range: 8, dmg: 11, cd: 1.0, hits: ['air'] }, cost: 180, bt: 20, dom: 'sea', hp: 300, speed: 1.4, range: 10, dmg: 29, cd: 2.4, hits: ['ground', 'sea'], r: 1.4, top: 0.8, icon: [' ##### ', '#######', ' ##### '] },
   carrier: { name: 'Flugzeugträger', info: 'baut und startet Flugzeuge (keine Bomber), selbst wehrlos', cost: 300, bt: 35, dom: 'sea', hp: 500, speed: 0.85, range: 0, dmg: 0, cd: 1, hits: [], r: 2.8, top: 1.1, icon: ['#########', '#########', '#########'] },
@@ -60,7 +61,7 @@ export const UPGRADE = { bunker: ['cannon', 'flak'] };
 // Unterhalt in Öl pro Sekunde (fertige, aktive Einheiten und Gebäude)
 // Nachschub: sup = Vorrat, move = Verbrauch pro Sekunde Fahrt, shot = Verbrauch pro Schuss; leer = langsam und seltenes Feuer
 // Grund-Trefferchance je Schütze; Zu-/Abschläge (Entfernung, Bewegung, Größe, Höhe, Deckung) in game.js (hitChance)
-export const ACC = { arty: 0.6, hq: 0.75, hqflak: 0.72, tank: 0.75, cannon: 0.75, destroyer: 0.7, soldier: 0.85, bunker: 0.85, plane: 0.85, fighter: 0.6, bomber: 0.5, aa: 0.72, flak: 0.7, dflak: 0.7, speedboat: 0.75, cruiser: 0.65, sub: 0.9, sam: 0.6, atinf: 0.7, mrls: 0.6, lcraft: 0.75, coastgun: 0.7, heli: 0.7 };
+export const ACC = { arty: 0.6, hq: 0.75, hqflak: 0.72, tank: 0.75, cannon: 0.75, destroyer: 0.7, soldier: 0.85, bunker: 0.85, plane: 0.85, fighter: 0.6, bomber: 0.5, aa: 0.72, flak: 0.7, dflak: 0.7, speedboat: 0.75, cruiser: 0.65, sub: 0.9, sam: 0.6, atinf: 0.7, mrls: 0.6, lcraft: 0.75, coastgun: 0.7, heli: 0.7, engtank: 0.8 };
 export const SUPPLY = { arty: { sup: 60, move: 0.4, shot: 4 }, tank: { sup: 100, move: 0.6, shot: 5 }, aa: { sup: 100, move: 0.6, shot: 2 }, destroyer: { sup: 300, move: 1, shot: 3 }, speedboat: { sup: 200, move: 1, shot: 0.5 }, cruiser: { sup: 300, move: 1, shot: 4 }, sub: { sup: 300, move: 0.5, shot: 75 }, salvage: { sup: 300, move: 1, shot: 0 }, carrier: { sup: 300, move: 1, shot: 0 }, transport: { sup: 300, move: 1, shot: 0 } };
 export const UPKEEP = { pioneer: 0.2, arty: 0.5, soldier: 0.1, tank: 0.3, aa: 0.3, plane: 0.5, fighter: 0.5, bomber: 0.9, drone: 0.6, transport: 0.3, destroyer: 0.6, speedboat: 0.25, sub: 0.7, cruiser: 0.9, salvage: 0.3, carrier: 1.0, hq: 0, outpost: 0.2, factory: 0.4, airfield: 0.4, yard: 0.5, bunker: 0.15, cannon: 0.3, flak: 0.3 };
 // Reihenfolge beim Ölmangel: kleinere Stufe wird zuerst stillgelegt; nicht aufgeführte Typen (Infanterie, HQ, Außenposten) nie
@@ -124,6 +125,7 @@ export const SHOT = {
   lcraft: { size: 0.05, len: 0.3, color: '#fff7b0', speed: 34, arc: 0, count: 3, stagger: 0.06, spread: 0.2, flash: 0.16, impact: 'spark', boom: 0.12 },
   coastgun: { size: 0.1, len: 0.42, color: '#eef3fa', speed: 14, arc: 1.2, count: 1, flash: 0.45, trail: 'smoke', impact: 'blast', boom: 0.55, missBoom: 0.3, wiggle: 0.3 },
   heli: { size: 0.06, len: 0.28, color: '#ffd28a', speed: 18, arc: 0, count: 2, stagger: 0.18, spread: 0.15, flash: 0.3, trail: 'smoke', impact: 'dust', boom: 0.32 },
+  engtank: { size: 0.05, len: 0.3, color: '#fff7b0', speed: 34, arc: 0, count: 3, stagger: 0.07, spread: 0.18, flash: 0.16, impact: 'spark', boom: 0.12 },
   bomber: { size: 0.2, len: 0.32, color: '#3a3d42', speed: 9, arc: 0, count: 1, flash: 0, trail: 'smoke', impact: 'blast', boom: 1.1, splash: 1.8 }
 };
 
@@ -156,7 +158,8 @@ export const CARDS = {
   lcraft: { name: 'Landungsboot', units: [['lcraft', 1]], info: 'bringt Infanterie an die feindliche Küste, nimmt Bohrinseln schneller' },
   coastgun: { name: 'Küsten-Raketenstellung', build: 'coastgun', rare: true, info: 'Seezielraketen am eigenen Ufer' },
   heli: { name: 'Kampfhubschrauber', units: [['heli', 1]], info: 'tief und langsam, Raketen gegen Panzer und Schiffe' },
-  heal: { name: 'Feldlazarett', heal: true, rare: true, info: 'heilt alle eigenen Einheiten' , desc: 'Sofort: Alle eigenen Einheiten werden vollständig geheilt.' },
+  engtank: { name: 'Pionier-Panzer', units: [['engtank', 1]], info: 'repariert Fahrzeuge; baut auf Inselkarten eine Brücke zur Front' },
+  airdrop: { name: 'Luftlandung', op: 'airdrop', aim: 'point', rare: true, info: 'zwei Fallschirmjäger-Trupps landen, wo du hintippst' , desc: 'Einsatz mit Ziel: Tippe einen Punkt auf Land an. Kurz danach landen dort zwei Infanterietrupps per Fallschirm – auch hinter der Front oder auf einer anderen Insel. Ohne Ziel landen sie nach 15 s beim nächsten gegnerischen Bohrturm.' },  heal: { name: 'Feldlazarett', heal: true, rare: true, info: 'heilt alle eigenen Einheiten' , desc: 'Sofort: Alle eigenen Einheiten werden vollständig geheilt.' },
   // Schiffe (kommen an der eigenen Werft ins Wasser; nur in der Hand, wenn es eine Werft gibt)
   boats: { name: 'Schnellboote', units: [['speedboat', 2]], info: 'schnell, erobern Bohrinseln' },
   destroyer: { name: 'Zerstörer', units: [['destroyer', 1]], info: 'Kanone und Flugabwehr' },
@@ -183,6 +186,6 @@ export const CARDS = {
   morale: { name: 'Moral', op: 'morale', icon: 'hq', info: '+40 Siegpunkte' , desc: 'Einsatz: Du bekommst sofort 40 Siegpunkte.' },
 };
 export const CARD_START = ['inf', 'tank', 'aa', 'jabo', 'boats', 'gather', 'assault', 'aim']; // Startdeck: Schere-Stein-Papier, Schnellboote für die Bohrinseln, Sammeln/Großangriff/Präzision
-export const CARD_UNLOCKS = ['atinf', 'napalm', 'sam', 'lcraft', 'medtruck', 'coastgun', 'bombrun', 'heli', 'mrls', 'jet', 'rush', 'destroyer', 'arty', 'hold', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'morale', 'heal'];
+export const CARD_UNLOCKS = ['atinf', 'napalm', 'sam', 'lcraft', 'medtruck', 'coastgun', 'bombrun', 'heli', 'engtank', 'airdrop', 'mrls', 'jet', 'rush', 'destroyer', 'arty', 'hold', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'morale', 'heal'];
 export const BUFF_TIME = 10; // Spielzeit-Sekunden der Kurzzeit-Befehle
 export const STANCES = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Großangriff', hold: 'Halten', retreat: 'Rückzug' };

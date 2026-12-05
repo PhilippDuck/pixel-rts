@@ -606,6 +606,9 @@ const MODELS = {
   heli(t) { const g = new THREE.Group(); g.rotation.order = 'YXZ'; part(g, B(0.32, 0.3, 0.75), TEAM[t].main, 0, 0, 0.05); part(g, B(0.24, 0.16, 0.2), '#cfe8ff', 0, 0.06, 0.42); part(g, B(0.08, 0.08, 0.8), TEAM[t].dark, 0, 0.05, -0.65); part(g, B(0.04, 0.22, 0.14), TEAM[t].dark, 0, 0.14, -1.0);
     for (const s of [-1, 1]) { part(g, B(0.3, 0.04, 0.1), TEAM[t].dark, s * 0.26, -0.04, 0.05); part(g, B(0.08, 0.08, 0.3), '#3a3d42', s * 0.4, -0.08, 0.08); part(g, B(0.03, 0.03, 0.6), '#2d2f33', s * 0.14, -0.22, 0.05); }
     const rotor = new THREE.Group(); rotor.position.y = 0.24; g.add(rotor); part(rotor, B(0.06, 0.08, 0.06), '#2d2f33', 0, -0.03); part(rotor, B(1.7, 0.02, 0.08), '#2d2f33'); part(rotor, B(0.08, 0.02, 1.7), '#2d2f33'); g.userData.rotor = rotor; return { g }; },
+  engtank(t) { const g = new THREE.Group(); part(g, B(0.66, 0.26, 1.05), TEAM[t].dark, 0, 0.17); for (const s of [-1, 1]) part(g, B(0.17, 0.2, 1.1), '#2d2f33', s * 0.36, 0.1);
+    part(g, B(0.82, 0.24, 0.08), '#c9a227', 0, 0.16, 0.6); part(g, B(0.44, 0.22, 0.4), TEAM[t].main, 0, 0.41, 0.05);
+    const tur = new THREE.Group(); tur.position.set(0, 0.38, -0.3); g.add(tur); part(tur, B(0.12, 0.12, 0.12), '#c9a227', 0, 0.06); const arm = part(tur, B(0.07, 0.07, 0.6), '#c9a227', 0, 0.24, -0.1); arm.rotation.x = 0.7; return { g, tur }; },
   aa(t) { const g = new THREE.Group(); part(g, B(0.6, 0.24, 0.95), TEAM[t].dark, 0, 0.17); for (const s of [-1, 1]) part(g, B(0.15, 0.2, 1.0), '#2d2f33', s * 0.32, 0.1);
     const tur = new THREE.Group(); tur.position.y = 0.29; g.add(tur); part(tur, B(0.38, 0.18, 0.38), TEAM[t].main, 0, 0.09); for (const s of [-1, 1]) { const b = part(tur, barrel(0.55, 0.035), '#3a3d42', s * 0.1, 0.16, 0.05); b.rotation.x = -0.65; } return { g, tur }; },
   factory(t) { const g = new THREE.Group(); part(g, B(2.1, 0.7, 1.7), '#9aa0a8', 0, 0.35); for (const i of [-1, 0, 1]) { const r = part(g, B(0.66, 0.22, 1.7), i ? TEAM[t].dark : '#7d848c', i * 0.7, 0.81); r.rotation.z = 0.35; }
@@ -2065,6 +2068,7 @@ const BOMB_M = { tank: 1.5, aa: 1.5, sam: 1.5, arty: 1.5, mrls: 1.5, medtruck: 1
 const segDist = (x, z, a, b) => { const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l2)); return Math.hypot(x - a.x - t * dx, z - a.z - t * dz); };
 const inSmoke = u => zones.some(z => z.kind === 'smoke' && simTime < z.end && segDist(u.pos.x, u.pos.z, z.a, z.b) < 1.8);
 function lineStrike(team, kind, a, b) {
+  if (kind === 'airdrop') return airdrop(team, b || a);
   let dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz); if (l < 1) { const al = cards.autoLine(team, kind); if (al) { dx = al.b.x - al.a.x; dz = al.b.z - al.a.z; l = Math.hypot(dx, dz); a = { x: a.x - dx / 2, z: a.z - dz / 2 }; } else { dx = 8; dz = 0; l = 8; a = { x: a.x - 4, z: a.z }; } }
   if (l > LINE_MAX) { dx *= LINE_MAX / l; dz *= LINE_MAX / l; l = LINE_MAX; } b = { x: a.x + dx, z: a.z + dz };
   if (kind === 'bombrun') { for (let i = 0; i < 7; i++) { const k = i / 6; strikes.push({ team, x: a.x + dx * k, z: a.z + dz * k, r: 1.9, dmg: 120, t: simTime + 0.6 + i * 0.25, exact: true, mult: BOMB_M }); } return; }
@@ -2079,9 +2083,25 @@ function updateZones(dt) {
     for (const v of units) if (v.alive && !allied(v.team, z.team) && v.def.dom === 'ground' && !stowed(v) && segDist(v.pos.x, v.pos.z, z.a, e) < 1.4) { v.lastBy = z.team; v.hp -= 26 * (NAPALM_M[v.type] ?? 1) * dt * (buff(v.team, 'armor') ? 0.6 : 1); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
   zones = zones.filter(z => simTime < z.end);
 }
+// Pionier-Panzer (Rush, Inselkarte): sucht am eigenen Ufer die kürzeste gerade Brückenstelle Richtung Ziel, fährt hin und baut Feld für Feld (1,5 s je Feld)
+function engineerStep(u, obj) {
+  const oc = compOf(tileAt(obj.x, obj.z)), sc = compOf(tileAt(u.pos.x, u.pos.z)); if (oc < 0 || sc < 0 || oc === sc) { u.bplan = null; return false; }
+  if (u.bridge) { if (u.bridge.dead) u.bridge = null; else { if (simTime >= u.bridgeT) { finishBridgeTile(u.bridge, u.bridge.built); u.bridgeT = simTime + 1.5; if (u.bridge.built >= u.bridge.tiles.length) u.bridge = null; } u.path = null; return true; } }
+  if (!u.bplan || u.bplan.key !== `${sc}|${oc}`) { let best = null, bs = 1e9; const mx = (u.pos.x + obj.x) / 2, mz = (u.pos.z + obj.z) / 2, keep = PION.bridgeMax; PION.bridgeMax = 12;
+    for (let dj = -40; dj <= 40; dj++) for (let di = -40; di <= 40; di++) { const k = tileAt(mx + di, mz + dj); if (k < 0 || TH[k] <= 0 || WALL[k] || compOf(k) !== sc) continue;
+      for (const [a, b] of N4) { const i = k % N + a, j = ((k / N) | 0) + b; if (!inMap(i, j) || TH[j * N + i] > 0) continue; const pl = planBridge(k, j * N + i); if (pl.err || compOf(pl.b) !== oc) continue;
+        const [x, z] = tileXZ(k), sc2 = pl.water.length * 3 + Math.hypot(x - u.pos.x, z - u.pos.z) * 0.3 + Math.hypot(x - obj.x, z - obj.z) * 0.3; if (sc2 < bs) { bs = sc2; best = pl; } } }
+    PION.bridgeMax = keep; u.bplan = best ? { key: `${sc}|${oc}`, pl: best } : { key: `${sc}|${oc}`, pl: null }; }
+  const pl = u.bplan.pl; if (!pl || BRIDGE[pl.water[0]]) return false; const [ax, az] = tileXZ(pl.a);
+  if (Math.hypot(u.pos.x - ax, u.pos.z - az) < 1.3) { u.bridge = makeBridge(u.team, pl); u.bridgeT = simTime + 1.5; u.path = null; return true; }
+  if (!(u.path && u.path.length)) u.path = findPath(u, ax, az); return true;
+}
+// Luftlandung: zwei Trupps erscheinen nach kurzer Verzögerung auf freiem Land am Zielpunkt
+function airdrop(team, p) { strikes.push({ team, x: p.x, z: p.z, t: simTime + 1.5, drop: true }); }
 function cardStrike(team, x, z, r, dmg, n) { for (let i = 0; i < n; i++) strikes.push({ team, x, z, r, dmg, t: simTime + 0.4 + i * 0.4 }); }
 function updateStrikes() {
   for (let i = strikes.length - 1; i >= 0; i--) { const st = strikes[i]; if (simTime < st.t) continue; strikes.splice(i, 1);
+    if (st.drop) { for (let n = 0; n < 2; n++) { const q = freeSpot(st.x + (n ? 1.2 : -1.2), st.z, 'soldier', 8, false); if (!q) continue; const s = spawn('soldier', st.team, q[0], q[1]); s.wave = true; if (visibleAt(s.pos)) puff(s.pos.clone().setY(s.pos.y + 1.5), '#e8ecf0', 0.5, 1.2, -0.6); } continue; } // Fallschirmjäger
     const sc = st.exact ? 0.4 : st.r, px = st.x + (rnd() - 0.5) * sc, pz = st.z + (rnd() - 0.5) * sc, p = new THREE.Vector3(px, surfAt(px, pz), pz);
     if (visibleAt(p)) { boom(p, 1.1, false); sfxBoom(p, 1); }
     for (const v of units) if (v.alive && !allied(v.team, st.team) && v.def.dom !== 'air' && !stowed(v)) { const d = Math.hypot(v.pos.x - px, v.pos.z - pz); if (d < st.r) { v.lastBy = st.team; v.hp -= st.dmg * (st.mult ? st.mult[v.type] ?? 1 : 1) * (1 - d / st.r * 0.6) * (buff(v.team, 'armor') ? 0.6 : 1); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
@@ -2090,7 +2110,7 @@ function updateStrikes() {
 const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f).length;
 const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
   rnd: () => rnd(), human, placeBuilding, hasYard: team => units.some(b => b.alive && b.team === team && b.type === 'yard'),
-  seaSpot: (x, z, type) => freeSpot(x, z, type, 18, false), now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
+  seaSpot: (x, z, type) => freeSpot(x, z, type, 18, false), now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), engineer: (u, obj) => engineerStep(u, obj), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
   seenFoes: team => { const mem = memories[players[team]?.side]; return mem ? [...mem.seen.values()].filter(m => !allied(m.team, team) && TYPES[m.type].dom !== 'air' && simTime - (m.t ?? simTime) < 20) : []; }, remove: u => kill(u, true), returnToBase, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
   seenTypes: team => { const mem = memories[players[team]?.side], c = {}; if (mem) for (const m of mem.seen.values()) if (!allied(m.team, team) && !TYPES[m.type].building) c[m.type] = (c[m.type] || 0) + 1; return c; },
   lose: team => endGame(!allied(team, ME)) });
@@ -2167,7 +2187,7 @@ function cardDetail(id) {
 }
 const cardIcon = c => c.units ? c.units[0][0] : c.icon || c.build || 'pioneer';
 // Pixel-Symbole für Befehls-, Einsatz- und Haltungskarten (statt Einheitenbildern): 16×16 aus Grundformen, automatisch dunkel umrandet
-const SYMS = {}, SYMBOL = { gather: 'flag', assault: 'up', hold: 'wall', retreat: 'down', scout: 'eye', aim: 'target', reach: 'binoc', rush: 'bolt', armor: 'shield', rapid: 'ammo', smoke: 'cloud', medic: 'cross', heal: 'heart', barrage: 'blast', jam: 'jam', morale: 'star', advance: 'go', napalm: 'fire', bombrun: 'bomb' };
+const SYMS = {}, SYMBOL = { gather: 'flag', assault: 'up', hold: 'wall', retreat: 'down', scout: 'eye', aim: 'target', reach: 'binoc', rush: 'bolt', armor: 'shield', rapid: 'ammo', smoke: 'cloud', medic: 'cross', heal: 'heart', barrage: 'blast', jam: 'jam', morale: 'star', advance: 'go', napalm: 'fire', bombrun: 'bomb', airdrop: 'chute' };
 function symbol(name) {
   if (SYMS[name] !== undefined) return SYMS[name];
   const G = 16, px = Array.from({ length: G * G }, () => null), set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < G && y < G) px[y * G + x] = c; };
@@ -2198,6 +2218,7 @@ function symbol(name) {
     case 'cards': poly([[2, 5], [8, 3.5], [10.5, 13], [4.5, 14.5]], L); poly([[6, 2.5], [12.5, 2.5], [12.5, 12.5], [6, 12.5]], W); rect(7.5, 4, 3.5, 3.5, B); rect(7.5, 8.5, 3.5, 1, S); rect(7.5, 10.2, 2.5, 1, S); break;
     case 'fire': poly([[8, 0.5], [12.5, 7], [13, 11], [10.5, 15], [5.5, 15], [3, 11], [4, 6.5], [6, 8.5]], O); poly([[8.5, 5.5], [11, 10], [10, 14], [6.5, 14], [5.5, 11], [7, 9]], Y); rect(1, 14.4, 14, 1.2, R); break;
     case 'bomb': poly([[8, 1], [10.5, 4], [10.5, 11], [8, 14], [5.5, 11], [5.5, 4]], D); poly([[5.5, 1], [10.5, 1], [9.5, 3], [6.5, 3]], S); rect(5.5, 6.5, 5, 1.2, Y); line(8, 14, 8, 15.5, O, 1.2); disc(8, 15.2, 0.9, Y); break;
+    case 'chute': each((x, y) => y < 8 && (x - 8) ** 2 / 49 + (y - 8) ** 2 / 36 < 1 && y > 1.5, W); for (const x of [3, 8, 13]) line(x, 7.5, 8, 12, S, 0.9); rect(6.5, 11.5, 3, 4, B); break;
     case 'star': { const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 3.2 : 7.6; pts.push([8 + Math.cos(a) * r, 8.4 + Math.sin(a) * r]); } poly(pts, Y); break; }
   }
   const K = '#141824', out = px.slice(); for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (!px[y * G + x] && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => x + dx >= 0 && y + dy >= 0 && x + dx < G && y + dy < G && px[(y + dy) * G + x + dx] && px[(y + dy) * G + x + dx] !== K)) out[y * G + x] = K;
@@ -2299,7 +2320,7 @@ function renderCards(force) {
   const bank = !wait && simTime - t.openT > CARD_DECIDE; // Balken abgelaufen: Abwarten sammelt Punkte
   $('cardBar').style.width = `${bank ? 100 : Math.round(f * 100)}%`; $('cardBar').classList.toggle('wait', wait); $('cardBar').classList.toggle('bank', !!bank);
   $('cardBank').hidden = !bank && !t.queued; $('cardBank').classList.toggle('pre', !!t.queued);
-  if (rushAim) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = `${AIM_NAMES[rushAim.kind]}: ${rushAim.a ? 'jetzt das Ende der Linie antippen' : 'Anfang der Linie auf der Karte antippen'}`; }
+  if (rushAim) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = AIM_POINT.has(rushAim.kind) ? `${AIM_NAMES[rushAim.kind]}: Landepunkt auf der Karte antippen` : `${AIM_NAMES[rushAim.kind]}: ${rushAim.a ? 'jetzt das Ende der Linie antippen' : 'Anfang der Linie auf der Karte antippen'}`; }
   else if (t.queued) $('cardBank').textContent = t.pre != null ? `Vorgemerkt: ${CARDS[t.hand[t.pre]].name} – kommt, sobald der Balken voll ist` : 'Nächste Karten – antippen zum Vormerken';
   else if (bank) $('cardBank').textContent = t.pts >= WAIT_CAP ? `Abwarten: Höchststand ${WAIT_CAP} erreicht` : `Abwarten: +${Math.floor(t.banked || 0)} Punkte (${(WAIT_GAIN * GAME_SPEED * params.speed).toLocaleString('de-DE')}/s)`;
 }
@@ -2560,8 +2581,8 @@ function rushCapture(d, dt) {
 }
 // Sanitätswagen (Rush): heilt eigene Bodentruppen im Umkreis (5 Leben/s Spielzeit, nicht sich selbst)
 function medHeal(dt) {
-  for (const m of units) { if (!m.alive || !m.def.heals || m.state === 'cargo') continue;
-    for (const u of units) if (u !== m && u.alive && u.team === m.team && u.def.dom === 'ground' && !u.def.building && u.hp < u.def.hp && Math.hypot(u.pos.x - m.pos.x, u.pos.z - m.pos.z) < m.def.heals) { u.hp = Math.min(u.def.hp, u.hp + 5 * dt); updateMembers(u); if (Math.random() < dt * 0.6 && visibleAt(u.pos)) puff(u.pos.clone().setY(u.pos.y + 0.5), '#7cdc5a', 0.12, 0.5, 0.8); } }
+  for (const m of units) { if (!m.alive || !(m.def.heals || m.def.repairs) || m.state === 'cargo') continue; const R = m.def.heals || m.def.repairs; // Sanitätswagen: alle Bodentruppen, Pionier-Panzer: nur Fahrzeuge
+    for (const u of units) if (u !== m && u.alive && u.team === m.team && u.def.dom === 'ground' && !u.def.building && (m.def.heals || u.def.veh) && u.hp < u.def.hp && Math.hypot(u.pos.x - m.pos.x, u.pos.z - m.pos.z) < R) { u.hp = Math.min(u.def.hp, u.hp + 5 * dt); updateMembers(u); if (Math.random() < dt * 0.6 && visibleAt(u.pos)) puff(u.pos.clone().setY(u.pos.y + 0.5), '#7cdc5a', 0.12, 0.5, 0.8); } }
 }
 function updateMission(dt, time) {
   if (demo) { demoTick(dt); for (const d of derricks) if (d.owner) d.arm.rotation.z = Math.sin(time * 2 + d.pos.x) * 0.25; return; }
@@ -3009,9 +3030,10 @@ function bombAt(cx, cy) {
 // Sammelpunkt per Flaggen-Taste: nächster Tipp oder Klick setzt ihn (auch auf Einheiten), Maus und Touch gleich
 // Rush: bei Sammeln/Angriff setzt ein Tipp auf die Karte den Punkt (dauerhaft markiert); in anderen Haltungen passiert nichts
 let rushMarkMesh = null, rushSeaMesh = null, rushAim = null; // rushAim: Ziel-Einsatz wartet auf zwei Tipps (Anfang, Ende)
-const AIM_NAMES = { napalm: 'Napalm', bombrun: 'Luftschlag', smoke: 'Nebelwand' };
+const AIM_NAMES = { napalm: 'Napalm', bombrun: 'Luftschlag', smoke: 'Nebelwand', airdrop: 'Luftlandung' }, AIM_POINT = new Set(['airdrop']);
 function rushTap(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;
+  if (rushAim && AIM_POINT.has(rushAim.kind)) { const k = tileAt(p.x, p.z); if (k < 0 || TH[k] <= 0) return toast('Nur auf Land', 'error'); marker(p, '#ffe14d'); lineStrike(ME, rushAim.kind, { x: p.x, z: p.z }); rushAim = null; uiSfx('ready'); renderCards(true); return; }
   if (rushAim) { if (!rushAim.a) { rushAim.a = { x: p.x, z: p.z }; marker(p, '#ffe14d'); uiSfx('select'); } else { marker(p, '#ffe14d'); lineStrike(ME, rushAim.kind, rushAim.a, { x: p.x, z: p.z }); rushAim = null; uiSfx('ready'); } renderCards(true); return; }
   const t = cards.team(ME), st = t && t.stance; if (!t || !['gather', 'assault'].includes(st)) return;
   const k = tileAt(p.x, p.z); if (k < 0) return; const sea = TH[k] <= 0; // Wasser: eigener Punkt für die Schiffe
@@ -3236,7 +3258,7 @@ function sfxShot(u) {
       for (const dl of [0, 0.09]) { crack(sp, 0.55 * v, dl); noiseBurst(sp, 0.85 * v, 'lowpass', 1800, 80, 1.1, dl); thump(sp, 1.0 * v, 52, 18, 0.8, 'sine', dl); } noiseBurst(sp, 0.24 * v, 'lowpass', 260, 50, 2.2, 0.12); break;
     case 'sub': if (!canPlay('sub', 0.25)) return; // Torpedoausstoß: dumpfer Druckstoß mit Blubbern
       thump(sp, 0.55 * v, 130, 40, 0.5); noiseBurst(sp, 0.3 * v, 'lowpass', 900, 150, 0.8); break;
-    case 'speedboat': case 'lcraft': if (!canPlay('speedboat', 0.06)) return; // leichtes MG, kurze Feuerstöße
+    case 'speedboat': case 'lcraft': case 'engtank': if (!canPlay('speedboat', 0.06)) return; // leichtes MG, kurze Feuerstöße
       for (let i = 0; i < 3; i++) { const dl = i * 0.06 + j() * 0.5; crack(sp, 0.1 * v, dl); noiseBurst(sp, 0.12 * v, 'bandpass', 1900, 800, 0.05, dl, 1.4); } break;
     case 'bomber': if (!canPlay('bomber', 0.5)) return; thump(sp, 0.5 * v, 70, 28, 0.5); noiseBurst(sp, 0.2 * v, 'lowpass', 900, 120, 0.7); break; // Bombe klinkt aus, Einschlag kommt mit dem Treffer
     case 'mrls': if (!canPlay('mrls', 1)) return; for (let i = 0; i < 8; i++) { noiseBurst(sp, 0.11 * v, 'bandpass', 700, 2600, 0.4, i * 0.14, 1.1); thump(sp, 0.12 * v, 110, 60, 0.12, 'sine', i * 0.14); } break; // Salve: Zischen in schneller Folge

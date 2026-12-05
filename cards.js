@@ -107,6 +107,7 @@ export function createCardMode(api) {
   // Linie für Ziel-Einsätze (KI, oder wenn der Spieler nicht zielt): quer zur Front durch die größte Feindgruppe, Nebel vor die eigenen kämpfenden Truppen
   function autoLine(team, kind) {
     const hq = hqOf(team), foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)); if (!hq || !foe) return null;
+    if (kind === 'airdrop') { const o = objective(team); return o ? { a: { x: o.x, z: o.z }, b: { x: o.x, z: o.z } } : null; } // Fallschirmjäger direkt an den nächsten Turm
     let c = cluster(team, kind === 'napalm' ? { soldier: 1.6, atinf: 1.6 } : kind === 'bombrun' ? { tank: 1.5, aa: 1.3, sam: 1.3, mrls: 1.3, arty: 1.3, bunker: 1.3, cannon: 1.3, flak: 1.3 } : null);
     if (kind === 'smoke') { const f = army(team).filter(u => u.def.dom === 'ground' && api.now() - (u.hitAt ?? -99) < 4); if (f.length) c = { x: f.reduce((a, u) => a + u.pos.x, 0) / f.length, z: f.reduce((a, u) => a + u.pos.z, 0) / f.length }; }
     if (!c) return null; const dx = foe.pos.x - hq.pos.x, dz = foe.pos.z - hq.pos.z, n = Math.hypot(dx, dz) || 1, px = -dz / n * 4, pz = dx / n * 4;
@@ -177,6 +178,7 @@ export function createCardMode(api) {
       case 'napalm': { const c = cluster(team, { soldier: 1.6, atinf: 1.6 }); return c ? c.v * 0.6 : 0; }
       case 'bombrun': { const c = cluster(team, { tank: 1.5, aa: 1.3, sam: 1.3, mrls: 1.3, arty: 1.3, bunker: 1.3, cannon: 1.3, flak: 1.3 }); return c ? c.v * 0.7 : 0; }
       case 'smoke': return fighting(team) * 0.4;
+      case 'airdrop': return S.islands ? 320 : 220;
       case 'jam': return 180;
       case 'morale': return t.pts < Math.max(...Object.entries(S.teams).filter(([o]) => !api.allied(o, team)).map(([, o]) => o.pts)) ? 260 : 100;
     }
@@ -329,6 +331,7 @@ export function createCardMode(api) {
       if (u.type === 'transport') continue; // pendelt in ferry()
       if (u.def.dom === 'sea') { seaMove(team, u, st, obj); continue; }
       if (stuck.has(u)) continue; // wartet aufs Übersetzen
+      if (u.type === 'engtank' && S.islands && st !== 'retreat' && api.engineer(u, obj)) continue; // baut eine Brücke zur Zielinsel
       if (!u.def.speed) continue;
       u.wave = st !== 'retreat'; // im Rückzug keine neuen Ziele unterwegs
       if (st === 'advance' && holders.has(u)) { if (u.path && u.path.length) u.path = null; continue; } // bleibt am Turm, bis er eingenommen ist
