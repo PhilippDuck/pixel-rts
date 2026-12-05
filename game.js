@@ -2423,8 +2423,8 @@ function cardLinked() { const [a, b] = previewSlots.map(i => sites()[i]); if (!a
 const cardMapSize = () => Math.min(180, 84 + 12 * career.wins);
 const lockedCards = () => CARD_UNLOCKS.filter(id => !career.deck[id]);
 function cardEnd(win) {
-  career.games++;
-  if (win) { career.wins++; career.offer = packFor(career.deck); lastPack = null; aiBooster(); } // nur Siege werden belohnt
+  career.games++; lastPack = null; // Anzeige des letzten Boosters gehört nur zum abgeschlossenen Sieg
+  if (win) { career.wins++; career.offer = packFor(career.deck); aiBooster(); } // nur Siege werden belohnt
   saveCareer(); renderReward();
   // Rush-Ende: nur Dauer, Belohnung, Teilen, nächste Stufe, Hauptmenü
   $('end').classList.add('rush'); $('endSub').textContent = `Rush · Dauer ${fmtT(simTime)}`;
@@ -2450,7 +2450,7 @@ function rewardHtml() {
   if (lastPack) return `<b class="rt">Neu in deinem Stapel:</b><div class="rgrid rgot">${lastPack.map(p => cardTile(p.id, '', false, p.label, true)).join('')}</div>`;
   return '';
 }
-function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = rewardHtml() || `<span class="rt">Keine Belohnung – gewinne, um deinen Stapel auszubauen.</span>`; el.insertAdjacentHTML('beforeend', `<span class="rt rinfo">Stufe ${career.wins + 1} · Stapel ${deckSize(career.deck)} Karten</span>`); }
+function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = (stats.win ? rewardHtml() : '') || `<span class="rt">Keine Belohnung – gewinne, um deinen Stapel auszubauen.</span>`; el.insertAdjacentHTML('beforeend', `<span class="rt rinfo">Stufe ${career.wins + 1} · Stapel ${deckSize(career.deck)} Karten</span>`); }
 function takeReward(key) {
   if (key !== 'open') return; const o = packOffer(); if (!o) return;
   openPack({ pack: o.pack.map(p => ({ ...p, label: packLabel(p) })), tile: (id, label) => cardTile(id, '', false, label, true), packImg: symbol('bolt'), newImg: symbol('star'), sfx: uiSfx,
