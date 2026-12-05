@@ -80,7 +80,7 @@ const surfAt = (x, z) => {
   return u >= v ? c00 + u * (c10 - c00) + v * (c11 - c10) : c00 + u * (c11 - c01) + v * (c01 - c00);
 };
 const { tileOk, stepOk, findPath, goalTiles } = createPathfindingSystem({
-  getMap: () => ({ N, TH, WD, WALL, BLOCK, FOREST, WRECK, BRIDGE, BH, TRAP }), inMap, tileAt, tc, ti,
+  getMap: () => ({ N, TH, WD, WALL, BLOCK, FOREST, WRECK, BRIDGE, BH, TRAP, CRUSH: cardMode }), inMap, tileAt, tc, ti,
   getUnits: () => units, Vector2: THREE.Vector2
 });
 const walkable = (a, b) => (TH[b] > 0 || BRIDGE[b]) && !WALL[b] && Math.abs((BRIDGE[a] ? BH[a] : TH[a]) - (BRIDGE[b] ? BH[b] : TH[b])) <= 0.5;
@@ -1057,7 +1057,9 @@ function updateUnits(dt, time) {
       if (d.dom === 'ground' && (u.blkT = (u.blkT || 0) - dt) <= 0) { u.blkT = 0.5; const nk = tileAt(u.path[0].x, u.path[0].y); if (nk >= 0 && !tileOk(u, nk) && nk !== tileAt(u.pos.x, u.pos.z)) { const g = u.path[u.path.length - 1]; u.path = findPath(u, g.x, g.y); if (!u.path || !u.path.length) u.path = [new THREE.Vector2(u.pos.x, u.pos.z)]; } }
       const wp = u.path[0], dx = wp.x - u.pos.x, dz = wp.y - u.pos.z, dist = Math.hypot(dx, dz);
       if (dist < (u.path.length === 1 ? 0.15 : 0.45)) u.path.shift();
-      else { const sp = SUPPLY[u.type], dry = sp && u.sup <= 0, step = Math.min(dist, d.speed * dt * (buff(u.team, 'speed') ? 1.5 : 1) * (u.starved ? 0.3 : 1) * (u.dive ? SUB_DIVE_SPEED : 1) * (dry ? (d.dom === 'sea' ? 0.3 : 0.4) : 1)); if (sp && !demo) u.sup = Math.max(0, u.sup - sp.move * dt); u.pos.x += dx / dist * step; u.pos.z += dz / dist * step; u.moving = true;
+      else { const ck = tileAt(u.pos.x, u.pos.z), crush = cardMode && d.veh && ck >= 0 && FOREST[ck] === 1; // Rush: Fahrzeuge walzen sich langsam eine Schneise durch den Wald
+        const sp = SUPPLY[u.type], dry = sp && u.sup <= 0, step = Math.min(dist, d.speed * dt * (buff(u.team, 'speed') ? 1.5 : 1) * (u.starved ? 0.3 : 1) * (u.dive ? SUB_DIVE_SPEED : 1) * (dry ? (d.dom === 'sea' ? 0.3 : 0.4) : 1) * (crush ? 0.5 : 1)); if (sp && !demo) u.sup = Math.max(0, u.sup - sp.move * dt); u.pos.x += dx / dist * step; u.pos.z += dz / dist * step; u.moving = true;
+        if (crush) { u.crushT = (u.crushT || 0) + dt; if (u.crushT > 0.5) { cutForest(ck); u.crushT = 0; } } else u.crushT = 0;
         u.heading += angDiff(u.heading, Math.atan2(dx, dz)) * Math.min(1, dt * (d.dom === 'sea' ? 2.5 : 9)); }
       // Feststecken: kaum Fortschritt -> neu planen, nahe am Ziel -> als angekommen werten
       if (dt > 0 && (u.stuckT = (u.stuckT || 0) + dt) > 1.2) {
@@ -2991,7 +2993,7 @@ function boxSelect(b, add = false) {
 }
 function updateUi() {
   if (cardMode && cards.state()) { const ct = cards.team(ME); // Kartenmodus: oben Punkte, darunter Türme und laufende Kurzzeit-Befehle (zweizeilig, damit nichts abgeschnitten wird)
-    $('oil').innerHTML = `<span class="cpts">${Object.entries(cards.state().teams).map(([t, s]) => `<b style="color:${TEAM[t].main}">${t === ME ? 'Du' : colorNames[t]} ${Math.ceil(s.pts)}</b>`).join(' · ')}</span><span class="cinfo">Türme ${derricks.filter(d => d.owner === ME).length}:${derricks.filter(d => d.owner && !allied(d.owner, ME)).length}${cardTimers(ct)}</span>`; renderCards(); return; }
+    $('oil').innerHTML = `<span class="cpts">${Object.entries(cards.state().teams).map(([t, s]) => `<b style="color:${TEAM[t].main}">${t === ME ? 'Du' : colorNames[t]} ${Math.ceil(s.pts)}</b>`).join(' · ')}</span><span class="cinfo">Türme ${derricks.filter(d => !d.water && d.owner === ME).length}:${derricks.filter(d => !d.water && d.owner && !allied(d.owner, ME)).length}${derricks.some(d => d.water) ? ` · Bohrinseln ${derricks.filter(d => d.water && d.owner === ME).length}:${derricks.filter(d => d.water && d.owner && !allied(d.owner, ME)).length}` : ''}${cardTimers(ct)}</span>`; renderCards(); return; }
   const eb = econ[ME], bal = eb ? Math.round((eb.income - eb.need) * 10) / 10 : eco.income, left = eb && bal < 0 ? Math.floor(eco.oil / -bal) : -1;
   $('oil').innerHTML = `${OIL} ${Math.floor(eco.oil)} <b class="${bal < 0 || eb?.short ? 'neg' : 'pos'}">${bal >= 0 ? '+' : '−'}${Math.abs(bal).toLocaleString('de-DE')}/s${eb?.short ? ' · Mangel' : left >= 0 && left < 600 ? ` · leer in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}</b> ${$('title').getAttribute('aria-expanded') === 'true' ? '▴' : '▾'}`;
   if ($('title').getAttribute('aria-expanded') === 'true') {
