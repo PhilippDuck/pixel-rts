@@ -1,6 +1,6 @@
 // Spielregeln und statische Daten
-export const VERSION = '240';
-export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
+export const VERSION = '241';
+export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, supplypost: 6, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
 
 export const AI_LEVELS = {
   easy: { name: 'Leicht', refund: 0.75, income: 0.8, firstWave: 240, waveGap: 110, waveMin: 3, think: 5, sight: false, counter: 0.2, capture: 0.5, defense: 0.5, retreat: 0, tactics: 0.2, naval: 0.25, scout: 0.4, explore: 0.1, arty: 0, react: 0 },
@@ -46,6 +46,7 @@ export const TYPES = {
   hq: { name: 'Hauptquartier', info: 'bildet Infanterie aus, baut Gebäude; schwere Verteidigungskanone und starke Flak, beide mit großer Reichweite', aux: { key: 'hqflak', range: 9, dmg: 24, cd: 1.0, hits: ['air'] }, cost: 0, bt: 1, building: true, dom: 'ground', hp: 600, speed: 0, range: 9, dmg: 50, cd: 3.4, hits: ['ground', 'sea'], r: 1.4, top: 2, icon: ['#######', '#     #', '# ### #', '# ### #', '# ### #', '#     #', '#######'] },
   factory: { name: 'Panzerfabrik', info: 'baut Panzer, Flak-Panzer, Artillerie und Pioniere', cost: 200, bt: 20, building: true, dom: 'ground', hp: 450, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.3, top: 1.4, icon: ['#######', '## # ##', '#######', '#######'] },
   outpost: { name: 'Außenposten', info: 'erweitert den Baubereich, bildet Infanterie aus; an fremden Küsten in Reichweite eines eigenen Transportschiffs baubar', cost: 150, bt: 15, building: true, dom: 'ground', hp: 300, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.0, top: 1.6, icon: ['  #  ', ' ### ', '#####', '#####'] },
+  supplypost: { name: 'Nachschubstützpunkt', info: 'Rush-Gebäude: liefert nach Fertigstellung alle Bodeneinheiten, solange der zugehörige eigene Land-Bohrturm gehalten wird', cost: 220, bt: 10, building: true, rush: true, dom: 'ground', hp: 500, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.0, top: 1.6, icon: ['#####', '## ##', '#####'] },
   bunker: { name: 'Bunker', info: 'MG-Stellung, nur im Baubereich; stark gegen Infanterie. Ausbau zur Kanonen- oder Flak-Stellung möglich', cost: 150, bt: 15, building: true, dom: 'ground', hp: 500, speed: 0, range: 7, dmg: 14, cd: 1.0, hits: ['ground'], r: 0.75, top: 0.7, icon: [' ### ', '#####', '#####'] },
   cannon: { name: 'Kanonen-Stellung', info: 'ausgebauter Bunker; stark gegen Panzer und Schiffe, schwach gegen Flugzeuge', cost: 160, bt: 14, building: true, dom: 'ground', hp: 650, speed: 0, range: 8.5, dmg: 51, cd: 3.0, hits: ['ground', 'sea'], r: 0.75, top: 0.8, icon: [' ### ', '#####', '#####'] },
   flak: { name: 'Flak-Stellung', info: 'ausgebauter Bunker; feste Flugabwehr, trifft nur Flugzeuge; Dauerfeuer, nach 30 s (bei 1×) 5 s Nachladen', cost: 110, bt: 12, building: true, dom: 'ground', hp: 350, speed: 0, range: 9, dmg: 4.9, cd: 0.3, mag: { fire: 15, reload: 2.5 }, hits: ['air'], r: 0.75, top: 0.8, icon: ['# # #', ' # # ', '#####', '#####'] },
@@ -146,6 +147,7 @@ export const CARDS = {
   arty: { name: 'Artillerie', units: [['arty', 1]], info: 'beschießt von weit hinten, verwundbar im Nahkampf' },
   elite: { name: 'Sturmtrupp', units: [['soldier', 5]], alt: 'inf', rare: true, info: 'große Infanterie-Welle; große Karte, höchstens 2× im Stapel' },
   bunker: { name: 'Bunker', build: 'bunker', info: 'Stellung am vordersten eigenen Bohrturm' },
+  supplypost: { name: 'Nachschubstützpunkt', build: 'supplypost', rare: true, info: 'Bodeneinheiten erscheinen am vorgeschobenen Stützpunkt', desc: 'Rush-Gebäude: innerhalb von 7 Feldern um einen eigenen Land-Bohrturm platzieren. Nach 10 Spielsekunden Bauzeit kommen alle Bodeneinheiten dort an. Wird der Bohrturm verloren, erscheint Nachschub wieder am HQ. Ein neuer Stützpunkt ersetzt den alten erst nach dem Bau.' },
   heavy: { name: 'Panzerverband', units: [['tank', 4]], alt: 'tank', rare: true, info: 'vier Panzer auf einmal; große Karte, höchstens 2× im Stapel' },
   bomber: { name: 'Bomber', units: [['bomber', 1]], rare: true, info: 'zwei schwere Bomben auf Stellungen und Panzer' },
   flakpos: { name: 'Flak-Stellung', build: 'flak', info: 'Flugabwehr am vordersten eigenen Bohrturm' },
@@ -192,6 +194,6 @@ export const CARDS = {
   morale: { name: 'Moral', op: 'morale', icon: 'hq', info: '+40 Siegpunkte' , desc: 'Einsatz: Du bekommst sofort 40 Siegpunkte.' },
 };
 export const CARD_START = ['inf', 'tank', 'aa', 'jabo', 'boats', 'gather', 'assault', 'aim']; // Startdeck: Schere-Stein-Papier, Schnellboote für die Bohrinseln, Sammeln/Großangriff/Präzision
-export const CARD_UNLOCKS = ['atinf', 'napalm', 'sam', 'lcraft', 'medtruck', 'coastgun', 'bombrun', 'heli', 'engtank', 'airdrop', 'tankdrop', 'airassault', 'aadrop', 'airbridge', 'mrls', 'jet', 'rush', 'destroyer', 'arty', 'hold', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'carrier', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'morale', 'heal'];
+export const CARD_UNLOCKS = ['atinf', 'napalm', 'sam', 'lcraft', 'medtruck', 'coastgun', 'bombrun', 'heli', 'engtank', 'airdrop', 'tankdrop', 'airassault', 'aadrop', 'airbridge', 'mrls', 'jet', 'rush', 'destroyer', 'arty', 'hold', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'carrier', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'supplypost', 'morale', 'heal'];
 export const BUFF_TIME = 10; // Spielzeit-Sekunden der Kurzzeit-Befehle
 export const STANCES = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Großangriff', hold: 'Halten', retreat: 'Rückzug' };

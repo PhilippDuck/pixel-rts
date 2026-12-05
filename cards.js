@@ -192,7 +192,7 @@ export function createCardMode(api) {
     const p = api.freeSpot(at.x + dx, at.z + dz, type, 8, false); return p ? api.placeBuilding(team, type, p[0], p[1]) : null;
   }
   // Stellung ohne gewählten Ort: Küstenstellung ans Ufer, sonst an den vordersten eigenen Bohrturm
-  function buildCard(team, type) { return TYPES[type].hits.includes('sea') && !TYPES[type].hits.includes('ground') ? api.coastBuild(team, type) : buildAtFront(team, type); }
+  function buildCard(team, type) { if (type === 'supplypost') return api.supplyBuild(team); return TYPES[type].hits.includes('sea') && !TYPES[type].hits.includes('ground') ? api.coastBuild(team, type) : buildAtFront(team, type); }
   function spawnAt(team, type, hq) {
     const u = spawnRaw(team, type, hq); if (u) api.noteBuilt(team, type); return u;
   }
@@ -214,8 +214,10 @@ export function createCardMode(api) {
       return u;
     }
     const foe = api.units().find(b => b.alive && b.type === 'hq' && !api.allied(b.team, team)), fx = foe ? foe.pos.x - hq.pos.x : 0, fz = foe ? foe.pos.z - hq.pos.z : 1, fn = Math.hypot(fx, fz) || 1;
-    const p = api.freeSpot(hq.pos.x + fx / fn * 3.5, hq.pos.z + fz / fn * 3.5, type, 10, false); if (!p) return null; // auf der Feindseite des HQ, nicht hinter den Gebäuden
-    const u = api.spawn(type, team, p[0], p[1]); u.wave = true; return u;
+    const post = api.units().filter(b => b.alive && b.team === team && b.type === 'supplypost' && b.built >= 1 && b.supplyDerrick?.owner === team).sort((a, b) => api.dist(a.pos, objective(team) || hq.pos) - api.dist(b.pos, objective(team) || hq.pos))[0];
+    const p = post && api.groundSpot ? api.groundSpot(post.pos.x, post.pos.z, type, 8, api.compAt(post.pos.x, post.pos.z)) : null;
+    const q = p || api.freeSpot(hq.pos.x + fx / fn * 3.5, hq.pos.z + fz / fn * 3.5, type, 10, false); if (!q) return null; // vorgeschobener Stützpunkt, sonst auf der Feindseite des HQ
+    const u = api.spawn(type, team, q[0], q[1]); u.wave = true; return u;
   }
   // KI wählt den besten Konter gegen das, was sie vom Gegner gesehen hat
   function aiChoose(team) {
@@ -226,7 +228,13 @@ export function createCardMode(api) {
       if (card.heal) sc = army(team).reduce((a, u) => a + (u.def.hp - u.hp) * 1.2, 0);
       if (isOrder(id)) sc = orderScore(team, card, seen);
       { const k = (T(team).stash || []).length; if (aiStashable(id) && k < 3) sc = Math.max(sc, (120 + 60 * T(team).skill) * (1 - k / 3)); } // Vorrat für später – aber nicht auf Kosten der Truppen
-      if (card.build) sc = TYPES[card.build].cost * (0.7 + (seen.plane || 0) * (card.build === 'flak' ? 0.15 : 0) + (seen.tank || 0) * (card.build === 'cannon' ? 0.1 : 0));
+      if (card.build === 'supplypost') {
+        const hq = hqOf(team), obj = objective(team), post = api.units().find(u => u.alive && u.team === team && u.type === 'supplypost' && u.built >= 1 && u.supplyDerrick?.owner === team);
+        const safe = api.derricks().filter(d => !d.water && d.owner === team && !api.seenFoes(team).some(f => Math.hypot(f.x - d.pos.x, f.z - d.pos.z) < 8));
+        const before = hq && obj ? api.dist(hq.pos, obj) : 0, current = post && obj ? Math.max(0, before - api.dist(post.pos, obj)) : 0;
+        const best = hq && obj ? Math.max(0, ...safe.map(d => before - api.dist(d.pos, obj))) : 0, gain = best - current;
+        sc = safe.length && gain > 8 ? 110 + Math.min(240, gain * 5) : 0;
+      } else if (card.build) sc = TYPES[card.build].cost * (0.7 + (seen.plane || 0) * (card.build === 'flak' ? 0.15 : 0) + (seen.tank || 0) * (card.build === 'cannon' ? 0.1 : 0));
       if (card.units) for (const [type, cnt] of card.units) {
         const d = TYPES[type]; let adv = 0;
         for (const [e, c] of Object.entries(seen)) { const de = TYPES[e]; const atk = d.hits.includes(de.dom) ? (MULT[type]?.[e] ?? 1) : 0, def = de.hits.includes(d.dom) ? (MULT[e]?.[type] ?? 1) : 0; adv += c * (atk - 0.6 * def); }
