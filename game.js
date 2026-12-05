@@ -951,7 +951,7 @@ function fire(u, t, w = null) {
   }
   if (w) { u.cd2 = w.cd * (0.8 + rnd() * 0.4) * (u.starved ? 2 : 1); return; }
   if (u.def.bombs) { u.ammo = (u.ammo ?? u.def.bombs) - 1; if (u.ammo < 1) { u.attack = null; returnToBase(u); if (u.team === ME) toast(`${u.def.name}: Bomben abgeworfen – fliegt zum Nachladen`); } }
-  const su = SUPPLY[u.type]; if (su && !demo) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot); }
+  const su = SUPPLY[u.type]; if (su && !demo && !cardMode) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot); }
   u.cd = u.def.cd * (0.8 + rnd() * 0.4) * (buff(u.team, 'rapid') ? 0.6 : 1) * (u.starved ? 2 : 1) * (su && u.sup <= 0 ? 2.5 : 1); // ohne Treibstoff/Nachschub seltener
 }
 
@@ -963,7 +963,7 @@ function fireArty(u, x, z, w = null) { // w = Artilleriegeschütz eines Schiffs 
   const dx = px - u.pos.x, dz = pz - u.pos.z, l = Math.hypot(dx, dz) || 1, dir = new THREE.Vector3(dx / l, 0, dz / l), vis = allied(u.team, ME) || visibleAt(from);
   const m = new THREE.Mesh(shotGeo('arty'), shotMat(sp.color)); m.position.copy(from); m.visible = false; scene.add(m);
   shots.push({ m, from, dir, team: u.team, t: 0, delay: 0, started: false, vis, dur: Math.max(0.8, dist / sp.speed), arc: sp.arc * Math.min(1, 0.4 + dist / 24), off: new THREE.Vector3(), sp, target: pt, dmg: 0, trailT: 0, splash: { key: 'arty', per: (w || u.def).dmg * DMG_SCALE, r: sp.splash, ff: true } });
-  const su = w ? SUPPLY[u.type] : SUPPLY.arty; if (!demo) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot); }
+  const su = w ? SUPPLY[u.type] : SUPPLY.arty; if (!demo && !cardMode) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot); }
   const cdv = (w || u.def).cd * (0.9 + rnd() * 0.2) * (buff(u.team, 'rapid') ? 0.6 : 1) * (u.starved ? 2 : 1) * (u.sup <= 0 ? 2.5 : 1); if (w) u.cdB = cdv; else u.cd = cdv;
 }
 // Artillerie-Zielwahl: Bombardierungspunkt > befohlenes Ziel > nächster sichtbarer Feind (nie nahe eigener Truppen)
@@ -2772,7 +2772,7 @@ function drawOverlay() {
       ctx.fillStyle = '#5fe06a'; ctx.fillRect(cx - c / 2, cy - t3 / 2, c, t3); ctx.fillRect(cx - t3 / 2, cy - c / 2, t3, c); ctx.globalAlpha = 1;
     }
     // Tank- bzw. Nachschubanzeige für eigene Jets, Panzer und Schiffe (unter dem Symbol bzw. Modell)
-    const cap = g.def.fuel || SUPPLY[g.type]?.sup;
+    const cap = g.def.fuel || (cardMode ? 0 : SUPPLY[g.type]?.sup); // Rush: kein Nachschub, nur der Tank der Flieger
     if (cap && allied(g.team, ME)) { const fu = us.reduce((a, u) => a + (g.def.fuel ? u.fuel : u.sup), 0) / (n * cap); if (sel || fu < 0.999) {
       const bw = 10 * kb, x0 = Math.round(x - bw / 2), y0 = Math.round(iconMode ? y + 2 : y + 6); ctx.fillStyle = '#0d1626'; ctx.fillRect(x0 - kb, y0 - kb, bw + 2 * kb, 3 * kb);
       ctx.fillStyle = fu > 0.35 ? '#5cc8ff' : '#ff8a3d'; ctx.fillRect(x0, y0, Math.max(kb, Math.round(bw * fu / kb) * kb), kb); } }
