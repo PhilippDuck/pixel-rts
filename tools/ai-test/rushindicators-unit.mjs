@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { trackRushIndicators, rushIndicatorState } from '../../graphics.js';
+const tank={alive:true,def:{building:false},state:null,moving:true,marchK:2.5};
+trackRushIndicators(tank,10,false);
+assert.equal(rushIndicatorState(tank,10,false).march,2.5);
+// Genau der Ein-Schritt-Aussetzer beim Wechsel auf den nächsten Wegpunkt.
+tank.moving=false;tank.marchK=1;trackRushIndicators(tank,10.05,false);
+assert.equal(rushIndicatorState(tank,10.05,false).march,2.5);
+assert.equal(rushIndicatorState(tank,10.05,false).moving,true);
+tank.moving=true;tank.marchK=2.5;trackRushIndicators(tank,10.1,false);
+assert.equal(rushIndicatorState(tank,10.1,false).march,2.5);
+tank.moving=false;tank.marchK=1;trackRushIndicators(tank,10.45,false);
+assert.equal(rushIndicatorState(tank,10.45,false).march,1);
+assert.equal(rushIndicatorState(tank,10.45,false).moving,false);
+tank.moving=true;tank.marchK=2.5;trackRushIndicators(tank,11,false);
+tank.hitAt=11.05;trackRushIndicators(tank,11.05,false);assert.equal(rushIndicatorState(tank,11.05,false).march,1);
+const flak={alive:true,def:{building:false},state:null,moving:false,marchK:1,supporting:true};
+trackRushIndicators(flak,20,true);assert(rushIndicatorState(flak,20,true).cover);
+flak.supporting=false;trackRushIndicators(flak,21,true);assert(rushIndicatorState(flak,21,true).cover,'Kurze Formationslücke');
+assert(!rushIndicatorState(flak,21,false).cover,'Großangriff/Rückzug sofort aus');
+trackRushIndicators(flak,21.2,true);assert(!rushIndicatorState(flak,21.2,true).cover,'Dauerhaft keine Deckung');
+flak.supporting=true;trackRushIndicators(flak,22,true);flak.state='cargo';trackRushIndicators(flak,22.05,true);
+assert(!rushIndicatorState(flak,22.05,true).cover);
+assert.equal(rushIndicatorState(flak,22.05,true).march,1);
+console.log('Wegpunktlücke, Formationslücke, echter Halt, Kampf, Haltungswechsel und Verladung getestet.');

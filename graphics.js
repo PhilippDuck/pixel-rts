@@ -32,3 +32,34 @@ export function advanceSimulation(acc, dt, rate, step, run) {
   while (acc + 1e-9 >= step) { acc = Math.max(0, acc - step); run(step); }
   return acc;
 }
+
+// Anzeige-Hysterese für Rush: Ein Wegpunkt kostet manchmal einen Simulationsschritt
+// ohne Bewegung, die Formation wird nur jede Spielsekunde neu beurteilt. Diese
+// kurzen Lücken sollen keine Symbole aus- und einschalten. Keine Spielregel nutzt
+// diese Felder, sie müssen insbesondere nicht im Spielstand gespeichert werden.
+export function trackRushIndicators(u, now, coverAllowed) {
+  if (!u.alive || u.def.building || u.state === 'cargo' || u.state === 'parked') {
+    u.moveIconUntil = u.marchIconUntil = u.coverIconUntil = -Infinity;
+    u.marchIconK = 1;
+    return;
+  }
+  if (u.moving) u.moveIconUntil = now + 0.3;
+  // Bei einem echten Kampf oder Einsteigebefehl nicht mehr als beschleunigten Marsch anzeigen.
+  if (u.board || u.attack || now - Math.max(u.shotT ?? -99, u.hitAt ?? -99) < 0.3) {
+    u.marchIconUntil = -Infinity; u.marchIconK = 1;
+  } else if (u.moving && u.marchK > 1) {
+    u.marchIconUntil = now + 0.3; u.marchIconK = u.marchK;
+  }
+  if (!coverAllowed || u.board) u.coverIconUntil = -Infinity;
+  else if (u.supporting) u.coverIconUntil = now + 1.15;
+}
+export function rushIndicatorState(u, now, coverAllowed) {
+  if (!u.alive || u.def.building || u.state === 'cargo' || u.state === 'parked') return { moving: false, march: 1, cover: false };
+  const fighting = u.board || u.attack || now - Math.max(u.shotT ?? -99, u.hitAt ?? -99) < 0.3;
+  const march = fighting ? 1 : u.moving && u.marchK > 1 ? u.marchK : (u.marchIconUntil ?? -Infinity) > now ? u.marchIconK : 1;
+  return {
+    moving: !!u.moving || (u.moveIconUntil ?? -Infinity) > now,
+    march,
+    cover: !!coverAllowed && !u.board && (!!u.supporting || (u.coverIconUntil ?? -Infinity) > now),
+  };
+}

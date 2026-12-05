@@ -6,7 +6,7 @@ import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
 import { createController } from './ai.js';
 import { openPack } from './booster.js';
-import { GRAPHICS, defaultGraphics, isGraphicsProfile, createFramePacer, advanceSimulation } from './graphics.js';
+import { GRAPHICS, defaultGraphics, isGraphicsProfile, createFramePacer, advanceSimulation, trackRushIndicators, rushIndicatorState } from './graphics.js';
 import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP, waitRate, RUSH_ZONE, CARD_CAP, defensiveFlak } from './cards.js';
 
 const $ = id => document.getElementById(id);
@@ -1354,8 +1354,12 @@ const MOD_GLYPH = { cover: ['#####', '# # #', '# # #', ' ### ', '  #  '], march:
   eye: ['     ', ' ### ', '# # #', ' ### ', '     '], hid: ['     ', '#   #', ' ### ', ' # # ', '     '], dive: ['# # #', ' # # ', '     ', '# # #', ' # # '] };
 function modsOf(u) {
   const m = []; if (!u.alive || u.def.building || stowed(u)) return m;
-  if (cardMode && allied(u.team, ME) && u.moving && u.marchK > 1) m.push({ k: 'march', good: true, name: 'Marschtempo', text: `Sicheres Hinterland: ${Math.round(u.marchK * 100)} % Bewegungstempo` });
-  if (cardMode && allied(u.team, ME) && u.supporting) m.push({ k: 'cover', info: true, name: 'Deckung', text: 'Flugabwehr hält sich hinter Panzern oder weicht gefährlichen Bodentruppen aus' });
+  if (cardMode && allied(u.team, ME)) {
+    const v = rushIndicatorState(u, simTime, defensiveFlak(u, cards.state()?.teams[u.team]?.stance));
+    // Deckung zuerst, damit das Schild nicht seitlich springt, wenn das Marschsymbol hinzukommt.
+    if (v.cover) m.push({ k: 'cover', info: true, name: 'Deckung', text: 'Flugabwehr hält sich hinter Panzern oder weicht gefährlichen Bodentruppen aus' });
+    if (v.march > 1) m.push({ k: 'march', good: true, name: 'Marschtempo', text: `Sicheres Hinterland: ${Math.round(v.march * 100)} % Bewegungstempo` });
+  }
   const r = reliefOf(u);
   if (r > 0) m.push({ k: 'high', good: true, name: 'Anhöhe', text: 'gegen tiefer stehende Gegner +25 % Reichweite, 10 % mehr Treffer und Schaden' });
   if (inCover(u)) m.push({ k: 'wood', good: true, name: 'Wald', text: `Gegner treffen 25 % seltener, sichtbar erst aus ${COVER_SIGHT.toLocaleString('de-DE')} Feldern` });
@@ -2143,7 +2147,14 @@ function updateBurn(dt) {
     if (rnd() < 0.1 + 0.25 * (1 - u.hp / (u.def.hp * 0.4))) { u.burnT = simTime + 3 + rnd() * 2; if (u.team === ME) toast(`${u.def.name} brennt!`); }
   }
 }
-function simStep(dt) { simTime += dt; updateUnits(dt, simTime); updateBurn(dt); updateMission(dt, simTime); captureInterp(); }
+function simStep(dt) {
+  simTime += dt; updateUnits(dt, simTime); updateBurn(dt); updateMission(dt, simTime);
+  if (cardMode) {
+    const teams = cards.state()?.teams;
+    for (const u of units) trackRushIndicators(u, simTime, defensiveFlak(u, teams?.[u.team]?.stance));
+  }
+  captureInterp();
+}
 // Anzeige zwischen zwei Schritten: f = 0 … 1 Anteil des nächsten Schritts
 // Anzeigeposition für Overlay (Balken, Symbole): x/z wie das gleitende Modell, Höhe aus der Simulation
 const vp = u => u.ip0 && u.g ? tmp.set(u.g.position.x, u.pos.y, u.g.position.z) : tmp.copy(u.pos);
@@ -2554,7 +2565,7 @@ function cardTimers(ct) {
 const BUFF_SYM = { acc: 'target', range: 'binoc', speed: 'bolt', armor: 'shield', rapid: 'ammo' }, SYM_IMG = {};
 function symImg(k) { const n = BUFF_SYM[k] || k; if (!(n in SYM_IMG)) { const src = symbol(n); SYM_IMG[n] = null; if (src) { const im = new Image(); im.onload = () => { SYM_IMG[n] = im; }; im.src = src; } } return SYM_IMG[n]; }
 function buffFx(g, us) { // welche Befehls-Symbole gerade über dieser Gruppe stehen
-  const out = [], shot = us.some(u => simTime - (u.shotT ?? -99) < 1.2), moving = us.some(u => u.moving);
+  const out = [], shot = us.some(u => simTime - (u.shotT ?? -99) < 1.2), moving = us.some(u => rushIndicatorState(u, simTime, false).moving);
   for (const k of ['acc', 'rapid']) if (shot && cards.buffOn(g.team, k)) out.push(k);
   if (moving && cards.buffOn(g.team, 'speed')) out.push('speed');
   for (const k of ['armor', 'range']) if (cards.buffOn(g.team, k)) out.push(k);
