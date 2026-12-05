@@ -1533,7 +1533,7 @@ function startTakeoff(u) {
   u.baseY = u.pos.y; u.tT = 0; u.state = 'takeoff'; u.g.rotation.x = 0; u.bingo = false; return true;
 }
 function returnToBase(u) { if (u.home && u.home.alive && u.state !== 'parked') { u.state = 'rtb'; u.attack = null; u.wps = []; } }
-const updateAircraft = createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell: (...a) => tell(...a), isAI: team => autoCtl(team), seenBy, canHit, stowed });
+const updateAircraft = createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell: (...a) => tell(...a), isAI: team => autoCtl(team), seenBy, canHit, stowed, surfAt });
 function queueUnit(b, type) {
   if (TYPES[type].dom === 'air' && HANGAR[b.type] && hangarUse(b) >= HANGAR[b.type]) return b.team === ME ? toast(`Hangar voll (${HANGAR[b.type]} Plätze)`, 'error') : null;
   if (b.built < 1) return b.team === ME ? toast('Gebäude ist noch im Bau', 'error') : null;

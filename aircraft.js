@@ -1,5 +1,6 @@
 // Flugzustände und Zielwahl für Jets
-export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell, isAI, seenBy, canHit, stowed }) {
+const HELI_CLEAR = 1.8; // Mindestabstand des Hubschraubers über dem Gelände
+export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell, isAI, seenBy, canHit, stowed, surfAt }) {
   return function updateAircraft(u, dt, foes, ownHq, enemyHq, demo) {
     const d = u.def;
     if (d.dom !== 'air') return false;
@@ -50,7 +51,14 @@ export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, re
       const turn = THREE.MathUtils.clamp(angDiff(u.heading, Math.atan2(cx - u.pos.x, cz - u.pos.z)), -(d.turn ?? 2.4) * dt, (d.turn ?? 2.4) * dt);
       u.heading += turn; u.roll += (-turn / Math.max(dt, 1e-3) * 0.3 - u.roll) * Math.min(1, dt * 5);
       u.pos.x += Math.sin(u.heading) * d.speed * dt; u.pos.z += Math.cos(u.heading) * d.speed * dt;
-      if (d.alt && Math.abs(u.pos.y - d.alt) > 0.01) u.pos.y += (d.alt - u.pos.y) * Math.min(1, dt * 0.6); // auf Reiseflughöhe steigen
+      if (d.hover && surfAt) { // Hubschrauber folgt dem Gelände: Boden unter sich und kurz voraus, steigt schnell, sinkt langsam
+        const sx = Math.sin(u.heading), sz = Math.cos(u.heading); let g = 0;
+        for (const k of [0, 1, 2, 3.5]) g = Math.max(g, surfAt(u.pos.x + sx * k, u.pos.z + sz * k));
+        const want = Math.max(d.alt, g + HELI_CLEAR), dy = want - u.pos.y;
+        u.pos.y += dy * Math.min(1, dt * (dy > 0 ? 3 : 0.8));
+        u.pos.y = Math.max(u.pos.y, surfAt(u.pos.x, u.pos.z) + 0.9); // nie in den Hang
+      }
+      else if (d.alt && Math.abs(u.pos.y - d.alt) > 0.01) u.pos.y += (d.alt - u.pos.y) * Math.min(1, dt * 0.6); // auf Reiseflughöhe steigen
       u.g.rotation.z = THREE.MathUtils.clamp(u.roll, -0.8, 0.8);
       return true;
     }
