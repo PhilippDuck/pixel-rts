@@ -339,3 +339,11 @@ button.danger{background:#5a1f1f!important;border-color:#e8453c!important;font-s
 
 #kbCross{position:fixed;left:0;top:0;width:0;height:0;z-index:31;pointer-events:none}#kbCross::before,#kbCross::after{content:'';position:absolute;background:#ffe14d;box-shadow:0 0 0 1px #1a1a1a}#kbCross::before{left:-14px;top:-1px;width:28px;height:2px}#kbCross::after{left:-1px;top:-14px;width:2px;height:28px}#kbCross[hidden]{display:none}
 @media (hover:hover) and (pointer:fine){[data-key]{position:relative}[data-key]::before{content:attr(data-key);position:absolute;top:2px;left:4px;font-size:10px;font-weight:700;line-height:1;color:#ffe14d;background:#0f1a2e;border:1px solid #3a4f73;border-radius:3px;padding:1px 3px;z-index:2;pointer-events:none}#cardStash [data-key]::before{left:auto;right:2px}}
+
+/* Endbildschirm: Sieg grün, Niederlage rot – Titel groß mit hartem Pixelschatten, Rahmen und Hintergrund in der Farbe */
+#end.win #endT,#end.lose #endT{font-size:clamp(40px,11vw,60px);line-height:1.05;letter-spacing:1px;text-transform:uppercase;display:block}
+#end.win #endT{color:#4dff6a;text-shadow:4px 4px 0 #0c4a14,0 0 18px rgba(77,255,106,.45)}
+#end.lose #endT{color:#ff3b3b;text-shadow:4px 4px 0 #5a0a0a,0 0 18px rgba(255,59,59,.45)}
+#end.win .ebox{border-color:#4dff6a}#end.lose .ebox{border-color:#ff3b3b}
+#end.win{background:radial-gradient(circle at 50% 30%,rgba(40,160,60,.35),rgba(6,24,10,.75))}
+#end.lose{background:radial-gradient(circle at 50% 30%,rgba(170,20,20,.38),rgba(28,4,4,.78))}

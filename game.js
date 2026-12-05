@@ -918,7 +918,7 @@ function kill(u, quiet = false) {
   }
   else if (u.team === ME) autoPause(`${u.def.name} verloren`, 'lost');
 }
-function endGame(win) { if (eco.over || demo) return; eco.over = true; sampleStats(); stats.win = win; $('endT').textContent = win ? 'Sieg!' : 'Niederlage'; renderEnd(); $('end').hidden = false; store.del('save'); if (cardMode) cardEnd(win); else $('endReward').hidden = true; }
+function endGame(win) { if (eco.over || demo) return; eco.over = true; sampleStats(); stats.win = win; $('endT').textContent = win ? 'Sieg!' : 'Niederlage'; $('end').classList.toggle('win', !!win); $('end').classList.toggle('lose', !win); renderEnd(); $('end').hidden = false; store.del('save'); if (cardMode) cardEnd(win); else $('endReward').hidden = true; }
 const shotGeos = {}, shotMats = {}, puffGeo = new THREE.IcosahedronGeometry(1, 0), puffMats = {};
 const shotGeo = t => shotGeos[t] ||= B(SHOT[t].size, SHOT[t].size, SHOT[t].len), shotMat = c => shotMats[c] ||= new THREE.MeshBasicMaterial({ color: c });
 const farZoom = () => params.icons && ZOOMS[zi] <= ICON_ZOOM && !demo;
@@ -4124,7 +4124,7 @@ function drawGraph(c, X, Y, Wd, Ht, key) {
 function shareImage() {
   const cv = document.createElement('canvas'), ids = endRows(); cv.width = 1080; cv.height = 300 + ids.length * 44 + 330; const c = cv.getContext('2d');
   c.fillStyle = '#16253f'; c.fillRect(0, 0, cv.width, cv.height); c.strokeStyle = '#ffe14d'; c.lineWidth = 8; c.strokeRect(4, 4, cv.width - 8, cv.height - 8);
-  c.fillStyle = '#ffe14d'; c.font = '600 64px "Silkscreen", "Pixelify Sans", sans-serif'; c.textAlign = 'center'; c.fillText(stats.win ? 'Sieg!' : 'Niederlage', cv.width / 2, 100);
+  c.font = '600 64px "Silkscreen", "Pixelify Sans", sans-serif'; c.textAlign = 'center'; c.fillStyle = stats.win ? '#0c4a14' : '#5a0a0a'; c.fillText(stats.win ? 'Sieg!' : 'Niederlage', cv.width / 2 + 5, 105); c.fillStyle = stats.win ? '#4dff6a' : '#ff3b3b'; c.fillText(stats.win ? 'Sieg!' : 'Niederlage', cv.width / 2, 100);
   c.fillStyle = '#f4f7fb'; c.font = '28px "Silkscreen", "Pixelify Sans", sans-serif'; c.fillText(`Pixelfront · ${MAP_NAMES[mapInfo.type]} ${W}×${D} · Seed ${mapOpts.seed}`, cv.width / 2, 160);
   c.fillStyle = '#c9d3e0'; c.font = '24px "Silkscreen", "Pixelify Sans", sans-serif'; c.fillText(`Dauer ${fmtT(simTime)}`, cv.width / 2, 200);
   c.textAlign = 'left'; c.font = '26px "Silkscreen", "Pixelify Sans", sans-serif'; let y = 260;
