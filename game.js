@@ -3350,6 +3350,11 @@ function updateAudio() {
 const pts = new Map(); let pinch0 = 0, ang0 = 0, down = null, wheelAcc = 0;
 const pdist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
 const pang = () => { const [a, b] = [...pts.values()]; return Math.atan2(b.y - a.y, b.x - a.x); };
+// Mitte des sichtbaren Bereichs (zwischen Kopfleiste und Kartenleiste) liegt nicht in der Bildschirmmitte: Verschiebung des Kameraziels, damit der Fokus dort erscheint
+function visOffset() {
+  const top = $('top').getBoundingClientRect().bottom, cb = !$('cards').hidden ? $('cards').getBoundingClientRect().top : innerHeight, d = innerHeight / 2 - (top + cb) / 2;
+  const w = T / params.px * d / Math.sin(PITCH); return { x: Math.sin(yaw) * w, z: Math.cos(yaw) * w }; // −vorwärts × Abstand
+}
 function pan(dx, dy) { camUserT = performance.now(); const w = T / params.px; tmp.set(-Math.sin(yaw), 0, -Math.cos(yaw)); target.addScaledVector(right, -dx * w).addScaledVector(tmp, dy * w / Math.sin(PITCH)); target.x = THREE.MathUtils.clamp(target.x, -HX - 2, HX + 2); target.z = THREE.MathUtils.clamp(target.z, -HZ - 2, HZ + 2); }
 let mid0 = null, holdTimer = 0;
 const pmid = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
@@ -3749,7 +3754,7 @@ makeTargets(); setZoom(zi, true); loadSettings(); lobby = defaultRoster(); start
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05); time += dt;
   if (demo) demoCam(dt);
-  if (cardMode && !eco.over && performance.now() - camUserT > 8000) { const f = cards.focus(ME); if (f) { target.x += (f.x - target.x) * Math.min(1, dt * 1.2); target.z += (f.z - target.z) * Math.min(1, dt * 1.2); } } // Frontkamera
+  if (cardMode && !eco.over && performance.now() - camUserT > 8000) { const f = cards.focus(ME); if (f) { const o = visOffset(); target.x += (f.x + o.x - target.x) * Math.min(1, dt * 1.2); target.z += (f.z + o.z - target.z) * Math.min(1, dt * 1.2); } } // Frontkamera
   if (mode === 'game' && !eco.over && (saveT += dt) > 20) { saveT = 0; saveGame(); }
   yaw += (yawTarget - yaw) * Math.min(1, dt * 9); if (Math.abs(yawTarget - yaw) < 0.002) yaw = yawTarget;
   const k = (keys.has('shift') ? 2000 : 1000) * dt;
