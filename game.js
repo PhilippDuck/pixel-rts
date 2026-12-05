@@ -689,7 +689,7 @@ function unload(t) {
 let units = [], shots = [], booms = [], decals = [], derricks = [], puffs = [], wrecks = [];
 const eco = { oil: 150, income: 1, over: false };
 let lastAutoPause = -99, toastT = 0;
-const RUSH_TOAST = /Bohrturm|Bohrinsel|^Rush ·|Zu wenige Punkte/; // Rush: nur Turm-Meldungen und direkte Rückmeldung, sonst keine Einblendungen
+const RUSH_TOAST = /Bohrturm|Bohrinsel|^Rush ·|Zu wenige Punkte|^Gegner setzt/; // Rush: nur Turm-Meldungen und direkte Rückmeldung, sonst keine Einblendungen
 function toast(msg, sfx) { if (demo || (cardMode && !RUSH_TOAST.test(msg))) return; if (sfx) uiSfx(sfx); const t = $('toast'); t.innerHTML = oilHtml(msg); t.hidden = false; toastT = 3; }
 function setPaused(p) { params.paused = p; $('paused').hidden = !p; $('bPause').innerHTML = p ? '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="2" width="4" height="12" fill="currentColor"/><rect x="9" y="2" width="4" height="12" fill="currentColor"/></svg>'; $('bPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause'); }
 function autoPause(msg, sfx) { if (demo) return; toast(msg, sfx); if (cardMode) return; if (params.autoPause && !params.paused && performance.now() / 1000 - lastAutoPause > 6) { lastAutoPause = performance.now() / 1000; setPaused(true); } }
@@ -2127,7 +2127,7 @@ function updateStrikes() {
   }
 }
 const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f).length;
-const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
+const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), used: (team, id) => { if (!allied(team, ME)) toast(`Gegner setzt ${CARDS[id].name} ein`); }, units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
   rnd: () => rnd(), human, placeBuilding, hasYard: team => units.some(b => b.alive && b.team === team && b.type === 'yard'),
   seaSpot: (x, z, type) => freeSpot(x, z, type, 18, false), now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), engineer: (u, obj) => engineerStep(u, obj), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
   seenFoes: team => { const mem = memories[players[team]?.side]; return mem ? [...mem.seen.values()].filter(m => !allied(m.team, team) && TYPES[m.type].dom !== 'air' && simTime - (m.t ?? simTime) < 20) : []; }, remove: u => kill(u, true), returnToBase, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
@@ -2266,6 +2266,15 @@ function cardTimers(ct) {
   const out = Object.entries(ct.buffs).filter(([, t]) => t > simTime).map(([k, t]) => ` · <b class="cbuff">${BUFF_NAMES[k]} ${realSec(t - simTime)} s</b>`);
   const sc = units.find(u => u.alive && u.team === ME && u.scoutCard > simTime); if (sc) out.push(` · <b class="cbuff">Erkunden ${realSec(sc.scoutCard - simTime)} s</b>`);
   return out.join('');
+}
+const BUFF_SYM = { acc: 'target', range: 'binoc', speed: 'bolt', armor: 'shield', rapid: 'ammo' }, SYM_IMG = {};
+function symImg(k) { const n = BUFF_SYM[k] || k; if (!(n in SYM_IMG)) { const src = symbol(n); SYM_IMG[n] = null; if (src) { const im = new Image(); im.onload = () => { SYM_IMG[n] = im; }; im.src = src; } } return SYM_IMG[n]; }
+function buffFx(g, us) { // welche Befehls-Symbole gerade über dieser Gruppe stehen
+  const out = [], shot = us.some(u => simTime - (u.shotT ?? -99) < 1.2), moving = us.some(u => u.moving);
+  for (const k of ['acc', 'rapid']) if (shot && cards.buffOn(g.team, k)) out.push(k);
+  if (moving && cards.buffOn(g.team, 'speed')) out.push('speed');
+  for (const k of ['armor', 'range']) if (cards.buffOn(g.team, k)) out.push(k);
+  return out;
 }
 const BUFF_NAMES = { acc: 'Präzision', range: 'Weitsicht', speed: 'Eilmarsch', armor: 'Panzerung', rapid: 'Schnellfeuer', smoke: 'Nebel', regen: 'Sanitäter' };
 let camUserT = 0; // letzte Kamerabewegung durch den Spieler (Frontkamera pausiert 8 s)
@@ -2977,6 +2986,10 @@ function drawOverlay() {
       ctx.fillRect(cx - c / 2 - 2, cy - t3 / 2 - 2, c + 4, t3 + 4); ctx.fillRect(cx - t3 / 2 - 2, cy - c / 2 - 2, t3 + 4, c + 4);
       ctx.fillStyle = '#5fe06a'; ctx.fillRect(cx - c / 2, cy - t3 / 2, c, t3); ctx.fillRect(cx - t3 / 2, cy - c / 2, t3, c); ctx.globalAlpha = 1;
     }
+    // Rush: aktive Befehle als Pixel-Symbole über den Einheiten (beide Seiten) – Präzision/Schnellfeuer beim Schießen, Eilmarsch beim Fahren, Panzerung/Weitsicht dauerhaft
+    if (cardMode && !g.def.building && us.some(u => u.shown)) { const fx = buffFx(g, us); if (fx.length) {
+      const sz = 14, cy = Math.round(top - kb * 2 - 4 - (iconMode ? 0 : kb) - 10 - sz - (us.some(u => simTime - (u.healing ?? -99) < 0.6) ? 18 : 0)); let gx = Math.round(x - (fx.length * (sz + 2) - 2) / 2);
+      for (const k of fx) { const im = symImg(k); if (im) { ctx.fillStyle = 'rgba(13,22,38,0.75)'; ctx.fillRect(gx - 1, cy - 1, sz + 2, sz + 2); ctx.drawImage(im, gx, cy, sz, sz); } gx += sz + 2; } } }
     // Tank- bzw. Nachschubanzeige für eigene Jets, Panzer und Schiffe (unter dem Symbol bzw. Modell)
     const cap = g.def.fuel || (cardMode ? 0 : SUPPLY[g.type]?.sup); // Rush: kein Nachschub, nur der Tank der Flieger
     if (cap && allied(g.team, ME)) { const fu = us.reduce((a, u) => a + (g.def.fuel ? u.fuel : u.sup), 0) / (n * cap); if (sel || fu < 0.999) {

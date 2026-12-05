@@ -87,13 +87,19 @@ export function createCardMode(api) {
     if (api.human(team)) { deal(team, now); t.queued = true; } // Spieler sieht die nächste Hand sofort und kann vormerken
     // Spieler: Befehle, Einsätze und Stellungen wandern in den Vorrat (rechts) und werden später ausgelöst; Einheiten kommen sofort
     if (api.human(team) && !card.units && !card.stance && !S.noStash) { t.stash ||= []; if (t.stash.length < STASH_MAX) { t.stash.push(id); return { id, stash: true }; } }
+    if (!api.human(team) && aiStashable(id) && valueNow(team, id) < USE_AT && (t.stash ||= []).length < STASH_MAX) { t.stash.push(id); return { id, stash: true }; } // KI hebt auf, was gerade nichts bringt
     return applyCard(team, id, now);
   }
-  const STASH_MAX = 5;
+  const STASH_MAX = 5, USE_AT = 150;
+  // KI-Vorrat: Befehle/Einsätze/Feldlazarett (keine Stellungen, keine Haltungen) aufheben und auslösen, sobald sie sich lohnen
+  const aiStashable = id => (isOrder(id) || CARDS[id].heal) && !CARDS[id].stance;
+  function valueNow(team, id) { const c = CARDS[id]; return c.heal ? army(team).reduce((a, u) => a + (u.def.hp - u.hp) * 1.2, 0) : orderScore(team, c, api.seenTypes(team)); }
+  function aiUseStash(team, now) { const t = T(team); if (!t.stash || !t.stash.length) return; let best = -1, bv = USE_AT; t.stash.forEach((id, i) => { const v = valueNow(team, id); if (v >= bv) { bv = v; best = i; } }); if (best >= 0) { const id = t.stash.splice(best, 1)[0]; applyCard(team, id, now); } }
   // Vorrat: Karte an Stelle i auslösen (Ziel-Karten fragen danach nach dem Ort)
   function useStash(team, i, now) { const t = T(team); if (!t || !t.stash || !t.stash[i]) return null; const id = t.stash.splice(i, 1)[0]; return applyCard(team, id, now); }
   function applyCard(team, id, now) {
     const t = T(team), card = CARDS[id], hq = hqOf(team); let n = 0; const full = army(team).length >= CARD_CAP;
+    if (!card.units && !card.stance) api.used?.(team, id); if (card.heal) t.healFx = now + 3; // Anzeige: wer setzt was ein
     if (card.stance) { t.stance = card.stance; t.stanceT = now; S.frontT = 0; redirect(team); return { id, order: true }; }
     if (card.buff) { t.buffs[card.buff] = now + BUFF_TIME; return { id, order: true }; }
     if (card.aim) { if (api.human(team)) return { id, order: true, aim: card.op }; const l = autoLine(team, card.op); if (l) api.lineStrike(team, card.op, l.a, l.b); return { id, order: true }; } // Ziel-Einsatz: Spieler tippt die Linie, KI wählt selbst
@@ -104,7 +110,7 @@ export function createCardMode(api) {
     if (card.build && api.human(team)) return { id, aim: 'build', build: card.build }; // Spieler wählt den Bohrturm (bzw. das Ufer) per Tipp
     if (card.build) { const b = buildCard(team, card.build); return b ? { id, n: 1 } : (healAll(team), { id, heal: true }); }
     if (!full && hq && card.units) for (const [type, cnt] of card.units) for (let k = 0; k < cnt; k++) if (spawnAt(team, type, hq)) n++;
-    if (!n) { for (const u of api.units()) if (u.alive && u.team === team && !u.def.building) u.hp = u.def.hp; return { id, heal: true }; }
+    if (!n) { for (const u of api.units()) if (u.alive && u.team === team && !u.def.building) { if (u.hp < u.def.hp) u.healing = now + 2.4; u.hp = u.def.hp; } t.healFx = now + 3; return { id, heal: true }; }
     return { id, n };
   }
   // Erkunden: eine Aufklärungsdrohne fliegt 25 s über die Front bis vor das gegnerische HQ und verschwindet dann
@@ -129,7 +135,7 @@ export function createCardMode(api) {
     return best && { x: best.x, z: best.z, v: bv };
   }
   const buffOn = (team, k) => !!(S && S.teams[team] && S.teams[team].buffs[k] > api.now());
-  function healAll(team) { for (const u of api.units()) if (u.alive && u.team === team) u.hp = u.def.hp; }
+  function healAll(team) { for (const u of api.units()) if (u.alive && u.team === team) { if (u.hp < u.def.hp) u.healing = api.now() + 2.4; u.hp = u.def.hp; } }
   // Stellung am vordersten eigenen Land-Bohrturm (Richtung Gegner), sonst am HQ; baut sich in der normalen Bauzeit auf
   function buildAtFront(team, type) {
     const hq = hqOf(team), foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)); if (!hq) return null;
@@ -161,6 +167,7 @@ export function createCardMode(api) {
       let sc = 0; const card = CARDS[id];
       if (card.heal) sc = army(team).reduce((a, u) => a + (u.def.hp - u.hp) * 1.2, 0);
       if (isOrder(id)) sc = orderScore(team, card, seen);
+      { const k = (T(team).stash || []).length; if (aiStashable(id) && k < 3) sc = Math.max(sc, (120 + 60 * T(team).skill) * (1 - k / 3)); } // Vorrat für später – aber nicht auf Kosten der Truppen
       if (card.build) sc = TYPES[card.build].cost * (0.7 + (seen.plane || 0) * (card.build === 'flak' ? 0.15 : 0) + (seen.tank || 0) * (card.build === 'cannon' ? 0.1 : 0));
       if (card.units) for (const [type, cnt] of card.units) {
         const d = TYPES[type]; let adv = 0;
@@ -362,10 +369,11 @@ export function createCardMode(api) {
       if (!t.hand.length && now >= t.nextT) deal(team, now);
       if (t.queued && now >= t.nextT) { t.queued = false; t.openT = now; t.banked = 0; if (t.pre != null) { const r = pick(team, t.pre, now, true); if (r) api.played?.(team, r); } }
       if (t.hand.length && !t.queued && now - t.openT > CARD_DECIDE && t.pts < WAIT_CAP) { const g = Math.min(WAIT_GAIN * dt, WAIT_CAP - t.pts); t.pts += g; t.banked = (t.banked || 0) + g; } // Abwarten bringt Punkte
-      if (t.buffs.regen > now) for (const u of army(team)) u.hp = Math.min(u.def.hp, u.hp + u.def.hp * 0.04 * dt);
+      if (t.buffs.regen > now) for (const u of army(team)) if (u.hp < u.def.hp) { u.hp = Math.min(u.def.hp, u.hp + u.def.hp * 0.04 * dt); u.healing = now; }
       if (!api.human(team) && t.stance === 'retreat' && now - t.stanceT > 40) t.stance = 'gather'; // KI: Rückzug ist nur kurz
       if (!api.human(team) && now >= (t.stanceAt || 0)) { t.stanceAt = now + 6 - 3 * t.skill; if (now - t.stanceT > 10) aiStance(team, now); }
       if (t.hand.length && !api.human(team) && now - t.openT > (t.aiT ||= (1 + api.rnd() * 3) * (1.3 - t.skill))) { pick(team, aiChoose(team), now); t.aiT = 0; }
+      if (!api.human(team) && now >= (t.useAt || 0)) { t.useAt = now + 2 - t.skill; aiUseStash(team, now); }
     }
     // Siegpunkte: Rückstand bei den Bohrtürmen kostet Punkte
     const own = {}; for (const d of api.derricks()) if (d.owner) own[d.owner] = (own[d.owner] || 0) + W(d);
