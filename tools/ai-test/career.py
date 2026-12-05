@@ -1,16 +1,19 @@
-# Karriere im Kartenmodus (Stapel mit Kopien): Booster nach Sieg (neu + verstärken, aussortieren), keine Belohnung nach Niederlage, KI-Stapel wächst, Stapel-Durchgänge, Galerie mit Zählern. Vorher: bash build.sh (setzt den Karrierestand im Test-Browser zurück)
+# Karriere im Kartenmodus (Stapel mit Kopien): Booster nach Sieg (1 neue + 3 reguläre Karten, eine reguläre ablehnbar, mit Animation in booster.js), keine Belohnung nach Niederlage, KI-Stapel wächst, Stapel-Durchgänge, Galerie mit Zählern. Vorher: bash build.sh (setzt den Karrierestand im Test-Browser zurück)
 import asyncio, subprocess, time
 from playwright.async_api import async_playwright
-JS = r"""(cfg) => { try {
+JS = r"""async (cfg) => { try { const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const R={};
  Object.assign(career,{wins:0,games:0,deck:startDeck(),ai:startDeck(),offer:null});
  R.deck0=deckSize(career.deck); R.ai0=aiDeck().length;
- startCards(7); endGame(true); const o=career.offer; R.angebot={neu:o.fresh&&o.fresh.length, verstaerken:o.known&&o.known.length}; R.knoepfe=document.querySelectorAll('#endReward [data-reward]').length;
- const f=o.fresh[0], k=o.known[0], k0=career.deck[k]; document.querySelector(`#endReward [data-reward="fresh:${f}"]`).click(); document.querySelector(`#endReward [data-reward="known:${k}"]`).click();
- R.neuImStapel=career.deck[f]===1; R.verstaerkt=career.deck[k]===k0+1; R.angebotWeg=!career.offer; R.deck1=deckSize(career.deck); R.kiWaechst=deckSize(career.ai)-R.deck0;
+ startCards(7); endGame(true); const o=career.offer; R.angebot={karten:o.pack.length, neu:o.pack.filter(p=>p.kind==='new').length, regulaer:o.pack.filter(p=>p.kind==='more').length}; R.knoepfe=document.querySelectorAll('#endReward [data-reward]').length;
+ const before={...career.deck}; document.querySelector('#endReward [data-reward="open"]').click(); await wait(200); document.querySelector('#pack .pk-pack').click(); await wait(1300);
+ document.querySelector('#pack .pk-skip').click(); await wait(2600); R.uebersicht=!!document.querySelector('#pack.sum');
+ const rej=[...document.querySelectorAll('#pack .pk-card')].find(c=>!c.classList.contains('new')); rej.click(); const rejId=o.pack.filter(p=>p.kind==='more')[0].id; document.querySelector('#pack .pk-take').click(); await wait(400);
+ const nw=o.pack.find(p=>p.kind==='new').id; R.neuImStapel=career.deck[nw]===1; R.verstaerkt=o.pack.filter(p=>p.kind==='more'&&p.id!==rejId).every(p=>career.deck[p.id]===before[p.id]+1); R.abgelehnt=career.deck[rejId]===before[rejId];
+ R.angebotWeg=!career.offer&&!document.getElementById('pack'); R.deck1=deckSize(career.deck); R.kiWaechst=deckSize(career.ai)-R.deck0;
  R.gespeichert=deckSize(JSON.parse(localStorage.getItem('pixelrts-career-2')).deck);
- // Aussortieren
- startCards(8); endGame(true); document.querySelector('#endReward [data-reward="swap:1"]')?.click(); const rm=Object.keys(career.deck).find(id=>career.deck[id]>1&&!CARDS[id].stance); const before=career.deck[rm]; document.querySelector(`#endReward [data-reward="remove:${rm}"]`)?.click(); R.aussortiert=career.deck[rm]===before-1;
+ // alte Belohnung (fresh/known) wird zum Booster
+ career.offer={fresh:['napalm','sam'],known:['tank']}; renderReward(); R.altesAngebot=JSON.stringify(career.offer.pack.map(p=>p.id+':'+p.kind));
  // Niederlage: keine Belohnung
  career.offer=null; startCards(9); endGame(false); R.nachNiederlage=!career.offer;
  // Stapel im Spiel: jede Karte kommt pro Durchgang genau so oft wie im Stapel

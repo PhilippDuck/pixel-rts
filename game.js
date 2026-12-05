@@ -5,6 +5,7 @@ import { hash, vnoise, fbm, smooth, seeded, makeHeap, N4 } from './math.js';
 import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
 import { createController } from './ai.js';
+import { openPack } from './booster.js';
 import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP, waitRate, RUSH_ZONE } from './cards.js';
 
 const $ = id => document.getElementById(id);
@@ -2269,37 +2270,41 @@ const cardMapSize = () => Math.min(180, 84 + 12 * career.wins);
 const lockedCards = () => CARD_UNLOCKS.filter(id => !career.deck[id]);
 function cardEnd(win) {
   career.games++;
-  if (win) { career.wins++; career.offer = boosterFor(career.deck, 3, 2); rewardRemove = false; aiBooster(); } // nur Siege werden belohnt
+  if (win) { career.wins++; career.offer = packFor(career.deck); lastPack = null; aiBooster(); } // nur Siege werden belohnt
   saveCareer(); renderReward();
   // Rush-Ende: nur Dauer, Belohnung, Teilen, nächste Stufe, Hauptmenü
   $('end').classList.add('rush'); $('endSub').textContent = `Rush · Dauer ${fmtT(simTime)}`;
   $('again').innerHTML = `${win ? 'Nächste Stufe' : 'Nochmal'}<small style="display:block;font-size:12px;opacity:.8">Stufe ${career.wins + 1}</small>`; $('again').classList.add('primary'); $('endShare').classList.remove('primary');
 }
-// Booster nach einem Sieg: Verstärkung (3 eigene Karten unter der Höchstzahl, eine kommt nochmal in den Stapel – oder stattdessen eine aussortieren) und Neu (2 noch fehlende, eine wählen)
 const pickN = (list, n) => { const a = list.slice(), o = []; while (o.length < n && a.length) o.push(a.splice(Math.floor(Math.random() * a.length), 1)[0]); return o; };
-function boosterFor(deck, nk, nf) {
-  const known = pickN(Object.keys(deck).filter(id => CARDS[id] && !CARDS[id].stance && deck[id] < cardCap(id)), nk), fresh = pickN(CARD_UNLOCKS.filter(id => !deck[id]), nf);
-  return known.length || fresh.length ? { known: known.length ? known : null, fresh: fresh.length ? fresh : null } : null;
+function aiBooster() { const o = packFor(career.ai); if (!o) return; for (const p of o.pack) career.ai[p.id] = p.kind === 'new' ? 1 : Math.min(cardCap(p.id), (career.ai[p.id] || 0) + 1); } // KI bekommt denselben Booster (nimmt alles)
+// Booster nach einem Sieg: 1 neue Karte (solange es gesperrte gibt) + 3 reguläre (eigene Karten unter der Höchstzahl), zusammen 4.
+// Geöffnet wird er mit Animation (booster.js); in der Übersicht darf der Spieler eine reguläre Karte ablehnen.
+const PACK_SIZE = 4;
+function packFor(deck) {
+  const fresh = pickN(CARD_UNLOCKS.filter(id => !deck[id]), 1), known = pickN(Object.keys(deck).filter(id => CARDS[id] && !CARDS[id].stance && deck[id] < cardCap(id)), PACK_SIZE - fresh.length);
+  const pack = [...known.map(id => ({ id, kind: 'more' })), ...fresh.map(id => ({ id, kind: 'new' }))];
+  return pack.length ? { pack } : null;
 }
-function aiBooster() { const o = boosterFor(career.ai, 3, 2); if (!o) return; if (o.fresh) { const id = o.fresh[0]; career.ai[id] = 1; } if (o.known) { const id = o.known[Math.floor(Math.random() * o.known.length)]; career.ai[id]++; } }
-let rewardRemove = false; // Ansicht „aussortieren“ in der Verstärkungsreihe
-// Belohnung: im Endfenster (und in der Sammlung, falls noch offen)
+// alte Belohnung (Wahl aus „fresh“/„known“) in einen Booster umwandeln
+function packOffer() { const o = career.offer; if (!o || Array.isArray(o)) return null; if (!o.pack) { const pack = [...(o.known || []).filter(id => (career.deck[id] || 0) < cardCap(id)).map(id => ({ id, kind: 'more' })), ...(o.fresh ? [{ id: o.fresh[0], kind: 'new' }] : [])]; career.offer = pack.length ? { pack } : null; saveCareer(); } return career.offer; }
+let lastPack = null; // zuletzt geöffneter Booster (für die Anzeige im Endfenster)
+const packLabel = p => p.kind === 'new' ? 'neu' : `×${career.deck[p.id] || 0} → ×${(career.deck[p.id] || 0) + 1}`;
 function rewardHtml() {
-  const o = career.offer; if (!o || Array.isArray(o)) return ''; let h = '';
-  if (o.fresh) h += `<b class="rt">Neue Karte – wähle eine:</b><div class="rgrid">${o.fresh.map(id => cardTile(id, `data-reward="fresh:${id}" role="button"`, false, 0, true)).join('')}</div>`;
-  if (o.known && !rewardRemove) h += `<b class="rt">Verstärken – eine Karte kommt noch einmal in deinen Stapel:</b><div class="rgrid">${o.known.map(id => cardTile(id, `data-reward="known:${id}" role="button"`, false, `×${career.deck[id] || 0} → ×${(career.deck[id] || 0) + 1}`, true)).join('')}</div>${deckSize(career.deck) > DECK_MIN ? '<button class="rswap" data-reward="swap:1">Stattdessen eine Karte aussortieren</button>' : ''}`;
-  if (o.known && rewardRemove) { const ids = Object.keys(career.deck).filter(id => CARDS[id] && !CARDS[id].stance); h += `<b class="rt">Aussortieren – eine Kopie fliegt aus dem Stapel (${deckSize(career.deck)} Karten, mindestens ${DECK_MIN}):</b><div class="rgrid rall">${ids.map(id => cardTile(id, career.deck[id] > 1 ? `data-reward="remove:${id}" role="button"` : 'data-off="1"', false, career.deck[id], true)).join('')}</div><button class="rswap" data-reward="swap:0">Doch verstärken</button>`; }
-  return h;
+  const o = packOffer();
+  if (o) return `<button class="packBtn" data-reward="open"><span class="pbIco"><img src="${symbol('bolt')}" alt=""></span><span><b>Booster öffnen</b><small>${o.pack.length} Karten${o.pack.some(p => p.kind === 'new') ? ' · eine davon neu' : ''}</small></span></button>`;
+  if (lastPack) return `<b class="rt">Neu in deinem Stapel:</b><div class="rgrid rgot">${lastPack.map(p => cardTile(p.id, '', false, p.label, true)).join('')}</div>`;
+  return '';
 }
-function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = rewardHtml() || `<span class="rt">${eco.over && stats.win ? 'Belohnung eingesammelt.' : 'Keine Belohnung – gewinne, um deinen Stapel auszubauen.'} Stufe ${career.wins + 1} · Stapel ${deckSize(career.deck)} Karten</span>`; }
+function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = rewardHtml() || `<span class="rt">Keine Belohnung – gewinne, um deinen Stapel auszubauen.</span>`; el.insertAdjacentHTML('beforeend', `<span class="rt rinfo">Stufe ${career.wins + 1} · Stapel ${deckSize(career.deck)} Karten</span>`); }
 function takeReward(key) {
-  const o = career.offer, [kind, id] = key.split(':'); if (!o || Array.isArray(o)) return;
-  if (kind === 'swap') { rewardRemove = id === '1'; return refreshReward(); }
-  if (kind === 'fresh' && o.fresh && o.fresh.includes(id)) { career.deck[id] = 1; o.fresh = null; toast(`${CARDS[id].name} ist jetzt in deinem Stapel`, 'ready'); }
-  else if (kind === 'known' && o.known && o.known.includes(id) && (career.deck[id] || 0) < cardCap(id)) { career.deck[id]++; o.known = null; toast(`${CARDS[id].name} liegt jetzt ${career.deck[id]}× im Stapel`, 'ready'); }
-  else if (kind === 'remove' && o.known && career.deck[id] > 1 && deckSize(career.deck) > DECK_MIN) { career.deck[id]--; o.known = null; rewardRemove = false; toast(`${CARDS[id].name}: eine Kopie aussortiert`, 'ready'); }
-  else return;
-  if (!o.fresh && !o.known) career.offer = null; saveCareer(); uiSfx('ready'); refreshReward();
+  if (key !== 'open') return; const o = packOffer(); if (!o) return;
+  openPack({ pack: o.pack.map(p => ({ ...p, label: packLabel(p) })), tile: (id, label) => cardTile(id, '', false, label, true), packImg: symbol('bolt'), newImg: symbol('star'), sfx: uiSfx,
+    onDone: rej => {
+      const got = [];
+      o.pack.forEach((p, i) => { if (i === rej) return; const label = packLabel(p); if (p.kind === 'new') career.deck[p.id] = Math.max(1, career.deck[p.id] || 0); else if ((career.deck[p.id] || 0) < cardCap(p.id)) career.deck[p.id]++; else return; got.push({ id: p.id, label }); });
+      career.offer = null; lastPack = got; saveCareer(); refreshReward(); renderRushTitle();
+    } });
 }
 function refreshReward() { renderReward(); if (!$('gallery').hidden) renderGallery(); }
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-reward]'); if (b && !b.disabled) takeReward(b.dataset.reward); });
@@ -3715,7 +3720,7 @@ function sfxHit(pos, metal) {
 }
 // Oberflächen-Klänge (nicht räumlich): Auswahl, Befehle, Bau, Alarm
 function uiSfx(kind) {
-  if (!audio.ctx || !audio.on || !canPlay('ui-' + kind, kind === 'alarm' ? 3 : kind === 'ready' || kind === 'lost' ? 0.6 : 0.08)) return;
+  if (!audio.ctx || !audio.on || !canPlay('ui-' + kind, kind === 'alarm' ? 3 : kind === 'ready' || kind === 'lost' ? 0.6 : kind === 'deal' || kind === 'flip' ? 0.03 : 0.08)) return;
   const ctx = audio.ctx, t0 = ctx.currentTime;
   const tone = (f, at, dur, type = 'square', vol = 0.06, f2) => {
     const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t0 + at); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + at + dur);
@@ -3734,6 +3739,15 @@ function uiSfx(kind) {
     case 'error': tone(150, 0, 0.09, 'sawtooth', 0.06); tone(140, 0.11, 0.12, 'sawtooth', 0.06); break;
     case 'capture': [784, 988, 1175].forEach((f, i) => tone(f, i * 0.08, 0.16, 'triangle', 0.08)); break;
     case 'lost': tone(392, 0, 0.18, 'triangle', 0.09); tone(277, 0.16, 0.32, 'triangle', 0.09); break;
+    // Booster öffnen
+    case 'packShake': for (let k = 0; k < 6; k++) tone(90 + k * 25, k * 0.12, 0.1, 'sawtooth', 0.03 + k * 0.008); break;
+    case 'packBurst': tone(180, 0, 0.25, 'square', 0.09, 60); tone(880, 0.02, 0.18, 'triangle', 0.06, 1760); tone(1320, 0.08, 0.3, 'triangle', 0.05); break;
+    case 'deal': tone(520, 0, 0.04, 'square', 0.025, 780); break;
+    case 'flip': tone(660, 0, 0.05, 'square', 0.04, 990); tone(1320, 0.05, 0.08, 'triangle', 0.035); break;
+    case 'charge': tone(220, 0, 0.8, 'sawtooth', 0.04, 880); break;
+    case 'newCard': [523, 659, 784, 1047].forEach((f, k) => tone(f, k * 0.08, 0.16, 'square', 0.05)); tone(1047, 0.32, 0.5, 'triangle', 0.07); tone(1568, 0.32, 0.5, 'triangle', 0.04); break;
+    case 'reject': tone(300, 0, 0.12, 'square', 0.04, 180); break;
+    case 'done': tone(523, 0, 0.08, 'square', 0.04); tone(784, 0.08, 0.1, 'square', 0.04); tone(1047, 0.16, 0.2, 'square', 0.04); break;
     case 'warn': tone(523, 0, 0.25, 'triangle', 0.08); tone(523, 0.35, 0.25, 'triangle', 0.08); break;
     case 'alarm': for (let i = 0; i < 3; i++) { tone(420, i * 0.5, 0.25, 'sawtooth', 0.06, 640); tone(640, i * 0.5 + 0.25, 0.25, 'sawtooth', 0.06, 420); } break;
   }

@@ -347,3 +347,66 @@ button.danger{background:#5a1f1f!important;border-color:#e8453c!important;font-s
 #end.win .ebox{border-color:#4dff6a}#end.lose .ebox{border-color:#ff3b3b}
 #end.win{background:radial-gradient(circle at 50% 30%,rgba(40,160,60,.35),rgba(6,24,10,.75))}
 #end.lose{background:radial-gradient(circle at 50% 30%,rgba(170,20,20,.38),rgba(28,4,4,.78))}
+
+/* ---------- Booster öffnen (booster.js) ---------- */
+.packBtn{display:flex;align-items:center;gap:12px;justify-content:center;padding:12px 16px;min-height:64px;font-size:16px;background:#3a2a08;border-color:#ffe14d;color:#ffe14d;animation:pbGlow 1.2s steps(4) infinite}
+.packBtn img{width:40px;height:40px;image-rendering:pixelated;display:block}.packBtn b{display:block;font-size:18px}.packBtn small{display:block;color:#f3e3a0;font-size:12px}
+@keyframes pbGlow{0%,100%{box-shadow:0 0 0 2px var(--edge),0 0 6px rgba(255,225,77,.3)}50%{box-shadow:0 0 0 2px var(--edge),0 0 18px rgba(255,225,77,.75)}}
+.rinfo{opacity:.75;font-size:12px}.rgot .card{border-color:#4dff6a!important}
+#pack{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:max(16px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom));background:radial-gradient(circle at 50% 45%,rgb(58,44,12),rgb(6,10,20) 70%);overflow:hidden;user-select:none;-webkit-user-select:none;animation:pkIn .25s steps(3) both}
+#pack.out{animation:pkOut .22s steps(3) both}
+@keyframes pkIn{from{opacity:0}to{opacity:1}}@keyframes pkOut{to{opacity:0}}
+.pk-title{font:600 clamp(24px,7vw,38px)/1.1 "Silkscreen","Pixelify Sans",sans-serif;color:#ffe14d;text-shadow:3px 3px 0 #6b4a00;text-transform:uppercase;text-align:center}
+.pk-hint{min-height:20px;font-size:14px;color:#e6edf7;text-align:center;max-width:420px;animation:pkBlink 1.4s steps(2) infinite}
+#pack.sum .pk-hint{animation:none;opacity:.85}
+@keyframes pkBlink{50%{opacity:.45}}
+.pk-stage{position:relative;display:grid;place-items:center;width:100%;max-width:760px;min-height:min(60vh,520px)}
+.pk-pack{position:relative;width:170px;height:240px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:linear-gradient(160deg,#ffd84a 0%,#ff9f2e 55%,#d9531e 100%);border:3px solid #2a1600;color:#2a1600;box-shadow:0 0 0 3px #ffe14d,8px 8px 0 rgba(0,0,0,.5),0 0 40px rgba(255,200,60,.55);animation:pkFloat 1.6s ease-in-out infinite;cursor:pointer}
+.pk-pack img{width:84px;height:84px;image-rendering:pixelated;filter:drop-shadow(3px 3px 0 rgba(0,0,0,.35))}
+.pk-pack b{font:600 20px "Silkscreen","Pixelify Sans",sans-serif;text-transform:uppercase;letter-spacing:1px}.pk-pack small{font-size:12px;font-weight:600}
+.pk-crimp{position:absolute;left:0;right:0;top:-3px;height:12px;background:repeating-linear-gradient(90deg,#2a1600 0 6px,transparent 6px 12px)}.pk-crimp.b{top:auto;bottom:-3px}
+@keyframes pkFloat{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-8px) rotate(2deg)}}
+.pk-pack.shake{animation:pkShake .75s linear both}
+@keyframes pkShake{0%{transform:rotate(0)}10%{transform:rotate(-4deg) scale(1.02)}20%{transform:rotate(4deg)}30%{transform:rotate(-6deg) scale(1.05)}40%{transform:rotate(6deg)}50%{transform:rotate(-8deg) scale(1.08)}60%{transform:rotate(8deg)}70%{transform:rotate(-10deg) scale(1.12)}80%{transform:rotate(10deg) scale(1.15)}90%{transform:rotate(-12deg) scale(1.2)}100%{transform:rotate(0) scale(1.25)}}
+.pk-pack.burst{animation:pkBurst .26s ease-out both}
+@keyframes pkBurst{to{transform:scale(1.8);opacity:0;filter:brightness(3)}}
+.pk-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+#pack.flash .pk-flash{animation:pkFlash .45s ease-out}
+@keyframes pkFlash{0%{opacity:.9}100%{opacity:0}}
+.pk-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;width:100%}
+.pk-cards:empty{display:none}
+@media (max-width:620px){.pk-cards{grid-template-columns:repeat(2,minmax(0,1fr));max-width:340px;gap:12px}}
+.pk-card{position:relative;aspect-ratio:3/4;perspective:700px;cursor:pointer;will-change:transform}
+.pk-in{position:absolute;inset:0;transition:transform .5s cubic-bezier(.3,1.4,.5,1);transform-style:preserve-3d;-webkit-transform-style:preserve-3d}
+.pk-card.flipped .pk-in{transform:rotateY(180deg)}
+.pk-back,.pk-front{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.pk-back{display:grid;place-items:center;background:repeating-linear-gradient(45deg,#1d3050 0 8px,#18283f 8px 16px);border:3px solid #8fc1ff;box-shadow:0 0 0 2px var(--edge),6px 6px 0 rgba(0,0,0,.45)}
+.pk-back img{width:46%;image-rendering:pixelated;opacity:.85}
+.pk-front{transform:rotateY(180deg)}
+.pk-front .card{height:100%;display:flex;align-items:center;justify-content:center;padding:10px 6px;box-shadow:0 0 0 2px var(--edge),6px 6px 0 rgba(0,0,0,.45)}
+.pk-front .card img{width:56px;height:56px}.pk-front .card b{font-size:14px}
+.pk-front .card .cnt{font-size:12px}.pk-card.new .cnt{display:none}
+.pk-card:not(.flipped):hover .pk-back{filter:brightness(1.2)}
+.pk-card.new .pk-back{background:repeating-linear-gradient(45deg,#5a3f00 0 8px,#3e2b00 8px 16px);border-color:#ffe14d;animation:pkGold 1s steps(4) infinite}
+@keyframes pkGold{0%,100%{box-shadow:0 0 0 2px var(--edge),0 0 8px rgba(255,225,77,.4)}50%{box-shadow:0 0 0 2px var(--edge),0 0 26px rgba(255,225,77,.95)}}
+.pk-card.new.flipped .card{border-color:#ffe14d;background:#3a2a08}
+.pk-card.charging{animation:pkCharge .8s linear both}
+@keyframes pkCharge{0%{transform:scale(1)}20%{transform:scale(1.04) rotate(-3deg)}40%{transform:scale(1.08) rotate(3deg)}60%{transform:scale(1.12) rotate(-4deg)}80%{transform:scale(1.16) rotate(4deg)}100%{transform:scale(1.2)}}
+.pk-card.shine{animation:pkPop .5s cubic-bezier(.3,1.6,.5,1) both;z-index:2}
+@keyframes pkPop{0%{transform:scale(1.2)}100%{transform:scale(1.08)}}
+#pack.sum .pk-card.shine{animation:none;transform:none}
+.pk-rays{position:absolute;inset:-60%;pointer-events:none;opacity:0;background:repeating-conic-gradient(from 0deg,rgba(255,225,77,.55) 0 10deg,transparent 10deg 30deg);-webkit-mask:radial-gradient(circle,#000 20%,transparent 65%);mask:radial-gradient(circle,#000 20%,transparent 65%)}
+.pk-card.shine .pk-rays{animation:pkRays 6s linear infinite,pkRaysIn .6s ease-out forwards}
+@keyframes pkRays{to{rotate:360deg}}@keyframes pkRaysIn{to{opacity:1}}
+.pk-badge{position:absolute;left:50%;top:-14px;transform:translateX(-50%) scale(0);z-index:3;padding:3px 10px;background:#ffe14d;color:#2a1600;font:600 15px "Silkscreen","Pixelify Sans",sans-serif;text-transform:uppercase;box-shadow:0 0 0 2px #2a1600,3px 3px 0 rgba(0,0,0,.5);white-space:nowrap}
+.pk-card.shine .pk-badge,#pack.sum .pk-card.new .pk-badge{animation:pkBadge .45s steps(4) .25s forwards}
+@keyframes pkBadge{to{transform:translateX(-50%) scale(1)}}
+.pk-card.rejected .pk-front{filter:grayscale(1) brightness(.45)}
+.pk-card.rejected::after{content:"Abgelehnt";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-14deg);padding:3px 8px;background:#ff3b3b;color:#fff;font:600 14px "Silkscreen","Pixelify Sans",sans-serif;text-transform:uppercase;box-shadow:0 0 0 2px #3a0000;z-index:4}
+.pk-card.nope{animation:pkNope .35s steps(4)}
+@keyframes pkNope{25%{translate:-5px 0}75%{translate:5px 0}}
+.pk-btns{display:flex;gap:10px;justify-content:center;min-height:48px}
+.pk-btns button{min-height:48px;padding:0 22px;font-size:16px}
+.pk-sparks{position:fixed;width:0;height:0;pointer-events:none;z-index:5}
+.pk-sparks i{position:absolute;left:-4px;top:-4px;width:8px;height:8px;animation:pkSpark .9s cubic-bezier(.1,.7,.3,1) forwards}
+@keyframes pkSpark{0%{transform:translate(0,0) scale(1.3);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(.4);opacity:0}}
