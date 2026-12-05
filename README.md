@@ -20,6 +20,8 @@ Das Spiel läuft direkt im Browser und lässt sich als App installieren (PWA): a
 
 **Rush:** Bodentruppen marschieren im sicheren eigenen Hinterland je nach Kartengröße mit 150–250 % Tempo. Bei Feindkontakt und beim Erobern gilt wieder das normale Tempo. Luft- und Seeeinheiten bleiben unverändert.
 
+**Luftnachschub (Rush):** Mit Panzerabwurf, Luftsturmtrupp, Flak-Nachschub und Luftbrücke kannst du Verstärkung aus dem Vorrat direkt auf erkundetem Land absetzen, auch auf anderen Inseln. Die bestehende Luftlandung bleibt verfügbar.
+
 ## Steuerung
 
 | | PC | Handy |

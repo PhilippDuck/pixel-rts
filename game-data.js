@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '235';
+export const VERSION = '236';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
 
 export const AI_LEVELS = {
@@ -159,7 +159,12 @@ export const CARDS = {
   coastgun: { name: 'Küsten-Raketenstellung', build: 'coastgun', rare: true, info: 'Seezielraketen am eigenen Ufer' },
   heli: { name: 'Kampf\u00adhub\u00adschrauber', units: [['heli', 1]], info: 'tief und langsam, Raketen gegen Panzer und Schiffe' },
   engtank: { name: 'Pionier-Panzer', units: [['engtank', 1]], info: 'repariert Fahrzeuge; baut auf Inselkarten eine Brücke zur Front' },
-  airdrop: { name: 'Luftlandung', op: 'airdrop', aim: 'point', rare: true, info: 'zwei Fallschirmjäger-Trupps landen, wo du hintippst' , desc: 'Einsatz mit Ziel: Tippe einen Punkt auf Land an. Kurz danach landen dort zwei Infanterietrupps per Fallschirm – auch hinter der Front oder auf einer anderen Insel. Ohne Ziel landen sie nach 15 s beim nächsten gegnerischen Bohrturm.' },  heal: { name: 'Feldlazarett', heal: true, rare: true, info: 'heilt alle eigenen Einheiten' , desc: 'Sofort: Alle eigenen Einheiten werden vollständig geheilt.' },
+  airdrop: { name: 'Luftlandung', op: 'airdrop', aim: 'point', drop: ['soldier', 'soldier'], rare: true, info: 'zwei Fallschirmjäger-Trupps landen, wo du hintippst' , desc: 'Einsatz mit Ziel: Tippe einen Punkt auf Land an. Kurz danach landen dort zwei Infanterietrupps per Fallschirm – auch hinter der Front oder auf einer anderen Insel. Ohne Ziel landen sie nach 15 s beim nächsten gegnerischen Bohrturm.' },
+  tankdrop: { name: 'Panzerabwurf', op: 'tankdrop', aim: 'point', drop: ['tank'], rare: true, info: 'ein Panzer per Fallschirm', desc: 'Einsatz: Ein Panzer landet auf einer erkundeten freien Landefläche. Auch auf einer anderen Insel möglich. Bei fehlendem Platz wird die Armee geheilt.' },
+  airassault: { name: 'Luftsturmtrupp', op: 'airassault', aim: 'point', drop: ['soldier', 'atinf'], info: 'Infanterie + Panzerjäger aus der Luft', desc: 'Einsatz: Ein Infanterie- und ein Panzerjägertrupp landen am gewählten erkundeten Landepunkt. Bei fehlendem Platz wird die Armee geheilt.' },
+  aadrop: { name: 'Flak-Nachschub', op: 'aadrop', aim: 'point', drop: ['aa'], info: 'ein Flak-Panzer per Fallschirm', desc: 'Einsatz: Ein Flak-Panzer wird auf einer erkundeten freien Landefläche abgesetzt. Bei fehlendem Platz wird die Armee geheilt.' },
+  airbridge: { name: 'Luftbrücke', op: 'airbridge', aim: 'point', drop: ['tank', 'aa', 'soldier'], rare: true, slow: 1.6, info: 'Panzer, Flak und Infanterie; längere Wartezeit', desc: 'Einsatz: Ein Panzer, ein Flak-Panzer und ein Infanterietrupp landen gemeinsam auf erkundetem Land. Die nächste Hand braucht 60 % länger (vor Aufholbonus). Bei fehlendem Platz wird die Armee geheilt.' },
+  heal: { name: 'Feldlazarett', heal: true, rare: true, info: 'heilt alle eigenen Einheiten' , desc: 'Sofort: Alle eigenen Einheiten werden vollständig geheilt.' },
   // Schiffe (kommen an der eigenen Werft ins Wasser; nur in der Hand, wenn es eine Werft gibt)
   boats: { name: 'Schnellboote', units: [['speedboat', 2]], info: 'schnell, erobern Bohrinseln' },
   destroyer: { name: 'Zerstörer', units: [['destroyer', 1]], info: 'Kanone und Flugabwehr' },
@@ -187,6 +192,6 @@ export const CARDS = {
   morale: { name: 'Moral', op: 'morale', icon: 'hq', info: '+40 Siegpunkte' , desc: 'Einsatz: Du bekommst sofort 40 Siegpunkte.' },
 };
 export const CARD_START = ['inf', 'tank', 'aa', 'jabo', 'boats', 'gather', 'assault', 'aim']; // Startdeck: Schere-Stein-Papier, Schnellboote für die Bohrinseln, Sammeln/Großangriff/Präzision
-export const CARD_UNLOCKS = ['atinf', 'napalm', 'sam', 'lcraft', 'medtruck', 'coastgun', 'bombrun', 'heli', 'engtank', 'airdrop', 'mrls', 'jet', 'rush', 'destroyer', 'arty', 'hold', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'carrier', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'morale', 'heal'];
+export const CARD_UNLOCKS = ['atinf', 'napalm', 'sam', 'lcraft', 'medtruck', 'coastgun', 'bombrun', 'heli', 'engtank', 'airdrop', 'tankdrop', 'airassault', 'aadrop', 'airbridge', 'mrls', 'jet', 'rush', 'destroyer', 'arty', 'hold', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'carrier', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'morale', 'heal'];
 export const BUFF_TIME = 10; // Spielzeit-Sekunden der Kurzzeit-Befehle
 export const STANCES = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Großangriff', hold: 'Halten', retreat: 'Rückzug' };

@@ -6,7 +6,7 @@ import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
 import { createController } from './ai.js';
 import { openPack } from './booster.js';
-import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP, waitRate, RUSH_ZONE } from './cards.js';
+import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP, waitRate, RUSH_ZONE, CARD_CAP } from './cards.js';
 
 const $ = id => document.getElementById(id);
 // Öl-Symbol: Tropfen statt des Wortes in Zahlenangaben; oilHtml macht aus Klartext (Toast, Tooltip) HTML mit Tropfen
@@ -690,7 +690,7 @@ function unload(t) {
 let units = [], shots = [], booms = [], decals = [], derricks = [], puffs = [], wrecks = [];
 const eco = { oil: 150, income: 1, over: false };
 let lastAutoPause = -99, toastT = 0;
-const RUSH_TOAST = /Bohrturm|Bohrinsel|^Rush ·|Zu wenige Punkte|^Gegner setzt/; // Rush: nur Turm-Meldungen und direkte Rückmeldung, sonst keine Einblendungen
+const RUSH_TOAST = /Bohrturm|Bohrinsel|^Rush ·|Zu wenige Punkte|^Gegner setzt|^Luftnachschub/; // Rush: nur Turm-Meldungen und direkte Rückmeldung, sonst keine Einblendungen
 function toast(msg, sfx) { if (demo || (cardMode && !RUSH_TOAST.test(msg))) return; if (sfx) uiSfx(sfx); const t = $('toast'); t.innerHTML = oilHtml(msg); t.hidden = false; toastT = 3; }
 let rushAutoHeld = false, rushAutoKey = null; // Rush-Autopause: Spiel hält an, solange eine Kartenwahl offen ist
 function setPaused(p) { rushAutoHeld = false; params.paused = p; $('paused').hidden = !p; $('bPause').innerHTML = p ? '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="2" width="4" height="12" fill="currentColor"/><rect x="9" y="2" width="4" height="12" fill="currentColor"/></svg>'; $('bPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause'); }
@@ -2143,12 +2143,91 @@ function strikeEnd(a, b) {
   const dx = b.x - a.x, dz = b.z - a.z, k = Math.min(1, LINE_MAX / (Math.hypot(dx, dz) || 1));
   return { x: a.x + dx * k, z: a.z + dz * k };
 }
+// Luftnachschub: Nutzlasten stammen aus CARDS; alte Spielstände mit drop:true enthalten zwei Soldaten.
+const dropPayload = kind => CARDS[kind]?.drop;
+const savedDropPayload = st => st.payload || dropPayload(st.kind) || ['soldier', 'soldier'];
+const pendingDrops = team => strikes.reduce((n, st) => n + (st.drop && st.team === team ? savedDropPayload(st).length : 0), 0);
+const dropSlots = team => CARD_CAP - units.filter(u => u.alive && u.team === team && !u.def.building).length - pendingDrops(team);
+function dropExplored(team, k) {
+  const m = memories[players[team]?.side];
+  return k >= 0 && !!m && (m.omni || m.exploredAt[Math.floor(Math.floor(k / N) / IC) * m.RC + Math.floor((k % N) / IC)] >= 0);
+}
+function dropKnownUnits(team) {
+  const m = memories[players[team]?.side];
+  return units.filter(u => u.alive && (allied(team, u.team) || m?.visible.has(u)));
+}
+function dropHQDanger(team, x, z, actual = false) {
+  // Bei der Zielwahl nur bekannte HQ-Positionen nutzen (kein Aufklärungs-Orakel).
+  if (actual && units.some(u => u.alive && u.type === 'hq' && !allied(u.team, team) && Math.hypot(u.pos.x - x, u.pos.z - z) < 9)) return true;
+  const m = memories[players[team]?.side];
+  return [...(m?.seen.values() || [])].some(f => f.type === 'hq' && !allied(f.team, team) && Math.hypot(f.x - x, f.z - z) < 9);
+}
+function dropTileOk(team, kind, type, k, actual = false) {
+  if (k < 0 || TH[k] <= 0 || WALL[k] || BRIDGE[k]) return false;
+  const legacy = kind === 'airdrop';
+  if (!legacy && (!dropExplored(team, k) || (TYPES[type].veh && FOREST[k]))) return false;
+  if (!legacy && dropHQDanger(team, ...tileXZ(k), actual)) return false;
+  if (actual || legacy) return tileOk({ type, def: TYPES[type] }, k);
+  // Belegte Kacheln im Nebel erst bei Ankunft neu prüfen, nicht beim Zielen verraten.
+  const [x, z] = tileXZ(k), m = memories[players[team]?.side];
+  const knownBuilding = dropKnownUnits(team).some(u => u.def.building && Math.hypot(u.pos.x - x, u.pos.z - z) < u.def.r + 0.75)
+    || [...(m?.seen.values() || [])].some(f => f.building && Math.hypot(f.x - x, f.z - z) < TYPES[f.type].r + 0.75);
+  return !knownBuilding && (!teamEyes(players[team]?.side).some(e => Math.hypot(e.pos.x - x, e.pos.z - z) <= e.range) || tileOk({ type, def: TYPES[type] }, k));
+}
+function dropPlan(team, kind, at, payload = dropPayload(kind), actual = false) {
+  if (!payload?.length || !at || !Number.isFinite(at.x) || !Number.isFinite(at.z)) return null;
+  const k = tileAt(at.x, at.z);
+  if (k < 0 || TH[k] <= 0 || WALL[k] || BRIDGE[k]) return null;
+  // Neue Karten brauchen einen legalen, erkundeten Zielpunkt; bei Ankunft wird auch bei neu belegtem Ziel in der Umgebung gesucht.
+  if (!actual && kind !== 'airdrop' && !payload.every(type => dropTileOk(team, kind, type, k))) return null;
+  const comp = compOf(k), known = actual ? units : dropKnownUnits(team), out = [];
+  if (comp < 0) return null;
+  for (const type of payload) {
+    const p = findTile(at.x, at.z, n => {
+      if (compOf(n) !== comp || !dropTileOk(team, kind, type, n, actual)) return false;
+      const [x, z] = tileXZ(n), r = TYPES[type].r;
+      if (Math.hypot(x - at.x, z - at.z) > 7) return false;
+      return !out.some(o => Math.hypot(o.x - x, o.z - z) < TYPES[o.type].r + r + 0.4) &&
+        !known.some(u => u.alive && !stowed(u) && u.def.dom === 'ground' && Math.hypot(u.pos.x - x, u.pos.z - z) < u.def.r + r + 0.35);
+    }, 8, false);
+    if (!p) return null; out.push({ type, x: p[0], z: p[1] });
+  }
+  return out;
+}
+function autoDropTarget(team, kind, obj) {
+  const hq = units.find(u => u.alive && u.team === team && u.type === 'hq');
+  if (!hq || dropSlots(team) < dropPayload(kind).length) return null;
+  // Bisherige Luftlandung behält ihre freie Zielwahl (auch unerforschtes Land).
+  if (kind === 'airdrop' && obj && dropPlan(team, kind, obj)) return { x: obj.x, z: obj.z };
+  const own = units.filter(u => u.alive && u.team === team && u.def.dom === 'ground' && !u.def.building && !stowed(u));
+  own.sort((a, b) => obj ? Math.hypot(a.pos.x - obj.x, a.pos.z - obj.z) - Math.hypot(b.pos.x - obj.x, b.pos.z - obj.z) : 0);
+  const known = [...(memories[players[team]?.side]?.seen.values() || [])].filter(f => simTime - (f.t ?? simTime) < 20 && !allied(f.team, team));
+  let best = null, bestScore = -Infinity;
+  const centers = [obj, ...own.slice(0, 2).map(u => u.pos), hq.pos].filter(Boolean);
+  for (const c of centers) for (const r of [0, 3, 6, 9]) for (let i = 0; i < (r ? 8 : 1); i++) {
+    const at = { x: c.x + Math.cos(i * Math.PI / 4) * r, z: c.z + Math.sin(i * Math.PI / 4) * r };
+    const dist = obj ? Math.hypot(at.x - obj.x, at.z - obj.z) : 0;
+    const danger = known.reduce((n, f) => n + (TYPES[f.type].hits.includes('ground') && Math.hypot(at.x - f.x, at.z - f.z) < Math.max(6, TYPES[f.type].range) ? TYPES[f.type].cost : 0), 0);
+    const score = -dist - danger * 0.18;
+    if (score <= bestScore || !dropPlan(team, kind, at)) continue;
+    best = at; bestScore = score;
+  }
+  return best;
+}
+function dropFallback(team) {
+  cards.healAll(team, true); const t = cards.team(team); if (t) t.healFx = simTime + 3;
+  if (team === ME) toast('Luftnachschub: Kein geeigneter Platz – Armee geheilt.', 'ready');
+}
 function lineStrike(team, kind, a, b) {
   const inside = p => ({ x: Math.max(X0 - HALF + 0.1, Math.min(X1 - HALF - 0.1, p.x)),
     z: Math.max(Z0 - HALF + 0.1, Math.min(Z1 - HALF - 0.1, p.z)) });
-  if (kind === 'airdrop') a = inside(b || a);
-  else { a = inside(a); b = strikeEnd(a, inside(b)); }
-  const point = kind === 'airdrop', hq = units.find(u => u.alive && u.team === team && u.type === 'hq');
+  const payload = dropPayload(kind), point = !!payload;
+  if (point) {
+    a = b || a;
+    if (dropSlots(team) < payload.length || !dropPlan(team, kind, a)) return false;
+    a = inside(a);
+  } else { a = inside(a); b = strikeEnd(a, inside(b)); }
+  const hq = units.find(u => u.alive && u.team === team && u.type === 'hq');
   let dx = point ? a.x - (hq?.pos.x ?? a.x - 1) : b.x - a.x;
   let dz = point ? a.z - (hq?.pos.z ?? a.z) : b.z - a.z;
   const length = Math.hypot(dx, dz);
@@ -2161,7 +2240,7 @@ function lineStrike(team, kind, a, b) {
   const entry = edge(-dx, -dz), exit = edge(dx, dz);
   const speed = Math.max(12, entry / 3), pass = simTime + entry / speed;
   airRuns.push({ team, kind, a, b: point ? a : b, dx, dz, speed, start: simTime, pass, end: pass + exit / speed, entry });
-  if (point) { strikes.push({ team, kind, x: a.x, z: a.z, release: pass, t: pass + 1.5, drop: true }); return; }
+  if (point) { strikes.push({ team, kind, x: a.x, z: a.z, release: pass, t: pass + 1.5, drop: true, payload: payload.slice() }); return true; }
   const count = kind === 'bombrun' ? 7 : 4;
   for (let i = 0; i < count; i++) {
     const f = i / (count - 1), release = pass + length * f / speed;
@@ -2170,6 +2249,7 @@ function lineStrike(team, kind, a, b) {
     else if (i === 0) Object.assign(payload, { a, b });
     strikes.push(payload);
   }
+  return true;
 }
 function strikeZone(team, kind, a, b) {
   zones.push({ team, kind, a, b, t0: simTime, end: simTime + (kind === 'smoke' ? 20 : 7), fx: 0 });
@@ -2191,7 +2271,7 @@ function renderAirStrikes(time) {
   for (const run of airRuns) {
     let g = airMeshes.get(run);
     if (!g) {
-      g = MODELS.bomber(run.team).g; g.scale.setScalar(run.kind === 'airdrop' ? 1.6 : 1.35);
+      g = MODELS.bomber(run.team).g; g.scale.setScalar(dropPayload(run.kind) ? 1.6 : 1.35);
       g.rotation.y = Math.atan2(run.dx, run.dz); scene.add(g); airMeshes.set(run, g);
     }
     const d = Math.max(-run.entry, (time - run.pass) * run.speed);
@@ -2204,8 +2284,11 @@ function renderAirStrikes(time) {
     if (!g) {
       g = new THREE.Group();
       if (st.drop) {
-        for (const x of [-1.2, 1.2]) {
-          part(g, B(0.25, 0.38, 0.25), TEAM[st.team].main, x);
+        const payload = savedDropPayload(st);
+        for (const [i, type] of payload.entries()) {
+          const x = (i - (payload.length - 1) / 2) * 2.4, vehicle = TYPES[type].veh;
+          part(g, B(vehicle ? 0.85 : 0.25, vehicle ? 0.35 : 0.38, vehicle ? 0.9 : 0.25), TEAM[st.team].main, x);
+          if (vehicle) part(g, B(0.55, 0.25, 0.55), type === 'aa' ? '#b7d5a2' : '#89949f', x, 0.26);
           part(g, B(0.04, 0.65, 0.04), '#c8cdd4', x, 0.45);
           part(g, new THREE.SphereGeometry(0.55, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), '#f3edc8', x, 0.75);
         }
@@ -2254,7 +2337,16 @@ function updateStrikes() {
   }
   for (let i = strikes.length - 1; i >= 0; i--) { const st = strikes[i]; if (simTime < st.t) continue; strikes.splice(i, 1);
     removeAirMesh(st);
-    if (st.drop) { for (let n = 0; n < 2; n++) { const q = freeSpot(st.x + (n ? 1.2 : -1.2), st.z, 'soldier', 8, false); if (!q) continue; const s = spawn('soldier', st.team, q[0], q[1]); s.wave = true; if (visibleAt(s.pos)) puff(s.pos.clone().setY(s.pos.y + 1.5), '#e8ecf0', 0.5, 1.2, -0.6); } continue; } // Fallschirmjäger
+    if (st.drop) {
+      const payload = savedDropPayload(st), plan = dropSlots(st.team) >= payload.length && dropPlan(st.team, st.kind || 'airdrop', st, payload, true);
+      if (!plan) { dropFallback(st.team); continue; }
+      for (const q of plan) {
+        const u = spawn(q.type, st.team, q.x, q.z); u.wave = true;
+        const stats = stT(st.team); stats.builtN++; stats.builtV += TYPES[q.type].cost;
+        if (visibleAt(u.pos)) puff(u.pos.clone().setY(u.pos.y + 1.5), '#e8ecf0', 0.5, 1.2, -0.6);
+      }
+      continue;
+    }
     if (st.kind === 'smoke' || st.kind === 'napalm') { if (st.a) strikeZone(st.team, st.kind, st.a, st.b); continue; }
     const sc = st.exact ? 0.4 : st.r, px = st.x + (rnd() - 0.5) * sc, pz = st.z + (rnd() - 0.5) * sc, p = new THREE.Vector3(px, surfAt(px, pz), pz);
     if (visibleAt(p)) { boom(p, 1.1, false); sfxBoom(p, 1); }
@@ -2266,7 +2358,7 @@ const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), used: (
   rnd: () => rnd(), human, placeBuilding, hasYard: team => units.some(b => b.alive && b.team === team && b.type === 'yard'),
   seaSpot: rushSeaSpot, launchSpot: rushLaunchSpot, deepWater: (x, z, ship) => { const { comp } = seaRegions(ship.type === 'carrier' ? 3 : 2), id = comp[tileAt(ship.pos.x, ship.pos.z)], k = tileAt(x, z); return id != null && id >= 0 && k >= 0 && comp[k] === id; },
   findPathInRange: (u, x, z, radius) => findPath(u, x, z, u.pos.x, u.pos.z, null, radius), attackRange: effRange,
-  now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), engineer: (u, obj) => engineerStep(u, obj), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
+  now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), engineer: (u, obj) => engineerStep(u, obj), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, pendingDrops, autoDropTarget, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
   seenFoes: team => { const mem = memories[players[team]?.side]; return mem ? [...mem.seen.values()].filter(m => !allied(m.team, team) && TYPES[m.type].dom !== 'air' && simTime - (m.t ?? simTime) < 20) : []; }, remove: u => kill(u, true), returnToBase, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
   seenTypes: team => { const mem = memories[players[team]?.side], c = {}; if (mem) for (const m of mem.seen.values()) if (!allied(m.team, team) && !TYPES[m.type].building) c[m.type] = (c[m.type] || 0) + 1; return c; },
   lose: team => endGame(!allied(team, ME)) });
@@ -2347,7 +2439,7 @@ function cardDetail(id) {
 }
 const cardIcon = c => c.units ? c.units[0][0] : c.icon || c.build || 'pioneer';
 // Pixel-Symbole für Befehls-, Einsatz- und Haltungskarten (statt Einheitenbildern): 16×16 aus Grundformen, automatisch dunkel umrandet
-const SYMS = {}, SYMBOL = { gather: 'flag', assault: 'up', hold: 'wall', retreat: 'down', scout: 'eye', aim: 'target', reach: 'binoc', rush: 'bolt', armor: 'shield', rapid: 'ammo', smoke: 'cloud', medic: 'cross', heal: 'heart', barrage: 'blast', jam: 'jam', morale: 'star', advance: 'go', napalm: 'fire', bombrun: 'bomb', airdrop: 'chute' };
+const SYMS = {}, SYMBOL = { gather: 'flag', assault: 'up', hold: 'wall', retreat: 'down', scout: 'eye', aim: 'target', reach: 'binoc', rush: 'bolt', armor: 'shield', rapid: 'ammo', smoke: 'cloud', medic: 'cross', heal: 'heart', barrage: 'blast', jam: 'jam', morale: 'star', advance: 'go', napalm: 'fire', bombrun: 'bomb', airdrop: 'chute', tankdrop: 'chuteTank', airassault: 'chuteInf', aadrop: 'chuteAA', airbridge: 'chuteMix' };
 function symbol(name) {
   if (SYMS[name] !== undefined) return SYMS[name];
   const G = 16, px = Array.from({ length: G * G }, () => null), set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < G && y < G) px[y * G + x] = c; };
@@ -2378,7 +2470,13 @@ function symbol(name) {
     case 'cards': poly([[2, 5], [8, 3.5], [10.5, 13], [4.5, 14.5]], L); poly([[6, 2.5], [12.5, 2.5], [12.5, 12.5], [6, 12.5]], W); rect(7.5, 4, 3.5, 3.5, B); rect(7.5, 8.5, 3.5, 1, S); rect(7.5, 10.2, 2.5, 1, S); break;
     case 'fire': poly([[8, 0.5], [12.5, 7], [13, 11], [10.5, 15], [5.5, 15], [3, 11], [4, 6.5], [6, 8.5]], O); poly([[8.5, 5.5], [11, 10], [10, 14], [6.5, 14], [5.5, 11], [7, 9]], Y); rect(1, 14.4, 14, 1.2, R); break;
     case 'bomb': poly([[8, 1], [10.5, 4], [10.5, 11], [8, 14], [5.5, 11], [5.5, 4]], D); poly([[5.5, 1], [10.5, 1], [9.5, 3], [6.5, 3]], S); rect(5.5, 6.5, 5, 1.2, Y); line(8, 14, 8, 15.5, O, 1.2); disc(8, 15.2, 0.9, Y); break;
-    case 'chute': each((x, y) => y < 8 && (x - 8) ** 2 / 49 + (y - 8) ** 2 / 36 < 1 && y > 1.5, W); for (const x of [3, 8, 13]) line(x, 7.5, 8, 12, S, 0.9); rect(6.5, 11.5, 3, 4, B); break;
+    case 'chute': case 'chuteTank': case 'chuteInf': case 'chuteAA': case 'chuteMix':
+      each((x, y) => y < 8 && (x - 8) ** 2 / 49 + (y - 8) ** 2 / 36 < 1 && y > 1.5, name === 'chuteAA' ? C : name === 'chuteMix' ? Y : W);
+      for (const x of [3, 8, 13]) line(x, 7.5, 8, 12, S, 0.9);
+      if (name === 'chuteTank' || name === 'chuteAA') { rect(3, 12, 10, 3, N); rect(5, 10, 6, 3, B); line(8, 11, name === 'chuteAA' ? 12 : 14, name === 'chuteAA' ? 9 : 11, S, 1.5); }
+      else if (name === 'chuteInf' || name === 'chuteMix') { rect(3, 11, 4, 4, B); rect(9, 11, 4, 4, name === 'chuteMix' ? Y : O); }
+      else rect(6.5, 11.5, 3, 4, B);
+      break;
     case 'star': { const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 3.2 : 7.6; pts.push([8 + Math.cos(a) * r, 8.4 + Math.sin(a) * r]); } poly(pts, Y); break; }
   }
   const K = '#141824', out = px.slice(); for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (!px[y * G + x] && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => x + dx >= 0 && y + dy >= 0 && x + dx < G && y + dy < G && px[(y + dy) * G + x + dx] && px[(y + dy) * G + x + dx] !== K)) out[y * G + x] = K;
@@ -2644,7 +2742,7 @@ $('sReset').addEventListener('click', () => {
 addEventListener('resize', () => { if (tut && tut.i >= 0) tutPlace(); });
 function cardPlayed(team, r) { if (team === ME && r) { rushHist = [...rushHist, r.id].slice(-3); renderCardHist(); } if (team !== ME || !r) return; if (r.stash) { uiSfx('queue'); renderStash(); renderCards(true); return; } cardEffect(r); }
 // Wirkung einer gespielten oder aus dem Vorrat ausgelösten Karte (Ziel-Karten: pausieren und Ort wählen)
-function cardEffect(r) { if (!r) return; if (r.aim) { aimStart({ kind: r.aim, build: r.build, a: null }); if (r.aim === 'build' && !TYPES[r.build].hits.includes('sea') || (r.build && TYPES[r.build].hits.includes('ground'))) for (const d of derricks) if (!d.water && d.owner === ME) marker(d.pos, '#ffe14d'); uiSfx('select'); renderCards(true); return; } uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); renderCards(true); } // Stellung: eigene Bohrtürme kurz markieren
+function cardEffect(r) { if (!r) return; if (r.heal && CARDS[r.id]?.drop) toast('Luftnachschub: Armee voll – alle Einheiten geheilt.', 'ready'); if (r.aim) { aimStart({ kind: r.aim, build: r.build, a: null }); if (r.aim === 'build' && !TYPES[r.build].hits.includes('sea') || (r.build && TYPES[r.build].hits.includes('ground'))) for (const d of derricks) if (!d.water && d.owner === ME) marker(d.pos, '#ffe14d'); uiSfx('select'); renderCards(true); return; } uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); renderCards(true); } // Stellung: eigene Bohrtürme kurz markieren
 function handCard(i) { if (!cardMode || !cards.state()) return; const t = cards.team(ME); // kommende Hand: nur vormerken
   if (t && t.queued) { if (cards.preselect(ME, i)) uiSfx('select'); renderCards(true); return; }
   if (rushAutoHeld) setPaused(false); cardPlayed(ME, cards.pick(ME, i, simTime)); renderCards(true); }
@@ -3361,15 +3459,16 @@ function aimStart(a) { rushAim = { ...a, t0: simTime, wasPaused: params.paused }
 function aimDone() { const p = rushAim && !rushAim.wasPaused; rushAim = null; $('aimBar').hidden = true; kbShow(); if (p && !tut) setPaused(false); renderCards(true); }
 function aimRender() {
   if (!rushAim) { $('aimBar').hidden = true; return; } const k = rushAim.kind, b = rushAim.build, coast = b && !TYPES[b].hits.includes('ground') && !TYPES[b].hits.includes('air');
-  const [title, what] = k === 'build' ? [`${TYPES[b].name} platzieren`, coast ? 'Tippe auf eine Stelle am eigenen Ufer.' : 'Tippe auf einen deiner Bohrtürme (gelb markiert).'] : k === 'airdrop' ? ['Luftlandung', 'Landepunkt auf festem Boden wählen.'] : [AIM_NAMES[k], rushAim.a ? 'Ende der Abwurflinie wählen.' : 'Start der Abwurflinie wählen.'];
+  const [title, what] = k === 'build' ? [`${TYPES[b].name} platzieren`, coast ? 'Tippe auf eine Stelle am eigenen Ufer.' : 'Tippe auf einen deiner Bohrtürme (gelb markiert).'] : dropPayload(k) ? [CARDS[k].name, k === 'airdrop' ? 'Landepunkt auf festem Boden wählen.' : 'Freien Landepunkt auf erkundetem Land wählen.'] : [AIM_NAMES[k], rushAim.a ? 'Ende der Abwurflinie wählen.' : 'Start der Abwurflinie wählen.'];
   const bar = $('aimBar'); bar.style.setProperty('--aim-color', AIR_AIM_COLOR[k] || '#ffe14d');
   $('aimTxt').innerHTML = `<b>${title}</b>${what}${PC ? ' <i>Pfeile bewegen das Fadenkreuz. Enter bestätigt.</i>' : rushAim.a ? ' Ziehen zeigt die Vorschau.' : ''}`;
   bar.hidden = false;
 }
-function aimAuto() { if (!rushAim) return; if (rushAim.kind === 'build') cards.buildCard(ME, rushAim.build); else { const l = cards.autoLine(ME, rushAim.kind); if (l) lineStrike(ME, rushAim.kind, l.a, l.b); } aimDone(); } // rushAim: Ziel-Einsatz wartet auf zwei Tipps (Anfang, Ende)
-const AIM_NAMES = { napalm: 'Napalm', bombrun: 'Luftschlag', smoke: 'Nebelwand', airdrop: 'Luftlandung' }, AIM_POINT = new Set(['airdrop', 'build']);
-const AIR_AIM_COLOR = { napalm: '#ff9a54', bombrun: '#ff7470', smoke: '#a5dcff', airdrop: '#b8ee88' };
-const AIR_AIM_RADIUS = { napalm: 1.4, bombrun: 1.9, smoke: 1.8, airdrop: 2 };
+function aimAuto() { if (!rushAim) return; if (rushAim.kind === 'build') cards.buildCard(ME, rushAim.build); else { const l = cards.autoLine(ME, rushAim.kind), ok = l && lineStrike(ME, rushAim.kind, l.a, l.b); if (!ok && dropPayload(rushAim.kind)) dropFallback(ME); } aimDone(); } // rushAim: Ziel-Einsatz wartet auf zwei Tipps (Anfang, Ende)
+const DROP_IDS = Object.keys(CARDS).filter(id => dropPayload(id));
+const AIM_NAMES = { napalm: 'Napalm', bombrun: 'Luftschlag', smoke: 'Nebelwand', ...Object.fromEntries(DROP_IDS.map(id => [id, CARDS[id].name])) }, AIM_POINT = new Set([...DROP_IDS, 'build']);
+const AIR_AIM_COLOR = { napalm: '#ff9a54', bombrun: '#ff7470', smoke: '#a5dcff', ...Object.fromEntries(DROP_IDS.map(id => [id, '#b8ee88'])) };
+const AIR_AIM_RADIUS = { napalm: 1.4, bombrun: 1.9, smoke: 1.8, ...Object.fromEntries(DROP_IDS.map(id => [id, 1.5 + dropPayload(id).length * 0.6])) };
 // Wirkungskreis oder Abwurfstreifen auf der Karte, auch während das Spiel pausiert ist.
 function drawStrikeGuide(kind, a, b = a, invalid = false) {
   const radius = AIR_AIM_RADIUS[kind], angle = Math.atan2(b.z - a.z, b.x - a.x);
@@ -3406,12 +3505,15 @@ function drawRushAirAim() {
   const tile = p ? tileAt(p.x, p.z) : -1;
   const a = rushAim.a || p;
   if (a) drawStrikeGuide(rushAim.kind, a, rushAim.a && tile >= 0 ? strikeEnd(a, p) : a,
-    !!p && (tile < 0 || (rushAim.kind === 'airdrop' && TH[tile] <= 0)));
+    !!p && (tile < 0 || (dropPayload(rushAim.kind) && (TH[tile] <= 0 || (rushAim.kind !== 'airdrop' && !dropPayload(rushAim.kind).every(type => dropTileOk(ME, rushAim.kind, type, tile)))))));
 }
 function rushTap(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;
   if (rushAim && rushAim.kind === 'build') { const b = buildAt(ME, rushAim.build, p); if (b === false) return toast('Tippe auf einen eigenen Bohrturm', 'error'); if (!b) { toast('Dort ist kein Platz', 'error'); return; } marker(p, '#ffe14d'); uiSfx('ready'); aimDone(); return; }
-  if (rushAim && AIM_POINT.has(rushAim.kind)) { const k = tileAt(p.x, p.z); if (k < 0 || TH[k] <= 0) return toast('Nur auf Land', 'error'); marker(p, '#ffe14d'); lineStrike(ME, rushAim.kind, { x: p.x, z: p.z }); uiSfx('ready'); aimDone(); return; }
+  if (rushAim && AIM_POINT.has(rushAim.kind)) {
+    if (!lineStrike(ME, rushAim.kind, { x: p.x, z: p.z })) return toast('Luftnachschub: Bitte einen geeigneten freien Landepunkt wählen.', 'error');
+    marker(p, '#ffe14d'); uiSfx('ready'); aimDone(); return;
+  }
   if (rushAim) {
     if (tileAt(p.x, p.z) < 0) return toast('Wähle ein Ziel auf der Karte', 'error');
     const at = { x: p.x, z: p.z };
