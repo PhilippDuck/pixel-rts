@@ -2,11 +2,11 @@
 import asyncio, subprocess, time
 from playwright.async_api import async_playwright
 JS = r"""(cfg) => { try { const R={maps:[]};
- for (const w of [0,3,8]) for (const sd of [1,2,3]) { Object.assign(career,{wins:w,unlocked:[...CARD_UNLOCKS],offer:null}); startCards(); const yb=units.find(u=>u.team==='blue'&&u.type==='yard'), yr=units.find(u=>u.team==='red'&&u.type==='yard');
+ for (const w of [0,3,8]) for (const sd of [1,2,3]) { Object.assign(career,{wins:w,deck:Object.fromEntries([...CARD_START,...CARD_UNLOCKS].map(id=>[id,1])),offer:null}); startCards(); const yb=units.find(u=>u.team==='blue'&&u.type==='yard'), yr=units.find(u=>u.team==='red'&&u.type==='yard');
    const land=TH.reduce((a,h)=>a+(h>0?1:0),0), sea=TH.reduce((a,h)=>a+(h<0&&h>-50?1:0),0);
    R.maps.push([w+1, W+'x'+D, mapOpts.sea, !!yb, !!yr, derricks.length, derricks.filter(d=>d.water).length, Math.round(land/(land+sea)*100)+'%']); }
  // Partie mit Schiffen: Blau spielt Schiffskarten bevorzugt
- Object.assign(career,{wins:4,unlocked:[...CARD_UNLOCKS],offer:null}); startCards(); params.paused=false; let t=simTime; const run=s=>{ for(const e=t+s;t<e&&!eco.over;){ t+=0.1; simStep(0.1); updateFx(0.1,0.1); updateFog(); } };
+ Object.assign(career,{wins:4,deck:Object.fromEntries([...CARD_START,...CARD_UNLOCKS].map(id=>[id,1])),offer:null}); startCards(); params.paused=false; let t=simTime; const run=s=>{ for(const e=t+s;t<e&&!eco.over;){ t+=0.1; simStep(0.1); updateFx(0.1,0.1); updateFog(); } };
  cards.team('blue').hand=['boats','destroyer','inf']; cards.pick('blue',0,simTime); cards.team('blue').hand=['destroyer','sub','inf']; cards.pick('blue',0,simTime);
  R.schiffe=units.filter(u=>u.team==='blue'&&u.def.dom==='sea').map(u=>u.type);
  run(60); R.schiffePfad=units.filter(u=>u.team==='blue'&&u.def.dom==='sea').map(u=>Math.round(Math.min(...derricks.filter(d=>d.water).map(d=>Math.hypot(d.pos.x-u.pos.x,d.pos.z-u.pos.z)))));

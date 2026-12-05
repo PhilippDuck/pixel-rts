@@ -3,10 +3,10 @@ import asyncio, subprocess, time
 from playwright.async_api import async_playwright
 JS = r"""(cfg) => { try { const R={maps:[]};
  const hqc = team => { const h=units.find(u=>u.team===team&&u.type==='hq'); return h?compOf(tileAt(h.pos.x,h.pos.z)):-9; };
- for (let m=0;m<5;m++) { Object.assign(career,{wins:5+m,unlocked:[],offer:null}); cardSplit = () => -1; startCards();
+ for (let m=0;m<5;m++) { Object.assign(career,{wins:5+m,deck:startDeck(),offer:null}); cardSplit = () => -1; startCards();
    R.maps.push([W+'x'+D, cards.state().islands, hqc('blue'), hqc('red'), units.filter(u=>u.type==='transport'&&u.team==='blue').length, units.filter(u=>u.type==='transport'&&u.team==='red').length]); }
  // Partie: Spieler merkt vor, KI spielt normal
- Object.assign(career,{wins:6,unlocked:[],offer:null}); cardSplit = () => -1; startCards(); params.paused=false; let t=simTime; const run=s=>{ for(const e=t+s;t<e&&!eco.over;){ t+=0.1; simStep(0.1); updateFx(0.1,0.1); updateFog(); } };
+ Object.assign(career,{wins:6,deck:startDeck(),offer:null}); cardSplit = () => -1; startCards(); params.paused=false; let t=simTime; const run=s=>{ for(const e=t+s;t<e&&!eco.over;){ t+=0.1; simStep(0.1); updateFx(0.1,0.1); updateFog(); } };
  const cb=hqc('blue'), cr=hqc('red'), over={blue:new Set(),red:new Set()}; R.vorgemerkt=0;
  for(let i=0;i<600&&!eco.over;i++){ run(1); const b=cards.team('blue');
    if(b.hand.length&&!b.queued&&simTime-b.openT>2) cards.pick('blue',Math.floor(Math.random()*3),simTime);

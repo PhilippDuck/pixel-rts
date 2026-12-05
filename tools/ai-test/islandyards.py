@@ -1,7 +1,7 @@
 # Rush-Inselkarten: beide Seiten haben eine Werft oder wenigstens zwei Transporter (16 Karten). Vorher: bash build.sh
 import asyncio, subprocess, time
 from playwright.async_api import async_playwright
-JS = r"""(cfg) => { const R=[]; for(let m=0;m<16;m++){ Object.assign(career,{wins:5+m,unlocked:[],offer:null}); cardSplit=()=>-1; startCards(); R.push([mapOpts.split, cards.state().islands, units.filter(u=>u.type==='yard').map(u=>u.team).join('/'), units.filter(u=>u.type==='transport').map(u=>u.team[0]).join('')]); } return JSON.stringify(R); }"""
+JS = r"""(cfg) => { const R=[]; for(let m=0;m<16;m++){ Object.assign(career,{wins:5+m,deck:startDeck(),offer:null}); cardSplit=()=>-1; startCards(); R.push([mapOpts.split, cards.state().islands, units.filter(u=>u.type==='yard').map(u=>u.team).join('/'), units.filter(u=>u.type==='transport').map(u=>u.team[0]).join('')]); } return JSON.stringify(R); }"""
 async def main():
     srv = subprocess.Popen(['python3','-m','http.server','8739'], cwd='/tmp/pixel-rts-test', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
     try:

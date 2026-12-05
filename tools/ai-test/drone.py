@@ -2,7 +2,7 @@
 import asyncio, subprocess, time
 from playwright.async_api import async_playwright
 JS = r"""(cfg) => { try { const R={};
- Object.assign(career,{wins:2,unlocked:[],offer:null}); startCards(); params.paused=false; revealAll&&revealAll(); for (const u of units) if (!u.def.building) kill(u,true);
+ Object.assign(career,{wins:2,deck:startDeck(),offer:null}); startCards(); params.paused=false; revealAll&&revealAll(); for (const u of units) if (!u.def.building) kill(u,true);
  const hq=units.find(u=>u.team==='blue'&&u.type==='hq'), rhq=units.find(u=>u.team==='red'&&u.type==='hq');
  const mx=(hq.pos.x+rhq.pos.x)/2, mz=(hq.pos.z+rhq.pos.z)/2; const at=(x,z,t)=>{ const p=freeSpot(x,z,t,8,false); const u=spawn(t,'red',p[0],p[1]); u.built=1; return u; };
  const tk=at(mx,mz,'tank'), aa=at(mx+1.5,mz,'aa');

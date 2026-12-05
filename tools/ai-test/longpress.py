@@ -1,7 +1,7 @@
 # Langes Drücken auf eine Rush-Karte: Infofenster bleibt beim Wackeln und nach dem Loslassen, Karte wird nicht gespielt. Vorher: bash build.sh
 import asyncio, subprocess, time
 from playwright.async_api import async_playwright
-JS = r"""async (cfg) => { const R={}; Object.assign(career,{wins:3,unlocked:[],offer:null}); startCards(); params.paused=false; await new Promise(r=>setTimeout(r,2500));
+JS = r"""async (cfg) => { const R={}; Object.assign(career,{wins:3,deck:startDeck(),offer:null}); startCards(); params.paused=false; await new Promise(r=>setTimeout(r,2500));
  const el=document.querySelector('#cardHand [data-card="2"]'); const r=el.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2;
  const ev=(t,dx=0,target=el)=>target.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerType:'touch',clientX:x+dx,clientY:y,pointerId:5}));
  ev('pointerdown'); await new Promise(r=>setTimeout(r,800)); R.nachHalten=!document.getElementById('tip').hidden;

@@ -2,7 +2,7 @@
 import asyncio, subprocess, time
 from playwright.async_api import async_playwright
 JS = r"""(cfg) => { try { const R={};
- Object.assign(career,{wins:4,unlocked:[],offer:null}); startCards(); params.paused=false; for (const u of units) if (!u.def.building) kill(u,true);
+ Object.assign(career,{wins:4,deck:startDeck(),offer:null}); startCards(); params.paused=false; for (const u of units) if (!u.def.building) kill(u,true);
  const tank={type:'tank',def:TYPES.tank}; let fk=-1; for(let k=0;k<N*N;k++){ if(FOREST[k]!==1) continue; const i=k%N,j=(k/N)|0; let all=true; for(let d=-2;d<=2;d++) if(!inMap(i+d,j)||FOREST[j*N+i+d]!==1) all=false; if(all){fk=k;break;} }
  if(fk<0) return 'kein Wald'; const i=fk%N,j=(fk/N)|0; R.befahrbar=tileOk(tank,fk);
  const st=findTile(tc(i),tc(j),k=>tileOk(tank,k)&&!FOREST[k],12,false); const t=spawn('tank','blue',st[0],st[1]); t.built=1; t.wave=false;

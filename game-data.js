@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '195';
+export const VERSION = '196';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10 };
 
 export const AI_LEVELS = {
@@ -122,19 +122,19 @@ export const CARDS = {
   // freischaltbar in der Karriere (Reihenfolge = Reihenfolge, in der auch die KI sie bekommt)
   jet: { name: 'Jets', units: [['fighter', 2]], info: 'jagen nur Flugzeuge, keine Boden- oder Seeziele' },
   arty: { name: 'Artillerie', units: [['arty', 1]], info: 'beschießt von weit hinten, verwundbar im Nahkampf' },
-  elite: { name: 'Sturmtrupp', units: [['soldier', 5]], alt: 'inf', rare: 0.35, slow: 1.6, info: 'große Infanterie-Welle; selten, danach kommen die Karten später' },
+  elite: { name: 'Sturmtrupp', units: [['soldier', 5]], alt: 'inf', rare: true, info: 'große Infanterie-Welle; große Karte, höchstens 2× im Stapel' },
   bunker: { name: 'Bunker', build: 'bunker', info: 'Stellung am vordersten eigenen Bohrturm' },
-  heavy: { name: 'Panzerverband', units: [['tank', 4]], alt: 'tank', rare: 0.35, slow: 1.6, info: 'vier Panzer auf einmal; selten, danach kommen die Karten später' },
-  bomber: { name: 'Bomber', units: [['bomber', 1]], info: 'zwei schwere Bomben auf Stellungen und Panzer' },
+  heavy: { name: 'Panzerverband', units: [['tank', 4]], alt: 'tank', rare: true, info: 'vier Panzer auf einmal; große Karte, höchstens 2× im Stapel' },
+  bomber: { name: 'Bomber', units: [['bomber', 1]], rare: true, info: 'zwei schwere Bomben auf Stellungen und Panzer' },
   flakpos: { name: 'Flak-Stellung', build: 'flak', info: 'Flugabwehr am vordersten eigenen Bohrturm' },
   drone: { name: 'Drohne', units: [['drone', 1]], info: 'deckt die Front auf, unbewaffnet' },
-  cannon: { name: 'Kanonen-Stellung', build: 'cannon', info: 'schwere Stellung gegen Panzer' },
-  heal: { name: 'Feldlazarett', heal: true, info: 'heilt alle eigenen Einheiten' , desc: 'Sofort: Alle eigenen Einheiten werden vollständig geheilt.' },
+  cannon: { name: 'Kanonen-Stellung', build: 'cannon', rare: true, info: 'schwere Stellung gegen Panzer' },
+  heal: { name: 'Feldlazarett', heal: true, rare: true, info: 'heilt alle eigenen Einheiten' , desc: 'Sofort: Alle eigenen Einheiten werden vollständig geheilt.' },
   // Schiffe (kommen an der eigenen Werft ins Wasser; nur in der Hand, wenn es eine Werft gibt)
   boats: { name: 'Schnellboote', units: [['speedboat', 2]], info: 'schnell, erobern Bohrinseln' },
   destroyer: { name: 'Zerstörer', units: [['destroyer', 1]], info: 'Kanone und Flugabwehr' },
   sub: { name: 'U-Boot', units: [['sub', 1]], info: 'versenkt Schiffe, taucht von selbst ab' },
-  cruiser: { name: 'Kreuzer', units: [['cruiser', 1]], info: 'beschießt die Küste von weit draußen' },
+  cruiser: { name: 'Kreuzer', units: [['cruiser', 1]], rare: true, info: 'beschießt die Küste von weit draußen' },
   // Befehlskarten: Haltung (gilt bis zur nächsten Haltung) bzw. Einsatz (einmalig). Höchstens eine je Hand.
   gather: { name: 'Sammeln', stance: 'gather', icon: 'outpost', info: 'Truppen warten am vordersten eigenen Bohrturm' , desc: 'Haltung, gilt bis zur nächsten Haltung: Alle Truppen ziehen zum vordersten eigenen Bohrturm und warten dort. Neue Einheiten stoßen dazu. Gut, um einen großen Angriff vorzubereiten.' },
   assault: { name: 'Großangriff', stance: 'assault', icon: 'tank', info: 'alle zusammen auf gegnerische Türme und das HQ' , desc: 'Haltung: Alle ziehen gemeinsam los, wer vorauseilt, wartet auf die Nachzügler. Ziel ist der nächste gegnerische Bohrturm (freie werden übersprungen), danach das gegnerische HQ. Am besten nach „Sammeln“.' },

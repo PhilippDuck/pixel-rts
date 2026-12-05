@@ -2,7 +2,7 @@
 import asyncio, subprocess, time
 from playwright.async_api import async_playwright
 JS = r"""async (cfg) => { try { const R={};
- Object.assign(career,{wins:6,unlocked:['boats','hold'],offer:null}); cardSplit=()=>-1; startCards(); params.paused=false; let t=simTime; const run=s=>{ for(const e=t+s;t<e&&!eco.over;){ t+=0.1; simStep(0.1); updateFx(0.1,0.1); updateFog(); } };
+ Object.assign(career,{wins:6,deck:Object.assign(startDeck(),{boats:1,hold:1}),offer:null}); cardSplit=()=>-1; startCards(); params.paused=false; let t=simTime; const run=s=>{ for(const e=t+s;t<e&&!eco.over;){ t+=0.1; simStep(0.1); updateFx(0.1,0.1); updateFog(); } };
  for(let i=0;i<60&&!eco.over;i++){ run(1); const b=cards.team('blue'); if(b.hand.length&&!b.queued&&simTime-b.openT>2) cards.pick('blue',0,simTime); }
  const before={n:units.filter(u=>u.alive).length, pts:Math.round(cards.team('blue').pts), hand:cards.team('blue').hand.join(), st:cards.team('blue').stance, isl:cards.state().islands, ships:units.filter(u=>u.alive&&u.type==='transport').length, t:Math.round(simTime)};
  saveGame(); await new Promise(r=>setTimeout(r,300)); const sv=await store.get('save'); R.info=sv&&sv.mapName;
