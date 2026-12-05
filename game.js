@@ -2395,13 +2395,13 @@ function startCards(seed) {
   for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && cardBuildSpot(team, 'airfield', hq); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; }
     const y = hq && cardYardSpot(team, hq); if (y) { const b = placeBuilding(team, 'yard', y[0], y[1]); b.built = 1; } }
   const isl = mapOpts.split < 0; // Inseln: Fähren (ohne Werft legen sie an der nächsten Küste ab)
-  cards.start(['blue', 'red'], { blue: playerDeck(), red: aiDeck() }, { red: aiSkill() }, { islands: isl });
+  cards.start(['blue', 'red'], { blue: playerDeck(), red: aiDeck() }, { red: aiSkill() }, { islands: isl, scale: mapOpts.size / 84 });
   if (isl) for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'); for (let k = 0; k < 2; k++) cards.spawnShip(team, hq); } $('endReward').hidden = true;
   const me = units.find(u => u.team === ME && u.type === 'hq'), foe = units.find(u => u.team !== ME && u.type === 'hq');
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 4, 10), true); // deutlich näher als die ganze Kartenbreite (Front im Blick, Rest per Wischen)
   camUserT = 0; renderRushScore(cards.state()); renderCards(true);
-  toast(`Rush · Stufe ${career.wins + 1}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
+  toast(`Rush · Stufe ${career.wins + 1}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}\n${cards.startPts()} Siegpunkte je Seite${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
   if (!career.tutDone) tutStart();
 }
 // Rush: Küstenstellung am eigenen Ufer, möglichst nah an der nächsten nicht eigenen Bohrinsel (sonst am Ufer vor dem HQ)
@@ -2507,7 +2507,7 @@ function renderCards(force) {
   else if (kb.pointing) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = 'Punkt wählen: Pfeile bewegen (Umschalt = schnell), Enter setzt, Esc bricht ab'; }
   else if (rushAutoHeld && params.paused) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = 'Pause – wartet auf deine Wahl'; }
   else if (t.queued) $('cardBank').textContent = t.pre != null ? `Vorgemerkt: ${CARDS[t.hand[t.pre]].name} – kommt, sobald der Balken voll ist` : 'Nächste Karten – antippen zum Vormerken';
-  else if (bank) $('cardBank').textContent = t.pts >= WAIT_CAP ? `Abwarten: Höchststand ${WAIT_CAP} erreicht` : `Abwarten: +${Math.floor(t.banked || 0)} Punkte (${(Math.round(waitRate(t, simTime) * GAME_SPEED * params.speed * 100) / 100).toLocaleString('de-DE')}/s)`;
+  else if (bank) $('cardBank').textContent = t.pts >= cards.waitCap() ? `Abwarten: Höchststand ${cards.waitCap()} erreicht` : `Abwarten: +${Math.floor(t.banked || 0)} Punkte (${(Math.round(waitRate(t, simTime) * GAME_SPEED * params.speed * 100) / 100).toLocaleString('de-DE')}/s)`;
 }
 // zuletzt gespielte Karten (links über der Kartenleiste, neueste unten, ältere verblassen nach oben)
 let rushHist = [];
@@ -3492,7 +3492,7 @@ function renderRushScore(state) {
       trend: '', until: 0
     })) };
   }
-  const now = performance.now(), scale = Math.max(WAIT_CAP, ...teams.map(team => state.teams[team].pts));
+  const now = performance.now(), scale = Math.max(cards.waitCap(), ...teams.map(team => state.teams[team].pts));
   for (const [i, team] of teams.entries()) {
     const row = rushScoreView.rows[i], pts = state.teams[team].pts;
     if (row.pts !== undefined && pts !== row.pts) {

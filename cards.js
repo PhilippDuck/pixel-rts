@@ -26,8 +26,9 @@ export function createCardMode(api) {
 
   // skill (0…1) = Stärke der KI-Seite: schnellere und genauere Kartenwahl
   function start(teams, decks, skill = {}, opts = {}) {
-    S = { teams: {}, frontT: 0, islands: !!opts.islands };
-    for (const t of teams) S.teams[t] = { pts: CARD_POINTS, deck: decks[t].slice(), pile: pileOf(decks[t].slice()), discard: [], hand: [], nextT: 1, openT: 0, rerolls: 0, aiT: 0, obj: null, shipT: 0, skill: skill[t] ?? 0.3, stance: 'advance', stanceT: 0, buffs: {} };
+    const sc = opts.scale ?? 1; // größere Karten (höhere Stufe) = mehr Siegpunkte, späterer Nachspielzeit-Beginn, höherer Abwarte-Deckel
+    S = { teams: {}, frontT: 0, islands: !!opts.islands, scale: sc, startPts: Math.round(CARD_POINTS * sc / 10) * 10 };
+    for (const t of teams) S.teams[t] = { pts: S.startPts, deck: decks[t].slice(), pile: pileOf(decks[t].slice()), discard: [], hand: [], nextT: 1, openT: 0, rerolls: 0, aiT: 0, obj: null, shipT: 0, skill: skill[t] ?? 0.3, stance: 'advance', stanceT: 0, buffs: {} };
   }
   // 3 verschiedene Karten aus dem Deck (bei kleinem Deck auch doppelt)
   // Hand: 2 Einheitenkarten (Truppen) + 1 beliebige weitere (höchstens eine Befehlskarte); kleine Decks dürfen doppeln
@@ -404,7 +405,7 @@ export function createCardMode(api) {
     for (const [team, t] of Object.entries(S.teams)) {
       if (!t.hand.length && now >= t.nextT) deal(team, now);
       if (t.queued && now >= t.nextT) { t.queued = false; t.openT = now; t.banked = 0; if (t.pre != null) { const r = pick(team, t.pre, now, true); if (r) api.played?.(team, r); } }
-      if (t.hand.length && !t.queued && now - t.openT > CARD_DECIDE && t.pts < WAIT_CAP) { const g = Math.min(waitRate(t, now) * dt, WAIT_CAP - t.pts); t.pts += g; t.banked = (t.banked || 0) + g; } // Abwarten bringt Punkte
+      if (t.hand.length && !t.queued && now - t.openT > CARD_DECIDE && t.pts < waitCap()) { const g = Math.min(waitRate(t, now) * dt, waitCap() - t.pts); t.pts += g; t.banked = (t.banked || 0) + g; } // Abwarten bringt Punkte
       if (t.buffs.regen > now) for (const u of army(team)) if (u.hp < u.def.hp) { u.hp = Math.min(u.def.hp, u.hp + u.def.hp * 0.04 * dt); u.healing = now; }
       if (!api.human(team) && t.stance === 'retreat' && now - t.stanceT > 40) t.stance = 'gather'; // KI: Rückzug ist nur kurz
       if (!api.human(team) && now >= (t.stanceAt || 0)) { t.stanceAt = now + 6 - 3 * t.skill; if (now - t.stanceT > 10) aiStance(team, now); }
@@ -415,7 +416,7 @@ export function createCardMode(api) {
     const own = towerCounts();
     for (const [team, t] of Object.entries(S.teams)) {
       const mine = own[team] || 0, most = Math.max(0, ...Object.keys(S.teams).filter(o => !api.allied(o, team)).map(o => own[o] || 0));
-      if (most > mine) t.pts = Math.max(0, t.pts - CARD_DRAIN * (most - mine) * (1 + Math.max(0, now - CARD_OVERTIME) / 120) * dt);
+      if (most > mine) t.pts = Math.max(0, t.pts - CARD_DRAIN * (most - mine) * (1 + Math.max(0, now - CARD_OVERTIME * (S.scale || 1)) / 120) * dt);
     }
     for (const [team, t] of Object.entries(S.teams)) if (t.pts <= 0) { api.lose(team); return; }
     if ((S.frontT -= dt) <= 0) { S.frontT = 1; for (const team of Object.keys(S.teams)) front(team); }
@@ -442,7 +443,8 @@ export function createCardMode(api) {
     return { x: lead.pos.x + dx / n * Math.min(ahead, n * 0.5), z: lead.pos.z + dz / n * Math.min(ahead, n * 0.5) };
   }
   // Spielstand: Kartenzustand ohne Verweise auf Einheiten (Ziele werden neu bestimmt)
+  function waitCap() { return Math.round(WAIT_CAP * (S?.scale || 1) / 10) * 10; } // Abwarte-Deckel wächst mit der Karte
   function save() { return S && JSON.parse(JSON.stringify({ ...S, teams: Object.fromEntries(Object.entries(S.teams).map(([k, t]) => [k, { ...t, obj: null, camLead: null }])) })); }
   function load(d) { S = JSON.parse(JSON.stringify(d)); S.frontT = 0; for (const t of Object.values(S.teams)) { t.pile ||= pileOf(t.deck); t.discard ||= []; } }
-  return { useStash, buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
+  return { waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
 }
