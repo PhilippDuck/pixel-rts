@@ -22,6 +22,8 @@ Das Spiel läuft direkt im Browser und lässt sich als App installieren (PWA): a
 
 **Luftnachschub (Rush):** Mit Panzerabwurf, Luftsturmtrupp, Flak-Nachschub und Luftbrücke kannst du Verstärkung aus dem Vorrat direkt auf erkundetem Land absetzen, auch auf anderen Inseln. Die bestehende Luftlandung bleibt verfügbar.
 
+**Konter und Flugabwehr:** Automatische Angriffe priorisieren passende Konter. Flak-Panzer haben 8 Felder Boden- und 12 Felder Luftreichweite (hoch fliegende Ziele kürzer). Im Rush halten Flak-Panzer und Raketen-Flak außerhalb des Großangriffs Abstand zu gefährlichen Bodengegnern und suchen Deckung hinter Panzern.
+
 ## Steuerung
 
 | | PC | Handy |

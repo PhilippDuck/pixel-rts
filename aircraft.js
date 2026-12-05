@@ -1,6 +1,6 @@
 // Flugzustände und Zielwahl für Jets
 const HELI_CLEAR = 1.8; // Mindestabstand des Hubschraubers über dem Gelände
-export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell, isAI, seenBy, canHit, stowed, surfAt }) {
+export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell, isAI, seenBy, canHit, stowed, surfAt, counterTier = () => 0 }) {
   return function updateAircraft(u, dt, foes, ownHq, enemyHq, demo) {
     const d = u.def;
     if (d.dom !== 'air') return false;
@@ -41,9 +41,9 @@ export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, re
       if (demo && u.wave) { let best = enemyHq || null, bd = 1e9; for (const f of foes) if (f.alive && f.def.dom !== 'air') { const dd = hd(u, f); if (dd < bd) { bd = dd; best = f; } } u.attack = best; }
       // KI im Einsatz: Ziele mit Flugabwehr nur, wenn nichts anderes da ist (oder sie das Einsatzziel sind)
       else if (isAI(u.team) && u.wave && !u.retreat) { // nur bekannte, sichtbare Ziele in der Nähe angreifen, sonst über dem Einsatzziel kreisen
-        let best = null, bd = 14; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f) + ((f.def.hits.includes('air') || f.def.aux?.hits.includes('air')) && f !== u.op?.target?.ref ? 13 : 0) - (f.def.dom === 'air' && d.hits.includes('air') ? 8 : 0); if (dd < bd) { bd = dd; best = f; } } u.attack = best; // Jets jagen zuerst Flugzeuge
+        let best = null, bd = 14, bt = -1; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f) + ((f.def.hits.includes('air') || f.def.aux?.hits.includes('air')) && f !== u.op?.target?.ref ? 13 : 0) - (f.def.dom === 'air' && d.hits.includes('air') ? 8 : 0); const tier = counterTier(u, f); if (dd < 14 && (tier > bt || (tier === bt && dd < bd))) { bd = dd; bt = tier; best = f; } } u.attack = best; // Konter in Reichweite des Einsatzes zuerst
         if (!best && u.op && u.op.phase !== 'gather') u.anchor.set(u.op.target.x, 0, u.op.target.z); }
-      else if (isAI(u.team) && ownHq && !u.scouting && !u.retreat && d.range > 0) { let best = null, bd = 22; for (const f of foes) if (f.alive && (f.def.dom !== 'air' || d.hits.includes('air')) && canHit(u, f) && !stowed(f) && seenBy(u, f)) { const dd = Math.hypot(f.pos.x - ownHq.pos.x, f.pos.z - ownHq.pos.z) - (f.def.dom === 'air' ? 6 : 0); if (dd < bd) { bd = dd; best = f; } } u.attack = best; }
+      else if (isAI(u.team) && ownHq && !u.scouting && !u.retreat && d.range > 0) { let best = null, bd = 22, bt = -1; for (const f of foes) if (f.alive && (f.def.dom !== 'air' || d.hits.includes('air')) && canHit(u, f) && !stowed(f) && seenBy(u, f)) { const dd = Math.hypot(f.pos.x - ownHq.pos.x, f.pos.z - ownHq.pos.z) - (f.def.dom === 'air' ? 6 : 0); const tier = counterTier(u, f); if (dd < 22 && (tier > bt || (tier === bt && dd < bd))) { bd = dd; bt = tier; best = f; } } u.attack = best; }
       if (u.wps && u.wps.length && !u.attack && !(u.anchorUnit && u.anchorUnit.alive) && Math.hypot(u.pos.x - u.anchor.x, u.pos.z - u.anchor.z) < 2.5) u.anchor.copy(u.wps.shift());
       const a = u.attack ? u.attack.pos : u.anchorUnit && u.anchorUnit.alive ? u.anchorUnit.pos : u.anchor;
       const R = u.wps && u.wps.length && !u.attack ? 0.6 : d.hover ? 1.2 : d.recon ? 6 : d.bombs && u.attack ? 0.9 : u.attack && u.attack.def.dom === 'air' ? 1.2 : 4.5; u.ang += dt * d.speed / R * 0.85; // Bomber überfliegen ihr Ziel, Luftkampf: dem Gegner direkt nach

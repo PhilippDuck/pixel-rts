@@ -1,12 +1,12 @@
 // Isolierter Test der echten Bewegungsfunktion, ohne Browser/Three.js.
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { TYPES, SUPPLY } from '../../game-data.js';
+import { TYPES, SUPPLY, MULT } from '../../game-data.js';
 const source = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
-const start = source.indexOf('function rushMarchFactor(');
+const start = source.indexOf('function counterTier(');
 const end = source.indexOf('// ---------- Nebel des Krieges', start);
 assert(start >= 0 && end > start);
-const run = new Function('TYPES', 'SUPPLY', `
+const run = new Function('TYPES', 'SUPPLY', 'MULT', `
 let cardMode = true, W = 180, simTime = 20, demo = false, units = [], shots = [], derricks = [], eilmarsch = false;
 const bridge = new Set(), BRIDGE = new Proxy({}, {get: (_, key) => bridge.has(+key)}), FOREST = {};
 const tileAt = (x,z) => Math.round(x)+1000*Math.round(z), compOf = k => k >= 10000 ? 1 : 0;
@@ -15,6 +15,7 @@ const stowed = u => ['cargo','parked'].includes(u.state);
 const allied = (a,b) => !!a && a === b;
 const seenBy = (u,f) => f.visible === true;
 const buff = (_, k) => k === 'speed' && eilmarsch;
+const defensiveFlak = () => false, cards = { state: () => ({teams:{blue:{stance:'advance'},red:{stance:'advance'}}}) }, baseRangeAgainst = (u,t) => u.def.range, effRange = (u,t) => u.def.range;
 const human = () => true, autoCtl = () => false, canHit = () => false, updateAircraft = u => u.def.dom === 'air', tileOk = () => true, stepOk = () => true;
 const updateWrecks = () => {}, surfAt = () => 0.6, angDiff = (a,b) => a-b, entrenched = () => false;
 ${source.slice(start,end)}
@@ -46,4 +47,4 @@ eilmarsch=true; const x=tank.pos.x; step(); if(Math.abs(tank.pos.x-x-0.2)>1e-8) 
 cardMode=false; eilmarsch=false; eq(factor(),1,'Kommando'); const cx=tank.pos.x; step(); if(Math.abs(tank.pos.x-cx-0.08)>1e-8) throw new Error('Kommando-Bewegung verändert');
 return elapsed;
 `);
-console.log('Rush-Marschtempo: 80 Felder in', run(TYPES,SUPPLY).toFixed(2), 'Spielsekunden; alle Prüfungen bestanden.');
+console.log('Rush-Marschtempo: 80 Felder in', run(TYPES,SUPPLY,MULT).toFixed(2), 'Spielsekunden; alle Prüfungen bestanden.');

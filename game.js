@@ -6,7 +6,7 @@ import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
 import { createController } from './ai.js';
 import { openPack } from './booster.js';
-import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP, waitRate, RUSH_ZONE, CARD_CAP } from './cards.js';
+import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP, waitRate, RUSH_ZONE, CARD_CAP, defensiveFlak } from './cards.js';
 
 const $ = id => document.getElementById(id);
 // Öl-Symbol: Tropfen statt des Wortes in Zahlenangaben; oilHtml macht aus Klartext (Toast, Tooltip) HTML mit Tropfen
@@ -944,12 +944,13 @@ function heightEdge(u, t) { const a = groundH(u), b = groundH(t); if (a === null
 // Sehr hoch fliegende Ziele (Aufklärungsdrohne): Flak erreicht sie nur auf HIGH_RANGE der Reichweite und trifft um HIGH_ACC seltener
 const HIGH_RANGE = 0.7, HIGH_ACC = 0.3;
 const buff = (team, k) => cardMode && cards.buffOn(team, k); // Kurzzeit-Befehl im Kartenmodus aktiv?
-const effRange = (u, t) => u.def.range * (buff(u.team, 'range') ? 1.3 : 1) * (heightEdge(u, t) > 0 ? 1.25 : 1) * (t.def.high && u.def.dom !== 'air' && u.type !== 'sam' ? HIGH_RANGE : 1); // Jets und Raketen-Flak erreichen hoch fliegende Ziele voll
+const baseRangeAgainst = (u, t) => t.def.dom === 'air' ? (u.def.rangeAir ?? u.def.range) : u.def.range;
+const effRange = (u, t) => baseRangeAgainst(u, t) * (buff(u.team, 'range') ? 1.3 : 1) * (heightEdge(u, t) > 0 ? 1.25 : 1) * (t.def.high && u.def.dom !== 'air' && u.type !== 'sam' ? HIGH_RANGE : 1); // Jets und Raketen-Flak erreichen hoch fliegende Ziele voll
 // Im Baubereich einer gegnerischen Basis kann man sich nicht eingraben (dort liegt man unter ihrem Feuer)
 const underEnemyBase = u => units.some(b => b.alive && (b.type === 'hq' || (b.type === 'outpost' && b.built >= 1)) && !allied(b.team, u.team) && Math.hypot(b.pos.x - u.pos.x, b.pos.z - u.pos.z) < ZONE);
 const entrenched = u => u.def.dom === 'ground' && !u.def.building && u.def.speed && (u.stillT || 0) >= ENTRENCH_TIME && !u.noDig;
 // Trefferchance: Grundwert der Waffe, schlechter auf Distanz, gegen bewegte, kleine oder gedeckte Ziele, besser von oben und gegen große
-function hitChance(u, t, key = u.type, range = u.def.range) {
+function hitChance(u, t, key = u.type, range = baseRangeAgainst(u, t)) {
   let a = ACC[key] ?? 0.8; const k = hd(u, t) / Math.max(1, range);
   a -= Math.max(0, k - 0.4) / 0.6 * 0.2;
   if (t.def.dom === 'air') { if (key !== 'aa' && key !== 'flak' && key !== 'hqflak' && key !== 'dflak' && key !== 'sam') a -= 0.15; } else if (t.moving) a -= 0.15;
@@ -966,7 +967,7 @@ function fire(u, t, w = null) {
   const key = w ? w.key : u.type, base = w ? w.dmg : u.def.dmg;
   if (allied(u.team, ME) || u.shown || demo) sfxShot(w ? { type: key, pos: u.pos } : u); u.firedAt = performance.now(); u.shotT = simTime;
   const torp = key === 'sub', sp = SHOT[key] || SHOT.tank, from = u.pos.clone().setY(u.pos.y + (torp ? 0.08 : 0.35)), dist = hd(u, t), vis = allied(u.team, ME) || visibleAt(from);
-  const hit = demo || rnd() < (torp ? (t.moving ? 0.5 : 0.95) : hitChance(u, t, key, w ? w.range : u.def.range)); // Torpedo: stehende Ziele fast sicher
+  const hit = demo || rnd() < (torp ? (t.moving ? 0.5 : 0.95) : hitChance(u, t, key, w ? w.range : baseRangeAgainst(u, t))); // Torpedo: stehende Ziele fast sicher
   if (torp) u.spotUntil = simTime + 7; // der Schuss verrät das U-Boot kurz // Schaden ausgleichen: im Schnitt so viel wie vorher
   const per = base / Math.max(0.45, (ACC[key] ?? 0.8) - 0.12) * DMG_SCALE; // Grundschaden je Treffer (für Splitter)
   const dmg = torp ? (hit ? t.def.hp * (t.def.hp >= 400 ? 0.55 : 1.3) : 0) : hit ? base / Math.max(0.45, (ACC[key] ?? 0.8) - 0.12) * (MULT[key]?.[t.type] ?? 1) * DMG_SCALE * [0.9, 1, 1.1][heightEdge(u, t) + 1] : 0;
@@ -1005,8 +1006,8 @@ function artyStep(u, foes, w = null) {
   const d = w || u.def; u.artyAim = null; syncCross(u); if (u.built < 1 || u.off || u.upTo) return;
   let tx = null, tz = null, auto = false;
   if (u.bomb) { tx = u.bomb.x; tz = u.bomb.z; }
-  else if (u.attack && u.attack.alive && seenBy(u, u.attack)) { tx = u.attack.pos.x; tz = u.attack.pos.z; }
-  else { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f); if (dd >= d.minRange && dd <= d.range && dd < bd) { bd = dd; tx = f.pos.x; tz = f.pos.z; } } auto = tx !== null; }
+  else if (!autoCtl(u.team) && u.attack && u.attack.alive && seenBy(u, u.attack)) { tx = u.attack.pos.x; tz = u.attack.pos.z; }
+  else { let bd = 1e9, bt = -1; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f), k = counterTier(u, f, w ? 'arty' : u.type); if (dd >= d.minRange && dd <= d.range && (k > bt || (k === bt && dd < bd))) { bd = dd; bt = k; tx = f.pos.x; tz = f.pos.z; } } auto = tx !== null; }
   if (tx === null) return;
   const dist = Math.hypot(tx - u.pos.x, tz - u.pos.z); u.artyAim = { x: tx, z: tz };
   if (u.moving || dist > d.range || dist < d.minRange || (w ? u.cdB : u.cd) > 0) return;
@@ -1026,6 +1027,25 @@ function subAuto(u, foes) {
   if (want !== !!u.dive) { u.dive = want; u.diveSet = simTime; }
 }
 // Zielwertung der KI-Einheiten: nah, gut zu kontern (MULT), schon angeschlagen und Artillerie bevorzugt (kleiner = besser)
+// Konter haben Vorrang vor neutralen oder schlechten Zielen, unabhängig von deren Entfernung.
+function counterTier(u, f, key = u.type) {
+  const m = MULT[key]?.[f.type] ?? 1;
+  if ((key === 'aa' || key === 'flak' || key === 'sam' || key === 'hqflak' || key === 'dflak') && f.def.dom === 'air') return 10 + m;
+  return m > 1 ? 2 + m : m === 1 ? 1 : 0;
+}
+function selectFireTarget(u, foes) {
+  const d = u.def, ordered = u.attack, valid = f => f?.alive && !stowed(f) && canHit(u, f) && seenBy(u, f) && hd(u, f) >= (d.minRange || 0) && hd(u, f) <= effRange(u, f);
+  let best = valid(ordered) ? ordered : null;
+  // Im Kommando bleiben explizite Spielerangriffe bindend; Bomber behalten ihren Anflug.
+  if ((best && !autoCtl(u.team)) || (d.bombs && ordered)) return best;
+  let tier = best ? counterTier(u, best) : -1, score = best ? focusScore(u, best, hd(u, best)) : Infinity;
+  for (const f of foes) {
+    if (!valid(f) || (d.bombs && f.type === 'soldier')) continue;
+    const k = counterTier(u, f), sc = focusScore(u, f, hd(u, f));
+    if (k > tier || (k === tier && best !== ordered && sc < score)) { best = f; tier = k; score = sc; }
+  }
+  return best;
+}
 function focusScore(u, f, dd) { const m = MULT[u.type]?.[f.type] ?? 1; return dd - 3 * (m - 1) - 3 * (1 - f.hp / f.def.hp) - (f.def.arty ? 4 : 0); }
 // Rush: beschleunigter Nachschub im eigenen Hinterland, nicht beim Kampf oder Erobern.
 function rushMarchFactor(u, foes, ownHq, tgt) {
@@ -1076,13 +1096,16 @@ function updateUnits(dt, time) {
     }
     const ownHq = bases.get(u.team), enemyHq = demo && foes.find(f => f.type === 'hq');
     const rushGround = cardMode && d.dom === 'ground' && !d.building;
-    if (autoCtl(u.team) && d.range > 0 && d.dom !== 'air' && !d.building && !u.board && !u.retreat && (!u.attack || u.attack.type === 'hq') && (u.wave || !u.path)) {
-      let best = null, bs = 1e9; for (const f of foes) if (f.alive && !f.def.building && !stowed(f) && canHit(u, f) && seenBy(u, f)) {
+    const support = rushGround && defensiveFlak(u, cards.state()?.teams[u.team]?.stance);
+    if (support && u.attack) { u.attack = null; u.repath = 0; } // Feuerziel getrennt vom taktischen Marsch
+    if (!support && autoCtl(u.team) && d.range > 0 && d.dom !== 'air' && !d.building && !u.board && !u.retreat && (!u.attack || u.attack.type === 'hq') && (u.wave || !u.path)) {
+      let best = null, bs = 1e9, bt = -1; for (const f of foes) if (f.alive && !f.def.building && !stowed(f) && canHit(u, f) && seenBy(u, f)) {
         const dd = hd(u, f), sc = focusScore(u, f, dd);
-        if (dd >= 12 || sc >= bs) continue;
+        const tier = counterTier(u, f);
+        if (dd > Math.max(12, d.rangeAir && f.def.dom === 'air' ? effRange(u, f) : 12) || tier < bt || (tier === bt && sc >= bs)) continue;
         // Ein Gegner im Wasser oder am anderen Ufer darf einen Rush-Marsch nur unterbrechen, wenn er in Schussweite ist.
         if (rushGround && dd > effRange(u, f) && (u.repath > 0 || f.def.dom !== 'ground' || compOf(tileAt(u.pos.x, u.pos.z)) !== compOf(tileAt(f.pos.x, f.pos.z)))) continue;
-        bs = sc; best = f;
+        bs = sc; bt = tier; best = f;
       }
       if (best && best !== u.attack) { u.attack = best; u.repath = 0; }
       else if (!best && !u.attack && u.wave && enemyHq && demo) { u.attack = enemyHq; u.repath = 0; }
@@ -1106,14 +1129,21 @@ function updateUnits(dt, time) {
         }
       }
     }
-    let tgt = u.attack && canHit(u, u.attack) && seenBy(u, u.attack) && hd(u, u.attack) <= effRange(u, u.attack) ? u.attack : null;
-    if (!tgt && d.range > 0 && !(d.bombs && u.attack)) { let bd = 1e9; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f) && !(d.bombs && f.type === 'soldier')) { const dd = hd(u, f), sc = autoCtl(u.team) ? focusScore(u, f, dd) : dd - (f.def.arty ? 4 : 0); if (dd <= effRange(u, f) && sc < bd) { bd = sc; tgt = f; } } } // Bomber mit Ziel werfen nur dort, nie auf einzelne Soldaten
+    const tgt = d.range > 0 ? selectFireTarget(u, foes) : null;
+    if (cardMode && !support && tgt && u.attack && tgt !== u.attack && !d.bombs && counterTier(u, tgt) > counterTier(u, u.attack)) {
+      u.attack = tgt; u.repath = 0; // im Rush auch die Verfolgung auf den besseren Konter umstellen
+    }
     if (u.attack && stowed(u.attack)) u.attack = null;
     if (d.shell) { u.cdB = (u.cdB ?? 0) - dt; artyStep(u, foes, d.shell); }
     if (d.arty) artyStep(u, foes); else if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo && !u.off && !(u.type === 'sub' && (u.sup < SUPPLY.sub.shot || (u.diveK ?? 0) > 0.1)) && !(d.bombs && ((u.ammo ?? d.bombs) < 1 || hd(u, tgt) > 1.6))) fire(u, tgt); // Bomben erst fast senkrecht über dem Ziel
-    if (d.aux && u.built >= 1 && !u.off && (u.cd2 = (u.cd2 ?? 0) - dt) <= 0) { // Zweitwaffe (Flak am Hauptquartier)
-      let best = null, bd = d.aux.range + 1e-3; for (const f of foes) if (f.alive && !stowed(f) && d.aux.hits.includes(f.def.dom) && !submerged(f) && seenBy(u, f)) { const dd = hd(u, f); if (dd < bd && dd <= d.aux.range * (f.def.high ? HIGH_RANGE : 1)) { bd = dd; best = f; } }
-      u.auxTgt = best; if (best) fire(u, best, d.aux); }
+    if (d.aux && u.built >= 1 && !u.off) { // Zweitwaffe (Flak am Hauptquartier)
+      u.cd2 = (u.cd2 ?? 0) - dt;
+      let best = null, bs = Infinity, bt = -1;
+      for (const f of foes) if (f.alive && !stowed(f) && d.aux.hits.includes(f.def.dom) && !submerged(f) && seenBy(u, f)) {
+        const dd = hd(u, f), k = counterTier(u, f, d.aux.key), score = dd - 3 * ((MULT[d.aux.key]?.[f.type] ?? 1) - 1);
+        if (dd <= d.aux.range * (f.def.high ? HIGH_RANGE : 1) && (k > bt || (k === bt && score < bs))) { bt = k; bs = score; best = f; }
+      }
+      u.auxTgt = best; if (best && u.cd2 <= 0) fire(u, best, d.aux); }
     if (u.tur2) { const t2 = u.auxTgt && u.auxTgt.alive ? u.auxTgt : null, want = t2 ? Math.atan2(t2.pos.x - u.pos.x, t2.pos.z - u.pos.z) - u.heading : u.tur2.rotation.y + dt * 0.4; u.tur2.rotation.y += angDiff(u.tur2.rotation.y, want) * Math.min(1, dt * 8); }
     if (u.tur) { const ap = d.arty ? u.artyAim : tgt && tgt.pos, want = ap ? Math.atan2(ap.x - u.pos.x, ap.z - u.pos.z) - u.heading : 0; u.tur.rotation.y += angDiff(u.tur.rotation.y, want) * Math.min(1, dt * 6); }
     if (updateAircraft(u, dt, foes, ownHq, enemyHq, demo)) continue;
@@ -1131,7 +1161,7 @@ function updateUnits(dt, time) {
           else u.attack = null;
           u.repath = 1.2;
         }
-      } else if (hd(u, u.attack) <= d.range * 0.85) u.path = null;
+      } else if (hd(u, u.attack) <= baseRangeAgainst(u, u.attack) * 0.85) u.path = null;
       else if (u.repath <= 0) { u.path = findPath(u, u.attack.pos.x, u.attack.pos.z); u.repath = 1.2; }
     }
     u.moving = false;
@@ -1306,12 +1336,13 @@ function reliefOf(u) {
   for (let a = 0; a < 8; a++) { const x = u.pos.x + Math.cos(a * 0.785) * 5, z = u.pos.z + Math.sin(a * 0.785) * 5; if (!inMap(x, z)) continue; s += Math.max(0, surfAt(x, z)); n++; }
   const d = n ? h - s / n : 0; u.relief = d >= 0.5 ? 1 : d <= -0.5 ? -1 : 0; u.reliefT = simTime; u.reliefAt = [u.pos.x, u.pos.z]; return u.relief;
 }
-const MOD_GLYPH = { march: [' # # ', '  # #', '   ##', '  # #', ' # # '], high: ['  #  ', ' ### ', '#####', '  #  ', '  #  '], low: ['  #  ', '  #  ', '#####', ' ### ', '  #  '], wood: [' ### ', '#####', '#####', ' ### ', '  #  '],
+const MOD_GLYPH = { cover: ['#####', '# # #', '# # #', ' ### ', '  #  '], march: [' # # ', '  # #', '   ##', '  # #', ' # # '], high: ['  #  ', ' ### ', '#####', '  #  ', '  #  '], low: ['  #  ', '  #  ', '#####', ' ### ', '  #  '], wood: [' ### ', '#####', '#####', ' ### ', '  #  '],
   dug: ['#####', '#####', '#####', ' ### ', '  #  '], nodig: ['#####', '#   #', '#   #', ' # # ', '  #  '], dry: ['  #  ', ' # # ', '#   #', '#   #', ' ### '],
   eye: ['     ', ' ### ', '# # #', ' ### ', '     '], hid: ['     ', '#   #', ' ### ', ' # # ', '     '], dive: ['# # #', ' # # ', '     ', '# # #', ' # # '] };
 function modsOf(u) {
   const m = []; if (!u.alive || u.def.building || stowed(u)) return m;
   if (cardMode && allied(u.team, ME) && u.moving && u.marchK > 1) m.push({ k: 'march', good: true, name: 'Marschtempo', text: `Sicheres Hinterland: ${Math.round(u.marchK * 100)} % Bewegungstempo` });
+  if (cardMode && allied(u.team, ME) && u.supporting) m.push({ k: 'cover', info: true, name: 'Deckung', text: 'Flugabwehr hält sich hinter Panzern oder weicht gefährlichen Bodentruppen aus' });
   const r = reliefOf(u);
   if (r > 0) m.push({ k: 'high', good: true, name: 'Anhöhe', text: 'gegen tiefer stehende Gegner +25 % Reichweite, 10 % mehr Treffer und Schaden' });
   if (inCover(u)) m.push({ k: 'wood', good: true, name: 'Wald', text: `Gegner treffen 25 % seltener, sichtbar erst aus ${COVER_SIGHT.toLocaleString('de-DE')} Feldern` });
@@ -1566,7 +1597,7 @@ function startTakeoff(u) {
 // nächster eigener Landeplatz (Flugplatz oder Träger; Bomber nur Flugplatz) – im Rush ohne Platzgrenze
 function nearHome(u) { let best = null, bd = 1e9; for (const o of units) { if (!o.alive || o.team !== u.team || !HANGAR[o.type] || o.built < 1 || (o.type === 'carrier' && u.def.bombs)) continue; const d = Math.hypot(o.pos.x - u.pos.x, o.pos.z - u.pos.z); if (d < bd) { bd = d; best = o; } } return best; }
 function returnToBase(u) { if (u.home && u.home.alive && u.state !== 'parked') { u.state = 'rtb'; u.attack = null; u.wps = []; } }
-const updateAircraft = createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell: (...a) => tell(...a), isAI: team => autoCtl(team), seenBy, canHit, stowed, surfAt });
+const updateAircraft = createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell: (...a) => tell(...a), isAI: team => autoCtl(team), seenBy, canHit, stowed, surfAt, counterTier });
 function queueUnit(b, type) {
   if (TYPES[type].dom === 'air' && HANGAR[b.type] && hangarUse(b) >= HANGAR[b.type]) return b.team === ME ? toast(`Hangar voll (${HANGAR[b.type]} Plätze)`, 'error') : null;
   if (b.built < 1) return b.team === ME ? toast('Gebäude ist noch im Bau', 'error') : null;
@@ -1985,7 +2016,7 @@ function renderCmd(force) {
   if (!placing && !sel.length && inspect) {
     const o = inspect;
     if (o.def) { const own = players[o.team]; $('cmdName').innerHTML = `${o.def.name} <small style="color:${TEAM[o.team].main}">${colorNames[o.team]}${own && !allied(o.team, ME) ? ' · Gegner' : ''}</small>`;
-      btns.push(`<div class="uinfo long">${o.def.info}<br>${o.def.dmg ? `Schaden ${o.def.dmg} · Reichweite ${o.def.range}` : 'unbewaffnet'}${o.def.speed ? ` · Tempo ${o.def.speed}` : ''} · Sicht ${SIGHT[o.type] || 6}</div>`); }
+      btns.push(`<div class="uinfo long">${o.def.info}<br>${o.def.dmg ? `Schaden ${o.def.dmg} · Reichweite ${o.def.range}${o.def.rangeAir ? ' / Luft ' + o.def.rangeAir : ''}` : 'unbewaffnet'}${o.def.speed ? ` · Tempo ${o.def.speed}` : ''} · Sicht ${SIGHT[o.type] || 6}</div>`); }
     else { $('cmdName').textContent = o.water ? 'Bohrinsel' : 'Bohrturm'; btns.push(`<div class="uinfo long">${o.water ? 'Ölförderung auf dem Wasser, wird von Schiffen eingenommen' : 'Ölförderung an Land, wird von Bodentruppen eingenommen'}; bringt dem Besitzer +2 ${OIL}/s. Einnehmen: eigene Truppen danebenstellen, solange keine gegnerischen in der Nähe sind.</div>`); }
     $('cmdBtns').innerHTML = btns.join(''); modsSlot(); syncInfo(); updateCmd(); return;
   }
@@ -2359,6 +2390,7 @@ const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), used: (
   seaSpot: rushSeaSpot, launchSpot: rushLaunchSpot, deepWater: (x, z, ship) => { const { comp } = seaRegions(ship.type === 'carrier' ? 3 : 2), id = comp[tileAt(ship.pos.x, ship.pos.z)], k = tileAt(x, z); return id != null && id >= 0 && k >= 0 && comp[k] === id; },
   findPathInRange: (u, x, z, radius) => findPath(u, x, z, u.pos.x, u.pos.z, null, radius), attackRange: effRange,
   now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), engineer: (u, obj) => engineerStep(u, obj), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, pendingDrops, autoDropTarget, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
+  visibleFoes: team => [...(memories[players[team]?.side]?.visible || [])].filter(u => u.alive && !allied(team, u.team) && !stowed(u)),
   seenFoes: team => { const mem = memories[players[team]?.side]; return mem ? [...mem.seen.values()].filter(m => !allied(m.team, team) && TYPES[m.type].dom !== 'air' && simTime - (m.t ?? simTime) < 20) : []; }, remove: u => kill(u, true), returnToBase, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
   seenTypes: team => { const mem = memories[players[team]?.side], c = {}; if (mem) for (const m of mem.seen.values()) if (!allied(m.team, team) && !TYPES[m.type].building) c[m.type] = (c[m.type] || 0) + 1; return c; },
   lose: team => endGame(!allied(team, ME)) });
@@ -2433,7 +2465,7 @@ document.addEventListener('click', e => { const b = e.target.closest?.('[data-re
 // Ausführlicher Kartentext für Tooltip (Maus) bzw. langes Drücken (Touch): erste Zeile = Titel, Rest = Erklärung
 function cardDetail(id) {
   const c = CARDS[id]; let t = c.desc || c.info;
-  if (c.units) t = c.units.map(([ty, n]) => { const d = TYPES[ty]; return `${n}× ${d.name}: ${d.info}. Leben ${d.hp}, Reichweite ${d.range}, Tempo ${d.speed}.`; }).join(' ') + (c.units.some(([ty]) => TYPES[ty].dom === 'sea') ? ' Kommt an der eigenen Werft ins Wasser.' : TYPES[c.units[0][0]].dom === 'air' ? ' Startet vom eigenen Flugplatz.' : ' Kommt an der eigenen Basis.');
+  if (c.units) t = c.units.map(([ty, n]) => { const d = TYPES[ty]; return `${n}× ${d.name}: ${d.info}. Leben ${d.hp}, Reichweite ${d.range}${d.rangeAir ? ' / Luft ' + d.rangeAir : ''}, Tempo ${d.speed}.`; }).join(' ') + (c.units.some(([ty]) => TYPES[ty].dom === 'sea') ? ' Kommt an der eigenen Werft ins Wasser.' : TYPES[c.units[0][0]].dom === 'air' ? ' Startet vom eigenen Flugplatz.' : ' Kommt an der eigenen Basis.');
   if (c.build) t = `${TYPES[c.build].name}: ${TYPES[c.build].info}. Wird am vordersten eigenen Bohrturm gebaut (normale Bauzeit).`;
   return `${c.name}\n${t}`;
 }
@@ -2893,7 +2925,7 @@ function updatePortrait(dt) {
 // ---------- KI: Profile, Teamaufklärung und Angriffe je Teilnehmer ----------
 const IC = 6;
 function teamEyes(side) {
-  const eyes = units.filter(u => players[u.team].side === side && u.alive && !stowed(u)).map(u => ({ pos: u.pos, range: SIGHT[u.type] || 6 }));
+  const eyes = units.filter(u => players[u.team].side === side && u.alive && !stowed(u)).map(u => ({ pos: u.pos, range: SIGHT[u.type] || 6, airRange: u.def.sightAir }));
   for (const d of derricks) if (d.owner && players[d.owner].side === side) eyes.push({ pos: d.pos, range: 5 });
   return eyes;
 }
@@ -2907,18 +2939,18 @@ function stealthLimit(f, side) {
 function senseTeam(side, memory, eyes = teamEyes(side)) {
   const width = memory.RC;
   memory.visible.clear();
-  const sees = (p, limit = Infinity) => memory.omni || eyes.some(e => Math.hypot(e.pos.x - p.x, e.pos.z - p.z) <= Math.min(e.range, limit));
+  const sees = (p, limit = Infinity, air = false) => memory.omni || eyes.some(e => Math.hypot(e.pos.x - p.x, e.pos.z - p.z) <= Math.min(air ? (e.airRange ?? e.range) : e.range, limit));
   if (memory.omni) memory.exploredAt.fill(simTime);
   else for (const e of eyes) {
     const cx = Math.floor((e.pos.x + HALF) / IC), cz = Math.floor((e.pos.z + HALF) / IC), r = Math.ceil(e.range / IC);
     for (let z = Math.max(0, cz-r); z < Math.min(width, cz+r+1); z++) for (let x = Math.max(0, cx-r); x < Math.min(width, cx+r+1); x++)
       if (Math.hypot((x+0.5)*IC-HALF-e.pos.x, (z+0.5)*IC-HALF-e.pos.z) <= e.range) memory.exploredAt[z*width+x] = simTime;
   }
-  for (const f of units) if (players[f.team].side !== side && f.alive && !stowed(f) && (buoyed(f, side) || sees(f.pos, inCover(f) ? COVER_SIGHT : stealthLimit(f, side)))) {
+  for (const f of units) if (players[f.team].side !== side && f.alive && !stowed(f) && (buoyed(f, side) || sees(f.pos, inCover(f) ? COVER_SIGHT : stealthLimit(f, side), f.def.dom === 'air'))) {
     if (f.type === 'sub') f.seenT = simTime; // für die Augen-Anzeige: irgendein Gegner sieht das U-Boot
     memory.visible.add(f); memory.seen.set(f, { x: f.pos.x, z: f.pos.z, type: f.type, team: f.team, t: simTime, building: !!f.def.building });
   }
-  for (const [f, m] of memory.seen) if (!memory.visible.has(f) && sees(m, m.type === 'soldier' && FOREST[tileAt(m.x,m.z)] ? COVER_SIGHT : Infinity)) memory.seen.delete(f);
+  for (const [f, m] of memory.seen) if (!memory.visible.has(f) && sees(m, m.type === 'soldier' && FOREST[tileAt(m.x,m.z)] ? COVER_SIGHT : Infinity, TYPES[m.type]?.dom === 'air')) memory.seen.delete(f);
   for (const d of derricks) if (sees(d.pos)) memory.towers.set(d, d.owner);
 }
 function setupMatch(roster) {

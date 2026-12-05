@@ -18,6 +18,38 @@ export const waitRate = (t, now) => WAIT_GAIN * WAIT_GROW ** Math.floor(Math.max
 export const REROLL = 15;       // Neu würfeln kostet 15, 30, 60 … Punkte (je Runde verdoppelt)
 export const RUSH_ZONE = { land: 3.5, water: 5 };
 
+// Flugabwehr ist im Rush eine Unterstützungseinheit, keine Speerspitze.
+export const defensiveFlak = (u, stance) => (u.type === 'aa' || u.type === 'sam') && ['advance', 'gather', 'hold'].includes(stance);
+export function flakPosition(u, ground, foes, objective, stance, compAt) {
+  if (!defensiveFlak(u, stance)) return null;
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), pos = u.pos;
+  const comp = compAt(pos.x, pos.z);
+  if (comp < 0) return null;
+  // Nur sichtbare Bodengegner, die diese Flak besonders effektiv bekämpfen.
+  const threat = foes.filter(f => f.alive && !f.def.building && f.def.dom === 'ground' && f.def.hits.includes('ground') &&
+    (MULT[f.type]?.[u.type] ?? 1) >= 1.5 && dist(f.pos, pos) <= Math.max(8, f.def.range + 2) && compAt(f.pos.x, f.pos.z) === comp)
+    .sort((a, b) => dist(a.pos, pos) - dist(b.pos, pos))[0];
+  if (!threat && stance !== 'advance') return null; // Sammeln/Halten respektieren
+  const front = threat?.pos || objective;
+  if (!front) return null;
+  let best = null, score = Infinity;
+  for (const tank of ground) {
+    if (tank.type !== 'tank' || tank.team !== u.team || !tank.alive || tank.board || tank.retreat || dist(tank.pos, pos) > 16 || compAt(tank.pos.x, tank.pos.z) !== comp) continue;
+    const dx = front.x - tank.pos.x, dz = front.z - tank.pos.z, len = Math.hypot(dx, dz);
+    if (len < 1) continue;
+    const goal = { x: tank.pos.x - dx / len * 4, z: tank.pos.z - dz / len * 4 };
+    if (compAt(goal.x, goal.z) !== comp) continue;
+    if (threat && dist(goal, front) < Math.max(6, dist(pos, front) - 0.5)) continue;
+    const value = dist(pos, goal) + dist(tank.pos, front) * 0.15;
+    if (value < score) { score = value; best = goal; }
+  }
+  if (best) return { goal: best, threat, cover: true };
+  if (!threat) return null;
+  // Keine Deckung: ein kurzer Ausweichweg, nicht pauschal zurück zum HQ.
+  const dx = pos.x - front.x, dz = pos.z - front.z, len = Math.hypot(dx, dz) || 1;
+  return { goal: { x: pos.x + dx / len * 6, z: pos.z + dz / len * 6 }, threat, cover: false };
+}
+
 export function createCardMode(api) {
   let S = null;
   const T = team => S.teams[team];
@@ -60,7 +92,7 @@ export function createCardMode(api) {
     return Math.max(0, Math.max(0, ...Object.keys(S.teams).filter(o => !api.allied(o, team)).map(o => own[o] || 0)) - (own[team] || 0));
   }
   // Neue Haltung gilt sofort: laufende Wege verwerfen, front() verteilt im selben Takt neue Ziele (Gefechte laufen weiter, Fähren und Einsteigende bleiben)
-  function redirect(team) { for (const u of army(team)) if (u.def.dom !== 'air' && u.type !== 'transport' && !api.stowed(u) && !u.board) { u.path = null; u.holdSet = false; } }
+  function redirect(team) { for (const u of army(team)) if (u.def.dom !== 'air' && u.type !== 'transport' && !api.stowed(u) && !u.board) { u.path = null; u.holdSet = u.supporting = false; } }
   // Haltung jederzeit wählbar: Vorrücken immer, die anderen, sobald ihre Karte freigeschaltet (im Deck) ist
   function stances(team) { const t = T(team); return ['advance', ...['gather', 'assault', 'hold', 'retreat'].filter(st => t.deck.some(id => CARDS[id].stance === st))]; }
   function setStance(team, st, now) {
@@ -315,7 +347,7 @@ export function createCardMode(api) {
     let tgt = null, td = 1e9; for (const m of foes) { if (m.building && m.type !== 'flak') continue; const d = Math.hypot(m.x - u.pos.x, m.z - u.pos.z); if (d < td) { td = d; tgt = m; } }
     const p = tgt ? { x: tgt.x, z: tgt.z } : { x: obj.x, z: obj.z };
     const threats = foes.filter(m => TYPES[m.type] && TYPES[m.type].hits && TYPES[m.type].hits.includes('air') && TYPES[m.type].range);
-    for (let it = 0; it < 4; it++) for (const m of threats) { const safe = TYPES[m.type].range * 0.7 + 3, dx = p.x - m.x, dz = p.z - m.z, d = Math.hypot(dx, dz);
+    for (let it = 0; it < 4; it++) for (const m of threats) { const safe = (TYPES[m.type].rangeAir ?? TYPES[m.type].range) * 0.7 + 3, dx = p.x - m.x, dz = p.z - m.z, d = Math.hypot(dx, dz);
       if (d < safe) { const ax = d > 0.1 ? dx / d : u.pos.x - m.x, az = d > 0.1 ? dz / d : u.pos.z - m.z, n = Math.hypot(ax, az) || 1; p.x = m.x + ax / n * safe; p.z = m.z + az / n * safe; } }
     return p;
   }
@@ -394,6 +426,40 @@ export function createCardMode(api) {
     }
     return stuck;
   }
+  function supportMove(u, ground, visible, obj, stance) {
+    const plan = flakPosition(u, ground, visible, obj, stance, api.compAt);
+    if (!plan) {
+      if (u.supporting) { u.path = null; u.supporting = false; }
+      return false;
+    }
+    const goal = plan.goal, near = p => api.dist(u.pos, p) < 1.8;
+    const end = u.path?.at(-1);
+    if (near(goal)) { u.path = null; u.supporting = true; return true; }
+    if (u.supporting && end && Math.hypot(end.x - goal.x, end.y - goal.z) < 2) return true;
+    u.supporting = true;
+    // Erst hinter den eigenen Panzer / gerade weg, dann seitlich ausweichen, falls der Weg versperrt ist.
+    const candidates = [goal];
+    if (plan.threat) {
+      const dx = u.pos.x - plan.threat.pos.x, dz = u.pos.z - plan.threat.pos.z, n = Math.hypot(dx, dz) || 1;
+      for (const a of [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2]) candidates.push({
+        x: u.pos.x + (dx * Math.cos(a) - dz * Math.sin(a)) / n * 6,
+        z: u.pos.z + (dx * Math.sin(a) + dz * Math.cos(a)) / n * 6
+      });
+    }
+    for (const c of candidates) {
+      if (api.compAt(c.x, c.z) !== api.compAt(u.pos.x, u.pos.z)) continue;
+      const path = api.findPathInRange(u, c.x, c.z, 1.3);
+      if (!path?.length || path.length > 24) continue;
+      if (plan.threat) {
+        const old = api.dist(u.pos, plan.threat.pos), last = path.at(-1);
+        if (Math.hypot(last.x - plan.threat.pos.x, last.y - plan.threat.pos.z) < old - 0.5) continue;
+      }
+      u.path = path; return true;
+    }
+    // Kein sicherer Weg: lieber auf der Stelle feuern als ins Wasser/auf den Feind fahren.
+    u.path = null; if (!plan.threat) { u.supporting = false; return false; } return true;
+  }
+
   function front(team) {
     const t = T(team), st = t.stance, hq = hqOf(team);
     const mk = t.marks && t.marks[st]; // vom Spieler gesetzter Sammel- bzw. Angriffspunkt
@@ -411,7 +477,7 @@ export function createCardMode(api) {
       army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u) && api.dist(u.pos, d.pos) < ZONE_IN).sort((a, b) => api.dist(a.pos, d.pos) - api.dist(b.pos, d.pos)).slice(0, 2).forEach(u => holders.add(u)); }
     const go = [], toObj = u => Math.hypot(u.pos.x - obj.x, u.pos.z - obj.z), behind = u => hq && Math.hypot(u.pos.x - hq.pos.x, u.pos.z - hq.pos.z) < Math.hypot(obj.x - hq.pos.x, obj.z - hq.pos.z) - 4;
     // Großangriff im Verband: wer weit vor dem Durchschnitt ist, wartet
-    const ground = army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u)), mid = ground.length ? ground.map(toObj).sort((a, b) => a - b)[Math.floor(ground.length / 2)] : 0;
+    const ground = army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u)), visible = api.visibleFoes?.(team) || [], mid = ground.length ? ground.map(toObj).sort((a, b) => a - b)[Math.floor(ground.length / 2)] : 0;
     for (const u of army(team)) {
       if (SUPPLY[u.type]) u.sup = SUPPLY[u.type].sup; // kein Nachschub im Kartenmodus
       if (u.scoutCard) { if (api.now() > u.scoutCard) api.remove(u); continue; } // Aufklärungsflug der Karte „Erkunden“
@@ -430,6 +496,7 @@ export function createCardMode(api) {
       if (u.type === 'engtank' && S.islands && st !== 'retreat' && api.engineer(u, obj)) continue; // baut eine Brücke zur Zielinsel
       if (!u.def.speed) continue;
       u.wave = st !== 'retreat'; // im Rückzug keine neuen Ziele unterwegs
+      if (defensiveFlak(u, st) && !u.board && supportMove(u, ground, visible, obj, st)) continue;
       if (st === 'advance' && holders.has(u)) { if (u.path && u.path.length) u.path = null; continue; } // bleibt am Turm, bis er eingenommen ist
       if (st === 'retreat') { if (u.attack) u.attack = null; if (toObj(u) > 4 && idle(u)) go.push(u); continue; } // Rückzug: nicht mehr kämpfen, heim
       if (u.attack && u.attack.alive) continue;
