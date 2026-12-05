@@ -2251,6 +2251,7 @@ function cardTimers(ct) {
 const BUFF_NAMES = { acc: 'Präzision', range: 'Weitsicht', speed: 'Eilmarsch', armor: 'Panzerung', rapid: 'Schnellfeuer', smoke: 'Nebel', regen: 'Sanitäter' };
 let camUserT = 0; // letzte Kamerabewegung durch den Spieler (Frontkamera pausiert 8 s)
 function startCards(seed) {
+  rushHist = [];
   cardMode = true; demo = false; mode = 'game'; document.body.classList.add('cardmode');
   Object.assign(mapOpts, { size: seed != null ? mapOpts.size : cardMapSize(), format: 2.2, type: 'front', sea: seed != null ? mapOpts.sea : Math.random() < 0.5 ? 1 : -1, split: seed != null ? mapOpts.split : cardSplit(), seed: seed ?? (Math.random() * 1e6) | 0 }); // Revanche: gleiche Karte und Größe
   lobby = [{ id: 'blue', side: 1, human: true }, { id: 'red', side: 2, level: 'normal' }];
@@ -2298,11 +2299,12 @@ function cardBuildSpot(team, type, hq, R = 16, anyZone = false) {
   for (const [x, z] of c.slice(0, 40)) { setBlock(x, z, r, 1); const n = reach(); setBlock(x, z, r, -1); if (n >= base - (2 * r + 1) ** 2 - 4) return [x, z]; }
   return c[0];
 }
-function stopCards() { if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; zones = []; rushAim = null; strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
+function stopCards() { rushHist = []; $('cardHist').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; zones = []; rushAim = null; strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';
 const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
 function renderCards(force) {
+  renderCardHist();
   const el = $('cards'); if (!cardMode || !cards.state()) { el.hidden = true; return; }
   const t = cards.team(ME); el.hidden = eco.over;
   const key = t.hand.join(',') + '|' + cards.rerollCost(ME) + '|' + !!t.queued + '|' + t.pre + '|' + t.pile.length; // ohne Punktestand: sonst wird die Hand ständig neu gebaut (stört langes Drücken)
@@ -2324,7 +2326,14 @@ function renderCards(force) {
   else if (t.queued) $('cardBank').textContent = t.pre != null ? `Vorgemerkt: ${CARDS[t.hand[t.pre]].name} – kommt, sobald der Balken voll ist` : 'Nächste Karten – antippen zum Vormerken';
   else if (bank) $('cardBank').textContent = t.pts >= WAIT_CAP ? `Abwarten: Höchststand ${WAIT_CAP} erreicht` : `Abwarten: +${Math.floor(t.banked || 0)} Punkte (${(WAIT_GAIN * GAME_SPEED * params.speed).toLocaleString('de-DE')}/s)`;
 }
-function cardPlayed(team, r) { if (team !== ME || !r) return; if (r.aim) { rushAim = { kind: r.aim, a: null, t0: simTime }; uiSfx('select'); renderCards(true); return; } uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); renderCards(true); }
+// zuletzt gespielte Karten (links über der Kartenleiste, neueste unten, ältere verblassen nach oben)
+let rushHist = [];
+function renderCardHist() {
+  const el = $('cardHist'); el.hidden = !cardMode || !rushHist.length; if (el.hidden) return; const key = rushHist.join(',');
+  if (el.dataset.k !== key) el.dataset.k = key, el.innerHTML = rushHist.map((id, i) => `<div class="${isOrderCard(CARDS[id]) ? 'order' : ''}" style="opacity:${[0.35, 0.65, 1][i + 3 - rushHist.length]}" data-tip="${CARDS[id].name}"><img src="${cardImg(CARDS[id])}" alt=""></div>`).join('');
+  el.style.bottom = `${innerHeight - $('cards').getBoundingClientRect().top + 8}px`;
+}
+function cardPlayed(team, r) { if (team === ME && r) { rushHist = [...rushHist, r.id].slice(-3); renderCardHist(); } if (team !== ME || !r) return; if (r.aim) { rushAim = { kind: r.aim, a: null, t0: simTime }; uiSfx('select'); renderCards(true); return; } uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); renderCards(true); }
 $('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; const t = cards.team(ME); // kommende Hand: nur vormerken
   if (t && t.queued) { if (cards.preselect(ME, +b.dataset.card)) uiSfx('select'); renderCards(true); return; }
   cardPlayed(ME, cards.pick(ME, +b.dataset.card, simTime)); renderCards(true); });
