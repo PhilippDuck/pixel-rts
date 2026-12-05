@@ -192,6 +192,19 @@ export function createCardMode(api) {
     const mine = api.derricks().filter(d => !d.water && d.owner === team && foe).sort((a, b) => api.dist(a.pos, foe.pos) - api.dist(b.pos, foe.pos));
     return mine[0] ? { x: mine[0].pos.x, z: mine[0].pos.z } : { x: hq.pos.x, z: hq.pos.z };
   }
+  // Drohne (Rush): nächster gesehener Gegner (keine Gebäude außer Flak), Kreispunkt aus dem Bereich gesehener Flugabwehr herausgeschoben (deren Reichweite gegen hohe Ziele × 0,7 + 3 Felder Abstand)
+  function droneSpot(u, foes, obj) {
+    // feindlicher Jet in Sichtweite: abdrehen, weg vom Jet und Richtung eigenes HQ
+    const jet = api.units().filter(e => e.alive && e.type === 'fighter' && e.state === 'fly' && !api.allied(e.team, u.team) && api.dist(e.pos, u.pos) < 16).sort((a, b) => api.dist(a.pos, u.pos) - api.dist(b.pos, u.pos))[0];
+    if (jet) { const hq = hqOf(u.team), ax = u.pos.x - jet.pos.x, az = u.pos.z - jet.pos.z, an = Math.hypot(ax, az) || 1, hx = hq ? hq.pos.x - u.pos.x : 0, hz = hq ? hq.pos.z - u.pos.z : 0, hn = Math.hypot(hx, hz) || 1;
+      const dx = ax / an + hx / hn, dz = az / an + hz / hn, n = Math.hypot(dx, dz) || 1; u.fleeT = api.now(); return { x: u.pos.x + dx / n * 14, z: u.pos.z + dz / n * 14 }; }
+    let tgt = null, td = 1e9; for (const m of foes) { if (m.building && m.type !== 'flak') continue; const d = Math.hypot(m.x - u.pos.x, m.z - u.pos.z); if (d < td) { td = d; tgt = m; } }
+    const p = tgt ? { x: tgt.x, z: tgt.z } : { x: obj.x, z: obj.z };
+    const threats = foes.filter(m => TYPES[m.type] && TYPES[m.type].hits && TYPES[m.type].hits.includes('air') && TYPES[m.type].range);
+    for (let it = 0; it < 4; it++) for (const m of threats) { const safe = TYPES[m.type].range * 0.7 + 3, dx = p.x - m.x, dz = p.z - m.z, d = Math.hypot(dx, dz);
+      if (d < safe) { const ax = d > 0.1 ? dx / d : u.pos.x - m.x, az = d > 0.1 ? dz / d : u.pos.z - m.z, n = Math.hypot(ax, az) || 1; p.x = m.x + ax / n * safe; p.z = m.z + az / n * safe; } }
+    return p;
+  }
   // Markierter Punkt: liegt ein Bohrturm oder das gegnerische HQ in der Nähe, wird er zum Ziel (Eroberung bzw. Angriff), sonst genau der Punkt
   function markObj(team, mk) {
     const d = api.derricks().filter(d => !d.water && api.dist(d.pos, mk) < 6).sort((a, b) => api.dist(a.pos, mk) - api.dist(b.pos, mk))[0];
@@ -275,6 +288,7 @@ export function createCardMode(api) {
       if (u.def.dom === 'air') {
         if (st === 'retreat' && u.state === 'fly') { api.returnToBase(u); continue; }
         if (u.state === 'parked' && u.fuel >= u.def.fuel * 0.95 && (u.ammo == null || u.ammo >= (u.def.bombs || 0))) api.startTakeoff(u);
+        else if (u.state === 'fly' && u.type === 'drone') { const p = droneSpot(u, foesSeen, obj); u.anchor.set(p.x, 0, p.z); u.anchorUnit = null; } // Drohne beschattet den nächsten Gegner, außer Reichweite der Flugabwehr
         else if (u.state === 'fly' && !u.attack) { u.anchor.set(airAt.x, 0, airAt.z); u.anchorUnit = null; }
         continue;
       }
