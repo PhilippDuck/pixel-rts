@@ -2319,7 +2319,7 @@ function cardBuildSpot(team, type, hq, R = 16, anyZone = false) {
   for (const [x, z] of c.slice(0, 40)) { setBlock(x, z, r, 1); const n = reach(); setBlock(x, z, r, -1); if (n >= base - (2 * r + 1) ** 2 - 4) return [x, z]; }
   return c[0];
 }
-function stopCards() { tutEnd(false); rushHist = []; $('cardHist').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; zones = []; rushAim = null; strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
+function stopCards() { tutEnd(false); $('aimBar').hidden = true; rushHist = []; $('cardHist').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; zones = []; rushAim = null; strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';
 const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
@@ -2391,6 +2391,7 @@ function tutPlace() {
 function tutEnd(done) { if (!tut) return; tut = null; $('tutBox').hidden = true; $('tutHole').hidden = true; if (done !== false) { career.tutDone = true; saveCareer(); } if (cardMode && done) setPaused(false); }
 $('tutOk').addEventListener('click', () => { if (!tut) return; const st = TUT[tut.i]; if (st.last) return tutEnd(true); setPaused(false); tutShow(tut.i + 1); });
 $('tutSkip').addEventListener('click', () => tutEnd(true));
+$('aimAuto').addEventListener('click', () => { aimAuto(); uiSfx('ready'); });
 $('sTut').addEventListener('click', () => { career.tutDone = false; saveCareer(); toast('Die Einführung startet bei der nächsten Rush-Partie'); });
 // Rush-Fortschritt zurücksetzen: zweimal tippen (Sicherheitsabfrage im Knopf), danach Stufe 1, Startstapel, Einführung, kein Rush-Spielstand
 let resetArm = -1e9;
@@ -2400,7 +2401,7 @@ $('sReset').addEventListener('click', () => {
   store.get('save').then(sv => { if (sv && sv.rush) { store.del('save'); $('tContinue').hidden = true; } }); b.textContent = 'Rush-Fortschritt zurücksetzen'; b.classList.remove('danger'); renderRushTitle(); toast('Rush zurückgesetzt – die nächste Partie startet mit der Einführung');
 });
 addEventListener('resize', () => { if (tut && tut.i >= 0) tutPlace(); });
-function cardPlayed(team, r) { if (team === ME && r) { rushHist = [...rushHist, r.id].slice(-3); renderCardHist(); } if (team !== ME || !r) return; if (r.aim) { rushAim = { kind: r.aim, build: r.build, a: null, t0: simTime }; if (r.aim === 'build' && !TYPES[r.build].hits.includes('sea') || (r.build && TYPES[r.build].hits.includes('ground'))) for (const d of derricks) if (!d.water && d.owner === ME) marker(d.pos, '#ffe14d'); uiSfx('select'); renderCards(true); return; } uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); renderCards(true); } // Stellung: eigene Bohrtürme kurz markieren
+function cardPlayed(team, r) { if (team === ME && r) { rushHist = [...rushHist, r.id].slice(-3); renderCardHist(); } if (team !== ME || !r) return; if (r.aim) { aimStart({ kind: r.aim, build: r.build, a: null }); if (r.aim === 'build' && !TYPES[r.build].hits.includes('sea') || (r.build && TYPES[r.build].hits.includes('ground'))) for (const d of derricks) if (!d.water && d.owner === ME) marker(d.pos, '#ffe14d'); uiSfx('select'); renderCards(true); return; } uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); renderCards(true); } // Stellung: eigene Bohrtürme kurz markieren
 $('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; const t = cards.team(ME); // kommende Hand: nur vormerken
   if (t && t.queued) { if (cards.preselect(ME, +b.dataset.card)) uiSfx('select'); renderCards(true); return; }
   cardPlayed(ME, cards.pick(ME, +b.dataset.card, simTime)); renderCards(true); });
@@ -2684,7 +2685,7 @@ function updateMission(dt, time) {
     if (d.owner) counts[d.owner] = (counts[d.owner] || 0) + 1;
     d.arm.rotation.z = (d.shownOwner === undefined ? d.owner : d.shownOwner) ? Math.sin(time * 2 + d.pos.x) * 0.25 : 0; // Pumpe bewegt sich nur, wenn der Besitz bekannt ist (sonst verrät sie ihn)
   }
-  if (cardMode) { cards.tick(dt, simTime); updateStrikes(); updateZones(dt); medHeal(dt); if (rushAim && rushAim.kind === 'build' && simTime - rushAim.t0 > 15) { cards.buildCard(ME, rushAim.build); rushAim = null; renderCards(true); } if (rushAim && simTime - rushAim.t0 > 15) { const l = cards.autoLine(ME, rushAim.kind); if (l) lineStrike(ME, rushAim.kind, l.a, l.b); rushAim = null; renderCards(true); } } else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); } // Ziel nicht gewählt: nach 15 s selbst zielen
+  if (cardMode) { cards.tick(dt, simTime); updateStrikes(); updateZones(dt); medHeal(dt); if (rushAim && !params.paused && simTime - rushAim.t0 > 15) aimAuto(); } else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); } // Ziel nicht gewählt (Spiel lief weiter): nach 15 s selbst zielen
   for (const [side, memory] of Object.entries(memories)) if (+side !== players[ME].side && (memory.senseT -= dt) <= 0) {
     senseTeam(+side, memory); memory.senseT = 0.2;
   }
@@ -3105,13 +3106,22 @@ function bombAt(cx, cy) {
 }
 // Sammelpunkt per Flaggen-Taste: nächster Tipp oder Klick setzt ihn (auch auf Einheiten), Maus und Touch gleich
 // Rush: bei Sammeln/Angriff setzt ein Tipp auf die Karte den Punkt (dauerhaft markiert); in anderen Haltungen passiert nichts
-let rushMarkMesh = null, rushSeaMesh = null, rushAim = null; // rushAim: Ziel-Einsatz wartet auf zwei Tipps (Anfang, Ende)
+let rushMarkMesh = null, rushSeaMesh = null, rushAim = null;
+// Zielen pausiert das Spiel; oben steht, was zu tun ist, „Automatisch“ lässt das Spiel den Ort wählen
+function aimStart(a) { rushAim = { ...a, t0: simTime, wasPaused: params.paused }; setPaused(true); aimRender(); }
+function aimDone() { const p = rushAim && !rushAim.wasPaused; rushAim = null; $('aimBar').hidden = true; if (p && !tut) setPaused(false); renderCards(true); }
+function aimRender() {
+  if (!rushAim) { $('aimBar').hidden = true; return; } const k = rushAim.kind, b = rushAim.build, coast = b && !TYPES[b].hits.includes('ground') && !TYPES[b].hits.includes('air');
+  const [title, what] = k === 'build' ? [`${TYPES[b].name} platzieren`, coast ? 'Tippe auf eine Stelle am eigenen Ufer.' : 'Tippe auf einen deiner Bohrtürme (gelb markiert).'] : k === 'airdrop' ? ['Luftlandung', 'Tippe auf den Landepunkt.'] : [AIM_NAMES[k], rushAim.a ? 'Jetzt das Ende der Linie antippen.' : 'Tippe den Anfang der Linie an.'];
+  $('aimTxt').innerHTML = `<b>${title}</b>${what} Das Spiel ist pausiert.`; $('aimBar').hidden = false;
+}
+function aimAuto() { if (!rushAim) return; if (rushAim.kind === 'build') cards.buildCard(ME, rushAim.build); else { const l = cards.autoLine(ME, rushAim.kind); if (l) lineStrike(ME, rushAim.kind, l.a, l.b); } aimDone(); } // rushAim: Ziel-Einsatz wartet auf zwei Tipps (Anfang, Ende)
 const AIM_NAMES = { napalm: 'Napalm', bombrun: 'Luftschlag', smoke: 'Nebelwand', airdrop: 'Luftlandung' }, AIM_POINT = new Set(['airdrop', 'build']);
 function rushTap(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;
-  if (rushAim && rushAim.kind === 'build') { const b = buildAt(ME, rushAim.build, p); if (b === false) return toast('Tippe auf einen eigenen Bohrturm', 'error'); if (!b) { toast('Dort ist kein Platz', 'error'); return; } marker(p, '#ffe14d'); rushAim = null; uiSfx('ready'); renderCards(true); return; }
-  if (rushAim && AIM_POINT.has(rushAim.kind)) { const k = tileAt(p.x, p.z); if (k < 0 || TH[k] <= 0) return toast('Nur auf Land', 'error'); marker(p, '#ffe14d'); lineStrike(ME, rushAim.kind, { x: p.x, z: p.z }); rushAim = null; uiSfx('ready'); renderCards(true); return; }
-  if (rushAim) { if (!rushAim.a) { rushAim.a = { x: p.x, z: p.z }; marker(p, '#ffe14d'); uiSfx('select'); } else { marker(p, '#ffe14d'); lineStrike(ME, rushAim.kind, rushAim.a, { x: p.x, z: p.z }); rushAim = null; uiSfx('ready'); } renderCards(true); return; }
+  if (rushAim && rushAim.kind === 'build') { const b = buildAt(ME, rushAim.build, p); if (b === false) return toast('Tippe auf einen eigenen Bohrturm', 'error'); if (!b) { toast('Dort ist kein Platz', 'error'); return; } marker(p, '#ffe14d'); uiSfx('ready'); aimDone(); return; }
+  if (rushAim && AIM_POINT.has(rushAim.kind)) { const k = tileAt(p.x, p.z); if (k < 0 || TH[k] <= 0) return toast('Nur auf Land', 'error'); marker(p, '#ffe14d'); lineStrike(ME, rushAim.kind, { x: p.x, z: p.z }); uiSfx('ready'); aimDone(); return; }
+  if (rushAim) { if (!rushAim.a) { rushAim.a = { x: p.x, z: p.z }; marker(p, '#ffe14d'); uiSfx('select'); aimRender(); } else { marker(p, '#ffe14d'); lineStrike(ME, rushAim.kind, rushAim.a, { x: p.x, z: p.z }); uiSfx('ready'); aimDone(); } renderCards(true); return; }
   const t = cards.team(ME), st = t && t.stance; if (!t || !['gather', 'assault'].includes(st)) return;
   const k = tileAt(p.x, p.z); if (k < 0) return; const sea = TH[k] <= 0; // Wasser: eigener Punkt für die Schiffe
   cards.setMark(ME, sea ? st + 'Sea' : st, p); uiSfx('move'); renderRushMark(); renderCards(true);

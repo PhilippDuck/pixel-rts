@@ -18,7 +18,7 @@ JS = r"""(cfg) => { try { const R={};
  // KI: Napalm zielt selbst
  run(0.5); const rd=cards.team('red'); rd.hand=['napalm','inf','tank']; const z0=zones.length; cards.pick('red',0,simTime,true); R.kiZielt=zones.length>z0;
  // Spieler zielt nicht: nach 15 s automatisch
- b.hand=['bombrun','inf','tank']; b.queued=false; cardPlayed('blue',cards.pick('blue',0,simTime,true)); const s0=strikes.length; for(let n=0;n<160;n++) simStep(0.1); R.autoZiel=!rushAim;
+ b.hand=['bombrun','inf','tank']; b.queued=false; cardPlayed('blue',cards.pick('blue',0,simTime,true)); R.pausiert=params.paused; R.leiste=document.getElementById('aimTxt').textContent.slice(0,30); document.getElementById('aimAuto').click(); R.autoZiel=!rushAim; R.weiter=!params.paused;
  // Wasser-Markierung bei Sammeln
  cards.setStance('blue','gather',simTime); const wk=findTile(m.x,m.z,k=>TH[k]<0&&WD[k]>=2,60,false); tapAt=new THREE.Vector3(wk[0],0,wk[1]); rushTap(0,0); R.seeMarke=!!(b.marks&&b.marks.gatherSea); R.landMarke=!!(b.marks&&b.marks.gather);
  return JSON.stringify(R); } catch(e){ return 'ERR '+e.stack; } }"""
