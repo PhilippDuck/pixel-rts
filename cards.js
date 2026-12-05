@@ -12,6 +12,7 @@ export const CARD_CAP = 40;     // höchstens so viele Einheiten je Seite
 export const WAIT_GAIN = 1.5;  // Punkte pro Sekunde Spielzeit, solange nach Ablauf des Entscheidungsbalkens keine Karte gewählt ist
 export const WAIT_CAP = 600;   // so hoch kann man durch Abwarten höchstens kommen
 export const REROLL = 15;       // Neu würfeln kostet 15, 30, 60 … Punkte (je Runde verdoppelt)
+export const RUSH_ZONE = { land: 3.5, water: 5 };
 
 export function createCardMode(api) {
   let S = null;
@@ -209,7 +210,8 @@ export function createCardMode(api) {
   function towerLead(team) { let m = 0, o = 0; for (const d of api.derricks()) if (d.owner === team) m++; else if (d.owner && !api.allied(d.owner, team)) o++; return m - o; }
   // Frontlogik: jede Seite zieht zum nächsten Bohrturm, der ihr nicht gehört (vom eigenen HQ aus), danach zum gegnerischen HQ
   // Turm wird schon unbedroht von eigenen Truppen eingenommen: die übrigen dürfen weiterziehen
-  const ZONE_IN = 3.3;
+  const ZONE_IN = RUSH_ZONE.land - 0.2;
+  const MARCH_RADIUS = RUSH_ZONE.land - 0.4;
   function secured(team, d) {
     if (d.claim && !api.allied(d.claim, team)) return false; const own = army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u) && api.dist(u.pos, d.pos) < ZONE_IN);
     if (!own.length || own.some(u => api.now() - (u.hitAt ?? -99) < 3)) return false;
@@ -244,7 +246,7 @@ export function createCardMode(api) {
   function rally(team) {
     const hq = hqOf(team), foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)); if (!hq) return null;
     const mine = api.derricks().filter(d => !d.water && d.owner === team && foe).sort((a, b) => api.dist(a.pos, foe.pos) - api.dist(b.pos, foe.pos));
-    return mine[0] ? { x: mine[0].pos.x, z: mine[0].pos.z } : { x: hq.pos.x, z: hq.pos.z };
+    return mine[0] ? { x: mine[0].pos.x, z: mine[0].pos.z, rig: mine[0] } : { x: hq.pos.x, z: hq.pos.z };
   }
   // Drohne (Rush): nächster gesehener Gegner (keine Gebäude außer Flak), Kreispunkt aus dem Bereich gesehener Flugabwehr herausgeschoben (deren Reichweite gegen hohe Ziele × 0,7 + 3 Felder Abstand)
   function droneSpot(u, foes, obj) {
@@ -283,7 +285,11 @@ export function createCardMode(api) {
     if (t.shipT && now >= t.shipT) { t.shipT = 0; const hq = hqOf(team); if (hq && ships.length < SHIPS) { const s = spawnRaw(team, 'transport', hq); if (s) { s.wave = false; ships.push(s); } } }
     const oc = api.compAt(obj.x, obj.z); if (oc < 0 || !ships.length) return stuck;
     const ground = army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u) && SLOT[u.type] !== undefined);
-    for (const u of ground) { const c = api.compAt(u.pos.x, u.pos.z); if (c >= 0 && c !== oc) stuck.add(u); }
+    for (const u of ground) {
+      const c = api.compAt(u.pos.x, u.pos.z);
+      if (c >= 0 && c !== oc) stuck.add(u);
+      else if (ships.includes(u.board)) { u.board = null; u.path = null; }
+    }
     // Fährstelle: eigenes Ufer möglichst nah am Ziel (P), gegenüber auf der Zielinsel (D) – kurze Überfahrt statt Fahrt von der Werft
     const hq = hqOf(team), hc = hq ? api.compAt(hq.pos.x, hq.pos.z) : -1, first = [...stuck][0];
     const sc = [...stuck].some(u => api.compAt(u.pos.x, u.pos.z) === hc) ? hc : first ? api.compAt(first.pos.x, first.pos.z) : null;
@@ -299,7 +305,10 @@ export function createCardMode(api) {
         if (!load) s.loadT = now;
         if (!load && !moving && stuck.size && P && far(s, P) && !(s.hideT > now)) s.path = api.findPath(s, P[0], P[1]); // zur Fährstelle (nicht während des Ausweichens)
         let free = CARGO - load - coming(s);
-        for (const u of stuck) { if (free < SLOT[u.type]) break; if (u.board && u.board.alive) continue; api.boardOrder([u], s); free -= SLOT[u.type]; }
+        if (!P || !far(s, P)) for (const u of stuck) {
+          if (free < SLOT[u.type] || (u.board && u.board.alive) || api.compAt(u.pos.x, u.pos.z) !== sc) continue;
+          api.boardOrder([u], s); free -= SLOT[u.type];
+        }
         const waiting = [...stuck].some(u => u.board === s);
         if (load && (load >= FULL || now - s.loadT > WAIT || !waiting)) { // ablegen
           const p = D || api.coastSpot(obj.x, obj.z, oc, s); if (p) { s.path = api.findPath(s, p[0], p[1]); s.autoUnload = true; s.dropComp = oc; s.ferry = 'sail'; s.ferryT = now; for (const u of stuck) if (u.board === s) u.board = null; }
@@ -320,8 +329,11 @@ export function createCardMode(api) {
       if (!api.cargoUse(s) && s.ferry === 'load' && !(s.hideT > now)) { const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'), p = yd && api.seaSpot(yd.pos.x, yd.pos.z, 'transport'); if (p) { s.path = api.findPath(s, p[0], p[1]); s.hideT = now + 15; } }
     }
     // wer noch nicht einsteigt, läuft schon zur Fährstelle
-    if (P) { const go = [...stuck].filter(u => !u.board && !(u.attack && u.attack.alive) && (!(u.path && u.path.length) || (() => { const e = u.path[u.path.length - 1]; return Math.hypot(e.x - P[0], e.y - P[1]) > 9; })()));
-      if (go.length) { const goals = api.goalTiles(go, P[0], P[1]); for (const u of go) { const g = goals.get(u); if (g) u.path = api.findPath(u, g[0], g[1]); } } }
+    if (P) for (const u of stuck) {
+      if (u.board || (u.attack && u.attack.alive) || api.compAt(u.pos.x, u.pos.z) !== sc) continue;
+      const end = u.path?.at(-1);
+      if (!end || Math.hypot(end.x - P[0], end.y - P[1]) >= 3) u.path = api.findPathInRange(u, P[0], P[1], 3);
+    }
     return stuck;
   }
   function front(team) {
@@ -330,7 +342,10 @@ export function createCardMode(api) {
     const obj = t.obj = mk ? markObj(team, mk) : st === 'gather' || st === 'hold' ? rally(team) : st === 'retreat' ? hq && { x: hq.pos.x, z: hq.pos.z } : st === 'assault' ? assaultObj(team) : objective(team); if (!obj) return;
     const stuck = S.islands ? ferry(team, obj, api.now()) : new Set();
     // Lage hat sich geändert (Turm schon genommen, neues Ziel): Wege, die woanders enden, werden sofort neu geplant
-    const idle = u => !(u.path && u.path.length) || (() => { const e = u.path[u.path.length - 1]; return Math.hypot(e.x - obj.x, e.y - obj.z) > 8; })();
+    const idle = (u, radius = 8) => {
+      const end = u.path?.at(-1);
+      return !end || Math.hypot(end.x - obj.x, end.y - obj.z) >= radius;
+    };
     // Luftunterstützung: Flieger kreisen über dem Bohrturm (auch Bohrinsel), an dem gerade die meisten gesehenen Gegner stehen – eigene oder umkämpfte zuerst; sonst über dem Ziel
     const foesSeen = api.seenFoes(team), airAt = (() => { let best = null, bs = 0; for (const d of api.derricks()) { const n = foesSeen.filter(m => !m.building && Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 7).length; if (!n) continue; const sc = n * (d.owner === team || d.claim === team ? 2 : 1) - Math.hypot(d.pos.x - obj.x, d.pos.z - obj.z) / 40; if (sc > bs) { bs = sc; best = d.pos; } } return best || obj; })();
     // Besatzung: je nicht eigenem Turm bleiben die (höchstens 2) nächsten eigenen Bodeneinheiten im Eroberungskreis stehen
@@ -351,6 +366,7 @@ export function createCardMode(api) {
       }
       if (u.type === 'transport') continue; // pendelt in ferry()
       if (u.def.dom === 'sea') { seaMove(team, u, st, obj); continue; }
+      if (api.stowed(u)) continue;
       if (stuck.has(u)) continue; // wartet aufs Übersetzen
       if (u.type === 'engtank' && S.islands && st !== 'retreat' && api.engineer(u, obj)) continue; // baut eine Brücke zur Zielinsel
       if (!u.def.speed) continue;
@@ -360,8 +376,13 @@ export function createCardMode(api) {
       if (u.attack && u.attack.alive) continue;
       if (st === 'hold' && !behind(u)) { if (u.path && u.path.length && !u.holdSet) { u.path = null; } u.holdSet = true; continue; } // stehen bleiben (eingraben passiert von selbst)
       u.holdSet = false;
-      if (obj.hq && api.canHit(u, obj.hq)) { u.attack = obj.hq; u.repath = 0; continue; }
       if (st === 'assault' && toObj(u) < mid - 6) { if (u.path && u.path.length) u.path = null; continue; }
+      if (obj.rig || obj.hq) {
+        const radius = obj.hq && api.canHit(u, obj.hq) ? api.attackRange(u, obj.hq) * 0.9 : MARCH_RADIUS;
+        if (toObj(u) >= radius && idle(u, radius)) u.path = api.findPathInRange(u, obj.x, obj.z, radius);
+        else if (obj.hq && toObj(u) < radius) u.path = null;
+        continue;
+      }
       if (toObj(u) > 2.5 && idle(u)) go.push(u);
     }
     if (go.length) { const goals = api.goalTiles(go, obj.x, obj.z); for (const u of go) { const g = goals.get(u); if (g) u.path = api.findPath(u, g[0], g[1]); } }

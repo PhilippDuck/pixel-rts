@@ -5,7 +5,7 @@ import { hash, vnoise, fbm, smooth, seeded, makeHeap, N4 } from './math.js';
 import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
 import { createController } from './ai.js';
-import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP } from './cards.js';
+import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP, RUSH_ZONE } from './cards.js';
 
 const $ = id => document.getElementById(id);
 // Öl-Symbol: Tropfen statt des Wortes in Zahlenangaben; oilHtml macht aus Klartext (Toast, Tooltip) HTML mit Tropfen
@@ -1045,8 +1045,15 @@ function updateUnits(dt, time) {
       else if (Math.hypot(u.pos.x - h.x, u.pos.z - h.z) < 2 || (d.dom !== 'air' && !(u.path && u.path.length))) u.hunt = null; // angekommen (oder kein Weg): Ziel aufgeben, in Reichweite feuert die Einheit selbst
     }
     const ownHq = bases.get(u.team), enemyHq = demo && foes.find(f => f.type === 'hq');
+    const rushGround = cardMode && d.dom === 'ground' && !d.building;
     if (autoCtl(u.team) && d.range > 0 && d.dom !== 'air' && !d.building && !u.board && !u.retreat && (!u.attack || u.attack.type === 'hq') && (u.wave || !u.path)) {
-      let best = null, bs = 1e9; for (const f of foes) if (f.alive && !f.def.building && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f), sc = focusScore(u, f, dd); if (dd < 12 && sc < bs) { bs = sc; best = f; } }
+      let best = null, bs = 1e9; for (const f of foes) if (f.alive && !f.def.building && !stowed(f) && canHit(u, f) && seenBy(u, f)) {
+        const dd = hd(u, f), sc = focusScore(u, f, dd);
+        if (dd >= 12 || sc >= bs) continue;
+        // Ein Gegner im Wasser oder am anderen Ufer darf einen Rush-Marsch nur unterbrechen, wenn er in Schussweite ist.
+        if (rushGround && dd > effRange(u, f) && (u.repath > 0 || f.def.dom !== 'ground' || compOf(tileAt(u.pos.x, u.pos.z)) !== compOf(tileAt(f.pos.x, f.pos.z)))) continue;
+        bs = sc; best = f;
+      }
       if (best && best !== u.attack) { u.attack = best; u.repath = 0; }
       else if (!best && !u.attack && u.wave && enemyHq && demo) { u.attack = enemyHq; u.repath = 0; }
     }
@@ -1057,10 +1064,16 @@ function updateUnits(dt, time) {
       if (!t.alive) u.board = null;
       else if (hd(u, t) <= t.def.r + 2.1) { if (cargoUse(t) + SLOT[u.type] <= CARGO) { loadUnit(u, t); if (u.team === ME) updateUi(); continue; } u.board = null; if (u.team === ME) toast('Transportschiff ist voll', 'error'); }
       else if (u.repath <= 0) {
-        u.repath = 2; const p = findTile(t.pos.x, t.pos.z, k => tileOk(u, k), 6, false);
-        if (!p) { if (!(t.path && t.path.length)) t.path = findPath(t, u.pos.x, u.pos.z); }
-        else if (Math.hypot(p[0] - u.pos.x, p[1] - u.pos.z) > 0.6) u.path = findPath(u, p[0], p[1]);
-        else if (!(t.path && t.path.length)) t.path = findPath(t, u.pos.x, u.pos.z); // am Ufer angekommen, Schiff kommt heran
+        u.repath = 2;
+        if (rushGround) {
+          const path = findPath(u, t.pos.x, t.pos.z, u.pos.x, u.pos.z, null, t.def.r + 1.9);
+          if (path?.length) u.path = path;
+        } else {
+          const p = findTile(t.pos.x, t.pos.z, k => tileOk(u, k), 6, false);
+          if (!p) { if (!(t.path && t.path.length)) t.path = findPath(t, u.pos.x, u.pos.z); }
+          else if (Math.hypot(p[0] - u.pos.x, p[1] - u.pos.z) > 0.6) u.path = findPath(u, p[0], p[1]);
+          else if (!(t.path && t.path.length)) t.path = findPath(t, u.pos.x, u.pos.z); // am Ufer angekommen, Schiff kommt heran
+        }
       }
     }
     let tgt = u.attack && canHit(u, u.attack) && seenBy(u, u.attack) && hd(u, u.attack) <= effRange(u, u.attack) ? u.attack : null;
@@ -1080,7 +1093,15 @@ function updateUnits(dt, time) {
       else if (u.repath <= 0 && !(u.path && u.path.length)) { u.path = findPath(u, u.bomb.x, u.bomb.z); u.repath = 3; u.bomb.go = true; }
     }
     if (u.attack) {
-      if (hd(u, u.attack) <= d.range * 0.85) u.path = null;
+      if (rushGround) {
+        if (hd(u, u.attack) <= effRange(u, u.attack)) u.path = null;
+        else if (u.repath <= 0) {
+          const path = findPath(u, u.attack.pos.x, u.attack.pos.z, u.pos.x, u.pos.z, null, effRange(u, u.attack) * 0.9);
+          if (path?.length) u.path = path;
+          else u.attack = null;
+          u.repath = 1.2;
+        }
+      } else if (hd(u, u.attack) <= d.range * 0.85) u.path = null;
       else if (u.repath <= 0) { u.path = findPath(u, u.attack.pos.x, u.attack.pos.z); u.repath = 1.2; }
     }
     u.moving = false;
@@ -2130,7 +2151,9 @@ function updateStrikes() {
 const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f).length;
 const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), used: (team, id) => { if (!allied(team, ME)) toast(`Gegner setzt ${CARDS[id].name} ein`); }, units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
   rnd: () => rnd(), human, placeBuilding, hasYard: team => units.some(b => b.alive && b.team === team && b.type === 'yard'),
-  seaSpot: (x, z, type) => freeSpot(x, z, type, 18, false), now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), engineer: (u, obj) => engineerStep(u, obj), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
+  seaSpot: (x, z, type) => freeSpot(x, z, type, 18, false),
+  findPathInRange: (u, x, z, radius) => findPath(u, x, z, u.pos.x, u.pos.z, null, radius), attackRange: effRange,
+  now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), engineer: (u, obj) => engineerStep(u, obj), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
   seenFoes: team => { const mem = memories[players[team]?.side]; return mem ? [...mem.seen.values()].filter(m => !allied(m.team, team) && TYPES[m.type].dom !== 'air' && simTime - (m.t ?? simTime) < 20) : []; }, remove: u => kill(u, true), returnToBase, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
   seenTypes: team => { const mem = memories[players[team]?.side], c = {}; if (mem) for (const m of mem.seen.values()) if (!allied(m.team, team) && !TYPES[m.type].building) c[m.type] = (c[m.type] || 0) + 1; return c; },
   lose: team => endGame(!allied(team, ME)) });
@@ -2700,7 +2723,6 @@ function updateEconomy(dt, counts) {
   }
 }
 // Rush: Bohrturm hat einen kleinen (unsichtbaren) Eroberungskreis; die Seite mit mehr Einheiten darin nimmt ihn ein, auch mitten im Gefecht (Gleichstand: nichts passiert)
-const RUSH_ZONE = { land: 3.5, water: 5 };
 function rushCapture(d, dt) {
   const R = d.water ? RUSH_ZONE.water : RUSH_ZONE.land, n = {};
   for (const u of units) if (u.alive && !u.def.building && !stowed(u) && !u.scoutCard && (d.water ? u.def.dom === 'sea' : u.def.dom === 'ground') && hd(u, d) < R) n[u.team] = (n[u.team] || 0) + (d.water && u.def.crew ? u.def.crew : 1); // Landungsboot zählt doppelt
