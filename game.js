@@ -2141,9 +2141,9 @@ let rewardRemove = false; // Ansicht „aussortieren“ in der Verstärkungsreih
 // Belohnung: im Endfenster (und in der Sammlung, falls noch offen)
 function rewardHtml() {
   const o = career.offer; if (!o || Array.isArray(o)) return ''; let h = '';
-  if (o.fresh) h += `<b class="rt">Neue Karte – wähle eine:</b><div class="rgrid">${o.fresh.map(id => cardTile(id, `data-reward="fresh:${id}"`, false, 0)).join('')}</div>`;
-  if (o.known && !rewardRemove) h += `<b class="rt">Verstärken – eine Karte kommt noch einmal in deinen Stapel:</b><div class="rgrid">${o.known.map(id => cardTile(id, `data-reward="known:${id}"`, false, `×${career.deck[id] || 0} → ×${(career.deck[id] || 0) + 1}`)).join('')}</div>${deckSize(career.deck) > DECK_MIN ? '<button class="rswap" data-reward="swap:1">Stattdessen eine Karte aussortieren</button>' : ''}`;
-  if (o.known && rewardRemove) { const ids = Object.keys(career.deck).filter(id => CARDS[id] && !CARDS[id].stance); h += `<b class="rt">Aussortieren – eine Kopie fliegt aus dem Stapel (${deckSize(career.deck)} Karten, mindestens ${DECK_MIN}):</b><div class="rgrid rall">${ids.map(id => cardTile(id, career.deck[id] > 1 ? `data-reward="remove:${id}"` : 'disabled', false, career.deck[id])).join('')}</div><button class="rswap" data-reward="swap:0">Doch verstärken</button>`; }
+  if (o.fresh) h += `<b class="rt">Neue Karte – wähle eine:</b><div class="rgrid">${o.fresh.map(id => cardTile(id, `data-reward="fresh:${id}" role="button"`, false, 0, true)).join('')}</div>`;
+  if (o.known && !rewardRemove) h += `<b class="rt">Verstärken – eine Karte kommt noch einmal in deinen Stapel:</b><div class="rgrid">${o.known.map(id => cardTile(id, `data-reward="known:${id}" role="button"`, false, `×${career.deck[id] || 0} → ×${(career.deck[id] || 0) + 1}`, true)).join('')}</div>${deckSize(career.deck) > DECK_MIN ? '<button class="rswap" data-reward="swap:1">Stattdessen eine Karte aussortieren</button>' : ''}`;
+  if (o.known && rewardRemove) { const ids = Object.keys(career.deck).filter(id => CARDS[id] && !CARDS[id].stance); h += `<b class="rt">Aussortieren – eine Kopie fliegt aus dem Stapel (${deckSize(career.deck)} Karten, mindestens ${DECK_MIN}):</b><div class="rgrid rall">${ids.map(id => cardTile(id, career.deck[id] > 1 ? `data-reward="remove:${id}" role="button"` : 'data-off="1"', false, career.deck[id], true)).join('')}</div><button class="rswap" data-reward="swap:0">Doch verstärken</button>`; }
   return h;
 }
 function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = rewardHtml() || `<span class="rt">${eco.over && stats.win ? 'Belohnung eingesammelt.' : 'Keine Belohnung – gewinne, um deinen Stapel auszubauen.'} Stufe ${career.wins + 1} · Stapel ${deckSize(career.deck)} Karten</span>`; }
@@ -2205,10 +2205,10 @@ function symbol(name) {
   return SYMS[name];
 }
 const cardImg = c => { const id = Object.keys(CARDS).find(k => CARDS[k] === c), sy = SYMBOL[id]; return sy && !c.units && !c.build ? symbol(sy) : thumb(cardIcon(c)); };
-function cardTile(id, attr = '', locked = false, count = null) { const c = CARDS[id], n = c.units ? c.units.reduce((a, [, k]) => a + k, 0) : 0;
+function cardTile(id, attr = '', locked = false, count = null, asDiv = false) { const c = CARDS[id], n = c.units ? c.units.reduce((a, [, k]) => a + k, 0) : 0;
   const inner = `${count != null && !c.stance ? `<span class="cnt${count ? '' : ' new'}">${typeof count === 'string' ? count : count ? '×' + count : 'neu'}</span>` : ''}<span class="ci"><img src="${cardImg(c)}" alt=""><b>${locked ? '???' : (n > 1 ? n + '× ' : '') + c.name}</b><small>${locked ? 'Noch gesperrt' : c.info}</small></span>`, cls = `card${locked ? ' locked' : ''}${isOrderCard(c) ? ' order' : ''}`;
   const tip = ` data-tip="${(locked ? `???\nNoch gesperrt – nach einem Sieg kannst du neue Karten wählen.` : cardDetail(id)).replace(/"/g, '&quot;')}"`;
-  return attr ? `<button class="${cls}" ${attr}${tip}>${inner}</button>` : `<div class="${cls}"${tip}>${inner}</div>`; } // Sammlung: div statt button (Safari rechnet Flex-Inhalt in Buttons falsch)
+  return attr && !asDiv ? `<button class="${cls}" ${attr}${tip}>${inner}</button>` : asDiv ? `<div class="${cls}" ${attr}${tip}>${inner}</div>` : `<div class="${cls}"${tip}>${inner}</div>`; } // Sammlung: div statt button (Safari rechnet Flex-Inhalt in Buttons falsch)
 const isOrderCard = c => !!(c.stance || c.op || c.buff || c.heal); // Befehle, Einsätze, Haltungen (blauer Rahmen) – sonst Truppen/Stellungen
 let galTab = 'troops';
 function renderGallery() {
@@ -2552,7 +2552,7 @@ function rushCapture(d, dt) {
   const ranked = Object.entries(n).sort((a, b) => b[1] - a[1]), top = ranked[0], before = d.owner;
   const lead = top && (!ranked[1] || top[1] > ranked[1][1]) ? top[0] : null; d.fight = !!top && !lead; // Gleichstand = umkämpft
   if (lead) {
-    const rate = d.water ? 0.08 : 0.2; // Bohrinseln brauchen länger (frei ~12 s, fremde ~25 s Spielzeit), damit die Flotte nicht alles im Vorbeifahren nimmt
+    const margin = top[1] - (ranked[1] ? ranked[1][1] : 0), rate = (d.water ? 0.08 : 0.2) * Math.min(2, 0.7 + 0.3 * margin); // mehr Einheiten = schneller (1 Einheit Vorsprung: Grundtempo, ab 4: doppelt); Bohrinseln brauchen länger (frei ~12 s, fremde ~25 s Spielzeit), damit die Flotte nicht alles im Vorbeifahren nimmt
     if (d.claim && !allied(d.claim, lead)) { d.prog = Math.max(0, d.prog - dt * rate); if (!d.prog) d.owner = d.claim = null; }
     else { d.claim ??= lead; d.prog = Math.min(1, d.prog + dt * rate); if (d.prog >= 1) d.owner = d.claim; }
   }
@@ -2587,7 +2587,7 @@ function updateMission(dt, time) {
     if (d.owner) counts[d.owner] = (counts[d.owner] || 0) + 1;
     d.arm.rotation.z = (d.shownOwner === undefined ? d.owner : d.shownOwner) ? Math.sin(time * 2 + d.pos.x) * 0.25 : 0; // Pumpe bewegt sich nur, wenn der Besitz bekannt ist (sonst verrät sie ihn)
   }
-  if (cardMode) { cards.tick(dt, simTime); updateStrikes(); updateZones(dt); medHeal(dt); if (rushAim && simTime - rushAim.t0 > 15) { const l = cards.autoLine(ME, rushAim.kind); if (l) lineStrike(ME, rushAim.kind, l.a, l.b); rushAim = null; renderCards(true); } } // Ziel nicht gewählt: nach 15 s selbst zielen else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); }
+  if (cardMode) { cards.tick(dt, simTime); updateStrikes(); updateZones(dt); medHeal(dt); if (rushAim && simTime - rushAim.t0 > 15) { const l = cards.autoLine(ME, rushAim.kind); if (l) lineStrike(ME, rushAim.kind, l.a, l.b); rushAim = null; renderCards(true); } } else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); } // Ziel nicht gewählt: nach 15 s selbst zielen
   for (const [side, memory] of Object.entries(memories)) if (+side !== players[ME].side && (memory.senseT -= dt) <= 0) {
     senseTeam(+side, memory); memory.senseT = 0.2;
   }

@@ -185,10 +185,18 @@ export function createCardMode(api) {
   function fighting(team) { return army(team).filter(u => api.now() - (u.shotT ?? -99) < 3 || api.now() - (u.hitAt ?? -99) < 3).reduce((a, u) => a + u.def.cost, 0); }
   function towerLead(team) { let m = 0, o = 0; for (const d of api.derricks()) if (d.owner === team) m += W(d); else if (d.owner && !api.allied(d.owner, team)) o += W(d); return m - o; }
   // Frontlogik: jede Seite zieht zum nächsten Bohrturm, der ihr nicht gehört (vom eigenen HQ aus), danach zum gegnerischen HQ
+  // Turm wird schon unbedroht von eigenen Truppen eingenommen: die übrigen dürfen weiterziehen
+  const ZONE_IN = 3.3;
+  function secured(team, d) {
+    if (d.claim && !api.allied(d.claim, team)) return false; const own = army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u) && api.dist(u.pos, d.pos) < ZONE_IN);
+    if (!own.length || own.some(u => api.now() - (u.hitAt ?? -99) < 3)) return false;
+    return !api.seenFoes(team).some(m => (!m.building || TYPES[m.type].range) && Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 9);
+  }
   function objective(team) {
     const hq = hqOf(team); if (!hq) return null;
     const ds = api.derricks().filter(d => !d.water && d.owner !== team).sort((a, b) => api.dist(a.pos, hq.pos) - api.dist(b.pos, hq.pos));
-    if (ds.length) return { x: ds[0].pos.x, z: ds[0].pos.z, rig: ds[0] };
+    const open = ds.find(d => !secured(team, d)) || ds[0]; // gesicherte Türme überspringen; wird dort gekämpft, ist er wieder Ziel
+    if (open) return { x: open.pos.x, z: open.pos.z, rig: open };
     const foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)); return foe ? { x: foe.pos.x, z: foe.pos.z, hq: foe } : null;
   }
   // Schiffe: Rückzug zur Werft; sonst nächste nicht eigene Bohrinsel (von der Werft aus), sonst Wasser vor dem Landziel
@@ -302,6 +310,9 @@ export function createCardMode(api) {
     const idle = u => !(u.path && u.path.length) || (() => { const e = u.path[u.path.length - 1]; return Math.hypot(e.x - obj.x, e.y - obj.z) > 8; })();
     // Luftunterstützung: Flieger kreisen über dem Bohrturm (auch Bohrinsel), an dem gerade die meisten gesehenen Gegner stehen – eigene oder umkämpfte zuerst; sonst über dem Ziel
     const foesSeen = api.seenFoes(team), airAt = (() => { let best = null, bs = 0; for (const d of api.derricks()) { const n = foesSeen.filter(m => !m.building && Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 7).length; if (!n) continue; const sc = n * (d.owner === team || d.claim === team ? 2 : 1) - Math.hypot(d.pos.x - obj.x, d.pos.z - obj.z) / 40; if (sc > bs) { bs = sc; best = d.pos; } } return best || obj; })();
+    // Besatzung: je nicht eigenem Turm bleiben die (höchstens 2) nächsten eigenen Bodeneinheiten im Eroberungskreis stehen
+    const holders = new Set(); if (st === 'advance') for (const d of api.derricks()) { if (d.water || d.owner === team) continue;
+      army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u) && api.dist(u.pos, d.pos) < ZONE_IN).sort((a, b) => api.dist(a.pos, d.pos) - api.dist(b.pos, d.pos)).slice(0, 2).forEach(u => holders.add(u)); }
     const go = [], toObj = u => Math.hypot(u.pos.x - obj.x, u.pos.z - obj.z), behind = u => hq && Math.hypot(u.pos.x - hq.pos.x, u.pos.z - hq.pos.z) < Math.hypot(obj.x - hq.pos.x, obj.z - hq.pos.z) - 4;
     // Großangriff im Verband: wer weit vor dem Durchschnitt ist, wartet
     const ground = army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u)), mid = ground.length ? ground.map(toObj).sort((a, b) => a - b)[Math.floor(ground.length / 2)] : 0;
@@ -320,6 +331,7 @@ export function createCardMode(api) {
       if (stuck.has(u)) continue; // wartet aufs Übersetzen
       if (!u.def.speed) continue;
       u.wave = st !== 'retreat'; // im Rückzug keine neuen Ziele unterwegs
+      if (st === 'advance' && holders.has(u)) { if (u.path && u.path.length) u.path = null; continue; } // bleibt am Turm, bis er eingenommen ist
       if (st === 'retreat') { if (u.attack) u.attack = null; if (toObj(u) > 4 && idle(u)) go.push(u); continue; } // Rückzug: nicht mehr kämpfen, heim
       if (u.attack && u.attack.alive) continue;
       if (st === 'hold' && !behind(u)) { if (u.path && u.path.length && !u.holdSet) { u.path = null; } u.holdSet = true; continue; } // stehen bleiben (eingraben passiert von selbst)
