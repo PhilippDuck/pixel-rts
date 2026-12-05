@@ -6,8 +6,6 @@ const isOrder = id => !!(CARDS[id].stance || CARDS[id].op || CARDS[id].buff);
 export const CARD_EVERY = 15, CATCHUP = 2.5;   // Abstand zwischen zwei Händen nach einer Wahl (bei 1× = 30 s echte Zeit), je Bohrturm Rückstand 5 s früher
 export const CARD_DECIDE = 5;   // Entscheidungsbalken (bei 1× = 10 s); danach bleiben die Karten einfach liegen
 export const CARD_POINTS = 500; // Siegpunkte zu Beginn
-export const RIG_WEIGHT = 0.5; // Bohrinseln zählen für Punkte, Aufholbonus und KI-Lage nur halb (Landtürme entscheiden)
-const W = d => d.water ? RIG_WEIGHT : 1;
 export const CARD_DRAIN = 1.6;  // Punktverlust pro Sekunde und Bohrturm Rückstand
 export const CARD_OVERTIME = 240; // ab dieser Spielzeit wird der Punktverlust stetig größer (+100 % je weitere 120 s), damit Partien enden
 export const CARD_CAP = 40;     // höchstens so viele Einheiten je Seite
@@ -44,9 +42,14 @@ export function createCardMode(api) {
   }
   const pileOf = deck => shuffle(deck.filter(id => !CARDS[id].stance)); // Haltungen sind feste Knöpfe, keine Stapelkarten
   function pileInfo(team) { const t = T(team); return t ? { pile: t.pile.length, discard: t.discard.length } : null; }
+  function towerCounts() {
+    const own = {};
+    for (const d of api.derricks()) if (d.owner) own[d.owner] = (own[d.owner] || 0) + 1;
+    return own;
+  }
   // Aufholen: um wie viele Bohrtürme liegt das Team hinter dem stärksten Gegner
   function behind(team) {
-    const own = {}; for (const d of api.derricks()) if (d.owner) own[d.owner] = (own[d.owner] || 0) + W(d);
+    const own = towerCounts();
     return Math.max(0, Math.max(0, ...Object.keys(S.teams).filter(o => !api.allied(o, team)).map(o => own[o] || 0)) - (own[team] || 0));
   }
   // Neue Haltung gilt sofort: laufende Wege verwerfen, front() verteilt im selben Takt neue Ziele (Gefechte laufen weiter, Fähren und Einsteigende bleiben)
@@ -203,7 +206,7 @@ export function createCardMode(api) {
     return 0;
   }
   function fighting(team) { return army(team).filter(u => api.now() - (u.shotT ?? -99) < 3 || api.now() - (u.hitAt ?? -99) < 3).reduce((a, u) => a + u.def.cost, 0); }
-  function towerLead(team) { let m = 0, o = 0; for (const d of api.derricks()) if (d.owner === team) m += W(d); else if (d.owner && !api.allied(d.owner, team)) o += W(d); return m - o; }
+  function towerLead(team) { let m = 0, o = 0; for (const d of api.derricks()) if (d.owner === team) m++; else if (d.owner && !api.allied(d.owner, team)) o++; return m - o; }
   // Frontlogik: jede Seite zieht zum nächsten Bohrturm, der ihr nicht gehört (vom eigenen HQ aus), danach zum gegnerischen HQ
   // Turm wird schon unbedroht von eigenen Truppen eingenommen: die übrigen dürfen weiterziehen
   const ZONE_IN = 3.3;
@@ -376,7 +379,7 @@ export function createCardMode(api) {
       if (!api.human(team) && now >= (t.useAt || 0)) { t.useAt = now + 2 - t.skill; aiUseStash(team, now); }
     }
     // Siegpunkte: Rückstand bei den Bohrtürmen kostet Punkte
-    const own = {}; for (const d of api.derricks()) if (d.owner) own[d.owner] = (own[d.owner] || 0) + W(d);
+    const own = towerCounts();
     for (const [team, t] of Object.entries(S.teams)) {
       const mine = own[team] || 0, most = Math.max(0, ...Object.keys(S.teams).filter(o => !api.allied(o, team)).map(o => own[o] || 0));
       if (most > mine) t.pts = Math.max(0, t.pts - CARD_DRAIN * (most - mine) * (1 + Math.max(0, now - CARD_OVERTIME) / 120) * dt);

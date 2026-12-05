@@ -2376,7 +2376,7 @@ let tut = null;
 const PC = matchMedia('(hover: hover) and (pointer: fine)').matches; // Maus und Tastatur: Texte für den PC
 const TUT = [
   { t: 'Willkommen bei Rush', p: 'Hier baust und steuerst du nichts selbst: Du wählst nur Karten, deine Armee kämpft von allein. Ziel: die <i>Bohrtürme</i> halten. Das Spiel ist pausiert, solange die Einführung erklärt.', at: null },
-  { t: 'Punkte und Türme', p: 'Die Balken zeigen eure Punkte. Ein Pfeil zeigt, ob sie gerade steigen oder fallen. Wer weniger Türme hält, verliert laufend Punkte. Bei 0 ist die Partie verloren. Jedes Symbol steht für einen Turm oder eine Bohrinsel in der Farbe des Besitzers. Grau heißt neutral. Bohrinseln zählen halb.', at: '#rushScore' },
+  { t: 'Punkte und Türme', p: 'Die Balken zeigen eure Punkte. Ein Pfeil zeigt, ob sie gerade steigen oder fallen. Wer weniger Türme hält, verliert laufend Punkte. Bei 0 ist die Partie verloren. Türme an Land und auf dem Wasser zählen gleich viel. Die Farbe zeigt den Besitzer. Grau heißt neutral.', at: '#rushScore' },
   { t: 'Karte wählen', p: 'Das ist deine Hand: immer zwei Einheiten und eine weitere Karte. <i>Tippe jetzt auf eine Karte</i> – die Truppen kommen sofort an deiner Basis heraus.', at: '#cardHand', wait: () => rushHist.length > 0 },
   { t: 'Der Balken', p: 'Nach jeder Wahl läuft der Balken, bis die nächste Hand kommt. Die nächsten Karten siehst du schon: <i>Antippen merkt eine vor</i> (gelber Rahmen), sie wird gespielt, sobald der Balken voll ist. Lässt du eine offene Hand liegen, sammelst du Punkte.', at: '.cardTrack' },
   { t: 'Neu würfeln', p: 'Gefällt dir keine Karte, kannst du für Punkte eine neue Hand ziehen. Jedes weitere Mal wird teurer. Daneben steht, wie viele Karten noch im <i>Stapel</i> liegen.', at: '#cardReroll' },
@@ -3309,24 +3309,18 @@ function renderRushScore(state) {
     if (row.number.textContent !== number) row.number.textContent = number;
   }
 
-  const towerKey = derricks.map(d => `${+!!d.water}:${d.owner ?? ''}`).join(',');
+  const towerKey = derricks.map(d => d.owner ?? '-').join(',');
   if (rushScoreView.towerKey !== towerKey) {
     rushScoreView.towerKey = towerKey;
-    $('rushTowers').innerHTML = [false, true].map(water => {
-      const towers = derricks.filter(d => !!d.water === water);
-      if (!towers.length) return '';
-      const label = water ? 'Bohrinseln' : 'Türme';
-      const icons = [], counts = [];
-      for (const owner of [...teams, null]) {
-        const n = towers.filter(d => (d.owner || null) === owner).length;
-        if (!n) continue;
-        counts.push(`${owner ? rushName(owner) : 'Neutral'} ${n}`);
-        const base = water ? 'M0 10h12v2H0zM1 13h3v1H1zM7 13h4v1H7z' : 'M1 11h10v2H1z';
-        const icon = `<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"${owner ? ` style="color:${TEAM[owner].main}"` : ''}><path d="M3 1h6v2H8l2 8H8L7 7H5l-1 4H2l2-8H3zm2 4h2l-.5-2h-1z ${base}" fill="currentColor"/></svg>`;
-        icons.push(icon.repeat(n));
-      }
-      return `<div class="rushTowerRow"><span aria-hidden="true">${label}</span><span class="rushTowerIcons" role="img" aria-label="${label}: ${counts.join(', ')}">${icons.join('')}</span></div>`;
-    }).join('');
+    const icons = [], counts = [];
+    for (const owner of [...teams, null]) {
+      const n = derricks.filter(d => (d.owner || null) === owner).length;
+      if (!n) continue;
+      counts.push(`${owner ? rushName(owner) : 'Neutral'} ${n}`);
+      const icon = `<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"${owner ? ` style="color:${TEAM[owner].main}"` : ''}><path d="M3 1h6v2H8l2 8H8L7 7H5l-1 4H2l2-8H3zm2 4h2l-.5-2h-1z M1 11h10v2H1z" fill="currentColor"/></svg>`;
+      icons.push(icon.repeat(n));
+    }
+    $('rushTowers').innerHTML = `<div class="rushTowerRow"><span aria-hidden="true">Türme</span><span class="rushTowerIcons" role="img" aria-label="Türme: ${counts.join(', ')}">${icons.join('')}</span></div>`;
   }
   const timers = cardTimers(state.teams[ME]);
   if (rushScoreView.timers !== timers) { rushScoreView.timers = timers; $('rushTimers').innerHTML = timers; }
