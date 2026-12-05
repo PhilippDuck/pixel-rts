@@ -192,6 +192,15 @@ export function createCardMode(api) {
     const mine = api.derricks().filter(d => !d.water && d.owner === team && foe).sort((a, b) => api.dist(a.pos, foe.pos) - api.dist(b.pos, foe.pos));
     return mine[0] ? { x: mine[0].pos.x, z: mine[0].pos.z } : { x: hq.pos.x, z: hq.pos.z };
   }
+  // Markierter Punkt: liegt ein Bohrturm oder das gegnerische HQ in der Nähe, wird er zum Ziel (Eroberung bzw. Angriff), sonst genau der Punkt
+  function markObj(team, mk) {
+    const d = api.derricks().filter(d => !d.water && api.dist(d.pos, mk) < 6).sort((a, b) => api.dist(a.pos, mk) - api.dist(b.pos, mk))[0];
+    const foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team) && api.dist(u.pos, mk) < 6);
+    if (foe && (!d || api.dist(foe.pos, mk) < api.dist(d.pos, mk))) return { x: foe.pos.x, z: foe.pos.z, hq: foe }; // das Nähere von beiden
+    return d ? { x: d.pos.x, z: d.pos.z, rig: d } : { x: mk.x, z: mk.z };
+  }
+  // Spieler tippt bei Sammeln/Angriff auf die Karte: Punkt bleibt, bis neu gesetzt oder gelöscht (null)
+  function setMark(team, st, p) { const t = T(team); if (!t || !['gather', 'assault'].includes(st)) return false; t.marks ||= {}; t.marks[st] = p ? { x: p.x, z: p.z } : null; S.frontT = 0; redirect(team); return true; }
   // Großangriff: nächster gegnerischer Bohrturm (freie werden übersprungen), sonst das HQ
   function assaultObj(team) {
     const hq = hqOf(team); if (!hq) return null;
@@ -250,7 +259,8 @@ export function createCardMode(api) {
   }
   function front(team) {
     const t = T(team), st = t.stance, hq = hqOf(team);
-    const obj = t.obj = st === 'gather' || st === 'hold' ? rally(team) : st === 'retreat' ? hq && { x: hq.pos.x, z: hq.pos.z } : st === 'assault' ? assaultObj(team) : objective(team); if (!obj) return;
+    const mk = t.marks && t.marks[st]; // vom Spieler gesetzter Sammel- bzw. Angriffspunkt
+    const obj = t.obj = mk ? markObj(team, mk) : st === 'gather' || st === 'hold' ? rally(team) : st === 'retreat' ? hq && { x: hq.pos.x, z: hq.pos.z } : st === 'assault' ? assaultObj(team) : objective(team); if (!obj) return;
     const stuck = S.islands ? ferry(team, obj, api.now()) : new Set();
     // Lage hat sich geändert (Turm schon genommen, neues Ziel): Wege, die woanders enden, werden sofort neu geplant
     const idle = u => !(u.path && u.path.length) || (() => { const e = u.path[u.path.length - 1]; return Math.hypot(e.x - obj.x, e.y - obj.z) > 8; })();
@@ -317,5 +327,5 @@ export function createCardMode(api) {
   // Spielstand: Kartenzustand ohne Verweise auf Einheiten (Ziele werden neu bestimmt)
   function save() { return S && JSON.parse(JSON.stringify({ ...S, teams: Object.fromEntries(Object.entries(S.teams).map(([k, t]) => [k, { ...t, obj: null, camLead: null }])) })); }
   function load(d) { S = JSON.parse(JSON.stringify(d)); S.frontT = 0; }
-  return { save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
+  return { setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
 }

@@ -2193,7 +2193,7 @@ function cardBuildSpot(team, type, hq, R = 16, anyZone = false) {
   for (const [x, z] of c.slice(0, 40)) { setBlock(x, z, r, 1); const n = reach(); setBlock(x, z, r, -1); if (n >= base - (2 * r + 1) ** 2 - 4) return [x, z]; }
   return c[0];
 }
-function stopCards() { strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
+function stopCards() { if (rushMarkMesh) rushMarkMesh.visible = false; strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';
 const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
@@ -2201,9 +2201,9 @@ function renderCards(force) {
   const el = $('cards'); if (!cardMode || !cards.state()) { el.hidden = true; return; }
   const t = cards.team(ME); el.hidden = eco.over;
   const key = t.hand.join(',') + '|' + cards.rerollCost(ME) + '|' + !!t.queued + '|' + t.pre; // ohne Punktestand: sonst wird die Hand ständig neu gebaut (stört langes Drücken)
-  const sk = t.stance + '|' + cards.stances(ME).join(',');
+  const sk = t.stance + '|' + cards.stances(ME).join(',') + '|' + JSON.stringify(t.marks || {}); renderRushMark();
   if (force || sk !== stanceKey) { stanceKey = sk; // Haltung: feste Knöpfe statt Karten
-    $('cardStance').innerHTML = cards.stances(ME).map(st => { const c = Object.values(CARDS).find(k => k.stance === st); return `<button data-stance="${st}" class="${t.stance === st ? 'on' : ''}" data-tip="${c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört'}"><img src="${symbol(SYMBOL[st])}" alt="">${STANCE_SHORT[st]}</button>`; }).join(''); }
+    $('cardStance').innerHTML = cards.stances(ME).map(st => { const c = Object.values(CARDS).find(k => k.stance === st); return `<button data-stance="${st}" class="${t.stance === st ? 'on' : ''}" data-tip="${(c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört') + (st === 'gather' || st === 'assault' ? '\nTipp auf die Karte: Punkt selbst festlegen. Knopf erneut tippen: wieder automatisch.' : '')}"><img src="${symbol(SYMBOL[st])}" alt="">${STANCE_SHORT[st]}${t.marks && t.marks[st] ? ' •' : ''}</button>`; }).join(''); }
   if (force || key !== cardsKey) { cardsKey = key;
     $('cardHand').classList.toggle('queued', !!t.queued);
     $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => cardTile(id, `data-card="${i}"${t.pre === i ? ' data-pre="1"' : ''}`)).join('')
@@ -2222,7 +2222,9 @@ function cardPlayed(team, r) { if (team !== ME || !r) return; uiSfx(r.heal ? 're
 $('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; const t = cards.team(ME); // kommende Hand: nur vormerken
   if (t && t.queued) { if (cards.preselect(ME, +b.dataset.card)) uiSfx('select'); renderCards(true); return; }
   cardPlayed(ME, cards.pick(ME, +b.dataset.card, simTime)); renderCards(true); });
-$('cardStance').addEventListener('click', e => { const b = e.target.closest('[data-stance]'); if (!b || !cardMode) return; if (cards.setStance(ME, b.dataset.stance, simTime)) { uiSfx('move'); toast(`Haltung: ${STANCES[b.dataset.stance]}`); } renderCards(true); });
+$('cardStance').addEventListener('click', e => { const b = e.target.closest('[data-stance]'); if (!b || !cardMode) return; const st = b.dataset.stance, t = cards.team(ME);
+  if (t.stance === st && t.marks && t.marks[st]) { cards.setMark(ME, st, null); uiSfx('move'); } // erneut tippen: Markierung weg, wieder automatisch
+  else if (cards.setStance(ME, st, simTime)) uiSfx('move'); renderRushMark(); renderCards(true); });
 $('cardReroll').addEventListener('click', () => { if (cards.reroll(ME, simTime)) uiSfx('select'); else toast('Zu wenige Punkte', 'error'); renderCards(true); });
 $('cardFront').addEventListener('click', () => { camUserT = 0; });
 // ---------- Befehle ----------
@@ -2915,12 +2917,26 @@ function bombAt(cx, cy) {
   marker(p, '#ff5a4a'); uiSfx('attack'); renderCmd(true); updateCmd();
 }
 // Sammelpunkt per Flaggen-Taste: nächster Tipp oder Klick setzt ihn (auch auf Einheiten), Maus und Touch gleich
+// Rush: bei Sammeln/Angriff setzt ein Tipp auf die Karte den Punkt (dauerhaft markiert); in anderen Haltungen passiert nichts
+let rushMarkMesh = null;
+function rushTap(cx, cy) {
+  const t = cards.team(ME), st = t && t.stance; if (!t || !['gather', 'assault'].includes(st)) return;
+  const p = groundHit(cx, cy); if (!p) return; const k = tileAt(p.x, p.z); if (k < 0 || TH[k] <= 0) return toast('Nur auf Land', 'error');
+  cards.setMark(ME, st, p); uiSfx('move'); renderRushMark(); renderCards(true);
+}
+function renderRushMark() {
+  const t = cardMode && cards.state() && cards.team(ME), st = t && t.stance, mk = t && t.marks && t.marks[st];
+  if (!mk) { if (rushMarkMesh) rushMarkMesh.visible = false; return; }
+  if (!rushMarkMesh) { const g = new THREE.Group(); part(g, B(0.08, 1.6, 0.08), '#3a3d42', 0, 0.8, 0); g.userData.flag = part(g, B(0.7, 0.42, 0.05), '#ffe14d', 0.38, 1.35, 0); part(g, B(0.9, 0.08, 0.9), '#2d2f33', 0, 0.04, 0); scene.add(g); rushMarkMesh = g; }
+  if (!rushMarkMesh.parent) scene.add(rushMarkMesh); rushMarkMesh.visible = true; rushMarkMesh.position.set(mk.x, surfAt(mk.x, mk.z), mk.z); rushMarkMesh.userData.flag.material.color.set(st === 'assault' ? '#e8453c' : '#ffe14d');
+}
 function rallyAt(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;
   const b = rallyPlacing; if (!b.alive) { rallyPlacing = null; renderCmd(true); return; }
   command({ t: 'rally', id: idOf(b), x: p.x, z: p.z }); rallyPlacing = null; marker(p, '#7cdc5a'); uiSfx('move'); renderCmd(true); updateCmd();
 }
 function tap(cx, cy, mouse, shift = false) {
+  if (cardMode) return rushTap(cx, cy);
   if (patrolMode) return patrolTap(cx, cy);
   if (pionMode) return pionTap(cx, cy, shift);
   if (bombPlacing) return bombAt(cx, cy);
@@ -2957,6 +2973,7 @@ function selectType(u, add) {
   if (selected.size) uiSfx('select'); updateUi();
 }
 function handleTap(x, y, mouse, shift) {
+  if (cardMode && mouse) return rushTap(x, y); // Maus: sofort (Pause über Knopf oder Leertaste)
   if (!$('build').hidden) toggleBuild(false); // Tippen ins Spielfeld schließt das Baumenü
   const now = performance.now();
   if (mouse) {
