@@ -888,10 +888,10 @@ function updateWrecks(dt) {
   }
   wrecks = wrecks.filter(w => !w.done);
   for (const u of units) { // schwer beschädigte Flugzeuge rauchen, kurz vor dem Ende brennen sie
-    if (!u.alive || u.def.dom !== 'air' || u.state === 'parked' || u.hp > u.def.hp * 0.4) continue;
-    if ((u.smokeT = (u.smokeT || 0) - dt) > 0) continue; const low = u.hp < u.def.hp * 0.2; u.smokeT = low ? 0.05 : 0.09;
+    if (!u.alive || u.def.dom !== 'air' || u.state === 'parked' || (u.hp > u.def.hp * 0.4 && !u.burnT)) continue;
+    if ((u.smokeT = (u.smokeT || 0) - dt) > 0) continue; const low = u.hp < u.def.hp * 0.2 || u.burnT; u.smokeT = low ? 0.05 : 0.09;
     if (!(allied(u.team, ME) || visibleAt(u.pos))) continue;
-    puff(u.pos, '#55585c', 0.22, 0.9, 0.2, 1); if (low) puff(u.pos, '#ff7a2a', 0.13, 0.3, 0.2, 0.3);
+    puff(u.pos, u.burnT ? '#2e3033' : '#55585c', u.burnT ? 0.3 : 0.22, 0.9, 0.2, 1); if (low) puff(u.pos, '#ff7a2a', u.burnT ? 0.22 : 0.13, 0.3, 0.2, 0.3); if (u.burnT) puff(u.pos, '#ffd166', 0.12, 0.25, 0.1, 0.2); // brennend: dunkler Rauch, Flammen
   }
 }
 function kill(u, quiet = false) {
@@ -2031,7 +2031,16 @@ function captureInterp() {
   for (const u of units) { const g = u.g; if (!g) continue; const a = u.ip0 || new Array(8); u.ip0 = u.ip1 || null; u.ip1 = a;
     a[0] = g.position.x; a[1] = g.position.y; a[2] = g.position.z; a[3] = g.rotation.x; a[4] = g.rotation.y; a[5] = g.rotation.z; a[6] = u.tur ? u.tur.rotation.y : 0; a[7] = u.tur2 ? u.tur2.rotation.y : 0; }
 }
-function simStep(dt) { simTime += dt; updateUnits(dt, simTime); updateMission(dt, simTime); captureInterp(); }
+// Rauchende Flieger (unter 40 % Leben): alle 3 s Spielzeit Prüfung, ob sie Feuer fangen (je weniger Leben, desto wahrscheinlicher, 10–35 %); brennend stürzen sie nach 3–5 s ab
+function updateBurn(dt) {
+  for (const u of units) { if (!u.alive || u.def.dom !== 'air' || u.def.building) continue; if (u.state === 'parked' || u.state === 'cargo') { u.burnT = 0; continue; } // gelandet: Brand gelöscht
+    if (u.burnT) { if (simTime >= u.burnT) kill(u); continue; }
+    if (u.hp > u.def.hp * 0.4) { u.burnCheck = 0; continue; }
+    if ((u.burnCheck = (u.burnCheck || 3) - dt) > 0) continue; u.burnCheck = 3;
+    if (rnd() < 0.1 + 0.25 * (1 - u.hp / (u.def.hp * 0.4))) { u.burnT = simTime + 3 + rnd() * 2; if (u.team === ME) toast(`${u.def.name} brennt!`); }
+  }
+}
+function simStep(dt) { simTime += dt; updateUnits(dt, simTime); updateBurn(dt); updateMission(dt, simTime); captureInterp(); }
 // Anzeige zwischen zwei Schritten: f = 0 … 1 Anteil des nächsten Schritts
 // Anzeigeposition für Overlay (Balken, Symbole): x/z wie das gleitende Modell, Höhe aus der Simulation
 const vp = u => u.ip0 && u.g ? tmp.set(u.g.position.x, u.pos.y, u.g.position.z) : tmp.copy(u.pos);
