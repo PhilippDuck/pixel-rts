@@ -2155,7 +2155,7 @@ function startCards(seed) {
   startGame(); showGameUi();
   for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && cardBuildSpot(team, 'airfield', hq); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; }
     const y = hq && cardYardSpot(team, hq); if (y) { const b = placeBuilding(team, 'yard', y[0], y[1]); b.built = 1; } }
-  const isl = mapOpts.split < 0 && ['blue', 'red'].every(team => units.some(u => u.team === team && u.type === 'yard')); // Inseln: Fähren brauchen die Werft
+  const isl = mapOpts.split < 0; // Inseln: Fähren (ohne Werft legen sie an der nächsten Küste ab)
   cards.start(['blue', 'red'], { blue: playerDeck(), red: aiDeck() }, { red: aiSkill() }, { islands: isl });
   if (isl) for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'); for (let k = 0; k < 2; k++) cards.spawnShip(team, hq); } $('endReward').hidden = true;
   const me = units.find(u => u.team === ME && u.type === 'hq'), foe = units.find(u => u.team !== ME && u.type === 'hq');
@@ -2170,12 +2170,12 @@ function coastSpot(x, z, comp, ship, maxR = 45) {
     for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { if (!inMap(i + di, j + dj)) continue; const n = (j + dj) * N + i + di; if (TH[n] > 0 && compOf(n) === comp) return true; } return false; }, maxR, false);
 }
 // Werftplatz an der Küste nahe dem HQ (erst Baubereich, dann weiter draußen)
-function cardYardSpot(team, hq) { return cardBuildSpot(team, 'yard', hq); }
+function cardYardSpot(team, hq) { return cardBuildSpot(team, 'yard', hq) || cardBuildSpot(team, 'yard', hq, 40, true); } // Küste weiter weg: lieber eine entfernte Werft als keine (Inselkarten brauchen sie)
 // Rush-Gebäude (Werft, Flugplatz) nahe dem HQ, aber nie so, dass sie den Landweg aus der Basis versperren (z. B. auf einem schmalen Strand)
-function cardBuildSpot(team, type, hq) {
+function cardBuildSpot(team, type, hq, R = 16, anyZone = false) {
   // hinter das HQ (vom Feind abgewandt) und mit Abstand, damit vorne Platz zum Ausrücken bleibt
   const foe = units.find(u => u.type === 'hq' && u.team !== team), fx = foe ? foe.pos.x - hq.pos.x : 0, fz = foe ? foe.pos.z - hq.pos.z : 0, fn = Math.hypot(fx, fz) || 1;
-  const c = []; for (let dz = -16; dz <= 16; dz++) for (let dx = -16; dx <= 16; dx++) { const x = tc(ti(hq.pos.x + dx)), z = tc(ti(hq.pos.z + dz)), d = Math.hypot(dx, dz); if (d < 5) continue; if (!canPlace(team, type, x, z)) c.push([x, z, d + Math.max(0, (dx * fx + dz * fz) / fn) * 1.5]); }
+  const c = []; for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) { const x = tc(ti(hq.pos.x + dx)), z = tc(ti(hq.pos.z + dz)), d = Math.hypot(dx, dz); if (d < 5 || (anyZone && compOf(tileAt(x, z)) !== compOf(tileAt(hq.pos.x, hq.pos.z)))) continue; if (!canPlace(team, type, x, z, anyZone ? [{ type: 'hq', pos: { x, z } }] : undefined)) c.push([x, z, d + Math.max(0, (dx * fx + dz * fz) / fn) * 1.5]); }
   c.sort((a, b) => a[2] - b[2]); if (!c.length) return null;
   const tank = { type: 'tank', def: TYPES.tank }, s0 = findTile(hq.pos.x, hq.pos.z, k => tileOk(tank, k), 6, false); if (!s0) return c[0];
   const reach = () => { const st = tileAt(s0[0], s0[1]); if (!tileOk(tank, st)) return 0; const seen = new Uint8Array(N * N), q = [st]; seen[st] = 1;

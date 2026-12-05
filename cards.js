@@ -121,7 +121,7 @@ export function createCardMode(api) {
       const fields = api.units().filter(b => b.alive && b.team === team && b.type === 'airfield'), fld = fields.find(f => api.hangarFree(f) > 0);
       if (!fld) return null; const u = api.spawn(type, team, fld.pos.x, fld.pos.z); u.home = fld; u.state = 'parked'; u.anchor.set(fld.pos.x, 0, fld.pos.z); u.wave = true; return u;
     }
-    if (d.dom === 'sea') { const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'); const p = yd && api.seaSpot(yd.pos.x, yd.pos.z, type); if (!p) return null; const u = api.spawn(type, team, p[0], p[1]); u.wave = true; return u; }
+    if (d.dom === 'sea') { const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'); const p = yd ? api.seaSpot(yd.pos.x, yd.pos.z, type) : type === 'transport' && hq ? api.coastSpot(hq.pos.x, hq.pos.z, api.compAt(hq.pos.x, hq.pos.z), { type, def: d }, 70) : null; if (!p) return null; const u = api.spawn(type, team, p[0], p[1]); u.wave = true; return u; } // Fähre ohne Werft: an der nächsten Küste der eigenen Insel
     const foe = api.units().find(b => b.alive && b.type === 'hq' && !api.allied(b.team, team)), fx = foe ? foe.pos.x - hq.pos.x : 0, fz = foe ? foe.pos.z - hq.pos.z : 1, fn = Math.hypot(fx, fz) || 1;
     const p = api.freeSpot(hq.pos.x + fx / fn * 3.5, hq.pos.z + fz / fn * 3.5, type, 10, false); if (!p) return null; // auf der Feindseite des HQ, nicht hinter den Gebäuden
     const u = api.spawn(type, team, p[0], p[1]); u.wave = true; return u;
@@ -219,7 +219,7 @@ export function createCardMode(api) {
       s.ferry ||= 'load';
       if (s.ferry === 'load') {
         if (!load) s.loadT = now;
-        if (!load && !moving && stuck.size && P && far(s, P)) s.path = api.findPath(s, P[0], P[1]); // zur Fährstelle
+        if (!load && !moving && stuck.size && P && far(s, P) && !(s.hideT > now)) s.path = api.findPath(s, P[0], P[1]); // zur Fährstelle (nicht während des Ausweichens)
         let free = CARGO - load - coming(s);
         for (const u of stuck) { if (free < SLOT[u.type]) break; if (u.board && u.board.alive) continue; api.boardOrder([u], s); free -= SLOT[u.type]; }
         const waiting = [...stuck].some(u => u.board === s);
@@ -233,6 +233,13 @@ export function createCardMode(api) {
           if (p) s.path = api.findPath(s, p[0], p[1]);
         }
       } else if (s.ferry === 'back' && !moving) s.ferry = 'load';
+    }
+    // Geleitschutz: wird ein Transporter beschossen, nehmen eigene Kriegsschiffe und passende Flieger in der Nähe den Angreifer aufs Korn; ein leerer Transporter weicht kurz zur Werft aus
+    for (const s of ships) {
+      if (!(now - (s.hitAt ?? -99) < 4)) continue;
+      let foe = null, fd = 11; for (const e of api.units()) if (e.alive && !api.allied(e.team, team) && !e.def.building && e.def.range && api.canHit(e, s)) { const d = api.dist(e.pos, s.pos); if (d < fd) { fd = d; foe = e; } }
+      if (foe) for (const u of army(team)) if (u !== s && u.type !== 'transport' && u.def.range && api.canHit(u, foe) && (u.def.dom === 'sea' || u.def.dom === 'air') && api.dist(u.pos, s.pos) < 30 && !(u.attack && u.attack.alive && api.dist(u.attack.pos, s.pos) < 12)) { u.attack = foe; u.repath = 0; u.escortT = now; }
+      if (!api.cargoUse(s) && s.ferry === 'load' && !(s.hideT > now)) { const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'), p = yd && api.seaSpot(yd.pos.x, yd.pos.z, 'transport'); if (p) { s.path = api.findPath(s, p[0], p[1]); s.hideT = now + 15; } }
     }
     // wer noch nicht einsteigt, läuft schon zur Fährstelle
     if (P) { const go = [...stuck].filter(u => !u.board && !(u.attack && u.attack.alive) && (!(u.path && u.path.length) || (() => { const e = u.path[u.path.length - 1]; return Math.hypot(e.x - P[0], e.y - P[1]) > 9; })()));
