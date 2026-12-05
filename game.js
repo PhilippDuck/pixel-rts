@@ -2373,7 +2373,7 @@ const TUT = [
   { t: 'Zurück auf Vorrücken', p: 'Den Haltungsknopf erneut tippen löscht den Punkt wieder. <i>Tippe jetzt auf „Vorrücken“</i>, damit deine Truppen weiterziehen.', at: '#cardStance', wait: () => cards.team(ME)?.stance === 'advance' },
   { t: 'Karten genauer ansehen', p: () => PC ? 'Fahr mit der Maus über eine Karte oder einen Knopf – dann siehst du, was sie genau kann.' : '<i>Lange drücken</i> auf eine Karte oder einen Knopf zeigt, was sie genau kann.', at: '#cardHand' },
   { t: 'Kamera und Pause', p: () => (PC ? 'Mit dem Mausrad zoomst du, mit gedrückter Maustaste verschiebst du die Karte.' : 'Mit zwei Fingern zoomst und drehst du, mit einem wischst du über die Karte.') + ' Die Kamera folgt sonst der Front – der Knopf mit dem Fadenkreuz holt sie zurück. ' + (PC ? 'Die <i>Leertaste</i> pausiert das Spiel.' : '<i>Doppeltippen</i> auf die Karte pausiert.'), at: '#cardFront' },
-  { t: 'Der Vorrat', p: 'Befehle, Einsätze und Stellungen (blauer Rahmen) wirken nicht sofort: Sie landen rechts im <i>Vorrat</i>. Tippe sie an, wenn du sie brauchst – braucht eine Karte einen Ort, hält das Spiel an, bis du ihn angetippt hast.', at: null },
+  { t: 'Der Vorrat', p: 'Befehle, Einsätze und Stellungen (blauer Rahmen) wirken nicht sofort: Sie landen rechts im <i>Vorrat</i>. Hier liegt jetzt eine Präzision – <i>tippe sie an</i>, sie wirkt sofort. Karten mit Ziel (Napalm, Stellungen …) halten beim Antippen das Spiel an, bis du den Ort angetippt hast.', at: '#cardStash', enter: () => { const t = cards.team(ME); if (t) { t.stash ||= []; if (!t.stash.length) t.stash.push('aim'); renderStash(); } }, wait: () => !(cards.team(ME)?.stash || []).length },
   { t: 'Los geht’s!', p: 'Nach einem Sieg wählst du neue Karten für deinen Stapel. Viel Erfolg!', at: null, last: true },
 ];
 function tutStart() { tut = { i: -1, waitHand: true }; }
@@ -2386,7 +2386,7 @@ function tutTick() {
 function tutShow(i) {
   if (i >= TUT.length) return tutEnd(true); tut.i = i; const st = TUT[i];
   if (i === 2 && cards.team(ME) && !cards.team(ME).queued) { const h = cards.team(ME); h.hand = ['inf', 'tank', 'aa']; renderCards(true); } // gut erklärbare erste Hand
-  setPaused(true); $('tutT').textContent = st.t; $('tutP').innerHTML = typeof st.p === 'function' ? st.p() : st.p; $('tutN').textContent = `${i + 1} / ${TUT.length}`; $('tutOk').hidden = !!st.wait; $('tutOk').textContent = st.last ? 'Spiel starten' : 'Verstanden';
+  if (st.enter) st.enter(); setPaused(true); $('tutT').textContent = st.t; $('tutP').innerHTML = typeof st.p === 'function' ? st.p() : st.p; $('tutN').textContent = `${i + 1} / ${TUT.length}`; $('tutOk').hidden = !!st.wait; $('tutOk').textContent = st.last ? 'Spiel starten' : 'Verstanden';
   $('tutBox').hidden = false; $('tutHole').hidden = false; tutPlace(); uiSfx('select');
 }
 function tutPlace() {
