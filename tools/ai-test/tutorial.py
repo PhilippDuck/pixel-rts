@@ -21,7 +21,7 @@ async def main():
             await ev("(()=>{ const hq=units.find(u=>u.team==='blue'&&u.type==='hq'); const k=findTile(hq.pos.x+6,hq.pos.z,k=>TH[k]>0,10,false); groundHit=()=>new THREE.Vector3(k[0],0,k[1]); rushTap(0,0); return 1; })")
             await pg.wait_for_timeout(700); log.append(await st())  # -> Zurück auf Vorrücken
             await pg.click('#cardStance [data-stance="advance"]', force=True); await pg.wait_for_timeout(700); log.append(await st())
-            for _ in range(3): await pg.click('#tutOk'); await pg.wait_for_timeout(300)
+            for _ in range(4): await pg.click('#tutOk'); await pg.wait_for_timeout(300)
             log.append(await st())
             log.append(await ev("(()=>JSON.stringify({fertig:career.tutDone, laeuft:!params.paused, hand:cards.team('blue').hand.length}))"))
             print('\n'.join(log), errs[:3])

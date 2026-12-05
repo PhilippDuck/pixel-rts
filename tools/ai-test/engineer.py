@@ -3,7 +3,7 @@ import asyncio, subprocess, time
 from playwright.async_api import async_playwright
 JS = r"""(cfg) => { try { const R={};
  const run=s=>{ for(let n=0;n<s*10;n++){ simStep(0.1); updateFx(0.1,0.1); updateFog(); } };
- Object.assign(career,{wins:6,deck:startDeck(),offer:null}); cardSplit=()=>-1; startCards(); params.paused=false; for (const u of units) if (!u.def.building && u.type!=='transport') kill(u,true);
+ Object.assign(career,{wins:6,deck:startDeck(),offer:null}); cardSplit=()=>-1; startCards(); cards.state().noStash=true; params.paused=false; for (const u of units) if (!u.def.building && u.type!=='transport') kill(u,true);
  const hq=units.find(u=>u.team==='blue'&&u.type==='hq'), rhq=units.find(u=>u.team==='red'&&u.type==='hq'); R.inseln=compOf(tileAt(hq.pos.x,hq.pos.z))!==compOf(tileAt(rhq.pos.x,rhq.pos.z));
  for(const d of derricks) if(!d.water&&compOf(tileAt(d.pos.x,d.pos.z))===compOf(tileAt(hq.pos.x,hq.pos.z))){ d.owner=d.claim='blue'; d.prog=1; } const b=cards.team('blue'); b.hand=['engtank','inf','tank']; b.queued=false; cards.pick('blue',0,simTime,true); const e=units.find(u=>u.alive&&u.type==='engtank'); const br0=bridges.length;
  run(90); R.bruecke={neu:bridges.length-br0, fertig:bridges.filter(x=>x.team==='blue').map(x=>x.built+'/'+x.tiles.length).join(' '), verbunden:compOf(tileAt(hq.pos.x,hq.pos.z))===compOf(tileAt(rhq.pos.x,rhq.pos.z)), plan:!!(e.bplan&&e.bplan.pl), lebt:e.alive};

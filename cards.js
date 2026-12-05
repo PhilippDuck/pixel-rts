@@ -85,7 +85,15 @@ export function createCardMode(api) {
     const t = T(team), id = t.hand[i]; if (!id || (t.queued && !auto)) return null; // vorgemerkte Hand erst, wenn der Balken voll ist
     const card = CARDS[id], hq = hqOf(team); t.discard.push(...t.hand); t.hand = []; t.rerolls = 0; t.pre = null; t.queued = false; t.nextT = now + Math.max(CARD_EVERY * 0.4, CARD_EVERY * (card.slow || 1) * (api.human(team) ? 1 : 1 - 0.25 * t.skill) - CATCHUP * behind(team)); t.waitLen = t.nextT - now; // starke KI schneller; Rückstand bei den Türmen: je Turm früher neue Karten
     if (api.human(team)) { deal(team, now); t.queued = true; } // Spieler sieht die nächste Hand sofort und kann vormerken
-    let n = 0; const full = army(team).length >= CARD_CAP;
+    // Spieler: Befehle, Einsätze und Stellungen wandern in den Vorrat (rechts) und werden später ausgelöst; Einheiten kommen sofort
+    if (api.human(team) && !card.units && !card.stance && !S.noStash) { t.stash ||= []; if (t.stash.length < STASH_MAX) { t.stash.push(id); return { id, stash: true }; } }
+    return applyCard(team, id, now);
+  }
+  const STASH_MAX = 5;
+  // Vorrat: Karte an Stelle i auslösen (Ziel-Karten fragen danach nach dem Ort)
+  function useStash(team, i, now) { const t = T(team); if (!t || !t.stash || !t.stash[i]) return null; const id = t.stash.splice(i, 1)[0]; return applyCard(team, id, now); }
+  function applyCard(team, id, now) {
+    const t = T(team), card = CARDS[id], hq = hqOf(team); let n = 0; const full = army(team).length >= CARD_CAP;
     if (card.stance) { t.stance = card.stance; t.stanceT = now; S.frontT = 0; redirect(team); return { id, order: true }; }
     if (card.buff) { t.buffs[card.buff] = now + BUFF_TIME; return { id, order: true }; }
     if (card.aim) { if (api.human(team)) return { id, order: true, aim: card.op }; const l = autoLine(team, card.op); if (l) api.lineStrike(team, card.op, l.a, l.b); return { id, order: true }; } // Ziel-Einsatz: Spieler tippt die Linie, KI wählt selbst
@@ -392,5 +400,5 @@ export function createCardMode(api) {
   // Spielstand: Kartenzustand ohne Verweise auf Einheiten (Ziele werden neu bestimmt)
   function save() { return S && JSON.parse(JSON.stringify({ ...S, teams: Object.fromEntries(Object.entries(S.teams).map(([k, t]) => [k, { ...t, obj: null, camLead: null }])) })); }
   function load(d) { S = JSON.parse(JSON.stringify(d)); S.frontT = 0; for (const t of Object.values(S.teams)) { t.pile ||= pileOf(t.deck); t.discard ||= []; } }
-  return { buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
+  return { useStash, buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
 }

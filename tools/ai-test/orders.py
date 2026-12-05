@@ -3,7 +3,7 @@ import asyncio, subprocess, time
 from playwright.async_api import async_playwright
 JS = r"""(cfg) => { try {
  Object.assign(career,{wins:cfg.wins,unlocked:cfg.wins?[...CARD_UNLOCKS]:[],offer:null});
- startCards(cfg.seed); params.paused=false; let t=simTime; const run=s=>{ for(const e=t+s;t<e&&!eco.over;){ t+=0.1; simStep(0.1); updateFx(0.1,0.1); updateFog(); } };
+ startCards(cfg.seed); cards.state().noStash=true; params.paused=false; let t=simTime; const run=s=>{ for(const e=t+s;t<e&&!eco.over;){ t+=0.1; simStep(0.1); updateFx(0.1,0.1); updateFog(); } };
  const R={}, hands=[]; let bad=0;
  // Hand-Regel prüfen
  for(let i=0;i<300;i++){ cards.state().teams.blue.hand=[]; cards.state().teams.blue.nextT=0; cards.tick(0.01, simTime); const h=cards.team('blue').hand; const units=h.filter(id=>CARDS[id].units).length, orders=h.filter(id=>cards.isOrder(id)).length; if(units<2||orders>1) bad++; }

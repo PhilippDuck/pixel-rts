@@ -3,7 +3,7 @@ import asyncio, subprocess, time
 from playwright.async_api import async_playwright
 JS = r"""(cfg) => { try { const R={};
  const run=s=>{ for(let n=0;n<s*10&&!eco.over;n++){ simStep(0.1); updateFx(0.1,0.1); updateFog(); } };
- const setup=()=>{ Object.assign(career,{wins:2,deck:startDeck(),offer:null}); cardSplit=()=>0; startCards(); params.paused=false; for (const u of units) if (!u.def.building) kill(u,true); };
+ const setup=()=>{ Object.assign(career,{wins:2,deck:startDeck(),offer:null}); cardSplit=()=>0; startCards(); cards.state().noStash=true; params.paused=false; for (const u of units) if (!u.def.building) kill(u,true); };
  // 1) Landungsboot
  setup(); const b=cards.team('blue'); b.hand=['lcraft','inf','tank']; b.queued=false; const r=cards.pick('blue',0,simTime,true); const lc=units.find(u=>u.alive&&u.type==='lcraft'); R.landung={gespielt:!!r, boot:!!lc, anBord:units.filter(u=>u.alive&&u.state==='cargo'&&u.carrier===lc).length};
  run(70); const sq=units.filter(u=>u.alive&&u.team==='blue'&&u.type==='soldier'); R.landung.abgesetzt=sq.filter(u=>u.state!=='cargo').length; R.landung.bootLebt=lc.alive; R.landung.trupp=sq.map(u=>Math.round(u.pos.x)+','+Math.round(u.pos.z)).join(' '); R.landung.boot=Math.round(lc.pos.x)+','+Math.round(lc.pos.z)+' '+(lc.path?lc.path.length:0)+(lc.autoUnload?'U':'');

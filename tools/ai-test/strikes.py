@@ -3,7 +3,7 @@ import asyncio, subprocess, time
 from playwright.async_api import async_playwright
 JS = r"""(cfg) => { try { const R={};
  const run=s=>{ for(let n=0;n<s*10;n++){ simStep(0.1); updateFx(0.1,0.1); } };
- Object.assign(career,{wins:2,deck:startDeck(),offer:null}); cardSplit=()=>0; startCards(); params.paused=false; cards.tick=()=>{}; for (const u of units) if (!u.def.building) kill(u,true);
+ Object.assign(career,{wins:2,deck:startDeck(),offer:null}); cardSplit=()=>0; startCards(); cards.state().noStash=true; params.paused=false; cards.tick=()=>{}; for (const u of units) if (!u.def.building) kill(u,true);
  const hq=units.find(u=>u.team==='blue'&&u.type==='hq'), rhq=units.find(u=>u.team==='red'&&u.type==='hq'); const m={x:(hq.pos.x+rhq.pos.x)/2,z:(hq.pos.z+rhq.pos.z)/2};
  const put=(t,team,x,z)=>{ const p=freeSpot(x,z,t,14,false); const u=spawn(t,team,p[0],p[1]); u.built=1; u.wave=false; return u; };
  // Napalm per zwei Tipps
