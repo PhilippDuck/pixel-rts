@@ -2251,7 +2251,7 @@ function cardTimers(ct) {
 const BUFF_NAMES = { acc: 'Präzision', range: 'Weitsicht', speed: 'Eilmarsch', armor: 'Panzerung', rapid: 'Schnellfeuer', smoke: 'Nebel', regen: 'Sanitäter' };
 let camUserT = 0; // letzte Kamerabewegung durch den Spieler (Frontkamera pausiert 8 s)
 function startCards(seed) {
-  rushHist = [];
+  rushHist = []; tut = null;
   cardMode = true; demo = false; mode = 'game'; document.body.classList.add('cardmode');
   Object.assign(mapOpts, { size: seed != null ? mapOpts.size : cardMapSize(), format: 2.2, type: 'front', sea: seed != null ? mapOpts.sea : Math.random() < 0.5 ? 1 : -1, split: seed != null ? mapOpts.split : cardSplit(), seed: seed ?? (Math.random() * 1e6) | 0 }); // Revanche: gleiche Karte und Größe
   lobby = [{ id: 'blue', side: 1, human: true }, { id: 'red', side: 2, level: 'normal' }];
@@ -2271,6 +2271,7 @@ function startCards(seed) {
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 4, 10), true); // deutlich näher als die ganze Kartenbreite (Front im Blick, Rest per Wischen)
   camUserT = 0; renderCards(true);
   toast(`Rush · Stufe ${career.wins + 1}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
+  if (!career.tutDone && career.wins === 0) tutStart();
 }
 // Rush: Küstenstellung am eigenen Ufer, möglichst nah an der nächsten nicht eigenen Bohrinsel (sonst am Ufer vor dem HQ)
 function coastBuild(team, type) {
@@ -2299,7 +2300,7 @@ function cardBuildSpot(team, type, hq, R = 16, anyZone = false) {
   for (const [x, z] of c.slice(0, 40)) { setBlock(x, z, r, 1); const n = reach(); setBlock(x, z, r, -1); if (n >= base - (2 * r + 1) ** 2 - 4) return [x, z]; }
   return c[0];
 }
-function stopCards() { rushHist = []; $('cardHist').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; zones = []; rushAim = null; strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
+function stopCards() { tutEnd(false); rushHist = []; $('cardHist').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; zones = []; rushAim = null; strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';
 const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
@@ -2333,6 +2334,45 @@ function renderCardHist() {
   if (el.dataset.k !== key) el.dataset.k = key, el.innerHTML = rushHist.map((id, i) => `<div class="${isOrderCard(CARDS[id]) ? 'order' : ''}" style="opacity:${[0.35, 0.65, 1][i + 3 - rushHist.length]}" data-tip="${CARDS[id].name}"><img src="${cardImg(CARDS[id])}" alt=""></div>`).join('');
   el.style.bottom = `${innerHeight - $('cards').getBoundingClientRect().top + 8}px`;
 }
+// ---------- Rush-Einführung: erste Partie, Spiel pausiert, ein Bedienelement hervorgehoben, Text mit Zweck; „Verstanden“ oder die verlangte Aktion führt weiter ----------
+let tut = null;
+const TUT = [
+  { t: 'Willkommen bei Rush', p: 'Hier baust und steuerst du nichts selbst: Du wählst nur Karten, deine Armee kämpft von allein. Ziel: die <i>Bohrtürme</i> halten. Das Spiel ist pausiert, solange die Einführung erklärt.', at: null },
+  { t: 'Punkte und Türme', p: 'Oben stehen eure Punkte. Wer weniger Türme hält, verliert laufend Punkte – bei 0 ist die Partie verloren. Darunter siehst du den Stand bei <i>Türmen</i> und <i>Bohrinseln</i> (die zählen halb).', at: '#title' },
+  { t: 'Karte wählen', p: 'Das ist deine Hand: immer zwei Einheiten und eine weitere Karte. <i>Tippe jetzt auf eine Karte</i> – die Truppen kommen sofort an deiner Basis heraus.', at: '#cardHand', wait: () => rushHist.length > 0 },
+  { t: 'Der Balken', p: 'Nach jeder Wahl läuft der Balken, bis die nächste Hand kommt. Die nächsten Karten siehst du schon: <i>Antippen merkt eine vor</i> (gelber Rahmen), sie wird gespielt, sobald der Balken voll ist. Lässt du eine offene Hand liegen, sammelst du Punkte.', at: '#cardFoot' },
+  { t: 'Neu würfeln', p: 'Gefällt dir keine Karte, kannst du für Punkte eine neue Hand ziehen. Jedes weitere Mal wird teurer. Daneben steht, wie viele Karten noch im <i>Stapel</i> liegen.', at: '#cardReroll' },
+  { t: 'Haltungen', p: 'Diese Knöpfe sagen deiner Armee, was sie tun soll: <i>Vorrücken</i> zum nächsten Turm, <i>Sammeln</i> und warten, <i>Angriff</i> auf gegnerische Türme. Weitere Haltungen schaltest du später frei.', at: '#cardStance' },
+  { t: 'Sammelpunkt setzen', p: '<i>Tippe auf „Sammeln“ und dann irgendwo aufs Land</i>. Dort steht dann eine Fahne, und deine Truppen sammeln sich da. Ein Tipp aufs Wasser setzt einen eigenen Punkt für Schiffe.', at: '#cardStance', wait: () => { const t = cards.team(ME); return !!(t && t.marks && (t.marks.gather || t.marks.gatherSea)); } },
+  { t: 'Zurück auf Vorrücken', p: 'Den Haltungsknopf erneut tippen löscht den Punkt wieder. <i>Tippe jetzt auf „Vorrücken“</i>, damit deine Truppen weiterziehen.', at: '#cardStance', wait: () => cards.team(ME)?.stance === 'advance' },
+  { t: 'Karten genauer ansehen', p: '<i>Lange drücken</i> auf eine Karte oder einen Knopf zeigt, was sie genau kann. Am PC reicht es, mit der Maus darüberzufahren.', at: '#cardHand' },
+  { t: 'Kamera und Pause', p: 'Mit zwei Fingern zoomst und drehst du, mit einem wischst du über die Karte. Die Kamera folgt sonst der Front – der Knopf mit dem Fadenkreuz holt sie zurück. <i>Doppeltippen</i> auf die Karte pausiert.', at: '#cardFront' },
+  { t: 'Los geht’s!', p: 'Befehlskarten mit blauem Rahmen wirken sofort oder fragen nach einem Ziel auf der Karte. Nach einem Sieg wählst du neue Karten für deinen Stapel. Viel Erfolg!', at: null, last: true },
+];
+function tutStart() { tut = { i: -1, waitHand: true }; }
+function tutTick() {
+  if (!tut) return; const t = cards.team(ME);
+  if (tut.waitHand) { if (!t || !t.hand.length || t.queued) return; tut.waitHand = false; tutShow(0); return; } // erst, wenn die erste Hand liegt
+  const st = TUT[tut.i]; if (!st) return;
+  if (st.wait && st.wait()) tutShow(tut.i + 1); else tutPlace();
+}
+function tutShow(i) {
+  if (i >= TUT.length) return tutEnd(true); tut.i = i; const st = TUT[i];
+  if (i === 2 && cards.team(ME) && !cards.team(ME).queued) { const h = cards.team(ME); h.hand = ['inf', 'tank', 'aa']; renderCards(true); } // gut erklärbare erste Hand
+  setPaused(true); $('tutT').textContent = st.t; $('tutP').innerHTML = st.p; $('tutN').textContent = `${i + 1} / ${TUT.length}`; $('tutOk').hidden = !!st.wait; $('tutOk').textContent = st.last ? 'Spiel starten' : 'Verstanden';
+  $('tutBox').hidden = false; $('tutHole').hidden = false; tutPlace(); uiSfx('select');
+}
+function tutPlace() {
+  const st = TUT[tut.i], el = st && st.at ? document.querySelector(st.at) : null, h = $('tutHole'), box = $('tutBox');
+  if (!el || el.hidden || !el.getBoundingClientRect().width) { h.classList.add('none'); Object.assign(h.style, { left: '50%', top: '40%', width: '0px', height: '0px' }); box.style.top = '30%'; box.style.bottom = ''; return; }
+  const r = el.getBoundingClientRect(); h.classList.remove('none'); Object.assign(h.style, { left: `${r.left - 4}px`, top: `${r.top - 4}px`, width: `${r.width + 8}px`, height: `${r.height + 8}px` });
+  if (r.top > innerHeight / 2) { box.style.top = ''; box.style.bottom = `${innerHeight - r.top + 14}px`; } else { box.style.bottom = ''; box.style.top = `${r.bottom + 14}px`; }
+}
+function tutEnd(done) { if (!tut) return; tut = null; $('tutBox').hidden = true; $('tutHole').hidden = true; if (done !== false) { career.tutDone = true; saveCareer(); } if (cardMode && done) setPaused(false); }
+$('tutOk').addEventListener('click', () => { if (!tut) return; const st = TUT[tut.i]; if (st.last) return tutEnd(true); setPaused(false); tutShow(tut.i + 1); });
+$('tutSkip').addEventListener('click', () => tutEnd(true));
+$('sTut').addEventListener('click', () => { career.tutDone = false; saveCareer(); toast('Die Einführung startet bei der nächsten Rush-Partie'); });
+addEventListener('resize', () => { if (tut && tut.i >= 0) tutPlace(); });
 function cardPlayed(team, r) { if (team === ME && r) { rushHist = [...rushHist, r.id].slice(-3); renderCardHist(); } if (team !== ME || !r) return; if (r.aim) { rushAim = { kind: r.aim, a: null, t0: simTime }; uiSfx('select'); renderCards(true); return; } uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); renderCards(true); }
 $('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; const t = cards.team(ME); // kommende Hand: nur vormerken
   if (t && t.queued) { if (cards.preselect(ME, +b.dataset.card)) uiSfx('select'); renderCards(true); return; }
@@ -3134,6 +3174,7 @@ function boxSelect(b, add = false) {
   if (selected.size) uiSfx('select'); updateUi();
 }
 function updateUi() {
+  if (cardMode) tutTick();
   if (cardMode && cards.state()) { const ct = cards.team(ME); // Kartenmodus: oben Punkte, darunter Türme und laufende Kurzzeit-Befehle (zweizeilig, damit nichts abgeschnitten wird)
     $('oil').innerHTML = `<span class="cpts">${Object.entries(cards.state().teams).map(([t, s]) => `<b style="color:${TEAM[t].main}">${t === ME ? 'Du' : colorNames[t]} ${Math.ceil(s.pts)}</b>`).join(' · ')}</span><span class="cinfo">Türme ${derricks.filter(d => !d.water && d.owner === ME).length}:${derricks.filter(d => !d.water && d.owner && !allied(d.owner, ME)).length}${derricks.some(d => d.water) ? ` · Bohrinseln ${derricks.filter(d => d.water && d.owner === ME).length}:${derricks.filter(d => d.water && d.owner && !allied(d.owner, ME)).length}` : ''}${cardTimers(ct)}</span>`; renderCards(); return; }
   const eb = econ[ME], bal = eb ? Math.round((eb.income - eb.need) * 10) / 10 : eco.income, left = eb && bal < 0 ? Math.floor(eco.oil / -bal) : -1;

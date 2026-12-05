@@ -61,6 +61,8 @@
 <div id="pconf" hidden></div>
 <div id="wait" hidden aria-label="Warteliste"></div>
 <div id="cardHist" hidden aria-label="Zuletzt gewählt"></div>
+<div id="tutHole" hidden></div>
+<div id="tutBox" hidden role="dialog" aria-live="polite"><b id="tutT"></b><p id="tutP"></p><div class="tutRow"><span id="tutN"></span><button id="tutSkip">Einführung beenden</button><button id="tutOk" class="primary">Verstanden</button></div></div>
 <div id="hud">
   <div id="brow"><button id="bBuild" aria-expanded="false" aria-controls="build">Bauen</button></div>
   <div id="build" class="panel" hidden>
@@ -119,6 +121,7 @@ Du baust und steuerst nichts selbst: Alle paar Sekunden wählst du eine von drei
     <button id="sSound" aria-pressed="true">Ton</button>
     <label class="pxs">Pixel-Look <input id="sPixel" type="range" min="0" max="4" step="1" aria-label="Pixel-Stärke"><span></span></label>
     <button id="sAuto" aria-pressed="false">Auto-Pause</button>
+    <button id="sTut">Rush-Einführung wiederholen</button>
     <small class="version">Spielversion <span data-version></span></small>
     <button id="sBack">Zurück</button>
   </div>
