@@ -2114,6 +2114,7 @@ function symbol(name) {
     case 'blast': for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.2; line(8, 8, 8 + Math.cos(a) * 7.2, 8 + Math.sin(a) * 7.2, O, 2.2); } disc(8, 8, 4, O); disc(8, 8, 2.6, Y); break;
     case 'jam': rect(7.3, 6, 1.4, 8.5, S); rect(4.5, 13.5, 7, 2, D); disc(8, 5.5, 1.5, W); ring(8, 5.5, 4, 1.1, C); line(1.5, 14.5, 14.5, 1.5, R, 2); break;
     case 'eye': each((x, y) => (x - 8) ** 2 / 50 + (y - 8) ** 2 / 14 < 1, W); disc(8, 8, 3, B); disc(8, 8, 1.4, '#141824'); set(9, 7, W); break;
+    case 'base': rect(1.5, 8, 13, 6.5, S); poly([[0.5, 8.5], [8, 3.5], [15.5, 8.5]], B); rect(6.5, 10.5, 3, 4, D); rect(2.5, 10, 2.5, 2, C); rect(11, 10, 2.5, 2, C); rect(7.4, 0.5, 1.2, 4, D); poly([[8.6, 0.5], [13, 1.6], [8.6, 2.8]], R); break;
     case 'star': { const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 3.2 : 7.6; pts.push([8 + Math.cos(a) * r, 8.4 + Math.sin(a) * r]); } poly(pts, Y); break; }
   }
   const K = '#141824', out = px.slice(); for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (!px[y * G + x] && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => x + dx >= 0 && y + dy >= 0 && x + dx < G && y + dy < G && px[(y + dy) * G + x + dx] && px[(y + dy) * G + x + dx] !== K)) out[y * G + x] = K;
@@ -3219,6 +3220,7 @@ canvas.addEventListener('pointerdown', e => {
   } else if (pts.size === 2) { cancelHold(); box = null; if (down) down.used = true; pinch0 = pdist(); ang0 = pang(); mid0 = pmid(); }
 });
 document.addEventListener('contextmenu', e => e.preventDefault()); // Rechtsklick ist Befehl, nie das Browsermenü
+let tipAt = () => false;
 // Sofort-Tooltips beim Überfahren mit der Maus (das eingebaute title erscheint erst nach einer Wartezeit)
 { const tip = document.createElement('div'); tip.id = 'tip'; tip.hidden = true; document.body.append(tip); let cur = null;
   const textOf = el => { if (el.title) { el.dataset.tip = el.title; el.removeAttribute('title'); } let t = el.dataset.tip || (el.matches('button') && !el.textContent.trim() ? el.getAttribute('aria-label') : '') || '';
@@ -3226,14 +3228,16 @@ document.addEventListener('contextmenu', e => e.preventDefault()); // Rechtsklic
     return t; };
   const place = e => { const r = tip.getBoundingClientRect(); tip.style.left = Math.max(4, Math.min(innerWidth - r.width - 4, e.clientX + 12)) + 'px'; tip.style.top = Math.max(4, Math.min(innerHeight - r.height - 4, e.clientY + 20 + r.height > innerHeight ? e.clientY - r.height - 10 : e.clientY + 20)) + 'px'; };
   const hide = () => { tip.hidden = true; cur = null; };
-  document.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') { if (!lpShown) hide(); return; } // Finger: kleines Wackeln beim langen Drücken schließt das Fenster nicht const el = e.target.closest?.('[title],[data-tip],button[aria-label]'), t = el ? textOf(el) : ''; if (!t) return hide();
-    if (el !== cur || tip.dataset.t !== t) { cur = el; tip.dataset.t = t; { const [a, ...r] = t.split('\n'); tip.innerHTML = oilHtml(a) + (r.length ? `<br><span class="tipc">${oilHtml(r.join(' '))}</span>` : ''); } tip.hidden = false; } place(e); }, true);
+  document.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') { if (!lpShown) hide(); return; } const el = e.target.closest?.('[title],[data-tip],button[aria-label]'), t = el ? textOf(el) : ''; if (!t) return hide(); // Finger: kleines Wackeln beim langen Drücken schließt das Fenster nicht
+    if (el !== cur || tip.dataset.t !== t) { cur = el; tip.dataset.t = t; { const [a, ...r] = t.split('\n'); tip.innerHTML = oilHtml(a) + (r.length ? `<br><span class="tipc">${oilHtml(r.join(' '))}</span>` : ''); } tip.classList.toggle('long', el.matches('.tinfo')); tip.hidden = false; } place(e); }, true);
   for (const ev of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(ev, hide, true); document.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); }, true);
   let lpT = 0, lpDown = null, lpShown = false, lpHide = 0;
+  // Infofenster an einem Element anzeigen (langes Drücken, Info-Knöpfe im Titel)
+  tipAt = el => { const t = textOf(el); if (!t) return false; const [a, ...r] = t.split('\n'); tip.innerHTML = oilHtml(a) + (r.length ? `<br><span class="tipc">${oilHtml(r.join(' '))}</span>` : ''); tip.classList.toggle('long', el.matches('.tinfo')); tip.hidden = false;
+    const rr = tip.getBoundingClientRect(), br = el.getBoundingClientRect(); tip.style.left = Math.max(4, Math.min(innerWidth - rr.width - 4, br.left + br.width / 2 - rr.width / 2)) + 'px'; tip.style.top = Math.max(4, br.top - rr.height - 8) + 'px'; uiSfx('select'); return true; };
   const lpClear = () => { clearTimeout(lpT); lpT = 0; };
   document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; lpClear(); lpShown = false; const el = e.target.closest?.('[data-tip]'); if (!el || !el.closest('#cmd,#build,#cards,#gallery,#endReward')) return; lpDown = [e.clientX, e.clientY];
-    lpT = setTimeout(() => { const t = textOf(el); if (!t) return; const [a, ...r] = t.split('\n'); tip.innerHTML = oilHtml(a) + (r.length ? `<br><span class="tipc">${oilHtml(r.join(' '))}</span>` : ''); tip.hidden = false; lpShown = true; clearTimeout(lpHide);
-      const rr = tip.getBoundingClientRect(), br = el.getBoundingClientRect(); tip.style.left = Math.max(4, Math.min(innerWidth - rr.width - 4, br.left + br.width / 2 - rr.width / 2)) + 'px'; tip.style.top = Math.max(4, br.top - rr.height - 8) + 'px'; uiSfx('select'); }, 420); }, true);
+    lpT = setTimeout(() => { if (tipAt(el)) { lpShown = true; clearTimeout(lpHide); } }, 420); }, true);
   document.addEventListener('pointermove', e => { if (lpT && lpDown && Math.hypot(e.clientX - lpDown[0], e.clientY - lpDown[1]) > 10) lpClear(); }, true);
   for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { lpClear(); if (lpShown) { clearTimeout(lpHide); lpHide = setTimeout(hide, 6000); } }, true); // bleibt nach dem Loslassen stehen, bis wieder getippt wird (höchstens 6 s)
   document.addEventListener('click', e => { if (lpShown) { lpShown = false; e.preventDefault(); e.stopPropagation(); } }, true);
@@ -3482,6 +3486,9 @@ function startDemo() {
   renderRushTitle();
 }
 // Titel: Rush zeigt die nächste Stufe, die Sammlung den Stand (gehört sichtbar zum Rush)
+// Titel: Symbole in den Modus-Knöpfen, Info-Knöpfe (Tippen zeigt das Infofenster, Maus: Überfahren)
+for (const [id, sym] of [['tNew', 'base'], ['tCards', 'bolt']]) $(id).insertAdjacentHTML('afterbegin', `<img class="tico" src="${symbol(sym)}" alt="">`);
+for (const b of document.querySelectorAll('.tinfo')) b.addEventListener('click', e => { e.stopPropagation(); tipAt(b); });
 function renderRushTitle() { const all = Object.keys(CARDS).length; $('tRushInfo').textContent = `Stufe ${career.wins + 1} · Karten wählen, Truppen kämpfen`; $('tGalInfo').textContent = `${all - lockedCards().length} / ${all} Karten${career.offer ? ' · Belohnung wartet' : ''}`; }
 // Kamera im Titel folgt dem Gefecht: Schwerpunkt der Einheiten, die gerade schießen
 const demoFocus = new THREE.Vector3();
