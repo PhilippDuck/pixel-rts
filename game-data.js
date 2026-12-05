@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '231';
+export const VERSION = '232';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
 
 export const AI_LEVELS = {
@@ -165,6 +165,7 @@ export const CARDS = {
   destroyer: { name: 'Zerstörer', units: [['destroyer', 1]], info: 'Kanone und Flugabwehr' },
   sub: { name: 'U-Boot', units: [['sub', 1]], info: 'versenkt Schiffe, taucht von selbst ab' },
   cruiser: { name: 'Kreuzer', units: [['cruiser', 1]], rare: true, info: 'beschießt die Küste von weit draußen' },
+  carrier: { name: 'Flugzeug\u00adträger', units: [['carrier', 1]], rare: true, info: 'schwimmender Flugplatz nahe der Front: Flieger tanken dort, er hält Abstand zum Feind' },
   // Befehlskarten: Haltung (gilt bis zur nächsten Haltung) bzw. Einsatz (einmalig). Höchstens eine je Hand.
   gather: { name: 'Sammeln', stance: 'gather', icon: 'outpost', info: 'Truppen warten am vordersten eigenen Bohrturm' , desc: 'Haltung, gilt bis zur nächsten Haltung: Alle Truppen ziehen zum vordersten eigenen Bohrturm und warten dort. Neue Einheiten stoßen dazu. Gut, um einen großen Angriff vorzubereiten.' },
   assault: { name: 'Großangriff', stance: 'assault', icon: 'tank', info: 'alle zusammen auf gegnerische Türme und das HQ' , desc: 'Haltung: Alle ziehen gemeinsam los, wer vorauseilt, wartet auf die Nachzügler. Ziel ist der nächste gegnerische Bohrturm (freie werden übersprungen), danach das gegnerische HQ. Am besten nach „Sammeln“.' },
@@ -186,6 +187,6 @@ export const CARDS = {
   morale: { name: 'Moral', op: 'morale', icon: 'hq', info: '+40 Siegpunkte' , desc: 'Einsatz: Du bekommst sofort 40 Siegpunkte.' },
 };
 export const CARD_START = ['inf', 'tank', 'aa', 'jabo', 'boats', 'gather', 'assault', 'aim']; // Startdeck: Schere-Stein-Papier, Schnellboote für die Bohrinseln, Sammeln/Großangriff/Präzision
-export const CARD_UNLOCKS = ['atinf', 'napalm', 'sam', 'lcraft', 'medtruck', 'coastgun', 'bombrun', 'heli', 'engtank', 'airdrop', 'mrls', 'jet', 'rush', 'destroyer', 'arty', 'hold', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'morale', 'heal'];
+export const CARD_UNLOCKS = ['atinf', 'napalm', 'sam', 'lcraft', 'medtruck', 'coastgun', 'bombrun', 'heli', 'engtank', 'airdrop', 'mrls', 'jet', 'rush', 'destroyer', 'arty', 'hold', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'carrier', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'morale', 'heal'];
 export const BUFF_TIME = 10; // Spielzeit-Sekunden der Kurzzeit-Befehle
 export const STANCES = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Großangriff', hold: 'Halten', retreat: 'Rückzug' };

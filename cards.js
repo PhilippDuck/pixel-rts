@@ -160,7 +160,9 @@ export function createCardMode(api) {
   function spawnRaw(team, type, hq) {
     const d = TYPES[type];
     if (d.dom === 'air') {
-      const fields = api.units().filter(b => b.alive && b.team === team && b.type === 'airfield'), fld = fields[0]; // im Rush keine Hangar-Obergrenze (Grenze ist CARD_CAP)
+      // im Rush keine Hangar-Obergrenze (Grenze ist CARD_CAP); Start am Landeplatz, der am nächsten am Gegner liegt (Träger vorn), Bomber nur vom Flugplatz
+      const foeHq = api.units().find(b => b.alive && b.type === 'hq' && !api.allied(b.team, team));
+      const fields = api.units().filter(b => b.alive && b.team === team && (b.type === 'airfield' || (b.type === 'carrier' && !d.bombs))).sort((a, b) => foeHq ? api.dist(a.pos, foeHq.pos) - api.dist(b.pos, foeHq.pos) : 0), fld = fields[0];
       if (!fld) return null; const u = api.spawn(type, team, fld.pos.x, fld.pos.z); u.home = fld; u.state = 'parked'; u.anchor.set(fld.pos.x, 0, fld.pos.z); u.wave = true; return u;
     }
     if (d.dom === 'sea') {
@@ -192,6 +194,7 @@ export function createCardMode(api) {
         sc += d.cost * cnt * (1 + 0.5 * (tot ? adv / tot : 0));
         if (d.dom === 'sea') sc += 90 * api.derricks().filter(r => r.water && r.owner !== team).length * (type === 'speedboat' ? 1.5 : 1) - (api.derricks().some(r => r.water) ? 0 : 400);
       }
+      if (id === 'carrier') { const air = army(team).filter(u => u.def.dom === 'air' && !u.def.bombs).length; sc = air >= 2 ? 60 + 70 * air : -200; } // Träger lohnt erst mit Fliegern
       const noise = 0.4 - 0.3 * T(team).skill; sc *= 1 - noise / 2 + api.rnd() * noise; if (sc > bs) { bs = sc; best = i; }
     });
     return best;
@@ -253,6 +256,29 @@ export function createCardMode(api) {
     else { const rigs = api.derricks().filter(d => d.water && d.owner !== team).sort((a, b) => api.dist(a.pos, from) - api.dist(b.pos, from)); goal = rigs[0] ? { x: rigs[0].pos.x, z: rigs[0].pos.z } : obj; }
     if (!goal) return; if (Math.hypot(u.pos.x - goal.x, u.pos.z - goal.z) < 4) return;
     if (u.path && u.path.length) { const e = u.path[u.path.length - 1]; if (Math.hypot(e.x - goal.x, e.y - goal.z) < 10) return; } // Weg führt noch zum aktuellen Ziel
+    const p = api.seaSpot(goal.x, goal.z, u); if (p && Math.hypot(u.pos.x - p[0], u.pos.z - p[1]) > 3) u.path = api.findPath(u, p[0], p[1]);
+  }
+  // Flugzeugträger: so weit vorn wie möglich, aber außer Reichweite gesehener Gegner, die Schiffe treffen (Reichweite + 5 Felder),
+  // und hinter der vordersten eigenen Bodeneinheit; Rückzug = zur Werft
+  function carrierMove(team, u, st) {
+    const hq = hqOf(team), foe = api.units().find(b => b.alive && b.type === 'hq' && !api.allied(b.team, team)), yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard');
+    let goal = yd ? { x: yd.pos.x, z: yd.pos.z } : null;
+    if (st !== 'retreat' && hq && foe) {
+      const L = api.dist(hq.pos, foe.pos) || 1, ax = (foe.pos.x - hq.pos.x) / L, az = (foe.pos.z - hq.pos.z) / L;
+      let lead = 0; for (const g of army(team)) if (g.def.dom === 'ground' && g.def.speed && !api.stowed(g)) lead = Math.max(lead, (g.pos.x - hq.pos.x) * ax + (g.pos.z - hq.pos.z) * az);
+      const danger = api.seenFoes(team).filter(m => TYPES[m.type].hits?.includes('sea')).map(m => { const d = TYPES[m.type]; return { x: m.x, z: m.z, r: Math.max(d.range || 0, d.shell?.range || 0) + 5 }; });
+      danger.push({ x: foe.pos.x, z: foe.pos.z, r: (TYPES.hq.range || 9) + 6 });
+      let bs = -1e9;
+      for (let along = Math.max(0, lead - 8); along >= 0; along -= 3) for (let lat = -36; lat <= 36; lat += 4) {
+        const x = hq.pos.x + ax * along - az * lat, z = hq.pos.z + az * along + ax * lat;
+        if (!api.deepWater(x, z, u)) continue;
+        let slack = 1e9; for (const g of danger) slack = Math.min(slack, Math.hypot(g.x - x, g.z - z) - g.r);
+        if (slack < 0) continue;
+        const sc = along - 0.08 * Math.abs(lat) + Math.min(10, slack) * 0.4; if (sc > bs) { bs = sc; goal = { x, z }; }
+      }
+    }
+    if (!goal || Math.hypot(u.pos.x - goal.x, u.pos.z - goal.z) < 5) return;
+    if (u.path && u.path.length) { const e = u.path[u.path.length - 1]; if (Math.hypot(e.x - goal.x, e.y - goal.z) < 6) return; }
     const p = api.seaSpot(goal.x, goal.z, u); if (p && Math.hypot(u.pos.x - p[0], u.pos.z - p[1]) > 3) u.path = api.findPath(u, p[0], p[1]);
   }
   // vorderster eigener Land-Bohrturm (Richtung Gegner), sonst das HQ: Sammelpunkt für Sammeln/Halten
@@ -378,6 +404,7 @@ export function createCardMode(api) {
         continue;
       }
       if (u.type === 'transport') continue; // pendelt in ferry()
+      if (u.type === 'carrier') { carrierMove(team, u, st); continue; }
       if (u.def.dom === 'sea') { seaMove(team, u, st, obj); continue; }
       if (api.stowed(u)) continue;
       if (stuck.has(u)) continue; // wartet aufs Übersetzen
