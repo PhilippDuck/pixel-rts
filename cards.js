@@ -122,7 +122,8 @@ export function createCardMode(api) {
       if (!fld) return null; const u = api.spawn(type, team, fld.pos.x, fld.pos.z); u.home = fld; u.state = 'parked'; u.anchor.set(fld.pos.x, 0, fld.pos.z); u.wave = true; return u;
     }
     if (d.dom === 'sea') { const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'); const p = yd && api.seaSpot(yd.pos.x, yd.pos.z, type); if (!p) return null; const u = api.spawn(type, team, p[0], p[1]); u.wave = true; return u; }
-    const p = api.freeSpot(hq.pos.x, hq.pos.z + 2, type, 10, false); if (!p) return null;
+    const foe = api.units().find(b => b.alive && b.type === 'hq' && !api.allied(b.team, team)), fx = foe ? foe.pos.x - hq.pos.x : 0, fz = foe ? foe.pos.z - hq.pos.z : 1, fn = Math.hypot(fx, fz) || 1;
+    const p = api.freeSpot(hq.pos.x + fx / fn * 3.5, hq.pos.z + fz / fn * 3.5, type, 10, false); if (!p) return null; // auf der Feindseite des HQ, nicht hinter den Gebäuden
     const u = api.spawn(type, team, p[0], p[1]); u.wave = true; return u;
   }
   // KI wählt den besten Konter gegen das, was sie vom Gegner gesehen hat

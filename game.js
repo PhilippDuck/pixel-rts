@@ -2048,7 +2048,7 @@ const career = (() => { try { return JSON.parse(localStorage.getItem(CAREER_KEY)
 career.wins ??= 0; career.games ??= 0; career.unlocked ??= []; career.offer ??= null;
 const saveCareer = () => { try { localStorage.setItem(CAREER_KEY, JSON.stringify(career)); } catch {} };
 const playerDeck = () => [...new Set([...CARD_START, ...career.unlocked.filter(id => CARDS[id])])]; // doppelt nur einmal (z. B. früher freigeschaltete Schnellboote)
-const aiDeck = () => [...CARD_START, ...CARD_UNLOCKS.slice(0, Math.min(CARD_UNLOCKS.length, Math.ceil(career.wins * 0.8)))];
+const aiDeck = () => playerDeck(); // gleiche Karten wie der Spieler (fair, z. B. keine Fregatten, solange man selbst nur Schnellboote hat); schwerer wird die KI über aiSkill
 const aiSkill = () => Math.min(1, 0.2 + career.wins * 0.08);
 // Karte wächst mit der Karrierestufe: Stufe 1 = 84 × 36, je Sieg 12 Felder länger bis 180 × 72; mehr Fläche = mehr Bohrtürme (Kartengenerator: Fläche / 750)
 // Kartenform je Stufe: 0 = durchgehendes Land, 1/2 = Meeresarm mit 1 bzw. 2 Brücken (ab Stufe 3), -1 = zwei Inseln ohne Brücke (später, mit Transportschiffen)
@@ -2169,7 +2169,9 @@ function coastSpot(x, z, comp, ship, maxR = 45) {
 function cardYardSpot(team, hq) { return cardBuildSpot(team, 'yard', hq); }
 // Rush-Gebäude (Werft, Flugplatz) nahe dem HQ, aber nie so, dass sie den Landweg aus der Basis versperren (z. B. auf einem schmalen Strand)
 function cardBuildSpot(team, type, hq) {
-  const c = []; for (let dz = -16; dz <= 16; dz++) for (let dx = -16; dx <= 16; dx++) { const x = tc(ti(hq.pos.x + dx)), z = tc(ti(hq.pos.z + dz)); if (!canPlace(team, type, x, z)) c.push([x, z, Math.hypot(dx, dz)]); }
+  // hinter das HQ (vom Feind abgewandt) und mit Abstand, damit vorne Platz zum Ausrücken bleibt
+  const foe = units.find(u => u.type === 'hq' && u.team !== team), fx = foe ? foe.pos.x - hq.pos.x : 0, fz = foe ? foe.pos.z - hq.pos.z : 0, fn = Math.hypot(fx, fz) || 1;
+  const c = []; for (let dz = -16; dz <= 16; dz++) for (let dx = -16; dx <= 16; dx++) { const x = tc(ti(hq.pos.x + dx)), z = tc(ti(hq.pos.z + dz)), d = Math.hypot(dx, dz); if (d < 5) continue; if (!canPlace(team, type, x, z)) c.push([x, z, d + Math.max(0, (dx * fx + dz * fz) / fn) * 1.5]); }
   c.sort((a, b) => a[2] - b[2]); if (!c.length) return null;
   const tank = { type: 'tank', def: TYPES.tank }, s0 = findTile(hq.pos.x, hq.pos.z, k => tileOk(tank, k), 6, false); if (!s0) return c[0];
   const reach = () => { const st = tileAt(s0[0], s0[1]); if (!tileOk(tank, st)) return 0; const seen = new Uint8Array(N * N), q = [st]; seen[st] = 1;
