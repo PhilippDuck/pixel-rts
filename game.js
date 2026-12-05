@@ -570,6 +570,8 @@ const sites = () => [...mapInfo.sites.blue, ...mapInfo.sites.red];
 function part(parent, geo, color, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(geo, toon(color)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
 const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 function barrel(len, r = 0.045) { const g = new THREE.CylinderGeometry(r, r, len, 6); g.rotateX(Math.PI / 2); g.translate(0, 0, len / 2); return g; }
+// flacher Dreiecksflügel: Spitze nach vorn (+z), Hinterkante bei −len/3 … Spannweite span, Länge len, Dicke h
+function delta(span, len, h) { const g = new THREE.ConeGeometry(0.5, h, 3); g.scale(span / 0.866, 1, len / 0.75); g.translate(0, 0, -len / 6); return g; }
 function bow(w, h, len) { const g = new THREE.ConeGeometry(0.5, len, 4); g.rotateY(Math.PI / 4); g.rotateX(Math.PI / 2); g.scale(w / 0.707, h / 0.707, 1); return g; }
 const MODELS = {
   tank(t) { const g = new THREE.Group(); part(g, B(0.62, 0.26, 1.0), TEAM[t].dark, 0, 0.18); for (const s of [-1, 1]) part(g, B(0.16, 0.2, 1.06), '#2d2f33', s * 0.33, 0.1);
@@ -614,7 +616,7 @@ const MODELS = {
   carrier(t) { const g = new THREE.Group(); part(g, B(1.5, 0.5, 5.6), '#7f8a96', 0, 0.15); part(g, bow(1.5, 0.5, 1.2), '#7f8a96', 0, 0.15, 3.4); part(g, B(1.7, 0.06, 5.9), '#4d535a', 0, 0.43, 0.15); part(g, B(0.06, 0.012, 5), '#e8e0c0', 0, 0.465, 0.15);
     part(g, B(0.3, 0.6, 1.0), '#a7b0ba', 0.65, 0.75, 0.4); part(g, B(0.34, 0.02, 0.34), TEAM[t].main, -0.4, 0.47, -2.3); return { g }; },
   drone(t) { const g = new THREE.Group(); g.rotation.order = 'YXZ'; part(g, B(0.16, 0.13, 1.0), '#c9ced6'); part(g, B(1.9, 0.04, 0.2), TEAM[t].main, 0, 0.04, 0.08); part(g, B(0.05, 0.05, 0.05), TEAM[t].dark, 0.95, 0.06, 0.08); part(g, B(0.05, 0.05, 0.05), TEAM[t].dark, -0.95, 0.06, 0.08); const v1 = part(g, B(0.04, 0.22, 0.16), TEAM[t].dark, 0.1, 0.1, -0.44), v2 = part(g, B(0.04, 0.22, 0.16), TEAM[t].dark, -0.1, 0.1, -0.44); if (v1) v1.rotation.z = -0.6; if (v2) v2.rotation.z = 0.6; part(g, B(0.14, 0.1, 0.14), '#24303f', 0, -0.1, 0.28); part(g, B(0.2, 0.06, 0.04), '#5a6270', 0, 0, -0.52); return { g }; },
-  fighter(t) { const g = new THREE.Group(); g.rotation.order = 'YXZ'; part(g, B(0.14, 0.13, 1.25), TEAM[t].main); part(g, bow(0.14, 0.13, 0.3), TEAM[t].main, 0, 0, 0.76); part(g, B(0.95, 0.04, 0.42), TEAM[t].dark, 0, -0.02, -0.12); part(g, B(0.4, 0.03, 0.16), TEAM[t].dark, 0, 0, -0.55);
+  fighter(t) { const g = new THREE.Group(); g.rotation.order = 'YXZ'; part(g, B(0.14, 0.13, 1.25), TEAM[t].main); part(g, bow(0.14, 0.13, 0.3), TEAM[t].main, 0, 0, 0.76); part(g, delta(1.0, 0.86, 0.05), TEAM[t].dark, 0, -0.02, -0.3); part(g, delta(0.42, 0.26, 0.03), TEAM[t].dark, 0, 0, 0.42); // Deltaflügel + kleine Entenflügel vorn
     for (const x of [-0.1, 0.1]) { const f = part(g, B(0.03, 0.22, 0.2), TEAM[t].main, x, 0.12, -0.5); if (f) f.rotation.z = x * 2.5; } part(g, B(0.09, 0.07, 0.26), '#cfe8ff', 0, 0.09, 0.3); part(g, B(0.12, 0.1, 0.06), '#2d2f33', 0, 0, -0.64); return { g }; },
   bomber(t) { const g = new THREE.Group(); g.rotation.order = 'YXZ'; part(g, B(0.3, 0.26, 1.9), TEAM[t].main); part(g, B(2.6, 0.06, 0.42), TEAM[t].dark, 0, 0.02, 0.1); part(g, B(0.9, 0.05, 0.26), TEAM[t].dark, 0, 0.04, -0.86); part(g, B(0.05, 0.36, 0.3), TEAM[t].main, 0, 0.2, -0.86);
     for (const x of [-1.0, -0.55, 0.55, 1.0]) part(g, B(0.13, 0.13, 0.34), '#3a3d42', x, -0.04, 0.2); part(g, B(0.22, 0.12, 0.18), '#cfe8ff', 0, 0.06, 0.92); part(g, B(0.16, 0.05, 0.5), '#2d2f33', 0, -0.15, 0.05); return { g }; },

@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '184';
+export const VERSION = '185';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10 };
 
 export const AI_LEVELS = {
@@ -32,7 +32,7 @@ export const TYPES = {
   // Aufklärungsdrohne: unbewaffnet, fliegt sehr hoch (alt), Flak erreicht sie nur auf kurze Entfernung und trifft selten (high, siehe HIGH_* in game.js)
   drone: { name: 'Aufklärungsdrohne', recon: true, high: true, alt: 11, info: 'unbewaffnet, fliegt sehr hoch und sieht sehr weit (Sicht 16): ideal zum Patrouillieren und Erkunden. Flak erreicht sie nur auf kurze Entfernung und trifft selten. Tank für etwa 3 min, tankt im Hangar; auf Gegner gerichtet beschattet sie das Ziel', fuel: 180, cost: 240, bt: 22, dom: 'air', hp: 140, speed: 2.4, range: 0, dmg: 0, cd: 1, hits: [], r: 0.75, top: 0.3, icon: ['   #   ', '#######', '   #   ', '  ###  '] },
   plane: { name: 'Jagdbomber', info: 'Erdkampf: stark gegen Panzer und Schiffe, schwach gegen Flak-Panzer, kann keine Flugzeuge angreifen; Tank für etwa 60 s Flug, tankt im Hangar', fuel: 60, cost: 120, bt: 12, dom: 'air', hp: 120, speed: 4.2, range: 6, dmg: 15, cd: 1.0, hits: ['ground', 'sea'], r: 0.6, top: 0.3, icon: ['  #  ', ' ### ', '#####', '  #  '] },
-  fighter: { name: 'Jet', info: 'Abfangjäger: sehr schnell, jagt Flugzeuge (Bomber, Jagdbomber, Drohnen), gegen Boden- und Seeziele schwach; Tank für etwa 50 s Flug, tankt im Hangar', fuel: 50, cost: 150, bt: 14, dom: 'air', hp: 110, speed: 6.5, turn: 3.6, range: 6, dmg: 14, cd: 0.8, hits: ['air', 'ground', 'sea'], r: 0.55, top: 0.3, icon: ['  #  ', ' ### ', '# # #', '  #  '] },
+  fighter: { name: 'Jet', info: 'Abfangjäger: sehr schnell, jagt nur Flugzeuge (Bomber, Jagdbomber, Drohnen, Jets), greift keine Boden- oder Seeziele an; Tank für etwa 50 s Flug, tankt im Hangar', fuel: 50, cost: 150, bt: 14, dom: 'air', hp: 110, speed: 6.5, turn: 3.6, range: 6, dmg: 14, cd: 0.8, hits: ['air'], r: 0.55, top: 0.3, icon: ['  #  ', ' ### ', '# # #', '  #  '] },
   bomber: { name: 'Bomber', high: true, alt: 10, bombs: 2, info: 'fliegt hoch und langsam, wirft 2 schwere Bomben (hoher Schaden mit Splittern, aber ungenauer) und kehrt danach zum Nachladen um. Flak erreicht ihn nur auf kurze Entfernung und trifft seltener, für Jets ist er leichte Beute; Tank für etwa 2,5 min', fuel: 150, cost: 300, bt: 26, dom: 'air', hp: 280, speed: 1.5, range: 3, dmg: 150, cd: 3, hits: ['ground', 'sea'], r: 0.95, top: 0.3, icon: ['  ###  ', '#######', ' # # # ', '  ###  '] },
   hq: { name: 'Hauptquartier', info: 'bildet Infanterie aus, baut Gebäude; schwere Verteidigungskanone und starke Flak, beide mit großer Reichweite', aux: { key: 'hqflak', range: 9, dmg: 24, cd: 1.0, hits: ['air'] }, cost: 0, bt: 1, building: true, dom: 'ground', hp: 600, speed: 0, range: 9, dmg: 50, cd: 3.4, hits: ['ground', 'sea'], r: 1.4, top: 2, icon: ['#######', '#     #', '# ### #', '# ### #', '# ### #', '#     #', '#######'] },
   factory: { name: 'Panzerfabrik', info: 'baut Panzer, Flak-Panzer, Artillerie und Pioniere', cost: 200, bt: 20, building: true, dom: 'ground', hp: 450, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.3, top: 1.4, icon: ['#######', '## # ##', '#######', '#######'] },
@@ -120,7 +120,7 @@ export const CARDS = {
   aa: { name: 'Flak-Panzer', units: [['aa', 2]], info: 'stark gegen Flugzeuge, schwach gegen Infanterie' },
   jabo: { name: 'Jagdbomber', units: [['plane', 2]], info: 'stark gegen Panzer, schwach gegen Flak' },
   // freischaltbar in der Karriere (Reihenfolge = Reihenfolge, in der auch die KI sie bekommt)
-  jet: { name: 'Jets', units: [['fighter', 2]], info: 'jagen Flugzeuge, schwach gegen Bodenziele' },
+  jet: { name: 'Jets', units: [['fighter', 2]], info: 'jagen nur Flugzeuge, keine Boden- oder Seeziele' },
   arty: { name: 'Artillerie', units: [['arty', 1]], info: 'beschießt von weit hinten, verwundbar im Nahkampf' },
   elite: { name: 'Sturmtrupp', units: [['soldier', 5]], alt: 'inf', rare: 0.35, slow: 1.6, info: 'große Infanterie-Welle; selten, danach kommen die Karten später' },
   bunker: { name: 'Bunker', build: 'bunker', info: 'Stellung am vordersten eigenen Bohrturm' },
