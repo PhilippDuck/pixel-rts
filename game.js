@@ -22,7 +22,7 @@ const human = team => players[team] ? !!(players[team].human ?? team === 'blue')
 const GAME_SPEED = 0.5; // 1× im Spiel entspricht dem früheren ½×
 const ZSCALE = innerWidth < 700 ? 2 : 3; // Bildschirmmaßstab der Zoomstufen, unabhängig von der Pixel-Stärke
 const PX_LEVELS = [0, 2, 3, 4, 5], PX_NAMES = ['Aus', 'Fein', 'Mittel', 'Grob', 'Sehr grob'];
-const params = { pixLvl: ZSCALE === 2 ? 1 : 2, px: ZSCALE, icons: true, paused: false, speed: 1, autoPause: false, mode: 'pan' };
+const params = { pixLvl: ZSCALE === 2 ? 1 : 2, px: ZSCALE, icons: true, paused: false, speed: 1, autoPause: false, rushAuto: true, mode: 'pan' };
 // Zoom = Auflösung: feste Stufen in Pixeln pro Kachel, die Bildschirm-Pixelgröße bleibt immer gleich
 // Feine Zoomstufen (Pixel pro Kachel); dazwischen wird weich übergeblendet, im Stillstand bleibt das Bild pixelgenau
 const ZOOMS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32], Z_DEFAULT = 9;
@@ -691,7 +691,8 @@ const eco = { oil: 150, income: 1, over: false };
 let lastAutoPause = -99, toastT = 0;
 const RUSH_TOAST = /Bohrturm|Bohrinsel|^Rush ·|Zu wenige Punkte|^Gegner setzt/; // Rush: nur Turm-Meldungen und direkte Rückmeldung, sonst keine Einblendungen
 function toast(msg, sfx) { if (demo || (cardMode && !RUSH_TOAST.test(msg))) return; if (sfx) uiSfx(sfx); const t = $('toast'); t.innerHTML = oilHtml(msg); t.hidden = false; toastT = 3; }
-function setPaused(p) { params.paused = p; $('paused').hidden = !p; $('bPause').innerHTML = p ? '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="2" width="4" height="12" fill="currentColor"/><rect x="9" y="2" width="4" height="12" fill="currentColor"/></svg>'; $('bPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause'); }
+let rushAutoHeld = false, rushAutoKey = null; // Rush-Autopause: Spiel hält an, solange eine Kartenwahl offen ist
+function setPaused(p) { rushAutoHeld = false; params.paused = p; $('paused').hidden = !p; $('bPause').innerHTML = p ? '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="2" width="4" height="12" fill="currentColor"/><rect x="9" y="2" width="4" height="12" fill="currentColor"/></svg>'; $('bPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause'); }
 function autoPause(msg, sfx) { if (demo) return; toast(msg, sfx); if (cardMode) return; if (params.autoPause && !params.paused && performance.now() / 1000 - lastAutoPause > 6) { lastAutoPause = performance.now() / 1000; setPaused(true); } }
 const selected = new Set();
 const ringGeo = new THREE.RingGeometry(0.85, 1, 24); ringGeo.rotateX(-Math.PI / 2);
@@ -2328,7 +2329,7 @@ function cardBuildSpot(team, type, hq, R = 16, anyZone = false) {
   for (const [x, z] of c.slice(0, 40)) { setBlock(x, z, r, 1); const n = reach(); setBlock(x, z, r, -1); if (n >= base - (2 * r + 1) ** 2 - 4) return [x, z]; }
   return c[0];
 }
-function stopCards() { tutEnd(false); $('aimBar').hidden = true; $('cardStash').hidden = true; rushHist = []; $('cardHist').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; zones = []; rushAim = null; strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
+function stopCards() { rushAutoKey = null; kb.pointing = false; tutEnd(false); $('aimBar').hidden = true; $('cardStash').hidden = true; rushHist = []; $('cardHist').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; zones = []; rushAim = null; strikes.length = 0; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';
 const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
@@ -2339,10 +2340,10 @@ function renderCards(force) {
   const key = t.hand.join(',') + '|' + cards.rerollCost(ME) + '|' + !!t.queued + '|' + t.pre + '|' + t.pile.length; // ohne Punktestand: sonst wird die Hand ständig neu gebaut (stört langes Drücken)
   const sk = t.stance + '|' + cards.stances(ME).join(',') + '|' + JSON.stringify(t.marks || {}); renderRushMark();
   if (force || sk !== stanceKey) { stanceKey = sk; // Haltung: feste Knöpfe statt Karten
-    $('cardStance').innerHTML = cards.stances(ME).map(st => { const c = Object.values(CARDS).find(k => k.stance === st); return `<button data-stance="${st}" class="${t.stance === st ? 'on' : ''}" data-tip="${(c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört') + (st === 'gather' || st === 'assault' ? '\nTipp aufs Land: Punkt für die Bodentruppen, Tipp aufs Wasser: Punkt für die Schiffe. Knopf erneut tippen: wieder automatisch.' : '')}"><img src="${symbol(SYMBOL[st])}" alt="">${STANCE_SHORT[st]}${t.marks && (t.marks[st] || t.marks[st + 'Sea']) ? ' •' : ''}</button>`; }).join(''); }
+    $('cardStance').innerHTML = cards.stances(ME).map(st => { const c = Object.values(CARDS).find(k => k.stance === st); return `<button data-stance="${st}" data-key="${4 + cards.stances(ME).indexOf(st)}" class="${t.stance === st ? 'on' : ''}" data-tip="${(c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört') + (st === 'gather' || st === 'assault' ? '\nTipp aufs Land: Punkt für die Bodentruppen, Tipp aufs Wasser: Punkt für die Schiffe. Knopf erneut tippen: wieder automatisch.' : '')}"><img src="${symbol(SYMBOL[st])}" alt="">${STANCE_SHORT[st]}${t.marks && (t.marks[st] || t.marks[st + 'Sea']) ? ' •' : ''}</button>`; }).join(''); }
   if (force || key !== cardsKey) { cardsKey = key;
     $('cardHand').classList.toggle('queued', !!t.queued);
-    $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => cardTile(id, `data-card="${i}"${t.pre === i ? ' data-pre="1"' : ''}`)).join('')
+    $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => cardTile(id, `data-card="${i}" data-key="${i + 1}"${t.pre === i ? ' data-pre="1"' : ''}`)).join('')
       : '<div class="cardWait">Nächste Karten kommen …</div>';
     const cost = cards.rerollCost(ME); $('cardReroll').hidden = !t.hand.length; const pi = cards.pileInfo(ME); $('cardReroll').innerHTML = `Neu würfeln<small>−${cost} Punkte · Stapel ${pi ? pi.pile : 0}</small>`; 
   }
@@ -2352,6 +2353,8 @@ function renderCards(force) {
   $('cardBar').style.width = `${bank ? 100 : Math.round(f * 100)}%`; $('cardBar').classList.toggle('wait', wait); $('cardBar').classList.toggle('bank', !!bank);
   $('cardBank').hidden = !bank && !t.queued; $('cardBank').classList.toggle('pre', !!t.queued);
   if (rushAim) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = rushAim.kind === 'build' ? `${TYPES[rushAim.build].name}: ${TYPES[rushAim.build].hits.includes('ground') || TYPES[rushAim.build].hits.includes('air') ? 'eigenen Bohrturm antippen' : 'Stelle am eigenen Ufer antippen'}` : AIM_POINT.has(rushAim.kind) ? `${AIM_NAMES[rushAim.kind]}: Landepunkt auf der Karte antippen` : `${AIM_NAMES[rushAim.kind]}: ${rushAim.a ? 'jetzt das Ende der Linie antippen' : 'Anfang der Linie auf der Karte antippen'}`; }
+  else if (kb.pointing) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = 'Punkt wählen: Pfeile bewegen (Umschalt = schnell), Enter setzt, Esc bricht ab'; }
+  else if (rushAutoHeld && params.paused) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = 'Pause – wartet auf deine Wahl'; }
   else if (t.queued) $('cardBank').textContent = t.pre != null ? `Vorgemerkt: ${CARDS[t.hand[t.pre]].name} – kommt, sobald der Balken voll ist` : 'Nächste Karten – antippen zum Vormerken';
   else if (bank) $('cardBank').textContent = t.pts >= WAIT_CAP ? `Abwarten: Höchststand ${WAIT_CAP} erreicht` : `Abwarten: +${Math.floor(t.banked || 0)} Punkte (${(WAIT_GAIN * GAME_SPEED * params.speed).toLocaleString('de-DE')}/s)`;
 }
@@ -2360,7 +2363,7 @@ let rushHist = [];
 // Vorrat (rechts): gesammelte Befehle, Einsätze und Stellungen; Antippen löst sie aus
 function renderStash() {
   const el = $('cardStash'), t = cardMode && cards.state() && cards.team(ME), st = (t && t.stash) || []; el.hidden = !st.length; if (el.hidden) return;
-  const key = st.join(','); if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = st.map((id, i) => `<button data-stash="${i}" class="${isOrderCard(CARDS[id]) ? 'order' : ''}" data-tip="${cardDetail(id).replace(/"/g, '&quot;')}"><img src="${cardImg(CARDS[id])}" alt=""></button>`).join(''); }
+  const key = st.join(','); if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = st.map((id, i) => `<button data-stash="${i}" data-key="⇧${i + 1}" class="${isOrderCard(CARDS[id]) ? 'order' : ''}" data-tip="${cardDetail(id).replace(/"/g, '&quot;')}"><img src="${cardImg(CARDS[id])}" alt=""></button>`).join(''); }
   el.style.bottom = `${innerHeight - $('cards').getBoundingClientRect().top + 8}px`;
 }
 function renderCardHist() {
@@ -2407,7 +2410,39 @@ function tutPlace() {
 function tutEnd(done) { if (!tut) return; tut = null; $('tutBox').hidden = true; $('tutHole').hidden = true; if (done !== false) { career.tutDone = true; saveCareer(); } if (cardMode && done) setPaused(false); }
 $('tutOk').addEventListener('click', () => { if (!tut) return; const st = TUT[tut.i]; if (st.last) return tutEnd(true); setPaused(false); tutShow(tut.i + 1); });
 $('tutSkip').addEventListener('click', () => tutEnd(true));
-$('cardStash').addEventListener('click', e => { const b = e.target.closest('[data-stash]'); if (!b || !cardMode || rushAim) return; const r = cards.useStash(ME, +b.dataset.stash, simTime); renderStash(); if (r) { if (!r.aim) uiSfx('ready'); cardEffect(r); } });
+function stashKey(i) { if (!cardMode || rushAim) return; const r = cards.useStash(ME, i, simTime); renderStash(); if (r) { if (!r.aim) uiSfx('ready'); cardEffect(r); } }
+$('cardStash').addEventListener('click', e => { const b = e.target.closest('[data-stash]'); if (!b) return; stashKey(+b.dataset.stash); });
+// Rush-Autopause: Öffnet sich eine neue Hand und der Spieler hat noch nicht gewählt, hält das Spiel an; mit der Wahl läuft es weiter
+function rushAutoTick() {
+  if (!params.rushAuto || !cards.state() || eco.over || tut || rushAim || params.paused || !cards.team(ME)) return;
+  const t = cards.team(ME); if (!t.hand.length || t.queued || rushAutoKey === t.openT) return;
+  rushAutoKey = t.openT; setPaused(true); rushAutoHeld = true; renderCards(true);
+}
+// ---------- Rush: Tastatur (PC) ----------
+// 1–3 Karten (während die nächste Hand sichtbar ist: Vormerken), 4–8 Haltungen (von links), Umschalt+1–5 Vorrat, R neu würfeln, F Frontkamera, Pfeile/Enter/Esc zielen
+const kb = { x: 0, y: 0, pointing: false };
+function kbActive() { return cardMode && !!cards.state() && (!!rushAim || kb.pointing); }
+function kbShow() { const el = $('kbCross'), on = kbActive(); el.hidden = !on; if (!on) return; if (!kb.x) kbReset(); el.style.transform = `translate(${kb.x}px, ${kb.y}px)`; }
+function kbReset() { kb.x = Math.round(innerWidth / 2); kb.y = Math.round(($('cards').getBoundingClientRect().top + 80) / 2); }
+function rushKey(e) {
+  if (!cardMode || !cards.state() || eco.over || tut || e.ctrlKey || e.altKey || e.metaKey) return false;
+  const code = e.code, t = cards.team(ME);
+  if (kbActive()) {
+    const st = e.shiftKey ? 48 : 14, mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[code];
+    if (mv) { kb.x = Math.max(8, Math.min(innerWidth - 8, kb.x + mv[0])); kb.y = Math.max(8, Math.min(innerHeight - 8, kb.y + mv[1])); kbShow(); return true; }
+    if (code === 'Enter' || code === 'NumpadEnter') { if (kb.pointing && !rushAim) kb.pointing = false; rushTap(kb.x, kb.y); kbShow(); renderCards(true); return true; }
+    if (code === 'Escape') { if (rushAim) { aimAuto(); uiSfx('ready'); } else { kb.pointing = false; renderCards(true); } kbShow(); return true; }
+  }
+  const dm = /^Digit([1-9])$/.exec(code); if (dm) { const n = +dm[1];
+    if (e.shiftKey) { if (n <= 5 && !rushAim) stashKey(n - 1); return true; }
+    if (rushAim) return true;
+    if (n <= 3) { if (n <= t.hand.length) handCard(n - 1); } else { const sts = cards.stances(ME); if (sts[n - 4]) stancePress(sts[n - 4]); }
+    return true; }
+  if (code === 'KeyR') { if (!rushAim) rerollKey(); return true; }
+  if (code === 'KeyF') { camUserT = 0; uiSfx('select'); return true; }
+  if ((code === 'Enter' || code === 'NumpadEnter') && !rushAim && ['gather', 'assault'].includes(t.stance)) { kb.pointing = true; kbReset(); kbShow(); renderCards(true); return true; }
+  return false;
+}
 $('aimAuto').addEventListener('click', () => { aimAuto(); uiSfx('ready'); });
 $('sTut').addEventListener('click', () => { career.tutDone = false; saveCareer(); toast('Die Einführung startet bei der nächsten Rush-Partie'); });
 // Rush-Fortschritt zurücksetzen: zweimal tippen (Sicherheitsabfrage im Knopf), danach Stufe 1, Startstapel, Einführung, kein Rush-Spielstand
@@ -2421,13 +2456,16 @@ addEventListener('resize', () => { if (tut && tut.i >= 0) tutPlace(); });
 function cardPlayed(team, r) { if (team === ME && r) { rushHist = [...rushHist, r.id].slice(-3); renderCardHist(); } if (team !== ME || !r) return; if (r.stash) { uiSfx('queue'); renderStash(); renderCards(true); return; } cardEffect(r); }
 // Wirkung einer gespielten oder aus dem Vorrat ausgelösten Karte (Ziel-Karten: pausieren und Ort wählen)
 function cardEffect(r) { if (!r) return; if (r.aim) { aimStart({ kind: r.aim, build: r.build, a: null }); if (r.aim === 'build' && !TYPES[r.build].hits.includes('sea') || (r.build && TYPES[r.build].hits.includes('ground'))) for (const d of derricks) if (!d.water && d.owner === ME) marker(d.pos, '#ffe14d'); uiSfx('select'); renderCards(true); return; } uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); renderCards(true); } // Stellung: eigene Bohrtürme kurz markieren
-$('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; const t = cards.team(ME); // kommende Hand: nur vormerken
-  if (t && t.queued) { if (cards.preselect(ME, +b.dataset.card)) uiSfx('select'); renderCards(true); return; }
-  cardPlayed(ME, cards.pick(ME, +b.dataset.card, simTime)); renderCards(true); });
-$('cardStance').addEventListener('click', e => { const b = e.target.closest('[data-stance]'); if (!b || !cardMode) return; const st = b.dataset.stance, t = cards.team(ME);
+function handCard(i) { if (!cardMode || !cards.state()) return; const t = cards.team(ME); // kommende Hand: nur vormerken
+  if (t && t.queued) { if (cards.preselect(ME, i)) uiSfx('select'); renderCards(true); return; }
+  if (rushAutoHeld) setPaused(false); cardPlayed(ME, cards.pick(ME, i, simTime)); renderCards(true); }
+$('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; handCard(+b.dataset.card); });
+function stancePress(st) { if (!cardMode || !cards.state()) return; const t = cards.team(ME);
   if (t.stance === st && t.marks && (t.marks[st] || t.marks[st + 'Sea'])) { cards.setMark(ME, st, null); cards.setMark(ME, st + 'Sea', null); uiSfx('move'); } // erneut tippen: Markierung weg, wieder automatisch
-  else if (cards.setStance(ME, st, simTime)) uiSfx('move'); renderRushMark(); renderCards(true); });
-$('cardReroll').addEventListener('click', () => { if (cards.reroll(ME, simTime)) uiSfx('select'); else toast('Zu wenige Punkte', 'error'); renderCards(true); });
+  else if (cards.setStance(ME, st, simTime)) uiSfx('move'); renderRushMark(); renderCards(true); }
+$('cardStance').addEventListener('click', e => { const b = e.target.closest('[data-stance]'); if (!b || !cardMode) return; stancePress(b.dataset.stance); });
+function rerollKey() { if (cards.reroll(ME, simTime)) uiSfx('select'); else toast('Zu wenige Punkte', 'error'); renderCards(true); }
+$('cardReroll').addEventListener('click', rerollKey);
 $('cardFront').addEventListener('click', () => { camUserT = 0; });
 // ---------- Befehle ----------
 // Jede Eingabe, die den Spielzustand ändert, wird als Befehl (reine Daten, Einheiten über uid) an applyCommand(team, c) gegeben.
@@ -3131,12 +3169,12 @@ function bombAt(cx, cy) {
 // Rush: bei Sammeln/Angriff setzt ein Tipp auf die Karte den Punkt (dauerhaft markiert); in anderen Haltungen passiert nichts
 let rushMarkMesh = null, rushSeaMesh = null, rushAim = null;
 // Zielen pausiert das Spiel; oben steht, was zu tun ist, „Automatisch“ lässt das Spiel den Ort wählen
-function aimStart(a) { rushAim = { ...a, t0: simTime, wasPaused: params.paused }; setPaused(true); aimRender(); }
-function aimDone() { const p = rushAim && !rushAim.wasPaused; rushAim = null; $('aimBar').hidden = true; if (p && !tut) setPaused(false); renderCards(true); }
+function aimStart(a) { rushAim = { ...a, t0: simTime, wasPaused: params.paused }; kbReset(); setPaused(true); aimRender(); kbShow(); }
+function aimDone() { const p = rushAim && !rushAim.wasPaused; rushAim = null; $('aimBar').hidden = true; kbShow(); if (p && !tut) setPaused(false); renderCards(true); }
 function aimRender() {
   if (!rushAim) { $('aimBar').hidden = true; return; } const k = rushAim.kind, b = rushAim.build, coast = b && !TYPES[b].hits.includes('ground') && !TYPES[b].hits.includes('air');
   const [title, what] = k === 'build' ? [`${TYPES[b].name} platzieren`, coast ? 'Tippe auf eine Stelle am eigenen Ufer.' : 'Tippe auf einen deiner Bohrtürme (gelb markiert).'] : k === 'airdrop' ? ['Luftlandung', 'Tippe auf den Landepunkt.'] : [AIM_NAMES[k], rushAim.a ? 'Jetzt das Ende der Linie antippen.' : 'Tippe den Anfang der Linie an.'];
-  $('aimTxt').innerHTML = `<b>${title}</b>${what} Das Spiel ist pausiert.`; $('aimBar').hidden = false;
+  $('aimTxt').innerHTML = `<b>${title}</b>${what} Das Spiel ist pausiert.${PC ? ' <i>Tastatur: Pfeile bewegen das Fadenkreuz, Enter setzt, Esc = automatisch.</i>' : ''}`; $('aimBar').hidden = false;
 }
 function aimAuto() { if (!rushAim) return; if (rushAim.kind === 'build') cards.buildCard(ME, rushAim.build); else { const l = cards.autoLine(ME, rushAim.kind); if (l) lineStrike(ME, rushAim.kind, l.a, l.b); } aimDone(); } // rushAim: Ziel-Einsatz wartet auf zwei Tipps (Anfang, Ende)
 const AIM_NAMES = { napalm: 'Napalm', bombrun: 'Luftschlag', smoke: 'Nebelwand', airdrop: 'Luftlandung' }, AIM_POINT = new Set(['airdrop', 'build']);
@@ -3235,7 +3273,7 @@ function boxSelect(b, add = false) {
   if (selected.size) uiSfx('select'); updateUi();
 }
 function updateUi() {
-  if (cardMode) tutTick();
+  if (cardMode) { tutTick(); rushAutoTick(); kbShow(); }
   if (cardMode && cards.state()) { const ct = cards.team(ME); // Kartenmodus: oben Punkte, darunter Türme und laufende Kurzzeit-Befehle (zweizeilig, damit nichts abgeschnitten wird)
     $('oil').innerHTML = `<span class="cpts">${Object.entries(cards.state().teams).map(([t, s]) => `<b style="color:${TEAM[t].main}">${t === ME ? 'Du' : colorNames[t]} ${Math.ceil(s.pts)}</b>`).join(' · ')}</span><span class="cinfo">Türme ${derricks.filter(d => !d.water && d.owner === ME).length}:${derricks.filter(d => !d.water && d.owner && !allied(d.owner, ME)).length}${derricks.some(d => d.water) ? ` · Bohrinseln ${derricks.filter(d => d.water && d.owner === ME).length}:${derricks.filter(d => d.water && d.owner && !allied(d.owner, ME)).length}` : ''}${cardTimers(ct)}</span>`; renderCards(); return; }
   const eb = econ[ME], bal = eb ? Math.round((eb.income - eb.need) * 10) / 10 : eco.income, left = eb && bal < 0 ? Math.floor(eco.oil / -bal) : -1;
@@ -3549,6 +3587,7 @@ function recallGroup(n) {
 }
 addEventListener('keydown', e => {
   if (mode !== 'game') return;
+  if (cardMode && rushKey(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   const m = /^Digit([1-9])$/.exec(e.code);
   if (m) { e.preventDefault(); const n = m[1];
     if (e.ctrlKey || e.altKey || e.metaKey) { groups[n] = [...selected]; toast(`Gruppe ${n} gespeichert`); }
@@ -3768,11 +3807,11 @@ function demoCam(dt) {
   target.lerp(tmp, Math.min(1, dt * 0.5));
 }
 // Einstellungen (dauerhaft in localStorage)
-function loadSettings() { try { const s = JSON.parse(localStorage.getItem('pixelrts-settings') || '{}'); if (s.sound === false) audio.on = false; if (s.autoPause === true) params.autoPause = true; if (s.pixel === false) params.pixLvl = 0; if (AI_LEVELS[s.ai]) mapOpts.ai = s.ai; if (Number.isInteger(s.pixLvl) && s.pixLvl >= 0 && s.pixLvl < PX_LEVELS.length) params.pixLvl = s.pixLvl; } catch (_) {} syncSettings(); }
-function saveSettings() { try { localStorage.setItem('pixelrts-settings', JSON.stringify({ sound: audio.on, autoPause: params.autoPause, pixLvl: params.pixLvl, ai: mapOpts.ai })); } catch (_) {} syncSettings(); }
+function loadSettings() { try { const s = JSON.parse(localStorage.getItem('pixelrts-settings') || '{}'); if (s.sound === false) audio.on = false; if (s.autoPause === true) params.autoPause = true; if (s.rushAuto === false) params.rushAuto = false; if (s.pixel === false) params.pixLvl = 0; if (AI_LEVELS[s.ai]) mapOpts.ai = s.ai; if (Number.isInteger(s.pixLvl) && s.pixLvl >= 0 && s.pixLvl < PX_LEVELS.length) params.pixLvl = s.pixLvl; } catch (_) {} syncSettings(); }
+function saveSettings() { try { localStorage.setItem('pixelrts-settings', JSON.stringify({ sound: audio.on, autoPause: params.autoPause, rushAuto: params.rushAuto, pixLvl: params.pixLvl, ai: mapOpts.ai })); } catch (_) {} syncSettings(); }
 { let taps = []; document.addEventListener('click', e => { if (!e.target.closest?.('[data-version]')) return; const t = performance.now(); taps = taps.filter(x => t - x < 2500); taps.push(t); if (taps.length >= 5) { taps = []; cycleDevView(); } }); }
 function syncSettings() { document.querySelectorAll('[data-version]').forEach(el => { el.textContent = VERSION; }); for (const id of ['sSound', 'tSound', 'tMute']) $(id).setAttribute('aria-pressed', audio.on);
-  $('tMute').innerHTML = `<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M2 6 H5 L9 2.5 V13.5 L5 10 H2 Z" fill="currentColor"/>${audio.on ? '<path d="M11 5.5 Q13 8 11 10.5 M12.5 3.5 Q16 8 12.5 12.5" stroke="currentColor" stroke-width="1.5" fill="none"/>' : '<path d="M11 5.5 L15 10.5 M15 5.5 L11 10.5" stroke="currentColor" stroke-width="1.6"/>'}</svg>`; $('tMute').setAttribute('aria-label', audio.on ? 'Ton ausschalten' : 'Ton einschalten'); for (const id of ['sAuto', 'tAuto']) $(id).setAttribute('aria-pressed', params.autoPause); for (const id of ['sPixel', 'tPixel']) { const el = $(id); el.value = params.pixLvl; el.setAttribute('aria-valuetext', PX_NAMES[params.pixLvl]); el.nextElementSibling.textContent = PX_NAMES[params.pixLvl]; } }
+  $('tMute').innerHTML = `<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M2 6 H5 L9 2.5 V13.5 L5 10 H2 Z" fill="currentColor"/>${audio.on ? '<path d="M11 5.5 Q13 8 11 10.5 M12.5 3.5 Q16 8 12.5 12.5" stroke="currentColor" stroke-width="1.5" fill="none"/>' : '<path d="M11 5.5 L15 10.5 M15 5.5 L11 10.5" stroke="currentColor" stroke-width="1.6"/>'}</svg>`; $('tMute').setAttribute('aria-label', audio.on ? 'Ton ausschalten' : 'Ton einschalten'); for (const id of ['sAuto', 'tAuto']) $(id).setAttribute('aria-pressed', params.autoPause); $('sRushAuto').setAttribute('aria-pressed', params.rushAuto); for (const id of ['sPixel', 'tPixel']) { const el = $(id); el.value = params.pixLvl; el.setAttribute('aria-valuetext', PX_NAMES[params.pixLvl]); el.nextElementSibling.textContent = PX_NAMES[params.pixLvl]; } }
 $('tNew').addEventListener('click', () => { $('titleScr').hidden = true; demo = false; mode = 'map'; openMenu(); });
 $('tContinue').addEventListener('click', continueGame);
 $('tSettings').addEventListener('click', () => { $('mainBox').hidden = true; $('settingsBox').hidden = false; });
@@ -3782,6 +3821,7 @@ $('tMute').addEventListener('click', () => { audio.on = !audio.on; if (audio.on)
 function setPixel(v) { v = THREE.MathUtils.clamp(Math.round(+v), 0, PX_LEVELS.length - 1); if (v === params.pixLvl) return; params.pixLvl = v; saveSettings(); setZoom(zi, true); }
 for (const id of ['sPixel', 'tPixel']) { $(id).addEventListener('input', e => setPixel(e.target.value)); $(id).addEventListener('pointerdown', e => e.stopPropagation()); $(id).addEventListener('keydown', e => e.stopPropagation()); }
 $('sAuto').addEventListener('click', () => { params.autoPause = !params.autoPause; saveSettings(); });
+$('sRushAuto').addEventListener('click', () => { params.rushAuto = !params.rushAuto; saveSettings(); });
 $('mBack').addEventListener('click', startDemo);
 $('bMain').addEventListener('click', () => { $('opts').hidden = true; $('bOpts').setAttribute('aria-expanded', 'false'); saveGame(); startDemo(); });
 $('endMenu').addEventListener('click', startDemo);
