@@ -292,14 +292,18 @@ export function createCardMode(api) {
     if ((S.frontT -= dt) <= 0) { S.frontT = 1; for (const team of Object.keys(S.teams)) front(team); }
   }
   // Kamerapunkt: die vordersten eigenen Einheiten (Richtung Gegner), sonst das Ziel
+  // Frontkamera: vorderste eigene Einheit (am nächsten an gesehenen Gegnern, sonst am gegnerischen HQ), ein Stück in Richtung Gegner vorgeschoben
   function focus(team) {
     const t = S && T(team); if (!t) return null; const foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)), hq = hqOf(team);
     const list = army(team).filter(u => u.def.dom !== 'air' && !api.stowed(u)); if (!list.length || !foe) return t.obj || (hq && { x: hq.pos.x, z: hq.pos.z });
-    list.sort((a, b) => api.dist(a.pos, foe.pos) - api.dist(b.pos, foe.pos)); const k = list.slice(0, 5);
-    return { x: k.reduce((a, u) => a + u.pos.x, 0) / k.length, z: k.reduce((a, u) => a + u.pos.z, 0) / k.length };
+    const foes = api.seenFoes(team).filter(m => !m.building || m.type === 'hq'), near = u => { let b = null, bd = 1e9; for (const m of foes) { const d = Math.hypot(m.x - u.pos.x, m.z - u.pos.z); if (d < bd) { bd = d; b = m; } } return b ? [b, bd] : [{ x: foe.pos.x, z: foe.pos.z }, api.dist(u.pos, foe.pos)]; };
+    let lead = null, ld = 1e9, lf = null; for (const u of list) { const [m, d] = near(u); if (d < ld) { ld = d; lead = u; lf = m; } }
+    const prev = t.camLead && list.includes(t.camLead) ? t.camLead : null; if (prev && prev !== lead) { const [m, d] = near(prev); if (d < ld + 3) { lead = prev; ld = d; lf = m; } } t.camLead = lead; // nicht zwischen zwei fast gleich weiten Einheiten hin und her springen
+    const ahead = Math.min(ld * 0.5, 6), dx = lf.x - lead.pos.x, dz = lf.z - lead.pos.z, n = Math.hypot(dx, dz) || 1;
+    return { x: lead.pos.x + dx / n * ahead, z: lead.pos.z + dz / n * ahead };
   }
   // Spielstand: Kartenzustand ohne Verweise auf Einheiten (Ziele werden neu bestimmt)
-  function save() { return S && JSON.parse(JSON.stringify({ ...S, teams: Object.fromEntries(Object.entries(S.teams).map(([k, t]) => [k, { ...t, obj: null }])) })); }
+  function save() { return S && JSON.parse(JSON.stringify({ ...S, teams: Object.fromEntries(Object.entries(S.teams).map(([k, t]) => [k, { ...t, obj: null, camLead: null }])) })); }
   function load(d) { S = JSON.parse(JSON.stringify(d)); S.frontT = 0; }
   return { save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
 }
