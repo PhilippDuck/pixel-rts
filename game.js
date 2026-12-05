@@ -2271,7 +2271,7 @@ function startCards(seed) {
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 4, 10), true); // deutlich näher als die ganze Kartenbreite (Front im Blick, Rest per Wischen)
   camUserT = 0; renderCards(true);
   toast(`Rush · Stufe ${career.wins + 1}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
-  if (!career.tutDone && career.wins === 0) tutStart();
+  if (!career.tutDone) tutStart();
 }
 // Rush: Küstenstellung am eigenen Ufer, möglichst nah an der nächsten nicht eigenen Bohrinsel (sonst am Ufer vor dem HQ)
 function coastBuild(team, type) {
@@ -2372,6 +2372,13 @@ function tutEnd(done) { if (!tut) return; tut = null; $('tutBox').hidden = true;
 $('tutOk').addEventListener('click', () => { if (!tut) return; const st = TUT[tut.i]; if (st.last) return tutEnd(true); setPaused(false); tutShow(tut.i + 1); });
 $('tutSkip').addEventListener('click', () => tutEnd(true));
 $('sTut').addEventListener('click', () => { career.tutDone = false; saveCareer(); toast('Die Einführung startet bei der nächsten Rush-Partie'); });
+// Rush-Fortschritt zurücksetzen: zweimal tippen (Sicherheitsabfrage im Knopf), danach Stufe 1, Startstapel, Einführung, kein Rush-Spielstand
+let resetArm = -1e9;
+$('sReset').addEventListener('click', () => {
+  const b = $('sReset'); if (performance.now() - resetArm > 4000) { resetArm = performance.now(); b.textContent = 'Wirklich? Stufe, Stapel und Sammlung gehen verloren – nochmal tippen'; b.classList.add('danger'); setTimeout(() => { if (performance.now() - resetArm >= 4000) { b.textContent = 'Rush-Fortschritt zurücksetzen'; b.classList.remove('danger'); } }, 4100); return; }
+  resetArm = -1e9; Object.assign(career, { wins: 0, games: 0, deck: startDeck(), ai: startDeck(), offer: null, tutDone: false }); saveCareer();
+  store.get('save').then(sv => { if (sv && sv.rush) { store.del('save'); $('tContinue').hidden = true; } }); b.textContent = 'Rush-Fortschritt zurücksetzen'; b.classList.remove('danger'); renderRushTitle(); toast('Rush zurückgesetzt – die nächste Partie startet mit der Einführung');
+});
 addEventListener('resize', () => { if (tut && tut.i >= 0) tutPlace(); });
 function cardPlayed(team, r) { if (team === ME && r) { rushHist = [...rushHist, r.id].slice(-3); renderCardHist(); } if (team !== ME || !r) return; if (r.aim) { rushAim = { kind: r.aim, a: null, t0: simTime }; uiSfx('select'); renderCards(true); return; } uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); renderCards(true); }
 $('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; const t = cards.team(ME); // kommende Hand: nur vormerken
