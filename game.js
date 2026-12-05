@@ -1027,12 +1027,40 @@ function subAuto(u, foes) {
 }
 // Zielwertung der KI-Einheiten: nah, gut zu kontern (MULT), schon angeschlagen und Artillerie bevorzugt (kleiner = besser)
 function focusScore(u, f, dd) { const m = MULT[u.type]?.[f.type] ?? 1; return dd - 3 * (m - 1) - 3 * (1 - f.hp / f.def.hp) - (f.def.arty ? 4 : 0); }
+// Rush: beschleunigter Nachschub im eigenen Hinterland, nicht beim Kampf oder Erobern.
+function rushMarchFactor(u, foes, ownHq, tgt) {
+  if (!cardMode || u.def.dom !== 'ground' || u.def.building || !u.def.speed || stowed(u) || u.board || !u.path?.length || tgt || u.attack || u.artyAim || u.bomb) return 1;
+  if (simTime - Math.max(u.shotT ?? -99, u.hitAt ?? -99) < 5) return 1;
+  // Nur sichtbare Gegner auswerten; der Bonus darf keine versteckten Gegner verraten.
+  for (const f of foes) {
+    if (!f.alive || stowed(f)) continue;
+    const threat = Math.max(12, f.def.hits.includes('ground') ? f.def.range * 1.25 + 2 : 0,
+      f.def.shell?.hits?.includes('ground') ? f.def.shell.range + 2 : 0);
+    if (hd(u, f) <= threat && seenBy(u, f)) return 1;
+  }
+  // Landgebiet anhand des nächsten Land-Bohrturms bzw. HQs auf derselben Landfläche.
+  // Neutrale und fremde Türme zählen gleichermaßen nicht als eigenes Gebiet.
+  const k = tileAt(u.pos.x, u.pos.z), comp = compOf(k);
+  if (comp < 0 || BRIDGE[k]) return 1;
+  let best = 36, safe = false; // nicht unbeschränkt in unerschlossenes Land hinein beschleunigen
+  if (ownHq && compOf(tileAt(ownHq.pos.x, ownHq.pos.z)) === comp && hd(u, ownHq) < best) { best = hd(u, ownHq); safe = true; }
+  for (const d of derricks) {
+    if (d.water || compOf(tileAt(d.pos.x, d.pos.z)) !== comp) continue;
+    const dist = hd(u, d), own = allied(d.owner, u.team);
+    if (!own && dist < 8) return 1; // normale Geschwindigkeit am Eroberungsziel
+    if (dist < best) { best = dist; safe = own; }
+    else if (dist === best && !own) safe = false;
+  }
+  if (!safe) return 1;
+  return W >= 156 ? 2.5 : W >= 120 ? 2 : 1.5;
+}
 function updateUnits(dt, time) {
   const factions = new Set(units.map(u => u.team));
   const enemies = new Map([...factions].map(id => [id, units.filter(u => !allied(id, u.team))]));
   const bases = new Map(units.filter(u => u.type === 'hq' && u.alive).map(u => [u.team, u]));
   for (const u of units) {
     if (!u.alive) continue;
+    u.marchK = 1; // abgeleitet pro Simulationsschritt, auch bei Stillstand und Verladung
     if (u.state === 'cargo') { if (u.carrier && u.carrier.alive) u.pos.copy(u.carrier.pos); continue; }
     const foes = enemies.get(u.team), d = u.def;
     // Angriffsziel aus der Sicht verloren (z. B. Drohne weg): Spieler-Einheiten ziehen zur letzten bekannten Stelle weiter und greifen wieder an, sobald sie es sehen
@@ -1112,7 +1140,8 @@ function updateUnits(dt, time) {
       const wp = u.path[0], dx = wp.x - u.pos.x, dz = wp.y - u.pos.z, dist = Math.hypot(dx, dz);
       if (dist < (u.path.length === 1 ? 0.15 : 0.45)) u.path.shift();
       else { const ck = tileAt(u.pos.x, u.pos.z), crush = cardMode && d.veh && ck >= 0 && FOREST[ck] === 1; // Rush: Fahrzeuge walzen sich langsam eine Schneise durch den Wald
-        const sp = SUPPLY[u.type], dry = sp && u.sup <= 0, step = Math.min(dist, d.speed * dt * (buff(u.team, 'speed') ? 1.5 : 1) * (u.starved ? 0.3 : 1) * (u.dive ? SUB_DIVE_SPEED : 1) * (dry ? (d.dom === 'sea' ? 0.3 : 0.4) : 1) * (crush ? 0.5 : 1)); if (sp && !demo) u.sup = Math.max(0, u.sup - sp.move * dt); u.pos.x += dx / dist * step; u.pos.z += dz / dist * step; u.moving = true;
+        u.marchK = rushGround ? rushMarchFactor(u, foes, ownHq, tgt) : 1;
+        const sp = SUPPLY[u.type], dry = sp && u.sup <= 0, step = Math.min(dist, d.speed * dt * Math.max(u.marchK, buff(u.team, 'speed') ? 1.5 : 1) * (u.starved ? 0.3 : 1) * (u.dive ? SUB_DIVE_SPEED : 1) * (dry ? (d.dom === 'sea' ? 0.3 : 0.4) : 1) * (crush ? 0.5 : 1)); if (sp && !demo) u.sup = Math.max(0, u.sup - sp.move * dt); u.pos.x += dx / dist * step; u.pos.z += dz / dist * step; u.moving = true;
         if (crush) { u.crushT = (u.crushT || 0) + dt; if (u.crushT > 0.5) { cutForest(ck); u.crushT = 0; } } else u.crushT = 0;
         u.heading += angDiff(u.heading, Math.atan2(dx, dz)) * Math.min(1, dt * (d.dom === 'sea' ? 2.5 : 9)); }
       // Feststecken: kaum Fortschritt -> neu planen, nahe am Ziel -> als angekommen werten
@@ -1277,11 +1306,12 @@ function reliefOf(u) {
   for (let a = 0; a < 8; a++) { const x = u.pos.x + Math.cos(a * 0.785) * 5, z = u.pos.z + Math.sin(a * 0.785) * 5; if (!inMap(x, z)) continue; s += Math.max(0, surfAt(x, z)); n++; }
   const d = n ? h - s / n : 0; u.relief = d >= 0.5 ? 1 : d <= -0.5 ? -1 : 0; u.reliefT = simTime; u.reliefAt = [u.pos.x, u.pos.z]; return u.relief;
 }
-const MOD_GLYPH = { high: ['  #  ', ' ### ', '#####', '  #  ', '  #  '], low: ['  #  ', '  #  ', '#####', ' ### ', '  #  '], wood: [' ### ', '#####', '#####', ' ### ', '  #  '],
+const MOD_GLYPH = { march: [' # # ', '  # #', '   ##', '  # #', ' # # '], high: ['  #  ', ' ### ', '#####', '  #  ', '  #  '], low: ['  #  ', '  #  ', '#####', ' ### ', '  #  '], wood: [' ### ', '#####', '#####', ' ### ', '  #  '],
   dug: ['#####', '#####', '#####', ' ### ', '  #  '], nodig: ['#####', '#   #', '#   #', ' # # ', '  #  '], dry: ['  #  ', ' # # ', '#   #', '#   #', ' ### '],
   eye: ['     ', ' ### ', '# # #', ' ### ', '     '], hid: ['     ', '#   #', ' ### ', ' # # ', '     '], dive: ['# # #', ' # # ', '     ', '# # #', ' # # '] };
 function modsOf(u) {
   const m = []; if (!u.alive || u.def.building || stowed(u)) return m;
+  if (cardMode && allied(u.team, ME) && u.moving && u.marchK > 1) m.push({ k: 'march', good: true, name: 'Marschtempo', text: `Sicheres Hinterland: ${Math.round(u.marchK * 100)} % Bewegungstempo` });
   const r = reliefOf(u);
   if (r > 0) m.push({ k: 'high', good: true, name: 'Anhöhe', text: 'gegen tiefer stehende Gegner +25 % Reichweite, 10 % mehr Treffer und Schaden' });
   if (inCover(u)) m.push({ k: 'wood', good: true, name: 'Wald', text: `Gegner treffen 25 % seltener, sichtbar erst aus ${COVER_SIGHT.toLocaleString('de-DE')} Feldern` });
@@ -3979,7 +4009,7 @@ function snapshot() {
     controllers: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id, {...c.state}])),
     wait: waitList.filter(w => idx.has(w.b)).map(w => ({ b: idx.get(w.b), type: w.type })),
     stats, simTime, sighted: [...sightedGroups], explored: explored.slice(),
-    units: list.map(u => ({ type: u.type, team: u.team, x: u.pos.x, y: u.pos.y, z: u.pos.z, hp: u.hp, heading: u.heading, built: u.built, fuel: u.fuel, ammo: u.ammo, sup: u.sup, off: !!u.off, starved: !!u.starved, upTo: u.upTo || null, upT: u.upT || 0, queue: [...u.queue], prodT: u.prodT, rally: u.rally ? [u.rally.x, u.rally.y, u.rally.z] : null,
+    units: list.map(u => ({ type: u.type, team: u.team, x: u.pos.x, y: u.pos.y, z: u.pos.z, hp: u.hp, heading: u.heading, built: u.built, fuel: u.fuel, ammo: u.ammo, sup: u.sup, ...(cardMode ? { shotT: u.shotT, hitAt: u.hitAt } : {}), off: !!u.off, starved: !!u.starved, upTo: u.upTo || null, upT: u.upT || 0, queue: [...u.queue], prodT: u.prodT, rally: u.rally ? [u.rally.x, u.rally.y, u.rally.z] : null,
       patrol: u.patrol ? u.patrol.map(p => [p.x, p.z]) : undefined, patI: u.patI, dive: u.dive || undefined, diveK: u.diveK || undefined, wave: u.wave, retreat: u.retreat, scoutWps: u.scoutWps, autoUnload: u.autoUnload, scoutCard: u.scoutCard, ferry: u.ferry, dropComp: u.dropComp, loadT: u.loadT, ferryT: u.ferryT, board: idx.get(u.board), group: u.group, seen: u.seen, anchor: [u.anchor.x, u.anchor.z], state: u.state, homeIdx: u.home && u.home.alive ? idx.get(u.home) ?? -1 : -1, wps: u.wps ? u.wps.map(p => [p.x, p.z]) : null, anchorIdx: u.anchorUnit && u.anchorUnit.alive ? idx.get(u.anchorUnit) ?? -1 : -1, carrierIdx: u.state === 'cargo' && u.carrier && u.carrier.alive ? idx.get(u.carrier) ?? -1 : -1, uid: u.uid, scouting: !!u.scouting, resupply: !!u.resupply, capt: u.capt ? derricks.indexOf(u.capt) : -1, bomb: u.bomb ? { x: u.bomb.x, z: u.bomb.z, unit: u.bomb.unit, until: u.bomb.until, ref: u.bomb.ref ? idx.get(u.bomb.ref) ?? -1 : -1 } : null, bombSince: u.bombSince, jobs: u.jobs && u.jobs.length ? u.jobs.map(j => ({ ...j, bad: undefined, b: j.b ? j.b.id : undefined })) : null, path: u.path ? u.path.map(p => [p.x, p.y]) : null })),
     derricks: derricks.map(d => ({ owner: d.owner, claim: d.claim, prog: d.prog, x: d.pos.x, z: d.pos.z, site: d.site, water: d.water })),
     memories: Object.fromEntries(Object.entries(memories).map(([side,m]) => [side, {
@@ -4010,6 +4040,7 @@ async function continueGame() {
   const list = s.units.map(d => {
     const u = spawn(d.type, d.team, d.x, d.z, d.heading);
     Object.assign(u, { hp: d.hp, built: d.built, ...(d.fuel !== undefined ? { fuel: d.fuel } : {}), ...(d.ammo != null ? { ammo: d.ammo } : {}), ...(d.sup !== undefined ? { sup: d.sup } : {}), off: !!d.off, starved: !!d.starved, upTo: d.upTo || null, upT: d.upT || 0, queue: d.queue, prodT: d.prodT, wave: d.wave && (s.v >= 2 || d.team === ME), retreat: d.retreat, scoutWps: d.scoutWps, autoUnload: d.autoUnload, scoutCard: d.scoutCard, ferry: d.ferry, dropComp: d.dropComp, loadT: d.loadT, ferryT: d.ferryT, group: d.group, seen: d.seen }); updateMembers(u); u.pos.y = d.y; u.g.position.copy(u.pos);
+    if (cardMode) { u.shotT = d.shotT; u.hitAt = d.hitAt; }
     u.anchor.set(d.anchor[0], 0, d.anchor[1]); if (d.dive) { u.dive = true; u.diveK = d.diveK ?? 1; } if (d.patrol) { u.patrol = d.patrol.map(p => ({ x: p[0], z: p[1] })); u.patI = d.patI || 0; } if (d.wps) u.wps = d.wps.map(p => new THREE.Vector3(p[0], 0, p[1])); if (d.rally) u.rally = new THREE.Vector3(...d.rally); if (d.path) u.path = d.path.map(p => new THREE.Vector2(p[0], p[1]));
     if (u.def.building) u.g.scale.y = 0.15 + 0.85 * u.built; if (!allied(u.team, ME)) { u.g.visible = false; u.visNow = u.shown = false; }
     return u;

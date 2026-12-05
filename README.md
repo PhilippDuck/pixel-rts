@@ -18,6 +18,8 @@ Das Spiel läuft direkt im Browser und lässt sich als App installieren (PWA): a
 - Ein Team scheidet aus, wenn sein letztes Hauptquartier fällt. Das letzte Team mit einem Hauptquartier gewinnt.
 - **Karten:** Zufallsgenerator mit Kontinenten, Inseln, Pangäa und Gebirge in verschiedenen Größen und Formaten.
 
+**Rush:** Bodentruppen marschieren im sicheren eigenen Hinterland je nach Kartengröße mit 150–250 % Tempo. Bei Feindkontakt und beim Erobern gilt wieder das normale Tempo. Luft- und Seeeinheiten bleiben unverändert.
+
 ## Steuerung
 
 | | PC | Handy |
