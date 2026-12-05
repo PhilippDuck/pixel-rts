@@ -2336,17 +2336,18 @@ function renderCardHist() {
 }
 // ---------- Rush-Einführung: erste Partie, Spiel pausiert, ein Bedienelement hervorgehoben, Text mit Zweck; „Verstanden“ oder die verlangte Aktion führt weiter ----------
 let tut = null;
+const PC = matchMedia('(hover: hover) and (pointer: fine)').matches; // Maus und Tastatur: Texte für den PC
 const TUT = [
   { t: 'Willkommen bei Rush', p: 'Hier baust und steuerst du nichts selbst: Du wählst nur Karten, deine Armee kämpft von allein. Ziel: die <i>Bohrtürme</i> halten. Das Spiel ist pausiert, solange die Einführung erklärt.', at: null },
   { t: 'Punkte und Türme', p: 'Oben stehen eure Punkte. Wer weniger Türme hält, verliert laufend Punkte – bei 0 ist die Partie verloren. Darunter siehst du den Stand bei <i>Türmen</i> und <i>Bohrinseln</i> (die zählen halb).', at: '#title' },
   { t: 'Karte wählen', p: 'Das ist deine Hand: immer zwei Einheiten und eine weitere Karte. <i>Tippe jetzt auf eine Karte</i> – die Truppen kommen sofort an deiner Basis heraus.', at: '#cardHand', wait: () => rushHist.length > 0 },
-  { t: 'Der Balken', p: 'Nach jeder Wahl läuft der Balken, bis die nächste Hand kommt. Die nächsten Karten siehst du schon: <i>Antippen merkt eine vor</i> (gelber Rahmen), sie wird gespielt, sobald der Balken voll ist. Lässt du eine offene Hand liegen, sammelst du Punkte.', at: '#cardFoot' },
+  { t: 'Der Balken', p: 'Nach jeder Wahl läuft der Balken, bis die nächste Hand kommt. Die nächsten Karten siehst du schon: <i>Antippen merkt eine vor</i> (gelber Rahmen), sie wird gespielt, sobald der Balken voll ist. Lässt du eine offene Hand liegen, sammelst du Punkte.', at: '.cardTrack' },
   { t: 'Neu würfeln', p: 'Gefällt dir keine Karte, kannst du für Punkte eine neue Hand ziehen. Jedes weitere Mal wird teurer. Daneben steht, wie viele Karten noch im <i>Stapel</i> liegen.', at: '#cardReroll' },
   { t: 'Haltungen', p: 'Diese Knöpfe sagen deiner Armee, was sie tun soll: <i>Vorrücken</i> zum nächsten Turm, <i>Sammeln</i> und warten, <i>Angriff</i> auf gegnerische Türme. Weitere Haltungen schaltest du später frei.', at: '#cardStance' },
   { t: 'Sammelpunkt setzen', p: '<i>Tippe auf „Sammeln“ und dann irgendwo aufs Land</i>. Dort steht dann eine Fahne, und deine Truppen sammeln sich da. Ein Tipp aufs Wasser setzt einen eigenen Punkt für Schiffe.', at: '#cardStance', wait: () => { const t = cards.team(ME); return !!(t && t.marks && (t.marks.gather || t.marks.gatherSea)); } },
   { t: 'Zurück auf Vorrücken', p: 'Den Haltungsknopf erneut tippen löscht den Punkt wieder. <i>Tippe jetzt auf „Vorrücken“</i>, damit deine Truppen weiterziehen.', at: '#cardStance', wait: () => cards.team(ME)?.stance === 'advance' },
-  { t: 'Karten genauer ansehen', p: '<i>Lange drücken</i> auf eine Karte oder einen Knopf zeigt, was sie genau kann. Am PC reicht es, mit der Maus darüberzufahren.', at: '#cardHand' },
-  { t: 'Kamera und Pause', p: 'Mit zwei Fingern zoomst und drehst du, mit einem wischst du über die Karte. Die Kamera folgt sonst der Front – der Knopf mit dem Fadenkreuz holt sie zurück. <i>Doppeltippen</i> auf die Karte pausiert.', at: '#cardFront' },
+  { t: 'Karten genauer ansehen', p: () => PC ? 'Fahr mit der Maus über eine Karte oder einen Knopf – dann siehst du, was sie genau kann.' : '<i>Lange drücken</i> auf eine Karte oder einen Knopf zeigt, was sie genau kann.', at: '#cardHand' },
+  { t: 'Kamera und Pause', p: () => (PC ? 'Mit dem Mausrad zoomst du, mit gedrückter Maustaste verschiebst du die Karte.' : 'Mit zwei Fingern zoomst und drehst du, mit einem wischst du über die Karte.') + ' Die Kamera folgt sonst der Front – der Knopf mit dem Fadenkreuz holt sie zurück. ' + (PC ? 'Die <i>Leertaste</i> pausiert das Spiel.' : '<i>Doppeltippen</i> auf die Karte pausiert.'), at: '#cardFront' },
   { t: 'Los geht’s!', p: 'Befehlskarten mit blauem Rahmen wirken sofort oder fragen nach einem Ziel auf der Karte. Nach einem Sieg wählst du neue Karten für deinen Stapel. Viel Erfolg!', at: null, last: true },
 ];
 function tutStart() { tut = { i: -1, waitHand: true }; }
@@ -2359,7 +2360,7 @@ function tutTick() {
 function tutShow(i) {
   if (i >= TUT.length) return tutEnd(true); tut.i = i; const st = TUT[i];
   if (i === 2 && cards.team(ME) && !cards.team(ME).queued) { const h = cards.team(ME); h.hand = ['inf', 'tank', 'aa']; renderCards(true); } // gut erklärbare erste Hand
-  setPaused(true); $('tutT').textContent = st.t; $('tutP').innerHTML = st.p; $('tutN').textContent = `${i + 1} / ${TUT.length}`; $('tutOk').hidden = !!st.wait; $('tutOk').textContent = st.last ? 'Spiel starten' : 'Verstanden';
+  setPaused(true); $('tutT').textContent = st.t; $('tutP').innerHTML = typeof st.p === 'function' ? st.p() : st.p; $('tutN').textContent = `${i + 1} / ${TUT.length}`; $('tutOk').hidden = !!st.wait; $('tutOk').textContent = st.last ? 'Spiel starten' : 'Verstanden';
   $('tutBox').hidden = false; $('tutHole').hidden = false; tutPlace(); uiSfx('select');
 }
 function tutPlace() {
@@ -3421,7 +3422,7 @@ canvas.addEventListener('pointerdown', e => {
   canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pts.size === 1) {
     down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, btn: e.button, used: false, mouse: e.pointerType === 'mouse' };
-    if (mode === 'map') { if (e.pointerType === 'mouse') down.pan = true; } // Kartenvorschau: Maus zieht die Karte
+    if (mode === 'map' || (cardMode && e.button === 0)) { if (e.pointerType === 'mouse') down.pan = true; } // Kartenvorschau und Rush: Maus zieht die Karte (ein Klick ohne Ziehen tippt weiterhin)
     else if (e.button === 2) { down.used = true; if (placing) cancelPlace(); else order(e.clientX, e.clientY, e.shiftKey); }
     else if (e.button === 1) down.pan = true;
     else if (e.pointerType !== 'mouse' && mode === 'game') { const x = e.clientX, y = e.clientY; holdTimer = setTimeout(() => { holdTimer = 0; if (!down || down.moved) return; const u = pickUnit(x, y); if (!u || u.team !== ME || u.def.building) return; // Lang drücken: Einheit zur Auswahl hinzufügen oder entfernen
