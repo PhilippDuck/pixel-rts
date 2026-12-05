@@ -410,3 +410,10 @@ button.danger{background:#5a1f1f!important;border-color:#e8453c!important;font-s
 .pk-sparks{position:fixed;width:0;height:0;pointer-events:none;z-index:5}
 .pk-sparks i{position:absolute;left:-4px;top:-4px;width:8px;height:8px;animation:pkSpark .9s cubic-bezier(.1,.7,.3,1) forwards}
 @keyframes pkSpark{0%{transform:translate(0,0) scale(1.3);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(.4);opacity:0}}
+
+/* Grafikprofil: native Auswahl bleibt auch auf dem Handy gut bedienbar. */
+label.graphicsSetting{flex-wrap:wrap;white-space:normal;padding:6px 10px;gap:4px;justify-content:space-between}
+.graphicsSetting select{flex:1 1 150px;min-width:0;max-width:100%;min-height:44px;background:#142642;color:#f4f7fb;border:1px solid #557095;padding:4px 6px;font:inherit;color-scheme:dark}
+
+#settingsBox{max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+#opts{max-height:calc(100dvh - 92px - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}

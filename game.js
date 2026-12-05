@@ -6,6 +6,7 @@ import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
 import { createController } from './ai.js';
 import { openPack } from './booster.js';
+import { GRAPHICS, defaultGraphics, isGraphicsProfile, createFramePacer, advanceSimulation } from './graphics.js';
 import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP, waitRate, RUSH_ZONE, CARD_CAP, defensiveFlak } from './cards.js';
 
 const $ = id => document.getElementById(id);
@@ -23,7 +24,10 @@ const human = team => players[team] ? !!(players[team].human ?? team === 'blue')
 const GAME_SPEED = 0.5; // 1× im Spiel entspricht dem früheren ½×
 const ZSCALE = innerWidth < 700 ? 2 : 3; // Bildschirmmaßstab der Zoomstufen, unabhängig von der Pixel-Stärke
 const PX_LEVELS = [0, 2, 3, 4, 5], PX_NAMES = ['Aus', 'Fein', 'Mittel', 'Grob', 'Sehr grob'];
-const params = { pixLvl: ZSCALE === 2 ? 1 : 2, px: ZSCALE, icons: true, paused: false, speed: 1, autoPause: false, rushAuto: true, mode: 'pan' };
+const params = { graphics: defaultGraphics(navigator, matchMedia('(pointer: coarse)').matches && innerWidth < 1000), pixLvl: ZSCALE === 2 ? 1 : 2, px: ZSCALE, icons: true, paused: false, speed: 1, autoPause: false, rushAuto: true, mode: 'pan' };
+const graphics = () => GRAPHICS[params.graphics];
+let graphicsDirty = true, shadowDirty = true, visualInputUntil = 0;
+const markGraphicsDirty = () => { graphicsDirty = true; visualInputUntil = performance.now() + 350; };
 // Zoom = Auflösung: feste Stufen in Pixeln pro Kachel, die Bildschirm-Pixelgröße bleibt immer gleich
 // Feine Zoomstufen (Pixel pro Kachel); dazwischen wird weich übergeblendet, im Stillstand bleibt das Bild pixelgenau
 const ZOOMS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 20, 24, 28, 32], Z_DEFAULT = 9;
@@ -35,9 +39,9 @@ let zi = Z_DEFAULT, T = 1 / ZOOMS[zi], Tt = T;
 
 // ---------- Renderer ----------
 const renderer = new THREE.WebGLRenderer({ antialias: false });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, graphics().dpr));
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !!graphics().shadowSize;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.prepend(renderer.domElement);
 const canvas = renderer.domElement;
@@ -486,6 +490,7 @@ const worldGroup = new THREE.Group(); scene.add(worldGroup);
 let deepTiles = [], sparks = null;
 const sparkLife = Array.from({ length: 60 }, () => ({ x: 0, z: 0, t: rnd() * 3 }));
 function buildWorld() {
+  graphicsDirty = shadowDirty = true;
   worldGroup.traverse(o => { if (o.isMesh) { if (!SHARED.has(o.geometry)) o.geometry.dispose(); o.material.dispose(); if (o.isInstancedMesh) o.dispose(); } });
   worldGroup.clear();
   let landN = 0, waterN = 0; for (let k = 0; k < N * N; k++) if (TH[k] !== VOID) { if (TH[k] > 0) { if (WALL[k]) landN++; } else waterN++; }
@@ -549,7 +554,7 @@ function buildWorld() {
   if (!treeSpots.length) trunks.count = crowns.count = 0; else crowns.instanceColor.needsUpdate = true;
   for (const im of [trunks, crowns]) { im.castShadow = im.receiveShadow = true; worldGroup.add(im); }
   deepTiles = []; for (let k = 0; k < N * N; k++) if (TH[k] < 0 && TH[k] !== VOID && WD[k] >= 3) deepTiles.push(k);
-  sparks = new THREE.InstancedMesh(sparkGeo, new THREE.MeshBasicMaterial({ color: '#cfeeff' }), 60); worldGroup.add(sparks);
+  sparks = new THREE.InstancedMesh(sparkGeo, new THREE.MeshBasicMaterial({ color: '#cfeeff' }), 60); worldGroup.add(sparks); sparks.visible = graphics().sparks;
   const e = Math.max(HX, HZ) * 1.3; Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e }); sun.shadow.camera.updateProjectionMatrix();
 }
 
@@ -693,7 +698,7 @@ let lastAutoPause = -99, toastT = 0;
 const RUSH_TOAST = /Bohrturm|Bohrinsel|^Rush ·|Zu wenige Punkte|^Gegner setzt|^Luftnachschub/; // Rush: nur Turm-Meldungen und direkte Rückmeldung, sonst keine Einblendungen
 function toast(msg, sfx) { if (demo || (cardMode && !RUSH_TOAST.test(msg))) return; if (sfx) uiSfx(sfx); const t = $('toast'); t.innerHTML = oilHtml(msg); t.hidden = false; toastT = 3; }
 let rushAutoHeld = false, rushAutoKey = null; // Rush-Autopause: Spiel hält an, solange eine Kartenwahl offen ist
-function setPaused(p) { rushAutoHeld = false; params.paused = p; $('paused').hidden = !p; $('bPause').innerHTML = p ? '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="2" width="4" height="12" fill="currentColor"/><rect x="9" y="2" width="4" height="12" fill="currentColor"/></svg>'; $('bPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause'); }
+function setPaused(p) { graphicsDirty = true; rushAutoHeld = false; params.paused = p; $('paused').hidden = !p; $('bPause').innerHTML = p ? '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="2" width="4" height="12" fill="currentColor"/><rect x="9" y="2" width="4" height="12" fill="currentColor"/></svg>'; $('bPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause'); }
 function autoPause(msg, sfx) { if (demo) return; toast(msg, sfx); if (cardMode) return; if (params.autoPause && !params.paused && performance.now() / 1000 - lastAutoPause > 6) { lastAutoPause = performance.now() / 1000; setPaused(true); } }
 const selected = new Set();
 const ringGeo = new THREE.RingGeometry(0.85, 1, 24); ringGeo.rotateX(-Math.PI / 2);
@@ -713,6 +718,7 @@ function spawn(type, team, x, z, heading = team === 'blue' ? Math.PI / 2 : -Math
   if (def.building) setBlock(x, z, footprint(type), 1); return u;
 }
 function clearGame() {
+  graphicsDirty = shadowDirty = true;
   clearAirStrikes();
   revealAll = devView === 1; $('endBack').hidden = true; inspect = null; inspRing = null; pionMode = null;
   for (const o of [...bridges, ...mines, ...traps]) scene.remove(o.g); bridges = []; mines = []; traps = []; for (const b of buoys) scene.remove(b.g); buoys = []; canalTiles = []; forestCut = [];
@@ -720,7 +726,8 @@ function clearGame() {
   waitList = []; renderWait();
   $('build').hidden = true; $('bBuild').setAttribute('aria-expanded', false);
   for (const u of units) scene.remove(u.g);
-  for (const o of [...decals, ...shots.map(s => s.m), ...booms.map(b => b.m)]) scene.remove(o);
+  pruneDecals(0);
+  for (const o of [...shots.map(s => s.m), ...booms.map(b => b.m)]) scene.remove(o);
   for (const d of derricks) {
     scene.remove(d.g);
     d.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
@@ -819,10 +826,13 @@ const canHit = (a, b) => a.def.hits.includes(b.def.dom) && !submerged(b);
 const hd = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
 const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
+function pruneDecals(cap = graphics().decalCap) {
+  while (decals.length > cap) { const d = decals.shift(); scene.remove(d); d.geometry.dispose(); d.material.dispose(); }
+}
 function boom(pos, size, ground) {
   const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ffe066', transparent: true }));
   m.position.copy(pos); m.scale.setScalar(0.01); scene.add(m); booms.push({ m, t: 0, dur: 0.25 + size * 0.25, size });
-  if (ground) { const d = new THREE.Mesh(new THREE.CircleGeometry(size * 0.8, 8), new THREE.MeshBasicMaterial({ color: '#2a2622', transparent: true, opacity: 0.5, depthWrite: false })); d.rotation.x = -Math.PI / 2; d.position.set(pos.x, surfAt(pos.x, pos.z) + 0.02, pos.z); scene.add(d); decals.push(d); }
+  if (ground) { const d = new THREE.Mesh(new THREE.CircleGeometry(size * 0.8, 8), new THREE.MeshBasicMaterial({ color: '#2a2622', transparent: true, opacity: 0.5, depthWrite: false })); d.rotation.x = -Math.PI / 2; d.position.set(pos.x, surfAt(pos.x, pos.z) + 0.02, pos.z); scene.add(d); decals.push(d); pruneDecals(); }
 }
 function visibleAt(pos) {
   if (demo || mode !== 'game') return true;
@@ -924,8 +934,10 @@ const shotGeos = {}, shotMats = {}, puffGeo = new THREE.IcosahedronGeometry(1, 0
 const shotGeo = t => shotGeos[t] ||= B(SHOT[t].size, SHOT[t].size, SHOT[t].len), shotMat = c => shotMats[c] ||= new THREE.MeshBasicMaterial({ color: c });
 const farZoom = () => params.icons && ZOOMS[zi] <= ICON_ZOOM && !demo;
 // Kleine Effektwölkchen (Mündungsfeuer, Spuren, Staub, Gischt): geteilte Geometrie, schrumpfen bis zum Ende
+let puffSeq = 0;
 function puff(pos, color, size, life, vy = 0, grow = 0) {
-  if (puffs.length > 320 || farZoom()) return;
+  const g = graphics();
+  if (puffs.length >= g.puffCap || farZoom() || (++puffSeq % g.puffEvery !== 0)) return;
   const m = new THREE.Mesh(puffGeo, puffMats[color] ||= new THREE.MeshBasicMaterial({ color })); m.position.copy(pos); m.scale.setScalar(size); scene.add(m); puffs.push({ m, t: 0, life, size, vy, grow });
 }
 function impactFx(sp, pos, onWater) {
@@ -1268,6 +1280,7 @@ function cycleDevView() {
 //  u.shown  = wird die Einheit gerade angezeigt? Im Dev-Modus „aufgedeckt“ alles, in „Sicht der KI“ nach deren Wissen.
 // Erkundung (explored) und Gedächtnis des Spielers laufen immer weiter, auch im Dev-Modus – sonst fehlt nach dem Laden das Erkundete.
 function updateFog(instant) {
+  if (instant) graphicsDirty = true;
   if (devView >= 2 + devTeams().length) { devView = 0; revealAll = false; }
   if (demo || mode !== 'game') { post.uniforms.uFogOn.value = 0; for (const u of units) { u.visNow = u.shown = true; u.g.visible = true; } return; }
   // 1) Spieler: Sinne, Erkundung, Kontakte – unabhängig von der Ansicht
@@ -2155,11 +2168,11 @@ function updateFx(dt, realDt) {
   for (const p of puffs) { p.t += dt / p.life; const k = Math.min(1, p.t); p.m.scale.setScalar(p.size * (1 + p.grow * k) * (1 - k * k)); p.m.position.y += p.vy * dt; if (p.t >= 1) { scene.remove(p.m); p.done = true; } }
   puffs = puffs.filter(p => !p.done);
   // Glitzern
-  if (deepTiles.length) sparkLife.forEach((s, i) => {
+  if (graphics().sparks && dt > 0 && deepTiles.length) sparkLife.forEach((s, i) => {
     s.t -= dt; if (s.t <= 0) { const k = deepTiles[(rnd() * deepTiles.length) | 0]; s.x = tc(k % N) + (rnd() - 0.5) * 0.6; s.z = tc((k / N) | 0) + (rnd() - 0.5) * 0.6; s.t = 1.2 + rnd() * 2; }
     const on = s.t < 0.6 ? 1 : 0; m4.makeScale(on, 1, on); m4.setPosition(s.x, 0.01, s.z); sparks.setMatrixAt(i, m4);
   });
-  if (sparks) sparks.instanceMatrix.needsUpdate = true;
+  if (sparks) { sparks.visible = graphics().sparks; if (graphics().sparks && dt > 0) sparks.instanceMatrix.needsUpdate = true; }
 }
 // ---------- Kartenmodus (Steuerung und Oberfläche; Regeln in cards.js) ----------
 // Sperrfeuer: n Einschläge über einige Sekunden Spielzeit verteilt (läuft mit der Simulation, steht in der Pause), Schaden an Gegnern im Umkreis r (nicht an Flugzeugen)
@@ -3122,6 +3135,7 @@ const postScene = new THREE.Scene();
 const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post); quad.frustumCulled = false; postScene.add(quad);
 const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 function makeTargets() {
+  graphicsDirty = true;
   lowW = Math.ceil(innerWidth / params.px); lowH = Math.ceil(innerHeight / params.px); tW = lowW + 2 * M; tH = lowH + 2 * M;
   if (rtColor) { rtColor.depthTexture.dispose(); rtColor.dispose(); rtNormal.dispose(); }
   const nearest = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
@@ -3134,6 +3148,7 @@ function makeTargets() {
 let BASE_PX = params.px;
 // Zoomstufe = Bildschirmgröße einer Kachel. Weit draußen wird mit kleineren Pixeln gerendert, damit es nicht zu grob wirkt.
 function setZoom(i, instant = false) {
+  graphicsDirty = true;
   zi = THREE.MathUtils.clamp(i, 0, ZOOMS.length - 1);
   // weit draußen bis hinunter auf echte Gerätepixel (auf hochauflösenden Displays feiner als 1 CSS-Pixel)
   // ohne Pixel-Look immer in voller Geräteauflösung rendern
@@ -3375,7 +3390,7 @@ function drawOverlay() {
 }
 
 // ---------- Befehle ----------
-function marker(p, color) { const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide })); m.position.set(p.x, surfAt(p.x, p.z) + 0.05, p.z); scene.add(m); booms.push({ m, t: 0, dur: 0.6, size: 1.2, marker: true }); }
+function marker(p, color) { graphicsDirty = true; const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide })); m.position.set(p.x, surfAt(p.x, p.z) + 0.05, p.z); scene.add(m); booms.push({ m, t: 0, dur: 0.6, size: 1.2, marker: true }); }
 function pickUnit(cx, cy) {
   let best = null, bd = 32;
   for (const u of units) { if (!u.shown || stowed(u)) continue; const iconMode = iconFor(u); const [sx, sy] = toScreen(vp(u).setY(u.pos.y + (iconMode ? u.def.top : 0.2))); const d = Math.hypot(sx - cx, sy - (iconMode ? cy + 8 : cy)) / (1 + u.def.r * 0.4); if (d < bd) { bd = d; best = u; } }
@@ -3917,14 +3932,20 @@ function uiSfx(kind) {
   }
 }
 function updateAudio() {
-  if (!audio.ctx) return;
-  if (audio.ctx.state !== 'running' && audio.on && !document.hidden && (audio.retry = (audio.retry || 0) + 1) % 60 === 0) audio.ctx.resume().catch(() => {});
-  const t = audio.ctx.currentTime, run = audio.on && !params.paused && !eco.over;
+  if (!audio.ctx || !audio.on || document.hidden) return;
+  if (audio.ctx.state !== 'running') {
+    const now = performance.now();
+    if (now - (audio.retryAt || 0) > 1000) { audio.retryAt = now; audio.ctx.resume().catch(() => {}); }
+    return;
+  }
+  const t = audio.ctx.currentTime, run = audio.on && !params.paused && !eco.over && !menuOpen && !(demo && (!$('settingsBox').hidden || !$('gallery').hidden));
   for (const [kind, test] of [['tank', u => u.type === 'tank' && u.moving], ['plane', u => (u.type === 'plane' || u.type === 'fighter' || u.type === 'bomber') && u.state !== 'parked' && u.state !== 'cargo'], ['ship', u => u.def.dom === 'sea' && u.moving], ['pion', u => u.def.pion && u.moving]]) {
     let w = 0, px = 0;
     if (run) for (const u of units) { if (!u.shown || !test(u)) continue; const sp = spatial(u.pos); if (!sp) continue; w += sp.vol; px += sp.pan * sp.vol; }
     const L = audio.loops[kind], vol = w ? Math.min(1, Math.sqrt(w) * 0.3) * (kind === 'plane' ? 0.14 : kind === 'ship' ? 0.6 : kind === 'pion' ? 0.5 : 0.7) : 0;
-    L.g.gain.setTargetAtTime(vol, t, 0.15); L.pan.pan.setTargetAtTime(w ? THREE.MathUtils.clamp(px / w, -1, 1) : 0, t, 0.15);
+    const pan = w ? THREE.MathUtils.clamp(px / w, -1, 1) : 0;
+    if (L.lastVol == null || Math.abs(L.lastVol - vol) > 0.005) { L.g.gain.setTargetAtTime(vol, t, 0.15); L.lastVol = vol; }
+    if (L.lastPan == null || Math.abs(L.lastPan - pan) > 0.01) { L.pan.pan.setTargetAtTime(pan, t, 0.15); L.lastPan = pan; }
   }
 }
 
@@ -3937,7 +3958,7 @@ function visOffset() {
   const top = $('top').getBoundingClientRect().bottom, cb = !$('cards').hidden ? $('cards').getBoundingClientRect().top : innerHeight, d = innerHeight / 2 - (top + cb) / 2;
   const w = T / params.px * d / Math.sin(PITCH); return { x: Math.sin(yaw) * w, z: Math.cos(yaw) * w }; // −vorwärts × Abstand
 }
-function pan(dx, dy) { camUserT = performance.now(); const w = T / params.px; tmp.set(-Math.sin(yaw), 0, -Math.cos(yaw)); target.addScaledVector(right, -dx * w).addScaledVector(tmp, dy * w / Math.sin(PITCH)); target.x = THREE.MathUtils.clamp(target.x, -HX - 2, HX + 2); target.z = THREE.MathUtils.clamp(target.z, -HZ - 2, HZ + 2); }
+function pan(dx, dy) { markGraphicsDirty(); camUserT = performance.now(); const w = T / params.px; tmp.set(-Math.sin(yaw), 0, -Math.cos(yaw)); target.addScaledVector(right, -dx * w).addScaledVector(tmp, dy * w / Math.sin(PITCH)); target.x = THREE.MathUtils.clamp(target.x, -HX - 2, HX + 2); target.z = THREE.MathUtils.clamp(target.z, -HZ - 2, HZ + 2); }
 let mid0 = null, holdTimer = 0;
 const pmid = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
 function cancelHold() { clearTimeout(holdTimer); holdTimer = 0; }
@@ -4248,10 +4269,10 @@ function demoCam(dt) {
   target.lerp(tmp, Math.min(1, dt * 0.5));
 }
 // Einstellungen (dauerhaft in localStorage)
-function loadSettings() { try { const s = JSON.parse(localStorage.getItem('pixelrts-settings') || '{}'); if (s.sound === false) audio.on = false; if (s.autoPause === true) params.autoPause = true; if (s.rushAuto === false) params.rushAuto = false; if (s.pixel === false) params.pixLvl = 0; if (AI_LEVELS[s.ai]) mapOpts.ai = s.ai; if (Number.isInteger(s.pixLvl) && s.pixLvl >= 0 && s.pixLvl < PX_LEVELS.length) params.pixLvl = s.pixLvl; } catch (_) {} syncSettings(); }
-function saveSettings() { try { localStorage.setItem('pixelrts-settings', JSON.stringify({ sound: audio.on, autoPause: params.autoPause, rushAuto: params.rushAuto, pixLvl: params.pixLvl, ai: mapOpts.ai })); } catch (_) {} syncSettings(); }
+function loadSettings() { try { const s = JSON.parse(localStorage.getItem('pixelrts-settings') || '{}'); if (isGraphicsProfile(s.graphics)) params.graphics = s.graphics; if (s.sound === false) audio.on = false; if (s.autoPause === true) params.autoPause = true; if (s.rushAuto === false) params.rushAuto = false; if (s.pixel === false) params.pixLvl = 0; if (AI_LEVELS[s.ai]) mapOpts.ai = s.ai; if (Number.isInteger(s.pixLvl) && s.pixLvl >= 0 && s.pixLvl < PX_LEVELS.length) params.pixLvl = s.pixLvl; } catch (_) {} syncSettings(); }
+function saveSettings() { try { localStorage.setItem('pixelrts-settings', JSON.stringify({ graphics: params.graphics, sound: audio.on, autoPause: params.autoPause, rushAuto: params.rushAuto, pixLvl: params.pixLvl, ai: mapOpts.ai })); } catch (_) {} syncSettings(); }
 { let taps = []; document.addEventListener('click', e => { if (!e.target.closest?.('[data-version]')) return; const t = performance.now(); taps = taps.filter(x => t - x < 2500); taps.push(t); if (taps.length >= 5) { taps = []; cycleDevView(); } }); }
-function syncSettings() { document.querySelectorAll('[data-version]').forEach(el => { el.textContent = VERSION; }); for (const id of ['sSound', 'tSound', 'tMute']) $(id).setAttribute('aria-pressed', audio.on);
+function syncSettings() { for (const id of ['sGraphics', 'tGraphics']) $(id).value = params.graphics; document.querySelectorAll('[data-version]').forEach(el => { el.textContent = VERSION; }); for (const id of ['sSound', 'tSound', 'tMute']) $(id).setAttribute('aria-pressed', audio.on);
   $('tMute').innerHTML = `<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M2 6 H5 L9 2.5 V13.5 L5 10 H2 Z" fill="currentColor"/>${audio.on ? '<path d="M11 5.5 Q13 8 11 10.5 M12.5 3.5 Q16 8 12.5 12.5" stroke="currentColor" stroke-width="1.5" fill="none"/>' : '<path d="M11 5.5 L15 10.5 M15 5.5 L11 10.5" stroke="currentColor" stroke-width="1.6"/>'}</svg>`; $('tMute').setAttribute('aria-label', audio.on ? 'Ton ausschalten' : 'Ton einschalten'); for (const id of ['sAuto', 'tAuto']) $(id).setAttribute('aria-pressed', params.autoPause); $('sRushAuto').setAttribute('aria-pressed', params.rushAuto); for (const id of ['sPixel', 'tPixel']) { const el = $(id); el.value = params.pixLvl; el.setAttribute('aria-valuetext', PX_NAMES[params.pixLvl]); el.nextElementSibling.textContent = PX_NAMES[params.pixLvl]; } }
 $('tNew').addEventListener('click', () => { $('titleScr').hidden = true; demo = false; mode = 'map'; openMenu(); });
 $('tContinue').addEventListener('click', continueGame);
@@ -4259,6 +4280,31 @@ $('tSettings').addEventListener('click', () => { $('mainBox').hidden = true; $('
 $('sBack').addEventListener('click', () => { $('mainBox').hidden = false; $('settingsBox').hidden = true; });
 $('sSound').addEventListener('click', () => { audio.on = !audio.on; if (audio.on) unlockAudio(); else audioSleep(); saveSettings(); });
 $('tMute').addEventListener('click', () => { audio.on = !audio.on; if (audio.on) unlockAudio(); else audioSleep(); saveSettings(); });
+function applyGraphics() {
+  const g = graphics();
+  renderer.setPixelRatio(Math.min(devicePixelRatio, g.dpr));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = !!g.shadowSize;
+  renderer.shadowMap.autoUpdate = false;
+  sun.castShadow = !!g.shadowSize;
+  const size = g.shadowSize || 512;
+  if (sun.shadow.mapSize.x !== size) {
+    sun.shadow.map?.dispose(); sun.shadow.map = null;
+    sun.shadow.mapPass?.dispose(); sun.shadow.mapPass = null;
+    sun.shadow.mapSize.set(size, size);
+  }
+  if (sparks) sparks.visible = g.sparks;
+  pruneDecals();
+  while (puffs.length > g.puffCap) scene.remove(puffs.shift().m);
+  // Zoom und Pixel-Look bleiben erhalten, Renderziele reagieren auf die neue DPR.
+  const previous = rtColor; setZoom(zi, true); if (rtColor === previous) makeTargets();
+  graphicsDirty = shadowDirty = true;
+}
+function setGraphics(id) {
+  if (!isGraphicsProfile(id) || params.graphics === id) return;
+  params.graphics = id; applyGraphics(); saveSettings();
+}
+for (const id of ['sGraphics', 'tGraphics']) { $(id).addEventListener('change', e => setGraphics(e.target.value)); $(id).addEventListener('keydown', e => e.stopPropagation()); $(id).addEventListener('pointerdown', e => e.stopPropagation()); }
 function setPixel(v) { v = THREE.MathUtils.clamp(Math.round(+v), 0, PX_LEVELS.length - 1); if (v === params.pixLvl) return; params.pixLvl = v; saveSettings(); setZoom(zi, true); }
 for (const id of ['sPixel', 'tPixel']) { $(id).addEventListener('input', e => setPixel(e.target.value)); $(id).addEventListener('pointerdown', e => e.stopPropagation()); $(id).addEventListener('keydown', e => e.stopPropagation()); }
 $('sAuto').addEventListener('click', () => { params.autoPause = !params.autoPause; saveSettings(); });
@@ -4341,12 +4387,42 @@ function readReplayLink() {
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
 
 // ---------- Loop ----------
-const clock = new THREE.Clock(); let time = 0, uiT = 0, simTime = 0, fogT = 0, placeT = 0, saveT = 0, terrT = 0;
-makeTargets(); setZoom(zi, true); loadSettings(); lobby = defaultRoster(); startDemo(); readReplayLink();
+const clock = new THREE.Clock(), framePacer = createFramePacer();
+let time = 0, uiT = 0, simTime = 0, fogT = 0, placeT = 0, saveT = 0, terrT = 0, audioT = 0;
+let lastShadowAt = -Infinity, focusT = 0, focusCache = null, focusState = null, effectDt = 0, lastView = '';
+// Eingaben und UI-Änderungen machen die ruhende Karte wieder zeichnungsbedürftig.
+for (const ev of ['pointerdown', 'pointerup', 'pointermove', 'wheel', 'keydown', 'keyup', 'click', 'change', 'resize']) addEventListener(ev, markGraphicsDirty, true);
+document.addEventListener('visibilitychange', () => { framePacer.reset(); effectDt = 0; graphicsDirty = true; });
+loadSettings(); applyGraphics(); lobby = defaultRoster(); startDemo(); readReplayLink();
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(clock.getDelta(), 0.05); time += dt;
-  if (demo) demoCam(dt);
-  if (cardMode && !eco.over && performance.now() - camUserT > 8000) { const f = cards.focus(ME); if (f) { const o = visOffset(); target.x += (f.x + o.x - target.x) * Math.min(1, dt * 1.2); target.z += (f.z + o.z - target.z) * Math.min(1, dt * 1.2); } } // Frontkamera
+  const rawDt = Math.min(clock.getDelta(), 0.1);
+  if (document.hidden) { framePacer.reset(); effectDt = 0; return; }
+  const g = graphics(), now = performance.now();
+  const titleCovered = demo && (!$('settingsBox').hidden || !$('gallery').hidden);
+  const rate = params.paused || eco.over || menuOpen || titleCovered ? 0 : demo ? g.demoRate : params.speed * GAME_SPEED;
+  // Physik und KI laufen weiterhin in 0,05-s-Schritten, auch wenn die GPU kein Bild zeichnet.
+  simAcc = advanceSimulation(simAcc, rawDt, rate, SIM_DT, simStep);
+  effectDt += rawDt * rate;
+  // Spieler-Sicht nicht von der Bildrate abhängig machen (KI-Sicht bleibt im Simulationstakt).
+  fogT += rawDt;
+  if (fogT >= 0.2 && (rate > 0 || graphicsDirty)) { fogT %= 0.2; updateFog(false); }
+  const staticView = params.paused || eco.over || menuOpen || titleCovered;
+  const view = [mode, cardMode, staticView, titleCovered, params.graphics].join(':');
+  if (view !== lastView) { graphicsDirty = true; lastView = view; }
+  const interactive = now < visualInputUntil || T !== Tt || yaw !== yawTarget || graphicsDirty;
+  const fps = staticView ? (interactive ? g.fps : g.idleFps) : demo ? g.demoFps : g.fps;
+  const dt = framePacer.tick(rawDt, fps);
+  if (dt == null) return;
+  time += dt;
+  if (demo && !titleCovered) demoCam(dt);
+  // Die teure Frontsuche und DOM-Messung nicht pro Bild wiederholen, Kamera aber weich bewegen.
+  if (cardMode && !params.paused && !eco.over && now - camUserT > 8000) {
+    if (focusState !== cards.state() || (focusT -= dt) <= 0) {
+      focusState = cards.state(); focusT = g.focusInterval;
+      const f = cards.focus(ME), o = f && visOffset(); focusCache = f && { x: f.x + o.x, z: f.z + o.z };
+    }
+    if (focusCache) { target.x += (focusCache.x - target.x) * Math.min(1, dt * 1.2); target.z += (focusCache.z - target.z) * Math.min(1, dt * 1.2); }
+  } else { focusCache = null; focusT = 0; }
   if (mode === 'game' && !eco.over && (saveT += dt) > 20) { saveT = 0; saveGame(); }
   yaw += (yawTarget - yaw) * Math.min(1, dt * 9); if (Math.abs(yawTarget - yaw) < 0.002) yaw = yawTarget;
   const k = (keys.has('shift') ? 2000 : 1000) * dt;
@@ -4357,21 +4433,27 @@ renderer.setAnimationLoop(() => {
     if (mouseX <= E) pan(ke, 0); else if (mouseX >= innerWidth - E) pan(-ke, 0);
     if (mouseY <= E) pan(0, ke); else if (mouseY >= innerHeight - E) pan(0, -ke); }
   }
-  const rate = params.paused || eco.over || menuOpen ? 0 : demo ? 1 : params.speed * GAME_SPEED;
-  simAcc = Math.min(simAcc + dt * rate, SIM_DT * 6); // höchstens 6 Schritte nachholen
-  while (simAcc >= SIM_DT) { simAcc -= SIM_DT; simStep(SIM_DT); }
-  renderInterp(simAcc / SIM_DT); updateFx(dt * rate, dt);
-  if ((fogT += dt) > 0.2) { fogT = 0; updateFog(false); } updateClouds(dt); updateAudio();
+  const hadMarkers = booms.some(b => b.marker);
+  if (effectDt > 0 || hadMarkers) updateFx(effectDt, dt);
+  effectDt = 0;
+  if ((audioT += dt) >= g.audioInterval) { audioT = 0; updateAudio(); }
   if ((uiT += dt) > 0.3) { uiT = 0; updateUi(); updateBuild(); if (!$('army').hidden && (army.t += 0.3) >= 1.2 && performance.now() - army.touchT > 900) renderArmy(); }
   if (terrainDirty && (terrT += dt) > 0.15) { terrT = 0; terrainDirty = false; buildWorld(); }
   if (placing && (placeT += dt) > 0.5) { placeT = 0; refreshPlaceTiles(); }
-  if (placeMat) placeMat.opacity = 0.7 + Math.sin(performance.now() / 260) * 0.15; updateGhost(performance.now() / 1000);
+  const renderNeeded = !staticView || graphicsDirty || interactive || hadMarkers || placing || T !== Tt || yaw !== yawTarget;
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').hidden = true;
+  if (!renderNeeded) return; // in ruhender Pause kein GPU-Durchlauf, UI bleibt bedienbar
+  graphicsDirty = false;
+  renderInterp(simAcc / SIM_DT);
+  if (placeMat) placeMat.opacity = 0.7 + Math.sin(now / 260) * 0.15; updateGhost(now / 1000);
   if (!$('cmd').hidden) updatePortrait(dt);
   { for (const u of units) u.g.visible = !stowed(u) && (u.team === ME || u.shown || knownHQ(u) || demo) && !(!demo && !u.def.building && iconFor(u)); }
   if (T !== Tt) { T = Math.exp(Math.log(T) + (Math.log(Tt) - Math.log(T)) * Math.min(1, dt * 14)); if (Math.abs(T / Tt - 1) < 0.004) T = Tt; }
   updateCamera();
-  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+  renderer.shadowMap.autoUpdate = false;
+  if (g.shadowSize && (shadowDirty || now - lastShadowAt >= g.shadowInterval * 1000)) {
+    renderer.shadowMap.needsUpdate = true; shadowDirty = false; lastShadowAt = now;
+  }
   renderer.setRenderTarget(rtColor); renderer.render(scene, cam);
   scene.overrideMaterial = normalMat; scene.background = null; renderer.setClearColor(0x7f7fff, 1);
   cam.layers.disable(1); renderer.setRenderTarget(rtNormal); renderer.render(scene, cam); cam.layers.enable(1);

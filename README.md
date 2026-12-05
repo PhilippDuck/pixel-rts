@@ -24,6 +24,8 @@ Das Spiel läuft direkt im Browser und lässt sich als App installieren (PWA): a
 
 **Konter und Flugabwehr:** Automatische Angriffe priorisieren passende Konter. Flak-Panzer haben 8 Felder Boden- und 12 Felder Luftreichweite (hoch fliegende Ziele kürzer). Im Rush halten Flak-Panzer und Raketen-Flak außerhalb des Großangriffs Abstand zu gefährlichen Bodengegnern und suchen Deckung hinter Panzern.
 
+**Grafikprofile:** Unter Einstellungen oder im Spielmenü kannst du zwischen Akku sparen (30 FPS, niedrige Renderauflösung, keine dynamischen Schatten), Ausgewogen (45 FPS, reduzierte Schatten) und Qualität (60 FPS, volle Schatten) wählen. Auf Mobilgeräten startet Akku sparen. Ruhende Pausen werden nur bei Bedarf neu gezeichnet; die Spielsimulation bleibt in allen Profilen gleich.
+
 ## Steuerung
 
 | | PC | Handy |
