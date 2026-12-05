@@ -155,7 +155,7 @@ export function createCardMode(api) {
   function spawnRaw(team, type, hq) {
     const d = TYPES[type];
     if (d.dom === 'air') {
-      const fields = api.units().filter(b => b.alive && b.team === team && b.type === 'airfield'), fld = fields.find(f => api.hangarFree(f) > 0);
+      const fields = api.units().filter(b => b.alive && b.team === team && b.type === 'airfield'), fld = fields.find(f => d.hover || api.hangarFree(f) > 0); // Hubschrauber brauchen keinen freien Hangarplatz
       if (!fld) return null; const u = api.spawn(type, team, fld.pos.x, fld.pos.z); u.home = fld; u.state = 'parked'; u.anchor.set(fld.pos.x, 0, fld.pos.z); u.wave = true; return u;
     }
     if (d.dom === 'sea') {

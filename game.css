@@ -246,7 +246,7 @@ body.cardmode #brow,body.cardmode #bArmy,body.cardmode #bMode,body.cardmode #bDe
 #cardHand{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-height:92px}
 #cardHand .card{padding:6px 4px;min-height:92px}
 #cardHand .card img{width:44px;height:44px;image-rendering:pixelated}
-#cardHand .card b{font-size:13px;line-height:1.15}
+#cardHand .card b{font-size:13px;line-height:1.15;max-width:100%;-webkit-hyphens:auto;hyphens:auto;overflow-wrap:anywhere}
 #cardHand .card small{font-size:10px;opacity:.75;line-height:1.2}
 .cardWait{grid-column:1/-1;align-self:center;text-align:center;opacity:.75;font-size:13px}
 .cardFoot{display:flex;align-items:stretch;gap:6px}

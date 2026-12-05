@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '224';
+export const VERSION = '225';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
 
 export const AI_LEVELS = {
@@ -157,7 +157,7 @@ export const CARDS = {
   medtruck: { name: 'Sanitätswagen', units: [['medtruck', 1]], info: 'heilt Bodentruppen in der Nähe, unbewaffnet' },
   lcraft: { name: 'Landungsboot', units: [['lcraft', 1]], info: 'bringt Infanterie an die feindliche Küste, nimmt Bohrinseln schneller' },
   coastgun: { name: 'Küsten-Raketenstellung', build: 'coastgun', rare: true, info: 'Seezielraketen am eigenen Ufer' },
-  heli: { name: 'Kampfhubschrauber', units: [['heli', 1]], info: 'tief und langsam, Raketen gegen Panzer und Schiffe' },
+  heli: { name: 'Kampf\u00adhub\u00adschrauber', units: [['heli', 1]], info: 'tief und langsam, Raketen gegen Panzer und Schiffe' },
   engtank: { name: 'Pionier-Panzer', units: [['engtank', 1]], info: 'repariert Fahrzeuge; baut auf Inselkarten eine Brücke zur Front' },
   airdrop: { name: 'Luftlandung', op: 'airdrop', aim: 'point', rare: true, info: 'zwei Fallschirmjäger-Trupps landen, wo du hintippst' , desc: 'Einsatz mit Ziel: Tippe einen Punkt auf Land an. Kurz danach landen dort zwei Infanterietrupps per Fallschirm – auch hinter der Front oder auf einer anderen Insel. Ohne Ziel landen sie nach 15 s beim nächsten gegnerischen Bohrturm.' },  heal: { name: 'Feldlazarett', heal: true, rare: true, info: 'heilt alle eigenen Einheiten' , desc: 'Sofort: Alle eigenen Einheiten werden vollständig geheilt.' },
   // Schiffe (kommen an der eigenen Werft ins Wasser; nur in der Hand, wenn es eine Werft gibt)

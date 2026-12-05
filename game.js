@@ -1513,7 +1513,7 @@ function placeAt(cx, cy) {
   placing = null; dropGhost(); refreshPlaceTiles(); clearSel(); setSelected(b, true); updateUi(); renderCmd(true);
 }
 // ---------- Hangar: Kapazität, Start, Landung ----------
-const hangarUse = b => units.filter(p => p.alive && p.home === b).length + b.queue.filter(t => TYPES[t].dom === 'air').length;
+const hangarUse = b => units.filter(p => p.alive && p.home === b && !p.def.hover).length + b.queue.filter(t => TYPES[t].dom === 'air').length;
 const parkedAt = b => units.filter(p => p.alive && p.home === b && p.state === 'parked');
 let planeSig = '', uidSeq = 0, demoArm = null, dismissArm = 0;
 const hangarPlanes = b => units.filter(p => p.alive && p.home === b && p.def.dom === 'air').map(p => (p.uid ??= ++uidSeq, p));
@@ -2227,7 +2227,7 @@ function updateStrikes() {
     for (const v of units) if (v.alive && !allied(v.team, st.team) && v.def.dom !== 'air' && !stowed(v)) { const d = Math.hypot(v.pos.x - px, v.pos.z - pz); if (d < st.r) { v.lastBy = st.team; v.hp -= st.dmg * (st.mult ? st.mult[v.type] ?? 1 : 1) * (1 - d / st.r * 0.6) * (buff(v.team, 'armor') ? 0.6 : 1); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
   }
 }
-const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f).length;
+const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f && !p.def.hover).length; // Hubschrauber stehen neben dem Hangar und belegen keinen Platz
 const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), used: (team, id) => { if (!allied(team, ME)) toast(`Gegner setzt ${CARDS[id].name} ein`); }, units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
   rnd: () => rnd(), human, placeBuilding, hasYard: team => units.some(b => b.alive && b.team === team && b.type === 'yard'),
   seaSpot: rushSeaSpot, launchSpot: rushLaunchSpot,
