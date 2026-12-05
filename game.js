@@ -2264,8 +2264,8 @@ $('bGalClose').addEventListener('click', () => { $('gallery').hidden = true; ren
 // laufende Kurzzeit-Befehle mit Restzeit in echten Sekunden (bei der aktuellen Spielgeschwindigkeit), dazu ein laufender Aufklärungsflug
 const realSec = gs => Math.ceil(gs / (GAME_SPEED * params.speed));
 function cardTimers(ct) {
-  const out = Object.entries(ct.buffs).filter(([, t]) => t > simTime).map(([k, t]) => ` · <b class="cbuff">${BUFF_NAMES[k]} ${realSec(t - simTime)} s</b>`);
-  const sc = units.find(u => u.alive && u.team === ME && u.scoutCard > simTime); if (sc) out.push(` · <b class="cbuff">Erkunden ${realSec(sc.scoutCard - simTime)} s</b>`);
+  const out = Object.entries(ct.buffs).filter(([, t]) => t > simTime).map(([k, t]) => `<span>${BUFF_NAMES[k]} ${realSec(t - simTime)} s</span>`);
+  const sc = units.find(u => u.alive && u.team === ME && u.scoutCard > simTime); if (sc) out.push(`<span>Erkunden ${realSec(sc.scoutCard - simTime)} s</span>`);
   return out.join('');
 }
 const BUFF_SYM = { acc: 'target', range: 'binoc', speed: 'bolt', armor: 'shield', rapid: 'ammo' }, SYM_IMG = {};
@@ -2298,7 +2298,7 @@ function startCards(seed) {
   const me = units.find(u => u.team === ME && u.type === 'hq'), foe = units.find(u => u.team !== ME && u.type === 'hq');
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 4, 10), true); // deutlich näher als die ganze Kartenbreite (Front im Blick, Rest per Wischen)
-  camUserT = 0; renderCards(true);
+  camUserT = 0; renderRushScore(cards.state()); renderCards(true);
   toast(`Rush · Stufe ${career.wins + 1}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
   if (!career.tutDone) tutStart();
 }
@@ -2376,7 +2376,7 @@ let tut = null;
 const PC = matchMedia('(hover: hover) and (pointer: fine)').matches; // Maus und Tastatur: Texte für den PC
 const TUT = [
   { t: 'Willkommen bei Rush', p: 'Hier baust und steuerst du nichts selbst: Du wählst nur Karten, deine Armee kämpft von allein. Ziel: die <i>Bohrtürme</i> halten. Das Spiel ist pausiert, solange die Einführung erklärt.', at: null },
-  { t: 'Punkte und Türme', p: 'Oben stehen eure Punkte. Wer weniger Türme hält, verliert laufend Punkte – bei 0 ist die Partie verloren. Darunter siehst du den Stand bei <i>Türmen</i> und <i>Bohrinseln</i> (die zählen halb).', at: '#title' },
+  { t: 'Punkte und Türme', p: 'Die Balken zeigen eure Punkte. Ein Pfeil zeigt, ob sie gerade steigen oder fallen. Wer weniger Türme hält, verliert laufend Punkte. Bei 0 ist die Partie verloren. Jedes Symbol steht für einen Turm oder eine Bohrinsel in der Farbe des Besitzers. Grau heißt neutral. Bohrinseln zählen halb.', at: '#rushScore' },
   { t: 'Karte wählen', p: 'Das ist deine Hand: immer zwei Einheiten und eine weitere Karte. <i>Tippe jetzt auf eine Karte</i> – die Truppen kommen sofort an deiner Basis heraus.', at: '#cardHand', wait: () => rushHist.length > 0 },
   { t: 'Der Balken', p: 'Nach jeder Wahl läuft der Balken, bis die nächste Hand kommt. Die nächsten Karten siehst du schon: <i>Antippen merkt eine vor</i> (gelber Rahmen), sie wird gespielt, sobald der Balken voll ist. Lässt du eine offene Hand liegen, sammelst du Punkte.', at: '.cardTrack' },
   { t: 'Neu würfeln', p: 'Gefällt dir keine Karte, kannst du für Punkte eine neue Hand ziehen. Jedes weitere Mal wird teurer. Daneben steht, wie viele Karten noch im <i>Stapel</i> liegen.', at: '#cardReroll' },
@@ -3272,10 +3272,67 @@ function boxSelect(b, add = false) {
   for (const u of units) { if (u.team !== ME || u.def.building || stowed(u)) continue; const [sx, sy] = toScreen(vp(u).setY(u.pos.y + 0.2)); if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) setSelected(u, true); }
   if (selected.size) uiSfx('select'); updateUi();
 }
+const rushName = team => team === ME ? 'Du' : colorNames[team];
+let rushScoreView = null;
+new ResizeObserver(([entry]) => {
+  document.body.style.setProperty('--rush-score-height', `${entry.target.offsetHeight}px`);
+}).observe($('rushScore'));
+function renderRushScore(state) {
+  const teams = Object.keys(state.teams).sort((a, b) => Number(b === ME) - Number(a === ME));
+  if (rushScoreView?.state !== state) {
+    const points = $('rushPoints');
+    points.innerHTML = teams.map(team => `<div class="rushPoint" style="--side:${TEAM[team].main}">
+      <span>${rushName(team)}</span><span class="rushValue">
+        <span class="rushTrack" aria-hidden="true"><span class="rushFill"></span></span><b></b>
+        <span class="rushTrend" role="img"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M6 1 11 6H8v5H4V6H1z"/></svg></span>
+      </span></div>`).join('');
+    rushScoreView = { state, rows: Array.from(points.children, el => ({
+      el, fill: el.querySelector('.rushFill'), number: el.querySelector('b'), arrow: el.querySelector('.rushTrend'),
+      trend: '', until: 0
+    })) };
+  }
+  const now = performance.now(), scale = Math.max(WAIT_CAP, ...teams.map(team => state.teams[team].pts));
+  for (const [i, team] of teams.entries()) {
+    const row = rushScoreView.rows[i], pts = state.teams[team].pts;
+    if (row.pts !== undefined && pts !== row.pts) {
+      row.trend = pts > row.pts ? 'up' : 'down';
+      row.until = now + 800;
+    }
+    row.pts = pts;
+    const trend = now < row.until ? row.trend : '';
+    if (row.el.dataset.trend !== trend) {
+      row.el.dataset.trend = trend;
+      row.arrow.setAttribute('aria-label', trend === 'up' ? 'Punkte steigen' : trend === 'down' ? 'Punkte fallen' : '');
+    }
+    row.fill.style.setProperty('--fill', pts / scale);
+    const number = String(Math.ceil(pts));
+    if (row.number.textContent !== number) row.number.textContent = number;
+  }
+
+  const towerKey = derricks.map(d => `${+!!d.water}:${d.owner ?? ''}`).join(',');
+  if (rushScoreView.towerKey !== towerKey) {
+    rushScoreView.towerKey = towerKey;
+    $('rushTowers').innerHTML = [false, true].map(water => {
+      const towers = derricks.filter(d => !!d.water === water);
+      if (!towers.length) return '';
+      const label = water ? 'Bohrinseln' : 'Türme';
+      const icons = [], counts = [];
+      for (const owner of [...teams, null]) {
+        const n = towers.filter(d => (d.owner || null) === owner).length;
+        if (!n) continue;
+        counts.push(`${owner ? rushName(owner) : 'Neutral'} ${n}`);
+        const base = water ? 'M0 10h12v2H0zM1 13h3v1H1zM7 13h4v1H7z' : 'M1 11h10v2H1z';
+        const icon = `<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"${owner ? ` style="color:${TEAM[owner].main}"` : ''}><path d="M3 1h6v2H8l2 8H8L7 7H5l-1 4H2l2-8H3zm2 4h2l-.5-2h-1z ${base}" fill="currentColor"/></svg>`;
+        icons.push(icon.repeat(n));
+      }
+      return `<div class="rushTowerRow"><span aria-hidden="true">${label}</span><span class="rushTowerIcons" role="img" aria-label="${label}: ${counts.join(', ')}">${icons.join('')}</span></div>`;
+    }).join('');
+  }
+  const timers = cardTimers(state.teams[ME]);
+  if (rushScoreView.timers !== timers) { rushScoreView.timers = timers; $('rushTimers').innerHTML = timers; }
+}
 function updateUi() {
-  if (cardMode) { tutTick(); rushAutoTick(); kbShow(); }
-  if (cardMode && cards.state()) { const ct = cards.team(ME); // Kartenmodus: oben Punkte, darunter Türme und laufende Kurzzeit-Befehle (zweizeilig, damit nichts abgeschnitten wird)
-    $('oil').innerHTML = `<span class="cpts">${Object.entries(cards.state().teams).map(([t, s]) => `<b style="color:${TEAM[t].main}">${t === ME ? 'Du' : colorNames[t]} ${Math.ceil(s.pts)}</b>`).join(' · ')}</span><span class="cinfo">Türme ${derricks.filter(d => !d.water && d.owner === ME).length}:${derricks.filter(d => !d.water && d.owner && !allied(d.owner, ME)).length}${derricks.some(d => d.water) ? ` · Bohrinseln ${derricks.filter(d => d.water && d.owner === ME).length}:${derricks.filter(d => d.water && d.owner && !allied(d.owner, ME)).length}` : ''}${cardTimers(ct)}</span>`; renderCards(); return; }
+  if (cardMode && cards.state()) { renderRushScore(cards.state()); tutTick(); rushAutoTick(); kbShow(); renderCards(); return; }
   const eb = econ[ME], bal = eb ? Math.round((eb.income - eb.need) * 10) / 10 : eco.income, left = eb && bal < 0 ? Math.floor(eco.oil / -bal) : -1;
   $('oil').innerHTML = `${OIL} ${Math.floor(eco.oil)} <b class="${bal < 0 || eb?.short ? 'neg' : 'pos'}">${bal >= 0 ? '+' : '−'}${Math.abs(bal).toLocaleString('de-DE')}/s${eb?.short ? ' · Mangel' : left >= 0 && left < 600 ? ` · leer in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}</b> ${$('title').getAttribute('aria-expanded') === 'true' ? '▴' : '▾'}`;
   if ($('title').getAttribute('aria-expanded') === 'true') {
@@ -3765,7 +3822,7 @@ async function continueGame() {
   for (let c = 0; c < CN * CN; c++) { const ci = (c % CN) * CS, cj = ((c / CN) | 0) * CS; let seen = false; for (let j = cj; j < cj + CS && !seen; j++) for (let i = ci; i < ci + CS; i++) if (explored[j * N + i]) { seen = true; break; } if (seen) { cloudGone[c] = 1; cloudFade[c] = 0; cloudMatrix(c * 2, 0); cloudMatrix(c * 2 + 1, 0); } }
   clouds.instanceMatrix.needsUpdate = true; sightedGroups = new Set(s.v === 1 ? s.sighted.map(g => 'red/' + g) : s.sighted); updateFog(true);
   showGameUi(); setZoom(s.cam.zi, true); target.set(s.cam.x, 0, s.cam.z); yaw = yawTarget = s.cam.yaw; setPaused(true); toast('Spielstand geladen');
-  if (s.rush) { cards.load(s.rush); $('endReward').hidden = true; camUserT = performance.now(); renderCards(true); toast(`${s.mapName} · Spielstand geladen`); } // Rush: Kartenstand dazu
+  if (s.rush) { cards.load(s.rush); $('endReward').hidden = true; camUserT = performance.now(); renderRushScore(cards.state()); renderCards(true); toast(`${s.mapName} · Spielstand geladen`); } // Rush: Kartenstand dazu
 }
 // ---------- Bildschirme: Titel mit Demo-Gefecht, Kartenmenü, Spiel ----------
 function showGameUi() { $('titleScr').hidden = true; $('menu').hidden = true; $('hud').hidden = false; $('top').hidden = false; $('end').hidden = true; if (clouds) clouds.visible = fogClouds.visible = true; }

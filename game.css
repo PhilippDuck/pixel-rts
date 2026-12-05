@@ -276,11 +276,25 @@ div.card{border:2px solid var(--edge);border-radius:6px;background:#1d3050;box-s
 .rt{font-size:13px}.rgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .rgrid .card:not(.order){border-color:#ffe14d}
 .card.order{border-color:#5b9dff}.card.order b{color:#8fc1ff}
-body.cardmode #title #oil{white-space:normal;display:flex;flex-direction:column;gap:2px;line-height:1.2}
-#oil .cpts,#oil .cinfo{display:block}
-#oil .cpts b{margin:0;font-size:13px}
-#oil .cinfo{font-size:11px;color:#c9d3e0;white-space:normal}
-#oil .cinfo b.cbuff{margin:0;font-size:11px;color:#ffe14d;font-weight:400;white-space:nowrap}
+#rushScore,body.cardmode #title{display:none}
+body.cardmode #rushScore{display:grid;gap:6px;flex:0 1 270px;padding:7px 8px;border-left:4px solid var(--team);background:rgba(26,42,69,.96);box-shadow:0 0 0 2px var(--edge),var(--bevel-hi),var(--bevel-lo);font-size:12px;line-height:1.2}
+#rushPoints{display:grid;gap:4px}
+.rushPoint,.rushTowerRow{display:grid;grid-template-columns:5em minmax(0,1fr);align-items:center;gap:5px}
+.rushValue{display:grid;grid-template-columns:minmax(0,1fr) 4ch 12px;align-items:center;gap:5px;font-variant-numeric:tabular-nums}
+.rushValue b{text-align:right}
+.rushTrack{height:8px;background:#0d1626;box-shadow:0 0 0 1px var(--edge)}
+.rushFill{display:block;height:100%;background:var(--side);box-shadow:inset 0 2px 0 rgba(255,255,255,.25);transform:scaleX(var(--fill));transform-origin:left;transition:transform .28s linear}
+.rushTrend{width:12px;height:12px;visibility:hidden}
+.rushPoint[data-trend="up"] .rushTrend,.rushPoint[data-trend="down"] .rushTrend{visibility:visible;animation:rushTrend .3s ease-out}
+.rushPoint[data-trend="up"] .rushTrend{color:#a6e07a}
+.rushPoint[data-trend="down"] .rushTrend{color:#ff9585;rotate:180deg}
+@keyframes rushTrend{from{opacity:.35;scale:.7}to{opacity:1;scale:1}}
+#rushTowers{display:grid;gap:4px;border-top:1px solid #496183;padding-top:5px;color:#dce6f5}
+.rushTowerIcons{display:flex;flex-wrap:wrap;gap:2px;color:#94a3b8}
+.rushTowerIcons svg{flex:none}
+#rushTimers{display:flex;flex-wrap:wrap;gap:3px 8px;color:#ffe14d;font-size:11px}
+#rushTimers:empty{display:none}
+@media (prefers-reduced-motion:reduce){.rushFill{transition:none}.rushPoint[data-trend] .rushTrend{animation:none}}
 #cardBar.bank{background:#5b8cff;animation:bankPulse 1s steps(2) infinite}@keyframes bankPulse{50%{opacity:.55}}
 #cardBank{font-size:12px;color:#9fc0ff;text-align:center}#cardBank[hidden]{display:none}
 .card{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -299,6 +313,10 @@ body.cardmode #title #oil{white-space:normal;display:flex;flex-direction:column;
 #tutBox b{display:block;color:#ffe14d;font-size:16px;margin-bottom:4px}#tutBox p{margin:0 0 8px;font-size:14px;line-height:1.4}#tutBox p i{color:#9fd3ff;font-style:normal}.tutRow{display:flex;gap:6px;align-items:center}#tutN{flex:1;font-size:11px;opacity:.7}#tutBox button{min-height:36px;font-size:13px;padding:0 10px}#tutOk[hidden]{display:none}
 button.danger{background:#5a1f1f!important;border-color:#e8453c!important;font-size:13px}
 #aimBar{position:fixed;z-index:30;left:50%;transform:translateX(-50%);top:calc(84px + env(safe-area-inset-top));width:min(380px,94vw);display:flex;gap:8px;align-items:center;background:#16253f;border:2px solid #ffe14d;border-radius:8px;padding:8px 10px;box-shadow:var(--bevel-hi),var(--bevel-lo),4px 4px 0 rgba(0,0,0,.4);animation:pxDrop .18s steps(3) both}#aimBar[hidden]{display:none}#aimTxt{flex:1;font-size:14px;line-height:1.35}#aimTxt b{color:#ffe14d;display:block}#aimBar button{min-height:38px;font-size:13px;padding:0 10px}
+@media (max-width:760px){
+  body.cardmode #aimBar,body.cardmode #paused{top:calc(max(96px,var(--rush-score-height,0px) + 24px) + env(safe-area-inset-top))}
+  body.cardmode #toast{top:calc(max(140px,var(--rush-score-height,0px) + 62px) + env(safe-area-inset-top))}
+}
 #cardStash{position:fixed;right:calc(10px + env(safe-area-inset-right));display:flex;flex-direction:column-reverse;gap:6px;z-index:6}#cardStash[hidden]{display:none}#cardStash button{width:52px;height:52px;min-height:0;padding:4px;border:2px solid #ffe14d;border-radius:6px;background:rgba(16,28,48,.92);box-shadow:var(--bevel-hi),var(--bevel-lo)}#cardStash button.order{border-color:#5b9dff}#cardStash img{width:100%;height:100%;image-rendering:pixelated;display:block;pointer-events:none}
 
 #kbCross{position:fixed;left:0;top:0;width:0;height:0;z-index:31;pointer-events:none}#kbCross::before,#kbCross::after{content:'';position:absolute;background:#ffe14d;box-shadow:0 0 0 1px #1a1a1a}#kbCross::before{left:-14px;top:-1px;width:28px;height:2px}#kbCross::after{left:-1px;top:-14px;width:2px;height:28px}#kbCross[hidden]{display:none}
