@@ -2124,15 +2124,19 @@ function symbol(name) {
 }
 const cardImg = c => { const id = Object.keys(CARDS).find(k => CARDS[k] === c), sy = SYMBOL[id]; return sy && !c.units && !c.build ? symbol(sy) : thumb(cardIcon(c)); };
 function cardTile(id, attr = '', locked = false) { const c = CARDS[id], n = c.units ? c.units.reduce((a, [, k]) => a + k, 0) : 0;
-  const inner = `<span class="ci"><img src="${cardImg(c)}" alt=""><b>${locked ? '???' : (n > 1 ? n + '× ' : '') + c.name}</b><small>${locked ? 'Noch gesperrt' : c.info}</small></span>`, cls = `card${locked ? ' locked' : ''}${c.stance || c.op || c.buff ? ' order' : ''}`;
+  const inner = `<span class="ci"><img src="${cardImg(c)}" alt=""><b>${locked ? '???' : (n > 1 ? n + '× ' : '') + c.name}</b><small>${locked ? 'Noch gesperrt' : c.info}</small></span>`, cls = `card${locked ? ' locked' : ''}${isOrderCard(c) ? ' order' : ''}`;
   const tip = ` data-tip="${(locked ? `???\nNoch gesperrt – nach einem Sieg kannst du neue Karten wählen.` : cardDetail(id)).replace(/"/g, '&quot;')}"`;
   return attr ? `<button class="${cls}" ${attr}${tip}>${inner}</button>` : `<div class="${cls}"${tip}>${inner}</div>`; } // Sammlung: div statt button (Safari rechnet Flex-Inhalt in Buttons falsch)
+const isOrderCard = c => !!(c.stance || c.op || c.buff || c.heal); // Befehle, Einsätze, Haltungen (blauer Rahmen) – sonst Truppen/Stellungen
+let galTab = 'troops';
 function renderGallery() {
-  const all = [...CARD_START, ...CARD_UNLOCKS], have = new Set(playerDeck());
-  $('galCount').textContent = `${have.size} / ${all.length} Karten · Karrierestufe ${career.wins + 1} · ${career.wins} Siege in ${career.games} Partien`;
+  for (const b of document.querySelectorAll('#galTabs button')) b.setAttribute('aria-selected', b.dataset.tab === galTab);
+  const all = [...CARD_START, ...CARD_UNLOCKS].filter(id => (galTab === 'orders') === isOrderCard(CARDS[id])), have = new Set(playerDeck());
+  $('galCount').textContent = `${all.filter(id => have.has(id)).length} / ${all.length} ${galTab === 'orders' ? 'Befehle' : 'Truppen'} · Karrierestufe ${career.wins + 1} · ${career.wins} Siege in ${career.games} Partien`;
   $('galReward').innerHTML = rewardHtml(); $('galGrid').innerHTML = all.map(id => cardTile(id, '', !have.has(id))).join('');
 }
 $('tGallery').addEventListener('click', () => { $('gallery').hidden = false; renderGallery(); });
+$('galTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; galTab = b.dataset.tab; renderGallery(); });
 $('bGalClose').addEventListener('click', () => { $('gallery').hidden = true; renderRushTitle(); });
 // laufende Kurzzeit-Befehle mit Restzeit in echten Sekunden (bei der aktuellen Spielgeschwindigkeit), dazu ein laufender Aufklärungsflug
 const realSec = gs => Math.ceil(gs / (GAME_SPEED * params.speed));
