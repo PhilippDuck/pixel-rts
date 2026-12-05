@@ -2463,8 +2463,9 @@ function rushCapture(d, dt) {
   const ranked = Object.entries(n).sort((a, b) => b[1] - a[1]), top = ranked[0], before = d.owner;
   const lead = top && (!ranked[1] || top[1] > ranked[1][1]) ? top[0] : null; d.fight = !!top && !lead; // Gleichstand = umkämpft
   if (lead) {
-    if (d.claim && !allied(d.claim, lead)) { d.prog = Math.max(0, d.prog - dt * 0.2); if (!d.prog) d.owner = d.claim = null; }
-    else { d.claim ??= lead; d.prog = Math.min(1, d.prog + dt * 0.2); if (d.prog >= 1) d.owner = d.claim; }
+    const rate = d.water ? 0.08 : 0.2; // Bohrinseln brauchen länger (frei ~12 s, fremde ~25 s Spielzeit), damit die Flotte nicht alles im Vorbeifahren nimmt
+    if (d.claim && !allied(d.claim, lead)) { d.prog = Math.max(0, d.prog - dt * rate); if (!d.prog) d.owner = d.claim = null; }
+    else { d.claim ??= lead; d.prog = Math.min(1, d.prog + dt * rate); if (d.prog >= 1) d.owner = d.claim; }
   }
   if (d.owner !== before) { if (d.owner === ME) toast('Bohrturm erobert', 'capture'); else if (before === ME) toast('Bohrturm verloren', 'lost'); }
 }

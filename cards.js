@@ -252,6 +252,8 @@ export function createCardMode(api) {
     const stuck = S.islands ? ferry(team, obj, api.now()) : new Set();
     // Lage hat sich geändert (Turm schon genommen, neues Ziel): Wege, die woanders enden, werden sofort neu geplant
     const idle = u => !(u.path && u.path.length) || (() => { const e = u.path[u.path.length - 1]; return Math.hypot(e.x - obj.x, e.y - obj.z) > 8; })();
+    // Luftunterstützung: Flieger kreisen über dem Bohrturm (auch Bohrinsel), an dem gerade die meisten gesehenen Gegner stehen – eigene oder umkämpfte zuerst; sonst über dem Ziel
+    const foesSeen = api.seenFoes(team), airAt = (() => { let best = null, bs = 0; for (const d of api.derricks()) { const n = foesSeen.filter(m => !m.building && Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 7).length; if (!n) continue; const sc = n * (d.owner === team || d.claim === team ? 2 : 1) - Math.hypot(d.pos.x - obj.x, d.pos.z - obj.z) / 40; if (sc > bs) { bs = sc; best = d.pos; } } return best || obj; })();
     const go = [], toObj = u => Math.hypot(u.pos.x - obj.x, u.pos.z - obj.z), behind = u => hq && Math.hypot(u.pos.x - hq.pos.x, u.pos.z - hq.pos.z) < Math.hypot(obj.x - hq.pos.x, obj.z - hq.pos.z) - 4;
     // Großangriff im Verband: wer weit vor dem Durchschnitt ist, wartet
     const ground = army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u)), mid = ground.length ? ground.map(toObj).sort((a, b) => a - b)[Math.floor(ground.length / 2)] : 0;
@@ -261,7 +263,7 @@ export function createCardMode(api) {
       if (u.def.dom === 'air') {
         if (st === 'retreat' && u.state === 'fly') { api.returnToBase(u); continue; }
         if (u.state === 'parked' && u.fuel >= u.def.fuel * 0.95 && (u.ammo == null || u.ammo >= (u.def.bombs || 0))) api.startTakeoff(u);
-        else if (u.state === 'fly' && !u.attack) { u.anchor.set(obj.x, 0, obj.z); u.anchorUnit = null; }
+        else if (u.state === 'fly' && !u.attack) { u.anchor.set(airAt.x, 0, airAt.z); u.anchorUnit = null; }
         continue;
       }
       if (u.type === 'transport') continue; // pendelt in ferry()
