@@ -585,6 +585,19 @@ const MODELS = {
     part(g, B(0.62, 0.16, 0.06), '#c9a227', 0, 0.12, 0.5); const tur = new THREE.Group(); tur.position.set(0, 0.32, -0.3); g.add(tur); part(tur, B(0.1, 0.1, 0.1), '#c9a227', 0, 0.05); const arm = part(tur, B(0.06, 0.06, 0.5), '#c9a227', 0, 0.2, -0.12); arm.rotation.x = 0.6; return { g, tur }; },
   arty(t) { const g = new THREE.Group(); part(g, B(0.66, 0.22, 1.05), TEAM[t].dark, 0, 0.16); for (const s of [-1, 1]) part(g, B(0.17, 0.2, 1.1), '#2d2f33', s * 0.36, 0.1);
     const tur = new THREE.Group(); tur.position.y = 0.3; g.add(tur); part(tur, B(0.46, 0.2, 0.5), TEAM[t].main, 0, 0.1); const b = part(tur, barrel(1.15, 0.065), '#3a3d42', 0, 0.2, 0.05); b.rotation.x = -0.75; part(tur, B(0.18, 0.12, 0.22), '#5b5049', 0, 0.12, -0.3); return { g, tur }; },
+  sam(t) { const g = new THREE.Group(); part(g, B(0.6, 0.24, 0.95), TEAM[t].dark, 0, 0.17); for (const s of [-1, 1]) part(g, B(0.15, 0.2, 1.0), '#2d2f33', s * 0.32, 0.1);
+    const tur = new THREE.Group(); tur.position.y = 0.29; g.add(tur); part(tur, B(0.3, 0.14, 0.3), TEAM[t].main, 0, 0.07); const box = new THREE.Group(); box.position.set(0, 0.22, -0.05); box.rotation.x = -0.5; tur.add(box);
+    for (const [x, y] of [[-0.09, 0], [0.09, 0], [-0.09, 0.13], [0.09, 0.13]]) { part(box, B(0.13, 0.12, 0.62), '#5b6470', x, y, 0); part(box, B(0.08, 0.07, 0.02), '#e8453c', x, y, 0.31); } return { g, tur }; },
+  atinf(t) { const g = new THREE.Group(), members = [];
+    for (const [x, z] of [[0, 0.2], [-0.2, -0.13], [0.2, -0.13]]) { const s = new THREE.Group(); s.position.set(x, 0, z); g.add(s); members.push(s);
+      part(s, new THREE.CylinderGeometry(0.08, 0.09, 0.24, 6), TEAM[t].main, 0, 0.12); part(s, new THREE.SphereGeometry(0.075, 6, 4), '#f0c8a0', 0, 0.31); const tube = part(s, B(0.06, 0.06, 0.36), '#4a5a3a', 0.08, 0.3, 0); part(s, B(0.075, 0.075, 0.05), '#e8453c', 0.08, 0.3, 0.19); }
+    return { g, members }; },
+  mrls(t) { const g = new THREE.Group(); part(g, B(0.62, 0.22, 1.05), TEAM[t].dark, 0, 0.16); for (const s of [-1, 1]) part(g, B(0.16, 0.2, 1.08), '#2d2f33', s * 0.35, 0.1); part(g, B(0.5, 0.2, 0.3), TEAM[t].main, 0, 0.36, 0.34);
+    const tur = new THREE.Group(); tur.position.set(0, 0.3, -0.15); g.add(tur); const box = part(tur, B(0.5, 0.26, 0.72), '#5b6470', 0, 0.16, 0); box.rotation.x = -0.45;
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { const c = part(tur, B(0.08, 0.08, 0.02), '#2d2f33', -0.17 + i * 0.113, 0.1 + j * 0.11 + 0.15, 0.36 - j * 0.05); c.rotation.x = -0.45; } return { g, tur }; },
+  medtruck(t) { const g = new THREE.Group(); part(g, B(0.56, 0.36, 0.95), '#e8ecf0', 0, 0.3); part(g, B(0.5, 0.26, 0.3), TEAM[t].main, 0, 0.3, 0.52); part(g, B(0.4, 0.1, 0.03), '#9fd3ff', 0, 0.36, 0.68);
+    for (const [x, z] of [[-0.28, 0.36], [0.28, 0.36], [-0.28, -0.3], [0.28, -0.3]]) part(g, B(0.1, 0.2, 0.22), '#2d2f33', x, 0.1, z);
+    part(g, B(0.4, 0.02, 0.12), '#e8453c', 0, 0.49, -0.05); part(g, B(0.12, 0.02, 0.4), '#e8453c', 0, 0.49, -0.05); part(g, B(0.03, 0.14, 0.12), '#e8453c', 0.285, 0.32, -0.05); part(g, B(0.03, 0.14, 0.12), '#e8453c', -0.285, 0.32, -0.05); return { g }; },
   aa(t) { const g = new THREE.Group(); part(g, B(0.6, 0.24, 0.95), TEAM[t].dark, 0, 0.17); for (const s of [-1, 1]) part(g, B(0.15, 0.2, 1.0), '#2d2f33', s * 0.32, 0.1);
     const tur = new THREE.Group(); tur.position.y = 0.29; g.add(tur); part(tur, B(0.38, 0.18, 0.38), TEAM[t].main, 0, 0.09); for (const s of [-1, 1]) { const b = part(tur, barrel(0.55, 0.035), '#3a3d42', s * 0.1, 0.16, 0.05); b.rotation.x = -0.65; } return { g, tur }; },
   factory(t) { const g = new THREE.Group(); part(g, B(2.1, 0.7, 1.7), '#9aa0a8', 0, 0.35); for (const i of [-1, 0, 1]) { const r = part(g, B(0.66, 0.22, 1.7), i ? TEAM[t].dark : '#7d848c', i * 0.7, 0.81); r.rotation.z = 0.35; }
@@ -917,7 +930,7 @@ function heightEdge(u, t) { const a = groundH(u), b = groundH(t); if (a === null
 // Sehr hoch fliegende Ziele (Aufklärungsdrohne): Flak erreicht sie nur auf HIGH_RANGE der Reichweite und trifft um HIGH_ACC seltener
 const HIGH_RANGE = 0.7, HIGH_ACC = 0.3;
 const buff = (team, k) => cardMode && cards.buffOn(team, k); // Kurzzeit-Befehl im Kartenmodus aktiv?
-const effRange = (u, t) => u.def.range * (buff(u.team, 'range') ? 1.3 : 1) * (heightEdge(u, t) > 0 ? 1.25 : 1) * (t.def.high && u.def.dom !== 'air' ? HIGH_RANGE : 1); // Jets erreichen hoch fliegende Ziele voll
+const effRange = (u, t) => u.def.range * (buff(u.team, 'range') ? 1.3 : 1) * (heightEdge(u, t) > 0 ? 1.25 : 1) * (t.def.high && u.def.dom !== 'air' && u.type !== 'sam' ? HIGH_RANGE : 1); // Jets und Raketen-Flak erreichen hoch fliegende Ziele voll
 // Im Baubereich einer gegnerischen Basis kann man sich nicht eingraben (dort liegt man unter ihrem Feuer)
 const underEnemyBase = u => units.some(b => b.alive && (b.type === 'hq' || (b.type === 'outpost' && b.built >= 1)) && !allied(b.team, u.team) && Math.hypot(b.pos.x - u.pos.x, b.pos.z - u.pos.z) < ZONE);
 const entrenched = u => u.def.dom === 'ground' && !u.def.building && u.def.speed && (u.stillT || 0) >= ENTRENCH_TIME && !u.noDig;
@@ -925,13 +938,13 @@ const entrenched = u => u.def.dom === 'ground' && !u.def.building && u.def.speed
 function hitChance(u, t, key = u.type, range = u.def.range) {
   let a = ACC[key] ?? 0.8; const k = hd(u, t) / Math.max(1, range);
   a -= Math.max(0, k - 0.4) / 0.6 * 0.2;
-  if (t.def.dom === 'air') { if (key !== 'aa' && key !== 'flak' && key !== 'hqflak' && key !== 'dflak') a -= 0.15; } else if (t.moving) a -= 0.15;
+  if (t.def.dom === 'air') { if (key !== 'aa' && key !== 'flak' && key !== 'hqflak' && key !== 'dflak' && key !== 'sam') a -= 0.15; } else if (t.moving) a -= 0.15;
   if (t.def.building) a += 0.2; else if (t.def.r >= 1.3) a += 0.15; else if (t.type === 'soldier') a -= 0.05;
   a += [-0.1, 0, 0.1][heightEdge(u, t) + 1];
   if (entrenched(t)) a -= 0.15; if (inCover(t)) a -= 0.25;
-  if (key === 'fighter') a += { bomber: 0.3, drone: 0.2, plane: 0, fighter: -0.05 }[t.type] ?? 0; // Lenkraketen: träge Ziele leicht, wendige schwer
+  if (key === 'fighter' || key === 'sam') a += { bomber: 0.3, drone: 0.2, plane: 0, fighter: -0.05 }[t.type] ?? 0; // Lenkraketen: träge Ziele leicht, wendige schwer
   if (buff(u.team, 'acc')) a += 0.25; if (buff(t.team, 'smoke')) a -= 0.25;
-  if (t.def.high && u.def.dom !== 'air') return Math.min(0.98, Math.max(0.08, a - HIGH_ACC));
+  if (t.def.high && u.def.dom !== 'air' && key !== 'sam') return Math.min(0.98, Math.max(0.08, a - HIGH_ACC));
   return Math.min(0.98, Math.max(0.15, a));
 }
 // w = Zweitwaffe (z. B. Flak des Hauptquartiers) mit eigenem Schlüssel für Schuss, Trefferchance und Schadenstabelle
@@ -957,14 +970,17 @@ function fire(u, t, w = null) {
 }
 
 // Artillerie: Granate auf einen Punkt; Splitter treffen jede Einheit und jedes Gebäude im Umkreis, auch eigene
-function fireArty(u, x, z, w = null) { // w = Artilleriegeschütz eines Schiffs (Kreuzer `shell`), sonst die Landartillerie
-  const sp = SHOT.arty, from = u.pos.clone().setY(u.pos.y + 0.5), dist = Math.hypot(x - u.pos.x, z - u.pos.z), sc = 0.35 + dist * 0.045, a = rnd() * 6.283, r = Math.sqrt(rnd()) * sc;
+function fireArty(u, x, z, w = null) { // w = Artilleriegeschütz eines Schiffs (Kreuzer `shell`), sonst die Landartillerie; Raketenwerfer: Salve aus mehreren Raketen
+  const salvo = !w && u.def.salvo; if (salvo) { for (let i = 0; i < salvo; i++) fireShell(u, x, z, null, i * 0.14, i > 0); return; } fireShell(u, x, z, w, 0, false);
+}
+function fireShell(u, x, z, w, delay, quiet) {
+  const key = !w && SHOT[u.type] && u.def.arty ? u.type : 'arty', sp = SHOT[key], from = u.pos.clone().setY(u.pos.y + 0.5), dist = Math.hypot(x - u.pos.x, z - u.pos.z), sc = (0.35 + dist * 0.045) * (u.def.salvo ? 2.2 : 1), a = rnd() * 6.283, r = Math.sqrt(rnd()) * sc;
   const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, pt = { pos: new THREE.Vector3(px, surfAt(px, pz), pz), alive: true, def: { dom: 'ground', r: 0.1 } };
-  if (allied(u.team, ME) || u.shown || demo) sfxShot(u); u.firedAt = performance.now(); u.shotT = simTime;
+  if (!quiet && (allied(u.team, ME) || u.shown || demo)) sfxShot(u); u.firedAt = performance.now(); u.shotT = simTime;
   const dx = px - u.pos.x, dz = pz - u.pos.z, l = Math.hypot(dx, dz) || 1, dir = new THREE.Vector3(dx / l, 0, dz / l), vis = allied(u.team, ME) || visibleAt(from);
-  const m = new THREE.Mesh(shotGeo('arty'), shotMat(sp.color)); m.position.copy(from); m.visible = false; scene.add(m);
-  shots.push({ m, from, dir, team: u.team, t: 0, delay: 0, started: false, vis, dur: Math.max(0.8, dist / sp.speed), arc: sp.arc * Math.min(1, 0.4 + dist / 24), off: new THREE.Vector3(), sp, target: pt, dmg: 0, trailT: 0, splash: { key: 'arty', per: (w || u.def).dmg * DMG_SCALE, r: sp.splash, ff: true } });
-  const su = w ? SUPPLY[u.type] : SUPPLY.arty; if (!demo && !cardMode) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot); }
+  const m = new THREE.Mesh(shotGeo(key), shotMat(sp.color)); m.position.copy(from); m.visible = false; scene.add(m);
+  shots.push({ m, from, dir, team: u.team, t: 0, delay, started: false, vis, dur: Math.max(0.8, dist / sp.speed), arc: sp.arc * Math.min(1, 0.4 + dist / 24), off: new THREE.Vector3(), sp, target: pt, dmg: 0, trailT: 0, splash: { key, per: (w || u.def).dmg * DMG_SCALE, r: sp.splash, ff: true } });
+  if (quiet) return; const su = w ? SUPPLY[u.type] : SUPPLY[u.type] || SUPPLY.arty; if (!demo && !cardMode) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot); }
   const cdv = (w || u.def).cd * (0.9 + rnd() * 0.2) * (buff(u.team, 'rapid') ? 0.6 : 1) * (u.starved ? 2 : 1) * (u.sup <= 0 ? 2.5 : 1); if (w) u.cdB = cdv; else u.cd = cdv;
 }
 // Artillerie-Zielwahl: Bombardierungspunkt > befohlenes Ziel > nächster sichtbarer Feind (nie nahe eigener Truppen)
@@ -1243,7 +1259,7 @@ function modsOf(u) {
   if (SUPPLY[u.type] && u.sup <= 0) m.push({ k: 'dry', good: false, name: 'Ohne Nachschub', text: `${u.def.dom === 'sea' ? '30' : '40'} % Tempo, lädt 2,5× langsamer nach; auffüllen an ${u.def.dom === 'sea' ? 'Werft oder eigener Bohrinsel' : 'HQ, Außenposten oder Fabrik'}` });
   return m;
 }
-const inCover = u => u.type === 'soldier' && FOREST[tileAt(u.pos.x, u.pos.z)] === 1;
+const inCover = u => (u.type === 'soldier' || u.type === 'atinf') && FOREST[tileAt(u.pos.x, u.pos.z)] === 1;
 const seenBy = (u, f) => demo ? !(inCover(f) && hd(u, f) > COVER_SIGHT)
   : allied(u.team, ME) ? f.visNow : memories[players[u.team].side].visible.has(f);
 
@@ -2503,6 +2519,11 @@ function rushCapture(d, dt) {
   }
   if (d.owner !== before) { if (d.owner === ME) toast('Bohrturm erobert', 'capture'); else if (before === ME) toast('Bohrturm verloren', 'lost'); }
 }
+// Sanitätswagen (Rush): heilt eigene Bodentruppen im Umkreis (5 Leben/s Spielzeit, nicht sich selbst)
+function medHeal(dt) {
+  for (const m of units) { if (!m.alive || !m.def.heals || m.state === 'cargo') continue;
+    for (const u of units) if (u !== m && u.alive && u.team === m.team && u.def.dom === 'ground' && !u.def.building && u.hp < u.def.hp && Math.hypot(u.pos.x - m.pos.x, u.pos.z - m.pos.z) < m.def.heals) { u.hp = Math.min(u.def.hp, u.hp + 5 * dt); updateMembers(u); if (Math.random() < dt * 0.6 && visibleAt(u.pos)) puff(u.pos.clone().setY(u.pos.y + 0.5), '#7cdc5a', 0.12, 0.5, 0.8); } }
+}
 function updateMission(dt, time) {
   if (demo) { demoTick(dt); for (const d of derricks) if (d.owner) d.arm.rotation.z = Math.sin(time * 2 + d.pos.x) * 0.25; return; }
   if (eco.over) return;
@@ -2527,7 +2548,7 @@ function updateMission(dt, time) {
     if (d.owner) counts[d.owner] = (counts[d.owner] || 0) + 1;
     d.arm.rotation.z = (d.shownOwner === undefined ? d.owner : d.shownOwner) ? Math.sin(time * 2 + d.pos.x) * 0.25 : 0; // Pumpe bewegt sich nur, wenn der Besitz bekannt ist (sonst verrät sie ihn)
   }
-  if (cardMode) { cards.tick(dt, simTime); updateStrikes(); } else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); }
+  if (cardMode) { cards.tick(dt, simTime); updateStrikes(); medHeal(dt); } else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); }
   for (const [side, memory] of Object.entries(memories)) if (+side !== players[ME].side && (memory.senseT -= dt) <= 0) {
     senseTeam(+side, memory); memory.senseT = 0.2;
   }
@@ -3175,7 +3196,9 @@ function sfxShot(u) {
     case 'speedboat': if (!canPlay('speedboat', 0.06)) return; // leichtes MG, kurze Feuerstöße
       for (let i = 0; i < 3; i++) { const dl = i * 0.06 + j() * 0.5; crack(sp, 0.1 * v, dl); noiseBurst(sp, 0.12 * v, 'bandpass', 1900, 800, 0.05, dl, 1.4); } break;
     case 'bomber': if (!canPlay('bomber', 0.5)) return; thump(sp, 0.5 * v, 70, 28, 0.5); noiseBurst(sp, 0.2 * v, 'lowpass', 900, 120, 0.7); break; // Bombe klinkt aus, Einschlag kommt mit dem Treffer
-    case 'fighter': if (!canPlay('missile', 0.15)) return; noiseBurst(sp, 0.16 * v, 'bandpass', 900, 3200, 0.45, 0, 1.2); noiseBurst(sp, 0.08 * v, 'highpass', 2500, 1800, 0.25, 0.05, 0.8); break; // Lenkrakete: Zischen beim Start
+    case 'mrls': if (!canPlay('mrls', 1)) return; for (let i = 0; i < 8; i++) { noiseBurst(sp, 0.11 * v, 'bandpass', 700, 2600, 0.4, i * 0.14, 1.1); thump(sp, 0.12 * v, 110, 60, 0.12, 'sine', i * 0.14); } break; // Salve: Zischen in schneller Folge
+    case 'atinf': if (!canPlay('atinf', 0.12)) return; thump(sp, 0.35 * v, 140, 60, 0.15); noiseBurst(sp, 0.18 * v, 'bandpass', 1200, 2600, 0.3, 0.02, 1.2); break; // Panzerfaust: dumpfer Abschuss, Zischen
+    case 'sam': case 'fighter': if (!canPlay('missile', 0.15)) return; noiseBurst(sp, 0.16 * v, 'bandpass', 900, 3200, 0.45, 0, 1.2); noiseBurst(sp, 0.08 * v, 'highpass', 2500, 1800, 0.25, 0.05, 0.8); break; // Lenkrakete: Zischen beim Start
     case 'plane': if (!canPlay('plane', 0.08)) return; // Bordkanone: schnelles Rattern
       for (let i = 0; i < 8; i++) { const dl = i * 0.042; noiseBurst(sp, 0.09 * v, 'bandpass', 2600, 1700, 0.035, dl, 2); thump(sp, 0.07 * v, 230, 120, 0.03, 'square', dl); } break;
   }
