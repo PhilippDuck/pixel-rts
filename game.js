@@ -929,6 +929,7 @@ function hitChance(u, t, key = u.type, range = u.def.range) {
   if (t.def.building) a += 0.2; else if (t.def.r >= 1.3) a += 0.15; else if (t.type === 'soldier') a -= 0.05;
   a += [-0.1, 0, 0.1][heightEdge(u, t) + 1];
   if (entrenched(t)) a -= 0.15; if (inCover(t)) a -= 0.25;
+  if (key === 'fighter') a += { bomber: 0.3, drone: 0.2, plane: 0, fighter: -0.05 }[t.type] ?? 0; // Lenkraketen: träge Ziele leicht, wendige schwer
   if (buff(u.team, 'acc')) a += 0.25; if (buff(t.team, 'smoke')) a -= 0.25;
   if (t.def.high && u.def.dom !== 'air') return Math.min(0.98, Math.max(0.08, a - HIGH_ACC));
   return Math.min(0.98, Math.max(0.15, a));
@@ -947,7 +948,7 @@ function fire(u, t, w = null) {
     const m = new THREE.Mesh(shotGeo(key in SHOT ? key : 'tank'), shotMat(sp.color)); m.position.copy(from); m.visible = false; scene.add(m);
     const off = n ? new THREE.Vector3((Math.random() - 0.5) * 2 * sp.spread, (Math.random() - 0.5) * sp.spread, (Math.random() - 0.5) * 2 * sp.spread) : new THREE.Vector3();
     if (!hit) { const a = Math.random() * 6.283, r = 0.7 + t.def.r * 0.8 + Math.random() * 0.8; off.x += Math.cos(a) * r; off.z += Math.sin(a) * r; if (t.def.dom === 'air') off.y += (Math.random() - 0.3) * 1.2; else off.y -= 0.3; } // daneben
-    shots.push({ m, from: from.clone(), dir, team: u.team, t: 0, delay: n * (sp.stagger || 0), started: false, vis, dur: Math.max(0.15, dist / sp.speed), arc: sp.arc * Math.min(1, dist / 6), off, sp, target: t, dmg: n ? 0 : dmg, trailT: 0, splash: !n && sp.splash ? { key, per, r: sp.splash } : null });
+    shots.push({ m, from: from.clone(), dir, team: u.team, t: 0, delay: n * (sp.stagger || 0), started: false, vis, dur: Math.max(0.15, dist / sp.speed), arc: sp.arc * Math.min(1, dist / 6), off, sp, target: t, dmg: n ? 0 : dmg, trailT: 0, side: Math.random() < 0.5 ? -1 : 1, splash: !n && sp.splash ? { key, per, r: sp.splash } : null });
   }
   if (w) { u.cd2 = w.cd * (0.8 + rnd() * 0.4) * (u.starved ? 2 : 1); return; }
   if (u.def.bombs) { u.ammo = (u.ammo ?? u.def.bombs) - 1; if (u.ammo < 1) { u.attack = null; returnToBase(u); if (u.team === ME) toast(`${u.def.name}: Bomben abgeworfen – fliegt zum Nachladen`); } }
@@ -1105,7 +1106,7 @@ function updateUnits(dt, time) {
         if (ff && s.m.visible) { boom(to, s.sp.boom, false); sfxHit(to, true); }
         if (ff) for (const [cid, c] of Object.entries(controllers)) if (!allied(cid, s.team)) c.noteShell(to.x, to.z, s.dir.x, s.dir.z);
         if (!demo) damageBridges(to.x, to.z, s.splash.r, s.splash.per * (ff ? 1 : 0.5)); }
-      if (!s.dmg || submerged(s.target)) { if (s.m.visible && s.target.alive) impactFx(s.sp, to, onWater); continue; } // abgetaucht, bevor das Geschoss ankam
+      if (!s.dmg || submerged(s.target)) { if (s.m.visible && s.target.alive) { impactFx(s.sp, to, onWater); if (s.sp.missBoom) boom(to, s.sp.missBoom, false); } continue; } // Rakete daneben: kleine Explosion // abgetaucht, bevor das Geschoss ankam
       if (s.target.alive) { if (!(demo && s.target.def.building)) { s.target.lastBy = s.team; s.target.hp -= s.dmg * (buff(s.target.team, 'armor') ? 0.6 : 1); s.target.hitAt = simTime; updateMembers(s.target); } if (visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
   }
   shots = shots.filter(s => !s.done);
@@ -1990,7 +1991,9 @@ $('bCmdClose').addEventListener('click', () => { if (placing) { placing = null; 
 // Die Simulation rechnet in festen Schritten SIM_DT (Spielzeit); dazwischen werden Einheiten und Geschosse für die Anzeige interpoliert.
 // Effekte (Explosionen, Rauch, Glitzern) laufen pro Bild. So rechnen Einzelspieler und später der Server gleich.
 const SIM_DT = 0.05; let simAcc = 0;
-function placeShot(s, k) { const to = s.target.pos.clone().setY(s.target.pos.y + 0.3).add(s.off); s.m.position.lerpVectors(s.from, to, k); if (s.arc) s.m.position.y += Math.sin(k * Math.PI) * s.arc; s.m.lookAt(to); return to; }
+function placeShot(s, k) { const to = s.target.pos.clone().setY(s.target.pos.y + 0.3).add(s.off); s.m.position.lerpVectors(s.from, to, k); if (s.arc) s.m.position.y += Math.sin(k * Math.PI) * s.arc;
+  if (s.sp.wiggle) { const w = Math.sin(k * Math.PI) * s.sp.wiggle * (s.side || 1), dx = to.x - s.from.x, dz = to.z - s.from.z, l = Math.hypot(dx, dz) || 1; s.m.position.x += -dz / l * w; s.m.position.z += dx / l * w; s.m.position.y += Math.sin(k * Math.PI * 2) * 0.15; } // Lenkrakete: Bogen zur Seite, folgt dem Ziel
+  s.m.lookAt(to); return to; }
 // Lage jeder Einheit nach einem Schritt merken (ip0 = vorheriger, ip1 = letzter Schritt)
 function captureInterp() {
   for (const u of units) { const g = u.g; if (!g) continue; const a = u.ip0 || new Array(8); u.ip0 = u.ip1 || null; u.ip1 = a;
@@ -3122,7 +3125,8 @@ function sfxShot(u) {
     case 'speedboat': if (!canPlay('speedboat', 0.06)) return; // leichtes MG, kurze Feuerstöße
       for (let i = 0; i < 3; i++) { const dl = i * 0.06 + j() * 0.5; crack(sp, 0.1 * v, dl); noiseBurst(sp, 0.12 * v, 'bandpass', 1900, 800, 0.05, dl, 1.4); } break;
     case 'bomber': if (!canPlay('bomber', 0.5)) return; thump(sp, 0.5 * v, 70, 28, 0.5); noiseBurst(sp, 0.2 * v, 'lowpass', 900, 120, 0.7); break; // Bombe klinkt aus, Einschlag kommt mit dem Treffer
-    case 'fighter': case 'plane': if (!canPlay('plane', 0.08)) return; // Bordkanone: schnelles Rattern
+    case 'fighter': if (!canPlay('missile', 0.15)) return; noiseBurst(sp, 0.16 * v, 'bandpass', 900, 3200, 0.45, 0, 1.2); noiseBurst(sp, 0.08 * v, 'highpass', 2500, 1800, 0.25, 0.05, 0.8); break; // Lenkrakete: Zischen beim Start
+    case 'plane': if (!canPlay('plane', 0.08)) return; // Bordkanone: schnelles Rattern
       for (let i = 0; i < 8; i++) { const dl = i * 0.042; noiseBurst(sp, 0.09 * v, 'bandpass', 2600, 1700, 0.035, dl, 2); thump(sp, 0.07 * v, 230, 120, 0.03, 'square', dl); } break;
   }
 }

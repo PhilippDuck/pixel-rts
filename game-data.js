@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '190';
+export const VERSION = '191';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10 };
 
 export const AI_LEVELS = {
@@ -32,7 +32,7 @@ export const TYPES = {
   // Aufklärungsdrohne: unbewaffnet, fliegt sehr hoch (alt), Flak erreicht sie nur auf kurze Entfernung und trifft selten (high, siehe HIGH_* in game.js)
   drone: { name: 'Aufklärungsdrohne', recon: true, high: true, alt: 11, info: 'unbewaffnet, fliegt sehr hoch und sieht sehr weit (Sicht 16): ideal zum Patrouillieren und Erkunden. Flak erreicht sie nur auf kurze Entfernung und trifft selten. Tank für etwa 3 min, tankt im Hangar; auf Gegner gerichtet beschattet sie das Ziel', fuel: 180, cost: 240, bt: 22, dom: 'air', hp: 140, speed: 2.4, range: 0, dmg: 0, cd: 1, hits: [], r: 0.75, top: 0.3, icon: ['   #   ', '#######', '   #   ', '  ###  '] },
   plane: { name: 'Jagdbomber', info: 'Erdkampf: stark gegen Panzer und Schiffe, schwach gegen Flak-Panzer, kann keine Flugzeuge angreifen; Tank für etwa 60 s Flug, tankt im Hangar', fuel: 60, cost: 120, bt: 12, dom: 'air', hp: 120, speed: 4.2, range: 6, dmg: 15, cd: 1.0, hits: ['ground', 'sea'], r: 0.6, top: 0.3, icon: ['  #  ', ' ### ', '#####', '  #  '] },
-  fighter: { name: 'Jet', info: 'Abfangjäger: sehr schnell, jagt nur Flugzeuge (Bomber, Jagdbomber, Drohnen, Jets), greift keine Boden- oder Seeziele an; Tank für etwa 50 s Flug, tankt im Hangar', fuel: 50, cost: 150, bt: 14, dom: 'air', hp: 110, speed: 6.5, turn: 3.6, range: 6, dmg: 14, cd: 0.8, hits: ['air'], r: 0.55, top: 0.3, icon: ['  #  ', ' ### ', '# # #', '  #  '] },
+  fighter: { name: 'Jet', info: 'Abfangjäger: sehr schnell, jagt nur Flugzeuge mit Lenkraketen – Bomber und Drohnen trifft er sicher, wendige Jagdbomber und Jets seltener, dafür wiegt jeder Treffer schwer; keine Boden- oder Seeziele; Tank für etwa 50 s Flug, tankt im Hangar', fuel: 50, cost: 150, bt: 14, dom: 'air', hp: 110, speed: 6.5, turn: 3.6, range: 6, dmg: 40, cd: 2.2, hits: ['air'], r: 0.55, top: 0.3, icon: ['  #  ', ' ### ', '# # #', '  #  '] },
   bomber: { name: 'Bomber', high: true, alt: 10, bombs: 2, info: 'fliegt hoch und langsam, wirft 2 schwere Bomben (hoher Schaden mit Splittern, aber ungenauer) und kehrt danach zum Nachladen um. Flak erreicht ihn nur auf kurze Entfernung und trifft seltener, für Jets ist er leichte Beute; Tank für etwa 2,5 min', fuel: 150, cost: 300, bt: 26, dom: 'air', hp: 280, speed: 1.5, range: 3, dmg: 150, cd: 3, hits: ['ground', 'sea'], r: 0.95, top: 0.3, icon: ['  ###  ', '#######', ' # # # ', '  ###  '] },
   hq: { name: 'Hauptquartier', info: 'bildet Infanterie aus, baut Gebäude; schwere Verteidigungskanone und starke Flak, beide mit großer Reichweite', aux: { key: 'hqflak', range: 9, dmg: 24, cd: 1.0, hits: ['air'] }, cost: 0, bt: 1, building: true, dom: 'ground', hp: 600, speed: 0, range: 9, dmg: 50, cd: 3.4, hits: ['ground', 'sea'], r: 1.4, top: 2, icon: ['#######', '#     #', '# ### #', '# ### #', '# ### #', '#     #', '#######'] },
   factory: { name: 'Panzerfabrik', info: 'baut Panzer, Flak-Panzer, Artillerie und Pioniere', cost: 200, bt: 20, building: true, dom: 'ground', hp: 450, speed: 0, range: 0, dmg: 0, cd: 1, hits: [], r: 1.3, top: 1.4, icon: ['#######', '## # ##', '#######', '#######'] },
@@ -52,7 +52,7 @@ export const UPGRADE = { bunker: ['cannon', 'flak'] };
 // Unterhalt in Öl pro Sekunde (fertige, aktive Einheiten und Gebäude)
 // Nachschub: sup = Vorrat, move = Verbrauch pro Sekunde Fahrt, shot = Verbrauch pro Schuss; leer = langsam und seltenes Feuer
 // Grund-Trefferchance je Schütze; Zu-/Abschläge (Entfernung, Bewegung, Größe, Höhe, Deckung) in game.js (hitChance)
-export const ACC = { arty: 0.6, hq: 0.75, hqflak: 0.72, tank: 0.75, cannon: 0.75, destroyer: 0.7, soldier: 0.85, bunker: 0.85, plane: 0.85, fighter: 0.85, bomber: 0.5, aa: 0.72, flak: 0.7, dflak: 0.7, speedboat: 0.75, cruiser: 0.65, sub: 0.9 };
+export const ACC = { arty: 0.6, hq: 0.75, hqflak: 0.72, tank: 0.75, cannon: 0.75, destroyer: 0.7, soldier: 0.85, bunker: 0.85, plane: 0.85, fighter: 0.6, bomber: 0.5, aa: 0.72, flak: 0.7, dflak: 0.7, speedboat: 0.75, cruiser: 0.65, sub: 0.9 };
 export const SUPPLY = { arty: { sup: 60, move: 0.4, shot: 4 }, tank: { sup: 100, move: 0.6, shot: 5 }, aa: { sup: 100, move: 0.6, shot: 2 }, destroyer: { sup: 300, move: 1, shot: 3 }, speedboat: { sup: 200, move: 1, shot: 0.5 }, cruiser: { sup: 300, move: 1, shot: 4 }, sub: { sup: 300, move: 0.5, shot: 75 }, salvage: { sup: 300, move: 1, shot: 0 }, carrier: { sup: 300, move: 1, shot: 0 }, transport: { sup: 300, move: 1, shot: 0 } };
 export const UPKEEP = { pioneer: 0.2, arty: 0.5, soldier: 0.1, tank: 0.3, aa: 0.3, plane: 0.5, fighter: 0.5, bomber: 0.9, drone: 0.6, transport: 0.3, destroyer: 0.6, speedboat: 0.25, sub: 0.7, cruiser: 0.9, salvage: 0.3, carrier: 1.0, hq: 0, outpost: 0.2, factory: 0.4, airfield: 0.4, yard: 0.5, bunker: 0.15, cannon: 0.3, flak: 0.3 };
 // Reihenfolge beim Ölmangel: kleinere Stufe wird zuerst stillgelegt; nicht aufgeführte Typen (Infanterie, HQ, Außenposten) nie
@@ -103,7 +103,7 @@ export const SHOT = {
   cruiser: { size: 0.3, len: 0.4, color: '#ffe9b0', speed: 15, arc: 2.2, count: 1, flash: 1.0, trail: 'smoke', impact: 'blast', boom: 0.7, splash: 1.5 },
   destroyer: { size: 0.24, len: 0.34, color: '#ffe9b0', speed: 13, arc: 1.6, count: 1, flash: 0.8, trail: 'smoke', impact: 'blast', boom: 0.5 },
   plane: { size: 0.05, len: 0.32, color: '#fff2a0', speed: 42, arc: 0, count: 8, stagger: 0.042, spread: 0.3, flash: 0.14, impact: 'spark', boom: 0.12 },
-  fighter: { size: 0.05, len: 0.34, color: '#fff2a0', speed: 46, arc: 0, count: 6, stagger: 0.04, spread: 0.25, flash: 0.12, impact: 'air', boom: 0.14 },
+  fighter: { size: 0.07, len: 0.34, color: '#eef3fa', speed: 12, arc: 0, count: 1, flash: 0.25, trail: 'smoke', impact: 'air', boom: 0.42, missBoom: 0.22, wiggle: 0.9 }, // Lenkrakete: langsam, Rauchspur, Bogen; daneben = kleine Explosion
   bomber: { size: 0.2, len: 0.32, color: '#3a3d42', speed: 9, arc: 0, count: 1, flash: 0, trail: 'smoke', impact: 'blast', boom: 1.1, splash: 1.8 }
 };
 
