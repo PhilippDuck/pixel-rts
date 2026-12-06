@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '259';
+export const VERSION = '260';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, supplypost: 6, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
 
 export const AI_LEVELS = {
@@ -25,7 +25,7 @@ export const TYPES = {
   sam: { name: 'Raketen-Flak', veh: true, rush: true, info: 'Flugabwehr mit Lenkraketen auf große Entfernung: Bomber und Drohnen trifft sie sicher, wendige Flieger seltener; gegen Bodenziele wehrlos', cost: 180, bt: 16, dom: 'ground', hp: 110, speed: 1.3, range: 13, dmg: 45, cd: 2.6, hits: ['air'], r: 0.55, top: 0.6, icon: ['#   #', ' ### ', '#####', '#####'] },
   atinf: { name: 'Panzerjäger', rush: true, info: 'Infanterie mit Panzerfäusten: stark gegen Panzer und Fahrzeuge, schwach gegen Infanterie; im Wald gedeckt', cost: 110, bt: 10, dom: 'ground', hp: 170, speed: 0.9, range: 5.5, dmg: 42, cd: 3.2, hits: ['ground', 'sea'], r: 0.42, top: 0.5, icon: ['# #', '###', '###'] },
   mrls: { name: 'Raketenwerfer', veh: true, arty: true, rush: true, salvo: 8, info: 'feuert eine Salve aus 8 Raketen auf eine Fläche, dann lange Nachladezeit; gut gegen Infanterie und Stellungen, feuert nicht auf nahe Ziele', cost: 240, bt: 20, dom: 'ground', hp: 90, speed: 0.8, range: 18, minRange: 6, dmg: 55, cd: 16, hits: ['ground', 'sea'], r: 0.6, top: 0.7, icon: [' ### ', '#####', '#####', '#####'] },
-  medtruck: { name: 'Sanitätswagen', veh: true, rush: true, heals: 4, info: 'unbewaffnet; heilt Bodentruppen im Umkreis von 4 Feldern langsam, folgt eigenen Bodentruppen, sucht Verwundete und meidet gegnerische Feuerzonen', cost: 120, bt: 12, dom: 'ground', hp: 140, speed: 1.5, range: 0, dmg: 0, cd: 1, hits: [], r: 0.5, top: 0.6, icon: [' ### ', '##+##', '#####'] },
+  medtruck: { name: 'Sanitätswagen', veh: true, rush: true, heals: 6, info: 'unbewaffnet; heilt Bodentruppen im Umkreis von 6 Feldern (5 LP/s Spielzeit), folgt eigenen Bodentruppen, sucht Verwundete und meidet gegnerische Feuerzonen', cost: 120, bt: 12, dom: 'ground', hp: 140, speed: 1.5, range: 0, dmg: 0, cd: 1, hits: [], r: 0.5, top: 0.6, icon: [' ### ', '##+##', '#####'] },
   lcraft: { name: 'Landungsboot', rush: true, carry: 'soldier', crew: 2, info: 'schnelles Boot mit einem Infanterietrupp an Bord: setzt ihn an der feindlichen Küste ab, zählt beim Einnehmen von Bohrinseln doppelt; leichtes MG', cost: 110, bt: 10, dom: 'sea', hp: 140, speed: 2.4, range: 5, dmg: 7, cd: 0.6, hits: ['ground', 'sea'], r: 0.8, top: 0.5, icon: ['#####', '#   #', ' ### '] },
   coastgun: { name: 'Küsten-Raketenstellung', rush: true, info: 'feste Stellung am Ufer: Seezielraketen gegen Schiffe auf große Entfernung, trifft nur Schiffe', cost: 200, bt: 14, building: true, dom: 'ground', hp: 450, speed: 0, range: 16, dmg: 60, cd: 3.5, hits: ['sea'], r: 0.75, top: 0.8, icon: ['  #  ', ' ### ', '#####'] },
   heli: { name: 'Kampfhubschrauber', rush: true, hover: true, alt: 2.6, info: 'fliegt tief und langsam, steht fast über dem Ziel: Raketen gegen Panzer und Schiffe; leichte Beute für Flak und Jets; Tank für etwa 5 Minuten, tankt am Flugplatz', fuel: 150, cost: 160, bt: 14, dom: 'air', hp: 150, speed: 2.2, turn: 4.5, range: 6, dmg: 32, cd: 2.2, hits: ['ground', 'sea'], r: 0.6, top: 0.3, icon: [' ### ', '#####', '  #  '] },
@@ -158,7 +158,7 @@ export const CARDS = {
   sam: { rarity: 'epic', name: 'Raketen-Flak', units: [['sam', 1]], info: 'Lenkraketen gegen Flugzeuge auf große Entfernung' },
   atinf: { rarity: 'common', name: 'Panzerjäger', units: [['atinf', 2]], info: 'Panzerfäuste: stark gegen Panzer, schwach gegen Infanterie' },
   mrls: { rarity: 'epic', name: 'Raketenwerfer', units: [['mrls', 1]], info: 'Raketensalve auf eine Fläche, lange Nachladezeit' },
-  medtruck: { rarity: 'rare', name: 'Sanitätswagen', units: [['medtruck', 1]], info: 'heilt Bodentruppen in der Nähe, unbewaffnet' },
+  medtruck: { rarity: 'rare', name: 'Sanitätswagen', units: [['medtruck', 1]], info: 'heilt Bodentruppen im Umkreis von 6 Feldern (5 LP/s Spielzeit), unbewaffnet' },
   lcraft: { rarity: 'rare', name: 'Landungsboot', units: [['lcraft', 1]], info: 'bringt Infanterie an die feindliche Küste, nimmt Bohrinseln schneller' },
   coastgun: { rarity: 'rare', name: 'Küsten-Raketenstellung', build: 'coastgun', info: 'Seezielraketen am eigenen Ufer' },
   heli: { rarity: 'rare', name: 'Kampf\u00adhub\u00adschrauber', units: [['heli', 1]], info: 'tief und langsam, Raketen gegen Panzer und Schiffe' },

@@ -626,7 +626,7 @@ export function createCardMode(api) {
       }
     };
     for (const g of wounded.sort((a,b) => (a.hp/a.def.hp + dist(u.pos,a.pos)*.015) - (b.hp/b.def.hp + dist(u.pos,b.pos)*.015)).slice(0,5))
-      rear(g,[2.3,3],-20 + g.hp/g.def.hp*8 + dist(u.pos,g.pos)*.2);
+      rear(g,[2.3,3,R-1.4],-20 + g.hp/g.def.hp*8 + dist(u.pos,g.pos)*.2);
     if (lead) rear(lead,[3.5,6,9,13,18],0);
     if (here < 0) {
       // Bei Gefahr zuerst aus der Feuerzone, auch wenn die Front verloren geht.

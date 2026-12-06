@@ -3277,10 +3277,20 @@ function rushCapture(d, dt) {
   }
   if (d.owner !== before) { if (d.owner === ME) toast('Bohrturm erobert', 'capture'); else if (before === ME) toast('Bohrturm verloren', 'lost'); }
 }
-// Sanitätswagen (Rush): heilt eigene Bodentruppen im Umkreis (5 Leben/s Spielzeit, nicht sich selbst)
+// Sanitätswagen/Pionier-Panzer (Rush): 5 Leben/s Spielzeit im jeweiligen Radius.
 function medHeal(dt) {
-  for (const m of units) { if (!m.alive || !(m.def.heals || m.def.repairs) || m.state === 'cargo') continue; const R = m.def.heals || m.def.repairs; // Sanitätswagen: alle Bodentruppen, Pionier-Panzer: nur Fahrzeuge
-    for (const u of units) if (u !== m && u.alive && u.team === m.team && u.def.dom === 'ground' && !u.def.building && (m.def.heals || u.def.veh) && u.hp < u.def.hp && Math.hypot(u.pos.x - m.pos.x, u.pos.z - m.pos.z) < R) { u.hp = Math.min(u.def.hp, u.hp + 5 * dt); updateMembers(u); if (Math.random() < dt * 0.6 && visibleAt(u.pos)) puff(u.pos.clone().setY(u.pos.y + 0.5), '#7cdc5a', 0.12, 0.5, 0.8); } }
+  for (const m of units) {
+    if (!m.alive || !(m.def.heals || m.def.repairs) || stowed(m)) continue;
+    const R = m.def.heals || m.def.repairs;
+    for (const u of units) {
+      if (u === m || !u.alive || u.team !== m.team || u.def.dom !== 'ground' || u.def.building || stowed(u) ||
+          (!m.def.heals && !u.def.veh) || u.hp >= u.def.hp || hd(u,m) >= R) continue;
+      u.hp = Math.min(u.def.hp, u.hp + 5 * dt);
+      u.healing = simTime; // dasselbe grüne Kreuz wie bei Basisheilung und Pionier-Reparaturen
+      updateMembers(u);
+      if (Math.random() < dt * 0.6 && visibleAt(u.pos)) puff(u.pos.clone().setY(u.pos.y + 0.5), '#7cdc5a', 0.12, 0.5, 0.8);
+    }
+  }
 }
 function updateMission(dt, time) {
   if (demo) { demoTick(dt); for (const d of derricks) if (d.owner) d.arm.rotation.z = Math.sin(time * 2 + d.pos.x) * 0.25; return; }
