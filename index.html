@@ -50,17 +50,22 @@
     </div>
   </div>
 </div>
-<div id="gallery" hidden role="dialog" aria-modal="true" aria-labelledby="galT"><div class="asheet">
-  <div class="ahead"><b id="galT">Kartensammlung</b><span id="galCount"></span><button id="bGalClose" class="buildClose" aria-label="Sammlung schließen"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3 L13 13 M13 3 L3 13" stroke="currentColor" stroke-width="2.5"/></svg></button></div>
+<div id="gallery" hidden role="dialog" aria-modal="true" aria-labelledby="galT"><div class="asheet galSheet">
+  <div class="galHeader"><div><b id="galT">Karten</b><span id="galCount"></span></div><button id="bGalClose" class="buildClose" aria-label="Karten schließen"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3 L13 13 M13 3 L3 13" stroke="currentColor" stroke-width="2.5"/></svg></button></div>
+  <div id="galView" class="galMainTabs" role="tablist" aria-label="Kartenbereich"><button role="tab" data-view="collection">Sammlung <small id="galCollectionTab"></small></button><button role="tab" data-view="deck">Mein Deck <small id="galDeckTab"></small></button></div>
   <div id="galReward"></div>
-  <div class="seg atabs" id="galView"><button data-view="collection">Sammlung</button><button data-view="deck">Mein Deck</button></div>
   <div id="deckControls" hidden>
-    <div class="seg" id="deckMode"><button data-mode="simple">Einfach</button><button data-mode="manual">Erweitert</button></div>
-    <div id="deckStatus" role="status" aria-live="polite"></div>
-    <div class="deckActions"><button id="deckReset">Automatisch</button><button id="deckSave" class="primary">Speichern</button></div>
+    <div class="deckOverview">
+      <div class="deckCapacity"><div><b id="deckCapacity"></b><span id="deckUnitCount"></span></div><div class="deckMeter" aria-hidden="true"><i id="deckMeterFill"></i></div></div>
+      <div class="deckModeRow"><div id="deckMode" role="tablist" aria-label="Deck bearbeiten"><button role="tab" data-mode="simple">Einfach</button><button role="tab" data-mode="manual">Erweitert</button></div><button id="deckReset" class="deckTextBtn" title="Automatische Zusammenstellung wiederherstellen">↺ Standard</button></div>
+      <div id="deckStatus" role="status" aria-live="polite"></div>
+      <button id="deckRevert" class="deckTextBtn" hidden>Letztes gültiges Deck wiederherstellen</button>
+    </div>
   </div>
-  <div class="seg atabs" id="galTabs" role="tablist"><button role="tab" data-tab="troops">Truppen</button><button role="tab" data-tab="orders">Befehle</button></div>
-  <div class="galFilters"><label class="galRarity">Seltenheit <select id="galRarity"><option value="all">Alle</option><option value="common">Gewöhnlich</option><option value="rare">Selten</option><option value="epic">Episch</option><option value="legendary">Legendär</option></select></label><label class="galRarity">Besitz <select id="galOwned"><option value="all">Alle Karten</option><option value="owned">Im Besitz</option><option value="locked">Gesperrt</option><option value="new">Neu</option></select></label></div>
+  <div class="galToolbar">
+    <div class="galCategoryTabs" id="galTabs" role="tablist" aria-label="Kartentyp"><button role="tab" data-tab="troops">Truppen <small id="galTroopCount"></small></button><button role="tab" data-tab="orders">Befehle <small id="galOrderCount"></small></button></div>
+    <div class="galFilters"><select id="galRarity" aria-label="Seltenheit"><option value="all">Alle Seltenheiten</option><option value="common">Gewöhnlich</option><option value="rare">Selten</option><option value="epic">Episch</option><option value="legendary">Legendär</option></select><select id="galOwned" aria-label="Besitz"><option value="all">Alle Karten</option><option value="owned">Im Besitz</option><option value="locked">Gesperrt</option><option value="new">Neu</option></select></div>
+  </div>
   <div class="alist" id="galGrid"></div>
 </div></div>
 <div id="army" hidden role="dialog" aria-modal="true" aria-labelledby="armyT"><div class="asheet">

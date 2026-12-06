@@ -596,3 +596,57 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
 
 #gallery{z-index:30}
 #galGrid .deckItem .card{min-height:0}
+
+/* Kartenverwaltung: echte Hauptreiter, ruhige Unterreiter und kompakte Karten-Fußzeilen. */
+#gallery .galSheet{width:min(940px,100%);max-height:100%;height:min(780px,100%);padding:16px;gap:10px;overflow:hidden}
+.galHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none}
+.galHeader>div{display:grid;gap:5px;min-width:0}.galHeader b{font-size:21px}
+#galCount{order:initial;flex-basis:auto;opacity:.7;font-size:12px}
+.galMainTabs{display:flex;gap:0;border-bottom:1px solid #4b6080;flex:none}
+.galMainTabs button,.galCategoryTabs button{border:0;border-radius:0;background:transparent;box-shadow:none;color:#aebdd2;min-height:44px;text-align:center;position:relative}
+.galMainTabs button{flex:1;font-size:16px;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 8px;border-bottom:3px solid transparent}
+.galMainTabs button[aria-selected=true]{border-bottom-color:#9ed56c;color:#c3ef9b;background:#263b45}
+.galMainTabs small,.galCategoryTabs small{font-size:10px;color:inherit;opacity:.75;white-space:nowrap}
+#galReward:empty{display:none}
+#deckControls{flex:none;gap:0}
+.deckOverview{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 20px;align-items:center;padding:10px 12px;background:#122239;border:1px solid #324a67;border-radius:6px}
+.deckCapacity>div:first-child{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.deckCapacity b{font-size:16px;color:#e9f4ff}.deckCapacity span{font-size:11px;color:#aebdd2}
+.deckMeter{height:5px;background:#32445c;margin-top:7px;overflow:hidden;border-radius:2px}
+.deckMeter i{display:block;height:100%;background:#83c85b}.deckMeter i.invalid{background:#e6a26d}
+.deckModeRow{display:flex;align-items:center;gap:8px}
+#deckMode{display:flex;gap:2px;padding:3px;background:#0e1b2e;border-radius:5px}
+#deckMode button{min-height:44px;min-width:76px;background:transparent;border:1px solid transparent;border-radius:4px;box-shadow:none;font-size:12px;color:#aebdd2;padding:0 10px}
+#deckMode button[aria-selected=true]{background:#355139;color:#d3f3b6;border-color:#668b54}
+.deckTextBtn{min-height:44px;padding:0 8px;background:transparent;border:0;box-shadow:none;color:#b6c7db;font-size:11px;white-space:nowrap}
+#deckStatus{grid-column:1/-1;font-size:11px;color:#b5db96;min-height:14px;line-height:1.35}
+#deckStatus.invalid{color:#ffc0a3}#deckRevert{grid-column:1/-1;justify-self:start;color:#ffcfac}
+#gallery button[hidden],#gallery select[hidden]{display:none!important}
+.galToolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;flex-wrap:wrap}
+.galCategoryTabs{display:flex;gap:4px;align-items:center}
+.galCategoryTabs button{padding:0 10px;font-size:13px;border-bottom:2px solid transparent}
+.galCategoryTabs button[aria-selected=true]{color:#e8f2ff;border-bottom-color:#93be6a}
+.galFilters{display:flex;gap:6px;flex:0 1 auto;min-width:0}
+.galFilters select{min-width:0;min-height:44px;max-width:180px;background:#1d3050;color:#e6edf7;border:1px solid #405877;border-radius:4px;padding:4px 8px}
+#galGrid,#galGrid.deckEditing{grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:10px;align-content:start;padding:1px 3px 8px 1px}
+#galGrid .deckItem{gap:0;border-radius:6px;overflow:hidden;align-self:stretch;background:#122239;border:1px solid #40536d}
+#galGrid .deckItem .card{border:0;border-radius:5px 5px 0 0;min-height:130px;padding:10px 6px;box-shadow:none;flex:1}
+#galGrid .card .ci{gap:5px}#galGrid .card b{font-size:13px}#galGrid .card small{font-size:10px}
+#galGrid .inactiveCard .card .ci img{opacity:.65}
+.deckPriority{padding:5px;display:grid;gap:3px}.deckNote{padding:4px 2px;font-size:11px;color:#c0cde0}
+.deckPriority select{background:#22374f;border:1px solid #455d78;border-radius:4px;font-size:12px;min-height:44px}
+.deckPriority select[data-priority=preferred]{color:#c8efa3;border-color:#7eaf5a}.deckPriority select[data-priority=rare]{color:#ffda9a}.deckPriority select[data-priority=off]{color:#b0b9c9}
+.deckEditOne{display:flex;justify-content:space-between;align-items:center;min-height:44px;border:0;border-radius:0;background:#162840;padding:0 9px;font-size:11px;color:#b8d6a0}
+.deckStepper{padding:5px;gap:4px}.deckStepper b{font-size:17px}.deckStepper b small{font-size:11px;opacity:.65}
+#galGrid .stanceItem .deckNote{padding:10px 4px}
+@media(max-width:600px){
+ #gallery{padding:calc(4px + env(safe-area-inset-top)) 4px calc(4px + env(safe-area-inset-bottom))}
+ #gallery .galSheet{height:100%;width:100%;padding:10px;gap:7px}
+ .galHeader b{font-size:17px}.galMainTabs button{font-size:14px}
+ .deckOverview{grid-template-columns:1fr;padding:8px;gap:5px}
+ .deckModeRow{justify-content:space-between}#deckMode{flex:1}#deckMode button{flex:1;min-height:44px}
+ .galToolbar{gap:4px}.galCategoryTabs{flex:1}.galCategoryTabs button{flex:1;padding:0 6px}
+ .galFilters{flex:1 1 100%;gap:5px}.galFilters select{flex:1;max-width:none;width:0}
+ #galGrid,#galGrid.deckEditing{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+}
+@media(max-height:500px) and (min-width:601px){#gallery .galSheet{padding:8px;gap:4px}.deckOverview{padding:5px 8px;gap:4px 10px}.galHeader b{font-size:15px}}

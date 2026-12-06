@@ -2762,80 +2762,101 @@ function cardTile(id, attr = '', locked = false, count = null, asDiv = false, re
   return attr && !asDiv ? `<button class="${cls}" ${attr}${tip}>${inner}</button>` : asDiv ? `<div class="${cls}" ${attr}${tip}>${inner}</div>` : `<div class="${cls}"${tip}>${inner}</div>`; } // Sammlung: div statt button (Safari rechnet Flex-Inhalt in Buttons falsch)
 const isOrderCard = c => !!(c.stance || c.op || c.buff || c.heal); // Befehle, Einsätze, Haltungen (blauer Rahmen) – sonst Truppen/Stellungen
 let galTab = 'troops', galRarity = 'all', galOwned = 'all', galView = 'collection', deckDraft = null;
+const galPrefs = {collection:{tab:'troops',rarity:'all',owned:'all'},deck:{tab:'troops',rarity:'all',owned:'all'}};
 const PRIORITIES = { preferred: 'Bevorzugt', normal: 'Normal', rare: 'Selten', off: 'Deaktiviert' };
-const copySettings = () => ({ mode: career.deckSettings.mode || 'simple', priorities: {...career.deckSettings.priorities}, counts: {...career.deckSettings.counts} });
+const cloneDeckSettings = s => ({mode:s.mode||'simple',priorities:{...s.priorities},counts:{...s.counts}});
+const copySettings = () => cloneDeckSettings(career.deckDraft || career.deckSettings);
 const deckStage = () => career.wins + 1;
-const prioritySelect = (id, settings, attr) => `<select ${attr}="${id}" aria-label="Priorität für ${CARDS[id].name}">${Object.entries(PRIORITIES).map(([v,label])=>`<option value="${v}"${(settings.priorities[id] || 'normal')===v?' selected':''}>${label}</option>`).join('')}</select>`;
-function openDeck(id = null) {
-  deckDraft = copySettings(); galView = 'deck'; $('gallery').hidden = false;
-  galTab = id && isOrderCard(CARDS[id]) ? 'orders' : 'troops'; galRarity = 'all'; galOwned = 'all';
-  renderGallery();
-  if (id) $('galGrid').querySelector(`[data-deck-id="${id}"]`)?.scrollIntoView({block:'nearest'});
+const prioritySelect = (id, settings) => {
+  const p=settings.priorities[id]||'normal';
+  return `<select data-deck-priority="${id}" data-priority="${p}" aria-label="Priorität für ${CARDS[id].name}">${Object.entries(PRIORITIES).map(([v,label])=>`<option value="${v}"${p===v?' selected':''}>${label}</option>`).join('')}</select>`;
+};
+// Jede gültige Änderung ist sofort aktiv. Ungültige Zwischenstände werden separat
+// gespeichert, damit man auch bei Mindest-/Maximalgröße mehrere Karten tauschen kann.
+function applyDeckDraft() {
+  const stats=deckStats(resolveDeck(career.deck,deckDraft,deckStage()),deckStage());
+  if(stats.errors.length)career.deckDraft=cloneDeckSettings(deckDraft);
+  else {career.deckSettings=cloneDeckSettings(deckDraft);delete career.deckDraft;}
+  saveCareer();renderRushTitle();renderReward();renderGallery();
 }
-function openCollection() { galView='collection'; deckDraft=null; galOwned='all'; $('gallery').hidden=false; renderGallery(); }
+function switchGallery(view,id=null) {
+  galPrefs[galView]={tab:galTab,rarity:galRarity,owned:galOwned};
+  galView=view;const pref=galPrefs[view];
+  galTab=id?(isOrderCard(CARDS[id])?'orders':'troops'):pref.tab;
+  galRarity=id?'all':pref.rarity;galOwned=pref.owned;
+  deckDraft=view==='deck'?copySettings():null;
+  $('gallery').hidden=false;$('galGrid').scrollTop=0;
+  if(view==='deck'&&career.deckDraft&&!deckStats(resolveDeck(career.deck,deckDraft,deckStage()),deckStage()).errors.length)applyDeckDraft();
+  else renderGallery();
+  if(id)$('galGrid').querySelector(`[data-deck-id="${id}"]`)?.scrollIntoView({block:'nearest'});
+}
+function openDeck(id=null){switchGallery('deck',id);}
+function openCollection(){switchGallery('collection');}
 function renderGallery() {
-  const editing = galView === 'deck', settings = editing ? deckDraft : career.deckSettings;
-  $('galT').textContent = editing ? 'Mein Deck' : 'Kartensammlung';
-  $('deckControls').hidden = !editing;
-  $('galOwned').parentElement.hidden = editing;
-  $('galRarity').value = galRarity; $('galOwned').value = galOwned;
-  for (const b of document.querySelectorAll('#galView button')) b.setAttribute('aria-selected',b.dataset.view===galView);
-  for (const b of document.querySelectorAll('#deckMode button')) b.setAttribute('aria-selected',b.dataset.mode===settings.mode);
-  for (const b of document.querySelectorAll('#galTabs button')) b.setAttribute('aria-selected', b.dataset.tab === galTab);
-  const all = [...CARD_START, ...CARD_UNLOCKS].filter(id => (galTab === 'orders') === isOrderCard(CARDS[id]) && (galRarity === 'all' || CARDS[id].rarity === galRarity)), have = id => !!career.deck[id];
-  const deck = resolveDeck(career.deck, settings, deckStage()), stats = deckStats(deck, deckStage());
-  $('galCount').textContent = editing ? `${stats.total} / ${stats.max} aktive Karten · ${stats.troops} Einheitenkarten` : `${all.filter(have).length} / ${all.length} ${galTab === 'orders' ? 'Befehle' : 'Truppen'} · Deck ${activeDeckSize()} Karten · Stufe ${deckStage()}`;
-  $('deckStatus').textContent = stats.errors.length ? stats.errors.join(' · ') : settings.mode==='manual' ? 'Du bestimmst jedes Exemplar. Neue Karten bleiben in der Sammlung.' : 'Bevorzugt: bis zum Seltenheitslimit · Normal: bis zu 2 · Selten: maximal 1 · Deaktiviert: 0';
+  const editing=galView==='deck',settings=editing?deckDraft:career.deckSettings;
+  $('gallery').dataset.view=galView;
+  $('deckControls').hidden=!editing;$('galOwned').hidden=editing;
+  $('galRarity').value=galRarity;$('galOwned').value=galOwned;
+  for(const b of document.querySelectorAll('#galView button'))b.setAttribute('aria-selected',b.dataset.view===galView);
+  for(const b of document.querySelectorAll('#deckMode button'))b.setAttribute('aria-selected',b.dataset.mode===settings.mode);
+  for(const b of document.querySelectorAll('#galTabs button'))b.setAttribute('aria-selected',b.dataset.tab===galTab);
+  const ids=[...CARD_START,...CARD_UNLOCKS],have=id=>!!career.deck[id],ownedCount=ids.filter(have).length;
+  const deck=resolveDeck(career.deck,settings,deckStage()),stats=deckStats(deck,deckStage());
+  $('galCount').textContent=`Stufe ${deckStage()} · ${ownedCount} von ${ids.length} entdeckt`;
+  $('galCollectionTab').textContent=`${ownedCount}/${ids.length}`;
+  $('galDeckTab').textContent=`${editing?stats.total:activeDeckSize()}/${stats.max}`;
+  $('deckCapacity').textContent=`${stats.total} / ${stats.max} Karten`;
+  $('deckUnitCount').textContent=`${stats.troops} Einheiten · ${stats.total-stats.troops} übrige`;
+  $('deckMeterFill').style.width=Math.min(100,stats.total/stats.max*100)+'%';
+  $('deckMeterFill').classList.toggle('invalid',!!stats.errors.length);
+  $('deckStatus').textContent=stats.errors.length?`${stats.errors.join(' · ')}. Letztes gültiges Deck bleibt aktiv.`:settings.mode==='manual'?'✓ Automatisch gespeichert · Exemplare direkt wählen':'✓ Automatisch gespeichert · Priorität je Karte wählen';
   $('deckStatus').classList.toggle('invalid',!!stats.errors.length);
-  $('deckSave').disabled=!!stats.errors.length;
-  const recent = new Set(career.recentCards);
-  const visible = all.filter(id => editing ? have(id) : galOwned === 'all' || (galOwned === 'owned' && have(id)) || (galOwned === 'locked' && !have(id)) || (galOwned === 'new' && have(id) && recent.has(id)));
-  $('galReward').innerHTML = editing ? '' : rewardHtml(false);
-  const grid=$('galGrid'), scroll=grid.scrollTop;
+  $('deckRevert').hidden=!stats.errors.length;
+  $('deckReset').hidden=settings.mode==='simple'&&!Object.values(settings.priorities||{}).some(p=>p!=='normal');
+  const category=id=>isOrderCard(CARDS[id])?'orders':'troops';
+  for(const [tab,el] of [['troops','galTroopCount'],['orders','galOrderCount']]){
+    const list=ids.filter(id=>category(id)===tab);
+    $(el).textContent=editing?list.reduce((n,id)=>n+(deck[id]||0),0):list.filter(have).length+'/'+list.length;
+  }
+  const all=ids.filter(id=>category(id)===galTab&&(galRarity==='all'||CARDS[id].rarity===galRarity));
+  const recent=new Set(career.recentCards);
+  const visible=all.filter(id=>editing?have(id):galOwned==='all'||(galOwned==='owned'&&have(id))||(galOwned==='locked'&&!have(id))||(galOwned==='new'&&have(id)&&recent.has(id)));
+  $('galReward').innerHTML=editing?'':rewardHtml(false);
+  const grid=$('galGrid'),scroll=grid.scrollTop;
   grid.classList.toggle('deckEditing',editing);
-  grid.innerHTML = visible.map(id => {
-    const owned=career.deck[id]||0, count=deck[id]||0, c=CARDS[id];
+  grid.innerHTML=visible.map(id=>{
+    const owned=career.deck[id]||0,count=deck[id]||0,c=CARDS[id];
     const tile=cardTile(id,'',!owned,owned,false,owned&&recent.has(id));
     if(!owned)return tile;
-    if(c.stance)return `<div class="deckItem" data-deck-id="${id}">${tile}<small class="deckNote">Haltung · immer verfügbar</small></div>`;
-    const control=editing && settings.mode==='manual' ? `<div class="deckStepper"><button data-deck-step="-1" data-id="${id}" aria-label="${c.name} entfernen" ${count===0?'disabled':''}>−</button><b>${count} / ${owned}</b><button data-deck-step="1" data-id="${id}" aria-label="${c.name} hinzufügen" ${count>=Math.min(owned,cardCap(id))?'disabled':''}>+</button></div>` :
-      settings.mode==='simple' ? prioritySelect(id,settings,editing?'data-deck-priority':'data-gal-priority') : `<button class="deckEditOne" data-deck-open="${id}">Deck bearbeiten</button>`;
-    return `<div class="deckItem" data-deck-id="${id}">${tile}<small class="deckNote">${count} im Deck · ${owned} im Besitz</small>${control}</div>`;
-  }).join('') || '<div class="galEmpty">Keine Karten für diese Auswahl.</div>';
+    if(c.stance)return `<div class="deckItem stanceItem" data-deck-id="${id}">${tile}<small class="deckNote">Haltung · immer verfügbar</small></div>`;
+    const control=!editing?`<button class="deckEditOne" data-deck-open="${id}" aria-label="${c.name} im Deck bearbeiten"><span>${count?'×'+count+' im Deck':'Nicht im Deck'}</span><span aria-hidden="true">›</span></button>`:
+      settings.mode==='manual'?`<div class="deckStepper"><button data-deck-step="-1" data-id="${id}" aria-label="${c.name} entfernen" ${count===0?'disabled':''}>−</button><b>${count}<small> / ${owned}</small></b><button data-deck-step="1" data-id="${id}" aria-label="${c.name} hinzufügen" ${count>=Math.min(owned,cardCap(id))?'disabled':''}>+</button></div>`:
+      `<div class="deckPriority"><span class="deckNote">${count} im Deck</span>${prioritySelect(id,settings)}</div>`;
+    return `<div class="deckItem ${editing&&!count?'inactiveCard':''}" data-deck-id="${id}">${tile}${control}</div>`;
+  }).join('')||'<div class="galEmpty">Keine Karten für diese Auswahl.</div>';
   grid.scrollTop=scroll;
 }
-$('tGallery').addEventListener('click', openCollection);
-$('tDeck').addEventListener('click', () => openDeck());
-$('galView').addEventListener('click', e => { const b=e.target.closest('[data-view]'); if(!b||b.dataset.view===galView)return; if(b.dataset.view==='deck')openDeck();else openCollection(); });
+$('tGallery').addEventListener('click',openCollection);
+$('tDeck').addEventListener('click',()=>openDeck());
+$('galView').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b&&b.dataset.view!==galView)switchGallery(b.dataset.view);});
 $('deckMode').addEventListener('click',e=>{
   const b=e.target.closest('[data-mode]');if(!b||!deckDraft||b.dataset.mode===deckDraft.mode)return;
   if(b.dataset.mode==='manual')deckDraft.counts=resolveDeck(career.deck,deckDraft,deckStage());
-  deckDraft.mode=b.dataset.mode;renderGallery();
+  deckDraft.mode=b.dataset.mode;applyDeckDraft();
 });
-$('deckReset').addEventListener('click',()=>{deckDraft={mode:'simple',priorities:{},counts:{}};renderGallery();});
-$('deckSave').addEventListener('click',()=>{
-  if(!deckDraft||deckStats(resolveDeck(career.deck,deckDraft,deckStage()),deckStage()).errors.length)return;
-  career.deckSettings=JSON.parse(JSON.stringify(deckDraft));saveCareer();renderRushTitle();renderReward();$('gallery').hidden=true;deckDraft=null;
-});
+$('deckReset').addEventListener('click',()=>{deckDraft={mode:'simple',priorities:{},counts:{}};applyDeckDraft();});
+$('deckRevert').addEventListener('click',()=>{deckDraft=cloneDeckSettings(career.deckSettings);applyDeckDraft();});
 $('galGrid').addEventListener('click',e=>{
   const open=e.target.closest('[data-deck-open]');if(open){openDeck(open.dataset.deckOpen);return;}
   const b=e.target.closest('[data-deck-step]');if(!b||!deckDraft||b.disabled)return;
-  const id=b.dataset.id, count=deckDraft.counts[id]||0;
-  deckDraft.counts[id]=Math.max(0,Math.min(career.deck[id],cardCap(id),count+Number(b.dataset.deckStep)));renderGallery();
+  const id=b.dataset.id,count=deckDraft.counts[id]||0;
+  deckDraft.counts[id]=Math.max(0,Math.min(career.deck[id],cardCap(id),count+Number(b.dataset.deckStep)));applyDeckDraft();
 });
-$('galGrid').addEventListener('change',e=>{
-  const b=e.target;
-  if(b.dataset.deckPriority&&deckDraft){deckDraft.priorities[b.dataset.deckPriority]=b.value;renderGallery();}
-  else if(b.dataset.galPriority){
-    const id=b.dataset.galPriority, draft=copySettings();draft.priorities[id]=b.value;
-    if(deckStats(resolveDeck(career.deck,draft,deckStage()),deckStage()).errors.length){openDeck(id);deckDraft.priorities[id]=b.value;renderGallery();return;}
-    career.deckSettings=draft;saveCareer();renderRushTitle();renderGallery();
-  }
-});
-$('galRarity').addEventListener('change', e => { galRarity = e.target.value; renderGallery(); });
-$('galOwned').addEventListener('change', e => { galOwned = e.target.value; renderGallery(); });
-$('galTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; galTab = b.dataset.tab; renderGallery(); });
-$('bGalClose').addEventListener('click', () => { $('gallery').hidden = true; deckDraft=null; renderRushTitle(); });
+$('galGrid').addEventListener('change',e=>{const b=e.target;if(b.dataset.deckPriority&&deckDraft){deckDraft.priorities[b.dataset.deckPriority]=b.value;applyDeckDraft();}});
+$('galRarity').addEventListener('change',e=>{galRarity=e.target.value;$('galGrid').scrollTop=0;renderGallery();});
+$('galOwned').addEventListener('change',e=>{galOwned=e.target.value;$('galGrid').scrollTop=0;renderGallery();});
+$('galTabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){galTab=b.dataset.tab;$('galGrid').scrollTop=0;renderGallery();}});
+$('bGalClose').addEventListener('click',()=>{$('gallery').hidden=true;deckDraft=null;renderRushTitle();});
 // laufende Kurzzeit-Befehle mit Restzeit in echten Sekunden (bei der aktuellen Spielgeschwindigkeit), dazu ein laufender Aufklärungsflug
 const realSec = gs => Math.ceil(gs / (GAME_SPEED * params.speed));
 function cardTimers(ct) {
@@ -3076,7 +3097,7 @@ $('sTut').addEventListener('click', () => { career.tutDone = false; saveCareer()
 let resetArm = -1e9;
 $('sReset').addEventListener('click', () => {
   const b = $('sReset'); if (performance.now() - resetArm > 4000) { resetArm = performance.now(); b.textContent = 'Wirklich? Stufe, Stapel und Sammlung gehen verloren – nochmal tippen'; b.classList.add('danger'); setTimeout(() => { if (performance.now() - resetArm >= 4000) { b.textContent = 'Rush-Fortschritt zurücksetzen'; b.classList.remove('danger'); } }, 4100); return; }
-  resetArm = -1e9; Object.assign(career, { wins: 0, games: 0, deck: startDeck(), ai: startDeck(), offer: null, recentCards: [], deckSettings: { mode: 'simple', priorities: {}, counts: {} }, tutDone: false, pity: {}, aiPity: {}, rewardQueue: [] }); saveCareer();
+  resetArm = -1e9; delete career.deckDraft; Object.assign(career, { wins: 0, games: 0, deck: startDeck(), ai: startDeck(), offer: null, recentCards: [], deckSettings: { mode: 'simple', priorities: {}, counts: {} }, tutDone: false, pity: {}, aiPity: {}, rewardQueue: [] }); saveCareer();
   store.get('save').then(sv => { if (sv && sv.rush) { store.del('save'); $('tContinue').hidden = true; } }); b.textContent = 'Rush-Fortschritt zurücksetzen'; b.classList.remove('danger'); renderRushTitle(); toast('Rush zurückgesetzt – die nächste Partie startet mit der Einführung');
 });
 addEventListener('resize', () => { if (tut && tut.i >= 0) tutPlace(); });
@@ -4611,7 +4632,7 @@ function startDemo() {
 // Titel: Symbole in den Modus-Knöpfen, Info-Knöpfe (Tippen zeigt das Infofenster, Maus: Überfahren)
 for (const [id, sym] of [['tNew', 'base'], ['tCards', 'rushTank'], ['tDeck','cards'], ['tGallery','cards']]) $(id).insertAdjacentHTML('afterbegin', `<img class="tico" src="${symbol(sym)}" alt="">`);
 for (const b of document.querySelectorAll('.tinfo')) b.addEventListener('click', e => { e.stopPropagation(); tipAt(b); });
-function renderRushTitle() { const all = Object.keys(CARDS).length; $('tRushInfo').textContent = `Stufe ${career.wins + 1} · ${all - lockedCards().length} / ${all} Karten${career.offer ? ' · Belohnung wartet' : ''}`; $('tGallery').classList.toggle('badge', !!career.offer); $('tCollectionInfo').textContent = `${all - lockedCards().length} / ${all} entdeckt${career.offer ? ' · Booster wartet' : ''}`; $('tDeckInfo').textContent = `${activeDeckSize()} / ${deckStats({},deckStage()).max} aktive Karten · ${career.deckSettings.mode==='manual'?'Manuell':Object.values(career.deckSettings.priorities||{}).some(p=>p!=='normal')?'Personalisiert':'Automatisch'}`; }
+function renderRushTitle() { const all = Object.keys(CARDS).length; $('tRushInfo').textContent = `Stufe ${career.wins + 1} · ${all - lockedCards().length} / ${all} Karten${career.offer ? ' · Belohnung wartet' : ''}`; $('tGallery').classList.toggle('badge', !!career.offer); $('tCollectionInfo').textContent = `${all - lockedCards().length} / ${all} entdeckt${career.offer ? ' · Booster wartet' : ''}`; $('tDeckInfo').textContent = `${activeDeckSize()} / ${deckStats({},deckStage()).max} aktive Karten · ${career.deckSettings.mode==='manual'?'Manuell':Object.values(career.deckSettings.priorities||{}).some(p=>p!=='normal')?'Personalisiert':'Automatisch'}${career.deckDraft?' · Entwurf offen':''}`; }
 // Kamera im Titel folgt dem Gefecht: Schwerpunkt der Einheiten, die gerade schießen
 const demoFocus = new THREE.Vector3();
 function demoCam(dt) {
