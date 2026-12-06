@@ -1,6 +1,6 @@
 // Kartenmodus „Frontlinie“ (Auto-Battler): Der Spieler wählt nur Karten, Einheiten kämpfen selbst.
 // Siegpunkte statt Öl: Wer weniger Bohrtürme hält, verliert laufend Punkte. Alle Zeiten in Spielzeit-Sekunden (1× = halbes Tempo).
-import { TYPES, MULT, CARDS, SUPPLY, BUFF_TIME, CARGO, SLOT } from './game-data.js';
+import { TYPES, MULT, CARDS, RUSH_ACTIVE_LIMITS, SUPPLY, BUFF_TIME, CARGO, SLOT } from './game-data.js';
 const isOrder = id => !!(CARDS[id].stance || CARDS[id].op || CARDS[id].buff);
 
 export const CARD_EVERY = 15, CATCHUP = 2.5;   // Abstand zwischen zwei Händen nach einer Wahl (bei 1× = 30 s echte Zeit), je Bohrturm Rückstand 5 s früher
@@ -66,25 +66,33 @@ export function createCardMode(api) {
   // skill (0…1) = Stärke der KI-Seite: schnellere und genauere Kartenwahl
   function start(teams, decks, skill = {}, opts = {}) {
     const sc = opts.scale ?? 1, difficulty = opts.difficulty || {}; // größere Karten (höhere Stufe) = mehr Siegpunkte, späterer Nachspielzeit-Beginn, höherer Abwarte-Deckel
-    S = { teams: {}, frontT: 0, islands: !!opts.islands, scale: sc, startPts: Math.round(CARD_POINTS * sc / 10) * 10 };
-    for (const t of teams) S.teams[t] = { cardTempo: api.human(t) ? 1 : (difficulty.aiTempo ?? 1), pointDrain: api.human(t) ? (difficulty.playerDrain ?? 1) : 1, pts: S.startPts, deck: decks[t].slice(), pile: pileOf(decks[t].slice()), discard: [], hand: [], nextT: api.human(t) ? 1 : (difficulty.aiStart ?? 1), openT: 0, rerolls: 0, aiT: 0, obj: null, shipT: 0, skill: skill[t] ?? 0.3, stance: 'advance', stanceT: 0, buffs: {} };
+    S = { teams: {}, reservesCards: true, frontT: 0, islands: !!opts.islands, scale: sc, startPts: Math.round(CARD_POINTS * sc / 10) * 10 };
+    for (const t of teams) S.teams[t] = { cardTempo: api.human(t) ? 1 : (difficulty.aiTempo ?? 1), pointDrain: api.human(t) ? (difficulty.playerDrain ?? 1) : 1, pts: S.startPts, deck: decks[t].slice(), pile: pileOf(decks[t].slice()), discard: [], hand: [], stash: [], pendingAim: null, nextT: api.human(t) ? 1 : (difficulty.aiStart ?? 1), openT: 0, rerolls: 0, aiT: 0, obj: null, shipT: 0, skill: skill[t] ?? 0.3, stance: 'advance', stanceT: 0, buffs: {} };
   }
   // 3 verschiedene Karten aus dem Deck (bei kleinem Deck auch doppelt)
   // Hand: 2 Einheitenkarten (Truppen) + 1 beliebige weitere (höchstens eine Befehlskarte); kleine Decks dürfen doppeln
   // Kartenstapel: gemischter Nachziehstapel (Kopien = Häufigkeit), Hand und Ablage; ist der Stapel leer, wird die Ablage neu gemischt.
   // Hand = 2 Einheitenkarten + 1 beliebige; passt eine Karte gerade nicht (Schiff ohne Werft, Grundkarte neben großer Variante), bleibt sie im Stapel liegen
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(api.rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  // Auch geparkte oder verladene Einheiten zählen; erst ein Verlust gibt einen Platz frei.
+  const activeFree = (team, type) => !RUSH_ACTIVE_LIMITS[type] || api.units().filter(u => u.alive && u.team === team && u.type === type).length < RUSH_ACTIVE_LIMITS[type];
+  const canDeployCard = (team, id) => {
+    const card = CARDS[id];
+    return (!card.units || card.units.every(([type]) => activeFree(team, type))) &&
+      (card.build !== 'supplypost' || !api.units().some(u => u.alive && u.team === team && u.type === 'supplypost' && u.built < 1));
+  };
   function deal(team, now) {
     const t = T(team); if (t.hand.length) t.discard.push(...t.hand);
     const clash = (id, hand) => hand.some(h => CARDS[h].alt === id || CARDS[id].alt === h || (CARDS[id].alt && CARDS[id].alt === CARDS[h].alt)); // nie Grundkarte und große Variante zusammen
     const usable = id => !CARDS[id].units || !CARDS[id].units.some(([ty]) => TYPES[ty].dom === 'sea') || api.hasYard(team); // Schiffe nur mit Werft
-    const hand = [], fits = (id, troop) => usable(id) && !hand.includes(id) && !clash(id, hand) && (!troop || !!CARDS[id].units);
+    const hand = [], fits = (id, troop) => usable(id) && canDeployCard(team, id) && !reserved(t, id) && !hand.includes(id) && !clash(id, hand) && (!troop || !!CARDS[id].units);
     const take = troop => { for (let r = 0; r < 2; r++) { const i = t.pile.findIndex(id => fits(id, troop)); if (i >= 0) return t.pile.splice(i, 1)[0]; if (!t.discard.length) break; t.pile.push(...shuffle(t.discard)); t.discard = []; } return null; };
     while (hand.length < 2) { const id = take(true); if (!id) break; hand.push(id); }
     while (hand.length < 3) { const id = take(false); if (!id) break; hand.push(id); }
-    if (!hand.length) { const any = t.deck.filter(id => !CARDS[id].stance && usable(id)); if (any.length) hand.push(any[Math.floor(api.rnd() * any.length)]); } // Notfall (sollte nicht vorkommen)
+    if (!hand.length && t.nextT <= now) t.nextT = now + 1; // Keine Karten aus dem Deck erfinden, falls alle Exemplare blockiert sind.
     t.hand = hand; t.openT = now; t.banked = 0;
   }
+  const reserved = (t, id) => t.pendingAim === id || (t.stash || []).includes(id);
   const pileOf = deck => shuffle(deck.filter(id => !CARDS[id].stance)); // Haltungen sind feste Knöpfe, keine Stapelkarten
   function pileInfo(team) { const t = T(team); return t ? { pile: t.pile.length, discard: t.discard.length } : null; }
   function towerCounts() {
@@ -123,29 +131,67 @@ export function createCardMode(api) {
   }
   function rerollCost(team) { return REROLL * 2 ** T(team).rerolls; }
   function reroll(team, now) {
-    const t = T(team), c = rerollCost(team); if (!t.hand.length || t.pts <= c + 1) return false;
+    const t = T(team), c = rerollCost(team); if (t.pendingAim || !t.hand.length || t.pts <= c + 1) return false;
     t.pts -= c; if (api.human(team)) { const r = rating(team); r.rerolls++; r.minPts = Math.min(r.minPts, t.pts); } t.rerolls++; const q = t.queued; deal(team, now); t.queued = q; t.pre = null; return true;
   }
   // Vormerken: Karte der kommenden Hand wählen (erneut tippen hebt auf); gespielt wird, sobald der Balken voll ist
-  function preselect(team, i) { const t = T(team); if (!t.queued || !t.hand[i]) return false; t.pre = t.pre === i ? null : i; return true; }
+  function preselect(team, i) { const t = T(team); if (!t.queued || !t.hand[i] || t.pendingAim) return false; t.pre = t.pre === i ? null : i; return true; }
   // Karte ausspielen: Einheiten an der Basis bzw. im Hangar; bei voller Armee heilt sie stattdessen alle eigenen Einheiten
   function pick(team, i, now, auto) {
-    const t = T(team), id = t.hand[i]; if (!id || (t.queued && !auto)) return null; // vorgemerkte Hand erst, wenn der Balken voll ist
+    const t = T(team), id = t.hand[i]; if (!id || t.pendingAim || reserved(t, id) || !canDeployCard(team, id) || (t.queued && !auto)) return null;
     if (api.human(team)) rating(team).picked++;
-    const card = CARDS[id], hq = hqOf(team); t.discard.push(...t.hand); t.hand = []; t.rerolls = 0; t.pre = null; t.queued = false; t.nextT = now + Math.max(CARD_EVERY * 0.4, CARD_EVERY * (card.slow || 1) * (api.human(team) ? 1 : (t.cardTempo ?? 1) * (1 - 0.25 * t.skill)) - CATCHUP * behind(team) / (t.cardTempo ?? 1)); t.waitLen = t.nextT - now; // starke KI schneller; Rückstand bei den Türmen: je Turm früher neue Karten
-    if (api.human(team)) { deal(team, now); t.queued = true; } // Spieler sieht die nächste Hand sofort und kann vormerken
-    // Spieler: Befehle, Einsätze und Stellungen wandern in den Vorrat (rechts) und werden später ausgelöst; Einheiten kommen sofort
-    if (api.human(team) && !card.units && !card.stance && !S.noStash) { t.stash ||= []; if (t.stash.length < STASH_MAX) { t.stash.push(id); return { id, stash: true }; } }
-    if (!api.human(team) && aiStashable(id) && valueNow(team, id) < USE_AT && (t.stash ||= []).length < STASH_MAX) { t.stash.push(id); return { id, stash: true }; } // KI hebt auf, was gerade nichts bringt
-    return applyCard(team, id, now);
+    const card = CARDS[id]; t.stash ||= [];
+    const keep = t.stash.length < STASH_MAX && (api.human(team) ? !card.units && !card.stance && !S.noStash : aiStashable(id) && valueNow(team, id) < USE_AT);
+    // Nur die nicht gewählten Karten werden sofort abgelegt. Das gewählte Exemplar
+    // bleibt im Vorrat/Zielfenster oder kommt nach seinem Einsatz auf die Ablage.
+    t.discard.push(...t.hand.filter((_, j) => j !== i)); t.hand = []; t.rerolls = 0; t.pre = null; t.queued = false;
+    t.nextT = now + Math.max(CARD_EVERY * 0.4, CARD_EVERY * (card.slow || 1) * (api.human(team) ? 1 : (t.cardTempo ?? 1) * (1 - 0.25 * t.skill)) - CATCHUP * behind(team) / (t.cardTempo ?? 1)); t.waitLen = t.nextT - now;
+    let result;
+    if (keep) { t.stash.push(id); result = { id, stash: true }; }
+    else result = playCard(team, id, now);
+    if (api.human(team)) { deal(team, now); t.queued = true; }
+    return result;
   }
   const STASH_MAX = 5, USE_AT = 150;
   // KI-Vorrat: Befehle/Einsätze/Feldlazarett (keine Stellungen, keine Haltungen) aufheben und auslösen, sobald sie sich lohnen
   const aiStashable = id => (isOrder(id) || CARDS[id].heal) && !CARDS[id].stance;
   function valueNow(team, id) { const c = CARDS[id]; return c.heal ? army(team).reduce((a, u) => a + (u.def.hp - u.hp) * 1.2, 0) : orderScore(team, c, api.seenTypes(team)); }
-  function aiUseStash(team, now) { const t = T(team); if (!t.stash || !t.stash.length) return; let best = -1, bv = USE_AT; t.stash.forEach((id, i) => { const v = valueNow(team, id); if (v >= bv) { bv = v; best = i; } }); if (best >= 0) { const id = t.stash.splice(best, 1)[0]; applyCard(team, id, now); } }
+  function aiUseStash(team, now) { const t = T(team); if (!t.stash || !t.stash.length) return; let best = -1, bv = USE_AT; t.stash.forEach((id, i) => { const v = valueNow(team, id); if (v >= bv) { bv = v; best = i; } }); if (best >= 0) useStash(team, best, now); }
   // Vorrat: Karte an Stelle i auslösen (Ziel-Karten fragen danach nach dem Ort)
-  function useStash(team, i, now) { const t = T(team); if (!t || !t.stash || !t.stash[i]) return null; const id = t.stash.splice(i, 1)[0]; return applyCard(team, id, now); }
+  function useStash(team, i, now) { const t = T(team); if (!t || t.pendingAim || !t.stash?.[i] || !canDeployCard(team, t.stash[i])) return null; const id = t.stash.splice(i, 1)[0]; return playCard(team, id, now); }
+  function playCard(team, id, now) {
+    const t = T(team), result = applyCard(team, id, now);
+    if (result?.aim) t.pendingAim = id;
+    else t.discard.push(id);
+    return result;
+  }
+  function completeAim(team) {
+    const t = T(team); if (!t?.pendingAim) return;
+    t.discard.push(t.pendingAim); t.pendingAim = null;
+  }
+  // Abbruch vor tatsächlichem Einsatz: das reservierte Exemplar bleibt erhalten.
+  function cancelAim(team) {
+    const t = T(team); if (!t?.pendingAim) return null;
+    const id = t.pendingAim; t.pendingAim = null;
+    if (api.human(team)) { const r = rating(team); r.used = Math.max(0, r.used - 1); }
+    t.stash ||= [];
+    if (t.stash.length < STASH_MAX && !t.stash.includes(id)) { t.stash.push(id); return 'stash'; }
+    t.discard.push(id); return 'discard';
+  }
+  // Einführung: ein echtes Exemplar aus Hand/Nachzieh-/Ablagestapel in den Vorrat bewegen.
+  function tutorialStash(team, id) {
+    const t = T(team); if (!t || reserved(t, id) || t.stash?.length) return false;
+    for (const pile of [t.pile, t.discard, t.hand]) {
+      const index = pile.indexOf(id); if (index < 0) continue;
+      pile.splice(index, 1); if (pile === t.hand) t.pre = null;
+      (t.stash ||= []).push(id);
+      // Weitere echte Kopien dürfen nicht gleichzeitig in der Hand sichtbar bleiben.
+      const held = t.hand.filter(c => c === id);
+      if (held.length) { t.hand = t.hand.filter(c => c !== id); t.discard.push(...held); t.pre = null; }
+      return true;
+    }
+    return false;
+  }
   function applyCard(team, id, now) {
     const t = T(team), card = CARDS[id], hq = hqOf(team); let n = 0; const full = slotsFree(team) <= 0;
     if (api.human(team) && !card.stance) rating(team).used++;
@@ -207,6 +253,7 @@ export function createCardMode(api) {
     const u = spawnRaw(team, type, hq); if (u) api.noteBuilt(team, type); return u;
   }
   function spawnRaw(team, type, hq) {
+    if (!activeFree(team, type)) return null;
     const d = TYPES[type];
     if (d.dom === 'air') {
       // im Rush keine Hangar-Obergrenze (Grenze ist CARD_CAP); Start am Landeplatz, der am nächsten am Gegner liegt (Träger vorn), Bomber nur vom Flugplatz
@@ -655,6 +702,32 @@ export function createCardMode(api) {
   // Spielstand: Kartenzustand ohne Verweise auf Einheiten (Ziele werden neu bestimmt)
   function waitCap() { return Math.round(WAIT_CAP * (S?.scale || 1) / 10) * 10; } // Abwarte-Deckel wächst mit der Karte
   function save() { return S && JSON.parse(JSON.stringify({ ...S, teams: Object.fromEntries(Object.entries(S.teams).map(([k, t]) => [k, { ...t, obj: null, camLead: null }])) })); }
-  function load(d) { S = JSON.parse(JSON.stringify(d)); S.frontT = 0; for (const t of Object.values(S.teams)) { t.pile ||= pileOf(t.deck); t.discard ||= []; if (!t.rating) t.rating = { picked: 0, used: 0, rerolls: 0, requested: 0, delivered: 0, minPts: t.pts, partial: true }; } }
-  return { healAll, noteDelivery, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
+  function load(d, oldAim = {}) {
+    S = JSON.parse(JSON.stringify(d)); S.frontT = 0;
+    for (const [team, t] of Object.entries(S.teams)) {
+      t.pile ||= pileOf(t.deck); t.discard ||= []; t.hand ||= []; t.stash ||= [];
+      if (!t.rating) t.rating = { picked: 0, used: 0, rerolls: 0, requested: 0, delivered: 0, minPts: t.pts, partial: true };
+      if (!S.reservesCards) {
+        // Alte Spielstände hatten Vorratskarten zusätzlich im Nachziehkreislauf.
+        // Erhaltene Karten bevorzugen und auf die tatsächlichen Deckexemplare begrenzen.
+        const left = new Map();
+        for (const id of t.deck) if (CARDS[id] && !CARDS[id].stance) left.set(id, (left.get(id) || 0) + 1);
+        const take = id => { const n = left.get(id) || 0; if (!n) return false; left.set(id, n - 1); return true; };
+        t.pendingAim = oldAim[team] && take(oldAim[team]) ? oldAim[team] : null;
+        const stash = [];
+        for (const id of t.stash) if (id !== t.pendingAim && !stash.includes(id) && stash.length < STASH_MAX && take(id)) stash.push(id);
+        t.stash = stash;
+        const prevHand = t.hand;
+        t.hand = prevHand.filter((id, i) => !reserved(t, id) && prevHand.indexOf(id) === i && take(id));
+        if (t.hand.length !== prevHand.length) t.pre = null;
+        t.pile = t.pile.filter(take); t.discard = t.discard.filter(take);
+        for (const [id, n] of left) for (let i = 0; i < n; i++) t.pile.push(id);
+      }
+      t.pendingAim ??= null;
+      const blocked = t.hand.filter(id => !canDeployCard(team, id));
+      if (blocked.length) { t.discard.push(...blocked); t.hand = t.hand.filter(id => canDeployCard(team, id)); t.pre = null; }
+    }
+    S.reservesCards = true;
+  }
+  return { healAll, noteDelivery, canDeployCard, completeAim, cancelAim, tutorialStash, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
 }

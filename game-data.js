@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '248';
+export const VERSION = '253';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, supplypost: 6, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
 
 export const AI_LEVELS = {
@@ -127,7 +127,7 @@ export const SHOT = {
   coastgun: { size: 0.1, len: 0.42, color: '#eef3fa', speed: 14, arc: 1.2, count: 1, flash: 0.45, trail: 'smoke', impact: 'blast', boom: 0.55, missBoom: 0.3, wiggle: 0.3 },
   heli: { size: 0.06, len: 0.28, color: '#ffd28a', speed: 18, arc: 0, count: 2, stagger: 0.18, spread: 0.15, flash: 0.3, trail: 'smoke', impact: 'dust', boom: 0.32 },
   engtank: { size: 0.05, len: 0.3, color: '#fff7b0', speed: 34, arc: 0, count: 3, stagger: 0.07, spread: 0.18, flash: 0.16, impact: 'spark', boom: 0.12 },
-  bomber: { size: 0.2, len: 0.32, color: '#3a3d42', speed: 9, arc: 0, count: 1, flash: 0, trail: 'smoke', impact: 'blast', boom: 1.1, splash: 1.8 }
+  bomber: { size: 0.2, len: 0.32, color: '#3a3d42', speed: 5.5, bombDrop: true, arc: 0, count: 1, flash: 0, trail: 'smoke', impact: 'blast', boom: 1.1, splash: 1.8 }
 };
 
 
@@ -137,6 +137,8 @@ export const PION = { repair: 0.03, repairR: 3.2, clearT: 4, clearRefund: 0.25, 
 
 // ---------- Kartenmodus „Frontlinie“ ----------
 // Jede Karte bringt Einheiten an die eigene Basis (Flugzeuge in den Hangar). units = [[Typ, Anzahl]]
+// Gleichzeitig lebende Rush-Einheiten je Team; Nachschubstützpunkt ist eine aktive Stellung.
+export const RUSH_ACTIVE_LIMITS = { carrier: 1, cruiser: 2, bomber: 2, supplypost: 1 };
 export const CARDS = {
   inf: { rarity: 'common', name: 'Infanterie', units: [['soldier', 3]], info: 'stark gegen Flak-Panzer, schwach gegen Panzer' },
   tank: { rarity: 'common', name: 'Panzer', units: [['tank', 2]], info: 'stark gegen Infanterie, schwach gegen Jagdbomber' },

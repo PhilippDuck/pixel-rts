@@ -511,9 +511,8 @@ label.graphicsSetting{flex-wrap:wrap;white-space:normal;padding:6px 10px;gap:4px
 #pack.single .pk-title{font-size:clamp(20px,5vw,30px);flex:none}
 #pack.single .pk-stage{flex:1 1 auto;min-height:0;max-width:460px;width:100%;display:flex;align-items:center;justify-content:center}
 #pack.single .pk-cards{display:grid;position:relative;isolation:isolate;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);width:min(92%,400px);max-width:none;height:min(100%,560px);gap:0}
-#pack.single .pk-cards.has-next::before,#pack.single .pk-cards.has-next::after{content:"";position:absolute;inset:3px -4px -5px 4px;border:2px solid #617a9a;background:#192a43;transform:rotate(2deg);z-index:-1;pointer-events:none}
-#pack.single .pk-cards.has-next::after{inset:6px -8px -9px 6px;transform:rotate(4deg);z-index:-2}
-#pack.single .pk-card{width:100%;height:100%;aspect-ratio:auto;touch-action:pan-y;transition:transform .26s ease-out,opacity .26s ease-out}
+#pack.single .pk-stack-layer{position:absolute;inset:0;border:2px solid #617a9a;background:repeating-linear-gradient(45deg,#1d3050 0 8px,#18283f 8px 16px);transform:translate(calc(var(--depth)*4px),calc(var(--depth)*4px)) rotate(calc(var(--depth)*1.4deg));z-index:0;pointer-events:none}
+#pack.single .pk-card{z-index:1;width:100%;height:100%;aspect-ratio:auto;touch-action:pan-y;transition:transform .26s ease-out,opacity .26s ease-out}
 #pack.single .pk-card.pk-drag{transition:none}
 #pack.single .pk-card.pk-enter{animation:pkEnter .3s ease-out both}
 @keyframes pkEnter{from{opacity:0;transform:translateY(12px) scale(.91)}to{opacity:1;transform:none}}
@@ -533,3 +532,22 @@ label.graphicsSetting{flex-wrap:wrap;white-space:normal;padding:6px 10px;gap:4px
 #pack.sum .pk-stage{min-height:0;flex:0 0 auto}
 #pack.sum{overflow-y:auto;justify-content:safe center}
 @media(max-height:560px){#pack.single .pk-front .card img{width:64px;height:64px}#pack.single .pk-front .card{padding:8px 12px}#pack.single .pk-front .card .ci{gap:5px}}
+
+/* Ausblick auf die Sammlung: gesperrte Karten bleiben vollständig lesbar. */
+#galGrid .card.locked{opacity:1}
+#galGrid .card.locked img{filter:saturate(.35);opacity:.76}
+#galGrid .galLockedBadge{position:absolute;top:3px;left:4px;z-index:1;background:#dde4ee;color:#26364a;font-size:9px;font-weight:700;line-height:1.5;padding:0 4px;border-radius:4px;pointer-events:none}
+#galGrid .galLockedBadge~.ci{padding-top:11px}
+#galGrid .card.locked .cnt{color:#aebccd}
+.galFilters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.galFilters .galRarity{display:grid;gap:2px}
+.galFilters select{width:100%;min-width:0;font-size:12px}
+.galEmpty{grid-column:1/-1;padding:14px;text-align:center;color:#c9d3e0;font-size:13px}
+.card .cardLimit{display:block;color:#ffe19a;font-size:10px;font-weight:600;line-height:1.15}
+#pack.single .card .cardLimit{font-size:15px;flex:none}
+
+/* Zielauswahl: eigene Abbruchtaste, beide Schaltflächen auch auf kleinen Displays erreichbar. */
+#aimBar{flex-wrap:wrap}
+#aimTxt{flex:1 1 100%}
+#aimBar .aimActions{display:flex;gap:6px;width:100%}
+#aimBar .aimActions button{flex:1}

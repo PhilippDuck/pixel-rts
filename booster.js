@@ -58,8 +58,12 @@ export function openPack({ pack, tile, detail, packImg, sfx = () => {}, effects 
     if (current >= items.length) { summary(); return; }
     phase = 'covered'; busy = false; gesture = null;
     $('.pk-title').textContent = `Karte ${current + 1} von ${items.length}`;
-    grid.innerHTML = cardMarkup(items[current], current);
-    grid.classList.toggle('has-next', current < items.length - 1);
+    // Tatsächliche Restkarten hinter der aktuellen Karte, von hinten nach vorne.
+    const remaining = items.length - current - 1;
+    grid.innerHTML = cardMarkup(items[current], current) + Array.from({ length: remaining }, (_, i) => {
+      const depth = remaining - i;
+      return `<span class="pk-stack-layer" aria-hidden="true" style="--depth:${depth}"></span>`;
+    }).join('');
     hint.textContent = 'Tippe die Karte an';
     btns.innerHTML = '<button class="pk-next">Karte aufdecken</button>';
     btns.querySelector('.pk-next').addEventListener('click', flip);
@@ -132,7 +136,6 @@ export function openPack({ pack, tile, detail, packImg, sfx = () => {}, effects 
   function summary() {
     if (phase !== 'leaving' || revealed.size !== items.length) return;
     phase = 'summary'; root.classList.remove('single'); root.classList.add('sum');
-    grid.classList.remove('has-next');
     grid.innerHTML = items.map((it, n) => cardMarkup(it, n, true)).join('');
     const canReject = items.some(it => it.kind === 'more');
     $('.pk-title').textContent = 'Neu in deinem Stapel';

@@ -1,6 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { store } from './storage.js';
-import { CARDS, CARD_START, CARD_UNLOCKS, STANCES, PION, VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
+import { CARDS, RUSH_ACTIVE_LIMITS, CARD_START, CARD_UNLOCKS, STANCES, PION, VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
 import { hash, vnoise, fbm, smooth, seeded, makeHeap, N4 } from './math.js';
 import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
@@ -825,7 +825,9 @@ function syncCross(u) {
 }
 // Tauchfahrt: getauchte U-Boote (u.dive, ab 70 % abgetaucht) sind für Waffen unerreichbar, nur Seeminen treffen sie noch
 const submerged = u => u.type === 'sub' && (u.diveK ?? 0) > 0.7;
-const canHit = (a, b) => a.def.hits.includes(b.def.dom) && !submerged(b);
+// Feste Produktionsgebäude im Rush bleiben für beide Seiten erhalten; andere Bauten sind angreifbar.
+const rushProtected = u => cardMode && (u.type === 'factory' || u.type === 'airfield' || u.type === 'yard');
+const canHit = (a, b) => !rushProtected(b) && a.def.hits.includes(b.def.dom) && !submerged(b);
 const hd = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
 const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
@@ -911,7 +913,7 @@ function updateWrecks(dt) {
   }
 }
 function kill(u, quiet = false) {
-  if (!u.alive) return;
+  if (!u.alive || rushProtected(u)) return;
   const observed = !quiet && (allied(u.team, ME) || visibleAt(u.pos));
   u.alive = false; setSelected(u, false); scene.remove(u.g); if (!quiet) spawnWreck(u);
   if (!quiet && !demo && players[u.team]) { const v = TYPES[u.type].cost, l = stT(u.team); l.lostN++; l.lostV += v; if (u.lastBy && players[u.lastBy] && !allied(u.lastBy, u.team)) { const k = stT(u.lastBy); k.killV += v; if (u.def.building) k.killB++; else k.killN++; } }
@@ -942,6 +944,25 @@ function puff(pos, color, size, life, vy = 0, grow = 0) {
   const g = graphics();
   if (puffs.length >= g.puffCap || farZoom() || (++puffSeq % g.puffEvery !== 0)) return;
   const m = new THREE.Mesh(puffGeo, puffMats[color] ||= new THREE.MeshBasicMaterial({ color })); m.position.copy(pos); m.scale.setScalar(size); scene.add(m); puffs.push({ m, t: 0, life, size, vy, grow });
+}
+// Bomber-Einschlag: kurze Feuerkugel, aufsteigende Rauchsäule und pilzförmige Kappe.
+function bomberImpact(pos, onWater) {
+  const p = new THREE.Vector3(pos.x, Math.max(0, surfAt(pos.x, pos.z)) + .25, pos.z);
+  boom(p, 1.9, !onWater); sfxBoom(p, 1.6);
+  const rich = params.graphics === 'quality', reduced = params.graphics === 'save';
+  const stem = reduced ? 4 : rich ? 9 : 6, cap = reduced ? 4 : rich ? 12 : 8;
+  for (let i = 0; i < stem; i++) {
+    const h = i / Math.max(1, stem - 1);
+    puff(p.clone().add(new THREE.Vector3(0, h * 1.6, 0)), i < 2 ? '#9a6650' : '#55504d', .38 + h * .18, 3.6 + h * 1.4, .32 + h * .24, .75);
+  }
+  for (let i = 0; i < cap; i++) {
+    const a = i * Math.PI * 2 / cap;
+    puff(p.clone().add(new THREE.Vector3(Math.cos(a) * .55, 1.65 + (i % 2) * .18, Math.sin(a) * .55)), i % 3 ? '#69635f' : '#8a8178', .65, 4.6 + (i % 3) * .45, .44, 1.1);
+  }
+  if (!reduced) for (let i = 0; i < 5; i++) {
+    const a = i * Math.PI * 2 / 5;
+    puff(p.clone().add(new THREE.Vector3(Math.cos(a) * .7, .1, Math.sin(a) * .7)), '#a09584', .55, 1.8, .09, .9);
+  }
 }
 function impactFx(sp, pos, onWater) {
   const p = new THREE.Vector3(); const r = () => (Math.random() - 0.5) * 0.3;
@@ -979,6 +1000,7 @@ function hitChance(u, t, key = u.type, range = baseRangeAgainst(u, t)) {
 }
 // w = Zweitwaffe (z. B. Flak des Hauptquartiers) mit eigenem Schlüssel für Schuss, Trefferchance und Schadenstabelle
 function fire(u, t, w = null) {
+  if (rushProtected(t)) return;
   const key = w ? w.key : u.type, base = w ? w.dmg : u.def.dmg;
   if (allied(u.team, ME) || u.shown || demo) sfxShot(w ? { type: key, pos: u.pos } : u); u.firedAt = performance.now(); u.shotT = simTime;
   const torp = key === 'sub', sp = SHOT[key] || SHOT.tank, from = u.pos.clone().setY(u.pos.y + (torp ? 0.08 : 0.35)), dist = hd(u, t), vis = allied(u.team, ME) || visibleAt(from);
@@ -991,7 +1013,7 @@ function fire(u, t, w = null) {
     const m = new THREE.Mesh(shotGeo(key in SHOT ? key : 'tank'), shotMat(sp.color)); m.position.copy(from); m.visible = false; scene.add(m);
     const off = n ? new THREE.Vector3((Math.random() - 0.5) * 2 * sp.spread, (Math.random() - 0.5) * sp.spread, (Math.random() - 0.5) * 2 * sp.spread) : new THREE.Vector3();
     if (!hit) { const a = Math.random() * 6.283, r = 0.7 + t.def.r * 0.8 + Math.random() * 0.8; off.x += Math.cos(a) * r; off.z += Math.sin(a) * r; if (t.def.dom === 'air') off.y += (Math.random() - 0.3) * 1.2; else off.y -= 0.3; } // daneben
-    shots.push({ m, from: from.clone(), dir, team: u.team, t: 0, delay: n * (sp.stagger || 0), started: false, vis, dur: Math.max(0.15, dist / sp.speed), arc: sp.arc * Math.min(1, dist / 6), off, sp, target: t, dmg: n ? 0 : dmg, trailT: 0, side: Math.random() < 0.5 ? -1 : 1, splash: !n && sp.splash ? { key, per, r: sp.splash } : null });
+    shots.push({ m, from: from.clone(), dir, team: u.team, t: 0, delay: n * (sp.stagger || 0), started: false, vis, dur: sp.bombDrop ? Math.max(1.5, Math.hypot(dist, from.y - t.pos.y - 0.3) / sp.speed) : Math.max(0.15, dist / sp.speed), arc: sp.arc * Math.min(1, dist / 6), off, sp, target: t, dmg: n ? 0 : dmg, trailT: 0, side: Math.random() < 0.5 ? -1 : 1, splash: !n && sp.splash ? { key, per, r: sp.splash } : null });
   }
   if (w) { u.cd2 = w.cd * (0.8 + rnd() * 0.4) * (u.starved ? 2 : 1); return; }
   if (u.def.bombs) { u.ammo = (u.ammo ?? u.def.bombs) - 1; if (u.ammo < 1) { u.attack = null; returnToBase(u); if (u.team === ME) toast(`${u.def.name}: Bomben abgeworfen – fliegt zum Nachladen`); } }
@@ -1091,7 +1113,7 @@ function rushMarchFactor(u, foes, ownHq, tgt) {
 }
 function updateUnits(dt, time) {
   const factions = new Set(units.map(u => u.team));
-  const enemies = new Map([...factions].map(id => [id, units.filter(u => !allied(id, u.team))]));
+  const enemies = new Map([...factions].map(id => [id, units.filter(u => !allied(id, u.team) && !rushProtected(u))]));
   const bases = new Map(units.filter(u => u.type === 'hq' && u.alive).map(u => [u.team, u]));
   for (const u of units) {
     if (!u.alive) continue;
@@ -1103,9 +1125,9 @@ function updateUnits(dt, time) {
       const t = u.attack; u.hunt = { ref: t, x: t.pos.x, z: t.pos.z }; u.attack = null;
       if (d.dom === 'air') { u.anchor.set(t.pos.x, 0, t.pos.z); u.anchorUnit = null; u.wps = []; } else { u.path = findPath(u, t.pos.x, t.pos.z); u.repath = 1e9; }
     }
-    if (u.attack && (!u.attack.alive || !seenBy(u, u.attack) || submerged(u.attack))) { u.attack = null; u.path = null; }
+    if (u.attack && (!u.attack.alive || rushProtected(u.attack) || !seenBy(u, u.attack) || submerged(u.attack))) { u.attack = null; u.path = null; }
     if (u.hunt) { const h = u.hunt;
-      if (!h.ref.alive || u.bomb || u.board) u.hunt = null;
+      if (!h.ref.alive || rushProtected(h.ref) || u.bomb || u.board) u.hunt = null;
       else if (seenBy(u, h.ref) && canHit(u, h.ref)) { u.attack = h.ref; u.hunt = null; u.path = null; u.repath = 0; } // wieder in Sicht: Angriff fortsetzen
       else if (Math.hypot(u.pos.x - h.x, u.pos.z - h.z) < 2 || (d.dom !== 'air' && !(u.path && u.path.length))) u.hunt = null; // angekommen (oder kein Weg): Ziel aufgeben, in Reichweite feuert die Einheit selbst
     }
@@ -1229,15 +1251,16 @@ function updateUnits(dt, time) {
     if (s.m.visible && s.sp.trail && (s.trailT -= dt) <= 0) { s.trailT = s.sp.trail === 'smoke' ? 0.05 : 0.025; if (s.sp.trail === 'smoke') puff(s.m.position, '#8c8c90', 0.14, 0.6, 0.25, 0.9); else puff(s.m.position, '#ff9d3a', 0.05, 0.16); }
     if (s.t >= 1) { scene.remove(s.m); s.done = true;
       const onWater = s.target.def.dom === 'sea';
+      if (s.sp.bombDrop && (s.m.visible || visibleAt(to))) bomberImpact(to, onWater);
       // Sprenggranate: Splitter treffen alle Gegner im Umkreis des Einschlags (halber Schaden), auch bei Fehlschuss
-      if (s.splash && !demo) { const ff = s.splash.ff; for (const v of units) if (v.alive && v !== (s.dmg ? s.target : null) && (ff || !v.def.building) && v.def.dom !== 'air' && v.state !== 'cargo' && !stowed(v) && !submerged(v) && (ff || !allied(v.team, s.team))) {
+      if (s.splash && !demo) { const ff = s.splash.ff; for (const v of units) if (v.alive && !rushProtected(v) && v !== (s.dmg ? s.target : null) && (ff || !v.def.building) && v.def.dom !== 'air' && v.state !== 'cargo' && !stowed(v) && !submerged(v) && (ff || !allied(v.team, s.team))) {
         const dd = Math.hypot(v.pos.x - to.x, v.pos.z - to.z); if (dd >= s.splash.r + (ff && v.def.building ? v.def.r : 0)) continue;
         v.lastBy = s.team; v.hp -= (buff(v.team, 'armor') ? 0.6 : 1) * s.splash.per * (MULT[s.splash.key]?.[v.type] ?? 1) * (ff ? Math.max(0.25, 1 - dd / s.splash.r * 0.75) : 0.5); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); }
         if (ff && s.m.visible) { boom(to, s.sp.boom, false); sfxHit(to, true); }
         if (ff) for (const [cid, c] of Object.entries(controllers)) if (!allied(cid, s.team)) c.noteShell(to.x, to.z, s.dir.x, s.dir.z);
         if (!demo) damageBridges(to.x, to.z, s.splash.r, s.splash.per * (ff ? 1 : 0.5)); }
-      if (!s.dmg || submerged(s.target)) { if (s.m.visible && s.target.alive) { impactFx(s.sp, to, onWater); if (s.sp.missBoom) boom(to, s.sp.missBoom, false); } continue; } // Rakete daneben: kleine Explosion // abgetaucht, bevor das Geschoss ankam
-      if (s.target.alive) { if (!(demo && s.target.def.building)) { s.target.lastBy = s.team; s.target.hp -= s.dmg * (buff(s.target.team, 'armor') ? 0.6 : 1); s.target.hitAt = simTime; updateMembers(s.target); } if (visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
+      if (!s.dmg || submerged(s.target)) { if (!s.sp.bombDrop && s.m.visible && s.target.alive) { impactFx(s.sp, to, onWater); if (s.sp.missBoom) boom(to, s.sp.missBoom, false); } continue; } // Rakete daneben: kleine Explosion // abgetaucht, bevor das Geschoss ankam
+      if (s.target.alive) { if (!rushProtected(s.target) && !(demo && s.target.def.building)) { s.target.lastBy = s.team; s.target.hp -= s.dmg * (buff(s.target.team, 'armor') ? 0.6 : 1); s.target.hitAt = simTime; updateMembers(s.target); } if (!s.sp.bombDrop && visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
   }
   shots = shots.filter(s => !s.done);
   updateWrecks(dt);
@@ -2153,7 +2176,7 @@ $('bCmdClose').addEventListener('click', () => { if (placing) { placing = null; 
 // Die Simulation rechnet in festen Schritten SIM_DT (Spielzeit); dazwischen werden Einheiten und Geschosse für die Anzeige interpoliert.
 // Effekte (Explosionen, Rauch, Glitzern) laufen pro Bild. So rechnen Einzelspieler und später der Server gleich.
 const SIM_DT = 0.05; let simAcc = 0;
-function placeShot(s, k) { const to = s.target.pos.clone().setY(s.target.pos.y + 0.3).add(s.off); s.m.position.lerpVectors(s.from, to, k); if (s.arc) s.m.position.y += Math.sin(k * Math.PI) * s.arc;
+function placeShot(s, k) { const to = s.target.pos.clone().setY(s.target.pos.y + 0.3).add(s.off); s.m.position.lerpVectors(s.from, to, k); if (s.sp.bombDrop) s.m.position.y = THREE.MathUtils.lerp(s.from.y, to.y, k ** 1.45); if (s.arc) s.m.position.y += Math.sin(k * Math.PI) * s.arc;
   if (s.sp.wiggle) { const w = Math.sin(k * Math.PI) * s.sp.wiggle * (s.side || 1), dx = to.x - s.from.x, dz = to.z - s.from.z, l = Math.hypot(dx, dz) || 1; s.m.position.x += -dz / l * w; s.m.position.z += dx / l * w; s.m.position.y += Math.sin(k * Math.PI * 2) * 0.15; } // Lenkrakete: Bogen zur Seite, folgt dem Ziel
   s.m.lookAt(to); return to; }
 // Lage jeder Einheit nach einem Schritt merken (ip0 = vorheriger, ip1 = letzter Schritt)
@@ -2384,7 +2407,7 @@ function updateZones(dt) {
     z.fx -= dt; if (z.fx <= 0) { z.fx = z.kind === 'smoke' ? 0.5 : 0.15; const k = Math.random() * lit, p = new THREE.Vector3(z.a.x + (z.b.x - z.a.x) * k + (Math.random() - 0.5), 0, z.a.z + (z.b.z - z.a.z) * k + (Math.random() - 0.5)); p.y = surfAt(p.x, p.z) + 0.2;
       if (visibleAt(p)) { if (z.kind === 'smoke') puff(p, '#c8cdd4', 0.9 + Math.random() * 0.5, 4, 0.15, 1.2); else puff(p, Math.random() < 0.5 ? '#ff7a2a' : '#ffd166', 0.35, 0.7, 1.2, 0.8); } }
     if (z.kind !== 'napalm') continue; const e = { x: z.a.x + (z.b.x - z.a.x) * lit, z: z.a.z + (z.b.z - z.a.z) * lit };
-    for (const v of units) if (v.alive && !allied(v.team, z.team) && v.def.dom === 'ground' && !stowed(v) && segDist(v.pos.x, v.pos.z, z.a, e) < 1.4) { v.lastBy = z.team; v.hp -= 26 * (NAPALM_M[v.type] ?? 1) * dt * (buff(v.team, 'armor') ? 0.6 : 1); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
+    for (const v of units) if (v.alive && !rushProtected(v) && !allied(v.team, z.team) && v.def.dom === 'ground' && !stowed(v) && segDist(v.pos.x, v.pos.z, z.a, e) < 1.4) { v.lastBy = z.team; v.hp -= 26 * (NAPALM_M[v.type] ?? 1) * dt * (buff(v.team, 'armor') ? 0.6 : 1); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
   zones = zones.filter(z => simTime < z.end);
 }
 // Pionier-Panzer (Rush, Inselkarte): sucht am eigenen Ufer die kürzeste gerade Brückenstelle Richtung Ziel, fährt hin und baut Feld für Feld (1,5 s je Feld)
@@ -2412,7 +2435,7 @@ function buildAt(team, type, p) {
   const q = freeSpot(d.pos.x + dx, d.pos.z + dz, type, 8, false); return q ? placeBuilding(team, type, q[0], q[1]) : null;
 }
 function cardSupplyPlace(team, d) {
-  if (units.some(u => u.alive && u.team === team && u.type === 'supplypost' && u.built >= 1 && u.supplyDerrick === d)) return null;
+  if (units.some(u => u.alive && u.team === team && u.type === 'supplypost' && (u.built < 1 || u.supplyDerrick === d))) return null;
   const comp = compOf(tileAt(d.pos.x, d.pos.z)), foes = [...(memories[players[team]?.side]?.visible || [])].filter(u => u.alive && !allied(u.team, team) && !stowed(u));
   const p = findTile(d.pos.x, d.pos.z, k => {
     const x = tc(k % N), z = tc((k / N) | 0); if (compOf(k) !== comp || Math.hypot(x - d.pos.x, z - d.pos.z) > 7 || canPlace(team, 'supplypost', x, z)) return false;
@@ -2448,7 +2471,7 @@ function updateStrikes() {
     if (st.kind === 'smoke' || st.kind === 'napalm') { if (st.a) strikeZone(st.team, st.kind, st.a, st.b); continue; }
     const sc = st.exact ? 0.4 : st.r, px = st.x + (rnd() - 0.5) * sc, pz = st.z + (rnd() - 0.5) * sc, p = new THREE.Vector3(px, surfAt(px, pz), pz);
     if (visibleAt(p)) { boom(p, 1.1, false); sfxBoom(p, 1); }
-    for (const v of units) if (v.alive && !allied(v.team, st.team) && v.def.dom !== 'air' && !stowed(v)) { const d = Math.hypot(v.pos.x - px, v.pos.z - pz); if (d < st.r) { v.lastBy = st.team; v.hp -= st.dmg * (st.mult ? st.mult[v.type] ?? 1 : 1) * (1 - d / st.r * 0.6) * (buff(v.team, 'armor') ? 0.6 : 1); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
+    for (const v of units) if (v.alive && !rushProtected(v) && !allied(v.team, st.team) && v.def.dom !== 'air' && !stowed(v)) { const d = Math.hypot(v.pos.x - px, v.pos.z - pz); if (d < st.r) { v.lastBy = st.team; v.hp -= st.dmg * (st.mult ? st.mult[v.type] ?? 1 : 1) * (1 - d / st.r * 0.6) * (buff(v.team, 'armor') ? 0.6 : 1); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
   }
 }
 const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f && !p.def.hover).length; // Hubschrauber stehen neben dem Hangar und belegen keinen Platz
@@ -2457,8 +2480,8 @@ const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), used: (
   seaSpot: rushSeaSpot, launchSpot: rushLaunchSpot, deepWater: (x, z, ship) => { const { comp } = seaRegions(ship.type === 'carrier' ? 3 : 2), id = comp[tileAt(ship.pos.x, ship.pos.z)], k = tileAt(x, z); return id != null && id >= 0 && k >= 0 && comp[k] === id; },
   findPathInRange: (u, x, z, radius) => findPath(u, x, z, u.pos.x, u.pos.z, null, radius), attackRange: effRange,
   now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), engineer: (u, obj) => engineerStep(u, obj), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, pendingDrops, autoDropTarget, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
-  visibleFoes: team => [...(memories[players[team]?.side]?.visible || [])].filter(u => u.alive && !allied(team, u.team) && !stowed(u)),
-  seenFoes: team => { const mem = memories[players[team]?.side]; return mem ? [...mem.seen.values()].filter(m => !allied(m.team, team) && TYPES[m.type].dom !== 'air' && simTime - (m.t ?? simTime) < 20) : []; }, remove: u => kill(u, true), returnToBase, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
+  visibleFoes: team => [...(memories[players[team]?.side]?.visible || [])].filter(u => u.alive && !rushProtected(u) && !allied(team, u.team) && !stowed(u)),
+  seenFoes: team => { const mem = memories[players[team]?.side]; return mem ? [...mem.seen.values()].filter(m => !rushProtected(m) && !allied(m.team, team) && TYPES[m.type].dom !== 'air' && simTime - (m.t ?? simTime) < 20) : []; }, remove: u => kill(u, true), returnToBase, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
   seenTypes: team => { const mem = memories[players[team]?.side], c = {}; if (mem) for (const m of mem.seen.values()) if (!allied(m.team, team) && !TYPES[m.type].building) c[m.type] = (c[m.type] || 0) + 1; return c; },
   lose: team => endGame(!allied(team, ME)) });
 // Karriere: Startdeck + nach jedem Sieg eine neue Karte (Wahl aus 3). Die KI bekommt mit den Siegen mehr Karten und wählt geschickter. Speicherung je Gerät.
@@ -2481,10 +2504,10 @@ const playerDeck = () => expand(career.deck);
 const aiDeck = () => expand(career.ai); // eigener Stapel der KI: wächst bei jedem Sieg des Spielers nach denselben Regeln (1 neue Karte, 1 Verstärkung)
 // Einstieg bewusst langsamer: Kartenrhythmus und Reaktionszeit steigen mit der Karrierestufe.
 const rushDifficulty = wins => ({
-  skill: Math.min(1, [0.05, 0.12, 0.22, 0.34, 0.44][wins] ?? (0.2 + wins * 0.08)),
-  aiTempo: [1.7, 1.45, 1.25, 1.12, 1.04][wins] ?? 1,
-  aiStart: [8, 6, 4, 2, 1][wins] ?? 1,
-  playerDrain: [0.7, 0.82, 0.92][wins] ?? 1,
+  skill: [0.05, 0.12, 0.45, 0.58, 0.68, 0.78, 0.88, 0.96][wins] ?? 1,
+  aiTempo: [1.7, 1.45, 1.02][wins] ?? 1,
+  aiStart: [8, 6][wins] ?? 1,
+  playerDrain: [0.7, 0.82][wins] ?? 1,
 });
 // Karte wächst mit der Karrierestufe: Stufe 1 = 84 × 36, je Sieg 12 Felder länger bis 180 × 72; mehr Fläche = mehr Bohrtürme (Kartengenerator: Fläche / 750)
 // Kartenform je Stufe: 0 = durchgehendes Land, 1/2 = Meeresarm mit 1 bzw. 2 Brücken (ab Stufe 3), -1 = zwei Inseln ohne Brücke (später, mit Transportschiffen)
@@ -2650,11 +2673,14 @@ function takeReward(key) {
 function refreshReward() { renderReward(); if (!$('gallery').hidden) renderGallery(); }
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-reward]'); if (b && !b.disabled) takeReward(b.dataset.reward); });
 // Ausführlicher Kartentext für Tooltip (Maus) bzw. langes Drücken (Touch): erste Zeile = Titel, Rest = Erklärung
+const cardActiveLimit = c => c.build ? RUSH_ACTIVE_LIMITS[c.build] : c.units?.length === 1 ? RUSH_ACTIVE_LIMITS[c.units[0][0]] : null;
 function cardDetail(id) {
   const c = CARDS[id]; let t = c.desc || c.info;
   if (c.units) t = c.units.map(([ty, n]) => { const d = TYPES[ty]; return `${n}× ${d.name}: ${d.info}. Leben ${d.hp}, Reichweite ${d.range}${d.rangeAir ? ' / Luft ' + d.rangeAir : ''}, Tempo ${d.speed}.`; }).join(' ') + (c.units.some(([ty]) => TYPES[ty].dom === 'sea') ? ' Kommt an der eigenen Werft ins Wasser.' : TYPES[c.units[0][0]].dom === 'air' ? ' Startet vom eigenen Flugplatz.' : ' Kommt an der eigenen Basis.');
   if (c.build === 'supplypost') t = c.desc;
   else if (c.build) t = `${TYPES[c.build].name}: ${TYPES[c.build].info}. Wird am vordersten eigenen Bohrturm gebaut (normale Bauzeit).`;
+  const limit = cardActiveLimit(c);
+  if (limit) t += c.build === 'supplypost' ? ' Maximal 1 aktiver Stützpunkt; ein Neubau ersetzt den bisherigen nach Fertigstellung.' : ` Maximal ${limit} gleichzeitig im Einsatz. Alle lebenden Einheiten zählen, auch geparkte Flugzeuge. Bei erreichtem Limit wird die Karte nicht gezogen.`;
   return `${c.name}\n${RARITIES[c.rarity]} · ${t}${c.slow ? ` Nächste Hand: ${Math.round((c.slow - 1) * 100)} % längere Grundwartezeit.` : ''}`;
 }
 const cardIcon = c => c.units ? c.units[0][0] : c.icon || c.build || 'pioneer';
@@ -2705,22 +2731,25 @@ function symbol(name) {
 }
 const cardImg = c => { const id = Object.keys(CARDS).find(k => CARDS[k] === c), sy = SYMBOL[id]; return sy && !c.units && !c.build ? symbol(sy) : thumb(cardIcon(c)); };
 function cardTile(id, attr = '', locked = false, count = null, asDiv = false, recent = false) { const c = CARDS[id], n = c.units ? c.units.reduce((a, [, k]) => a + k, 0) : 0;
-  const inner = `${recent && !locked ? '<span class="galNewBadge">Neu</span>' : ''}${count != null && !c.stance ? `<span class="cnt${count ? '' : ' new'}">${typeof count === 'string' ? count : count ? '×' + count : 'neu'}</span>` : ''}<span class="ci"><img src="${cardImg(c)}" alt=""><b>${locked ? '???' : (n > 1 ? n + '× ' : '') + c.name}</b><small>${locked ? 'Noch gesperrt' : c.info}</small><span class="rarity-label">${RARITIES[c.rarity]}</span></span>`, cls = `card rarity-${c.rarity}${locked ? ' locked' : ''}${isOrderCard(c) ? ' order' : ''}`;
-  const tip = ` data-tip="${(locked ? `???\n${RARITIES[c.rarity]} · Noch gesperrt – gewinne, um Karten freizuschalten.` : cardDetail(id)).replace(/"/g, '&quot;')}"`;
+  const limit = cardActiveLimit(c);
+  const inner = `${locked ? '<span class="galLockedBadge">Gesperrt</span>' : recent ? '<span class="galNewBadge">Neu</span>' : ''}${count != null && !c.stance ? `<span class="cnt${!count && !locked ? ' new' : ''}">${locked ? '×0' : typeof count === 'string' ? count : count ? '×' + count : 'neu'}</span>` : ''}<span class="ci"><img src="${cardImg(c)}" alt=""><b>${(n > 1 ? n + '× ' : '') + c.name}</b><small>${c.info}</small><span class="rarity-label">${RARITIES[c.rarity]}</span>${limit ? `<span class="cardLimit">Max. ${limit} aktiv</span>` : ''}</span>`, cls = `card rarity-${c.rarity}${locked ? ' locked' : ''}${isOrderCard(c) ? ' order' : ''}`;
+  const tip = ` data-tip="${(cardDetail(id) + (locked ? ' Noch nicht freigeschaltet – gewinne, um diese Karte zu sammeln.' : '')).replace(/"/g, '&quot;')}"`;
   return attr && !asDiv ? `<button class="${cls}" ${attr}${tip}>${inner}</button>` : asDiv ? `<div class="${cls}" ${attr}${tip}>${inner}</div>` : `<div class="${cls}"${tip}>${inner}</div>`; } // Sammlung: div statt button (Safari rechnet Flex-Inhalt in Buttons falsch)
 const isOrderCard = c => !!(c.stance || c.op || c.buff || c.heal); // Befehle, Einsätze, Haltungen (blauer Rahmen) – sonst Truppen/Stellungen
 let galTab = 'troops';
-let galRarity = 'all';
+let galRarity = 'all', galOwned = 'all';
 function renderGallery() {
   for (const b of document.querySelectorAll('#galTabs button')) b.setAttribute('aria-selected', b.dataset.tab === galTab);
   const all = [...CARD_START, ...CARD_UNLOCKS].filter(id => (galTab === 'orders') === isOrderCard(CARDS[id]) && (galRarity === 'all' || CARDS[id].rarity === galRarity)), have = id => !!career.deck[id];
   $('galCount').textContent = `${all.filter(have).length} / ${all.length} ${galTab === 'orders' ? 'Befehle' : 'Truppen'} · Stapel ${deckSize(career.deck)} Karten · Stufe ${career.wins + 1} · ${career.wins} Siege in ${career.games} Partien`;
   const recent = new Set(career.recentCards);
+  const visible = all.filter(id => galOwned === 'all' || (galOwned === 'owned' && have(id)) || (galOwned === 'locked' && !have(id)) || (galOwned === 'new' && have(id) && recent.has(id)));
   $('galReward').innerHTML = rewardHtml(false); // Ungeöffnete Booster bleiben erreichbar; erhaltene Karten nur im Raster.
-  $('galGrid').innerHTML = all.map(id => cardTile(id, '', !have(id), have(id) ? career.deck[id] : null, false, have(id) && recent.has(id))).join('');
+  $('galGrid').innerHTML = visible.map(id => cardTile(id, '', !have(id), career.deck[id] || 0, false, have(id) && recent.has(id))).join('') || '<div class="galEmpty">Keine Karten für diese Auswahl.</div>';
 }
 $('tGallery').addEventListener('click', () => { $('gallery').hidden = false; renderGallery(); });
 $('galRarity').addEventListener('change', e => { galRarity = e.target.value; renderGallery(); });
+$('galOwned').addEventListener('change', e => { galOwned = e.target.value; renderGallery(); });
 $('galTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; galTab = b.dataset.tab; renderGallery(); });
 $('bGalClose').addEventListener('click', () => { $('gallery').hidden = true; renderRushTitle(); });
 // laufende Kurzzeit-Befehle mit Restzeit in echten Sekunden (bei der aktuellen Spielgeschwindigkeit), dazu ein laufender Aufklärungsflug
@@ -2859,7 +2888,7 @@ function renderCards(force) {
       : '<div class="cardWait">Nächste Karten kommen …</div>';
     const cost = cards.rerollCost(ME); $('cardReroll').hidden = !t.hand.length; const pi = cards.pileInfo(ME); $('cardReroll').innerHTML = `Neu würfeln<small>−${cost} Punkte · Stapel ${pi ? pi.pile : 0}</small>`; 
   }
-  $('cardReroll').disabled = t.pts <= cards.rerollCost(ME) + 1;
+  $('cardReroll').disabled = !!rushAim || t.pts <= cards.rerollCost(ME) + 1;
   const wait = !t.hand.length || t.queued, f = !wait ? Math.max(0, 1 - (simTime - t.openT) / CARD_DECIDE) : Math.max(0, Math.min(1, 1 - (t.nextT - simTime) / (t.waitLen || CARD_EVERY)));
   const bank = !wait && simTime - t.openT > CARD_DECIDE; // Balken abgelaufen: Abwarten sammelt Punkte
   $('cardBar').style.width = `${bank ? 100 : Math.round(f * 100)}%`; $('cardBar').classList.toggle('wait', wait); $('cardBar').classList.toggle('bank', !!bank);
@@ -2897,7 +2926,7 @@ const TUT = [
   { t: 'Zurück auf Vorrücken', p: 'Den Haltungsknopf erneut tippen löscht den Punkt wieder. <i>Tippe jetzt auf „Vorrücken“</i>, damit deine Truppen weiterziehen.', at: '#cardStance', wait: () => cards.team(ME)?.stance === 'advance' },
   { t: 'Karten genauer ansehen', p: () => PC ? 'Fahr mit der Maus über eine Karte oder einen Knopf – dann siehst du, was sie genau kann.' : '<i>Lange drücken</i> auf eine Karte oder einen Knopf zeigt, was sie genau kann.', at: '#cardHand' },
   { t: 'Kamera und Pause', p: () => (PC ? 'Mit dem Mausrad zoomst du, mit gedrückter Maustaste verschiebst du die Karte.' : 'Mit zwei Fingern zoomst und drehst du, mit einem wischst du über die Karte.') + ' Die Kamera folgt sonst der Front – der Knopf mit dem Fadenkreuz holt sie zurück. ' + (PC ? 'Die <i>Leertaste</i> pausiert das Spiel.' : '<i>Doppeltippen</i> auf die Karte pausiert.'), at: '#cardFront' },
-  { t: 'Der Vorrat', p: 'Befehle, Einsätze und Stellungen (blauer Rahmen) wirken nicht sofort: Sie landen rechts im <i>Vorrat</i>. Hier liegt jetzt eine Präzision – <i>tippe sie an</i>, sie wirkt sofort. Karten mit Ziel (Napalm, Stellungen …) halten beim Antippen das Spiel an, bis du den Ort angetippt hast.', at: '#cardStash', enter: () => { const t = cards.team(ME); if (t) { t.stash ||= []; if (!t.stash.length) t.stash.push('aim'); renderStash(); } }, wait: () => !(cards.team(ME)?.stash || []).length },
+  { t: 'Der Vorrat', p: 'Befehle, Einsätze und Stellungen (blauer Rahmen) wirken nicht sofort: Sie landen rechts im <i>Vorrat</i>. Solange eine Karte dort wartet, kannst du sie nicht erneut ziehen. Hier liegt jetzt eine Präzision – <i>tippe sie an</i>, sie wirkt sofort. Karten mit Ziel (Napalm, Stellungen …) halten beim Antippen das Spiel an, bis du den Ort angetippt hast.', at: '#cardStash', enter: () => { const t = cards.team(ME); if (t) { cards.tutorialStash(ME, 'aim'); renderCards(true); renderStash(); } }, wait: () => !(cards.team(ME)?.stash || []).length },
   { t: 'Los geht’s!', p: 'Nach einem Sieg wählst du neue Karten für deinen Stapel. Viel Erfolg!', at: null, last: true },
 ];
 function tutStart() { tut = { i: -1, waitHand: true }; }
@@ -2922,7 +2951,7 @@ function tutPlace() {
 function tutEnd(done) { if (!tut) return; tut = null; $('tutBox').hidden = true; $('tutHole').hidden = true; if (done !== false) { career.tutDone = true; saveCareer(); } if (cardMode && done) setPaused(false); }
 $('tutOk').addEventListener('click', () => { if (!tut) return; const st = TUT[tut.i]; if (st.last) return tutEnd(true); setPaused(false); tutShow(tut.i + 1); });
 $('tutSkip').addEventListener('click', () => tutEnd(true));
-function stashKey(i) { if (!cardMode || rushAim) return; const r = cards.useStash(ME, i, simTime); renderStash(); if (r) { if (!r.aim) uiSfx('ready'); cardEffect(r); } }
+function stashKey(i) { if (!cardMode || rushAim) return; const id = cards.team(ME)?.stash?.[i]; if (id && !cards.canDeployCard(ME, id)) return toast('Einsatzlimit erreicht', 'error'); const r = cards.useStash(ME, i, simTime); renderStash(); if (r) { if (!r.aim) uiSfx('ready'); cardEffect(r); } }
 $('cardStash').addEventListener('click', e => { const b = e.target.closest('[data-stash]'); if (!b) return; stashKey(+b.dataset.stash); });
 // Rush-Autopause: Öffnet sich eine neue Hand und der Spieler hat noch nicht gewählt, hält das Spiel an; mit der Wahl läuft es weiter
 function rushAutoTick() {
@@ -2943,7 +2972,7 @@ function rushKey(e) {
     const st = e.shiftKey ? 48 : 14, mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[code];
     if (mv) { if (rushAim) rushAim.keyboard = true; kb.x = Math.max(8, Math.min(innerWidth - 8, kb.x + mv[0])); kb.y = Math.max(8, Math.min(innerHeight - 8, kb.y + mv[1])); kbShow(); return true; }
     if (code === 'Enter' || code === 'NumpadEnter') { if (kb.pointing && !rushAim) kb.pointing = false; rushTap(kb.x, kb.y); kbShow(); renderCards(true); return true; }
-    if (code === 'Escape') { if (rushAim) { aimAuto(); uiSfx('ready'); } else { kb.pointing = false; renderCards(true); } kbShow(); return true; }
+    if (code === 'Escape') { if (rushAim) aimCancel(); else { kb.pointing = false; renderCards(true); } kbShow(); return true; }
   }
   const dm = /^Digit([1-9])$/.exec(code); if (dm) { const n = +dm[1];
     if (e.shiftKey) { if (n <= 5 && !rushAim) stashKey(n - 1); return true; }
@@ -2956,6 +2985,7 @@ function rushKey(e) {
   return false;
 }
 $('aimAuto').addEventListener('click', () => { aimAuto(); uiSfx('ready'); });
+$('aimCancel').addEventListener('click', aimCancel);
 $('sTut').addEventListener('click', () => { career.tutDone = false; saveCareer(); toast('Die Einführung startet bei der nächsten Rush-Partie'); });
 // Rush-Fortschritt zurücksetzen: zweimal tippen (Sicherheitsabfrage im Knopf), danach Stufe 1, Startstapel, Einführung, kein Rush-Spielstand
 let resetArm = -1e9;
@@ -2968,7 +2998,8 @@ addEventListener('resize', () => { if (tut && tut.i >= 0) tutPlace(); });
 function cardPlayed(team, r) { if (team === ME && r) { rushHist = [...rushHist, r.id].slice(-3); renderCardHist(); } if (team !== ME || !r) return; if (r.stash) { uiSfx('queue'); renderStash(); renderCards(true); return; } cardEffect(r); }
 // Wirkung einer gespielten oder aus dem Vorrat ausgelösten Karte (Ziel-Karten: pausieren und Ort wählen)
 function cardEffect(r) { if (!r) return; if (r.heal && CARDS[r.id]?.drop) toast('Luftnachschub: Armee voll – alle Einheiten geheilt.', 'ready'); if (r.aim) { aimStart({ kind: r.aim, build: r.build, a: null }); if (r.aim === 'build' && !TYPES[r.build].hits.includes('sea') || (r.build && TYPES[r.build].hits.includes('ground'))) for (const d of derricks) if (!d.water && d.owner === ME) marker(d.pos, '#ffe14d'); uiSfx('select'); renderCards(true); return; } uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); renderCards(true); } // Stellung: eigene Bohrtürme kurz markieren
-function handCard(i) { if (!cardMode || !cards.state()) return; const t = cards.team(ME); // kommende Hand: nur vormerken
+function handCard(i) { if (!cardMode || !cards.state() || rushAim) return; const t = cards.team(ME); // kommende Hand
+  if (t?.hand[i] && !cards.canDeployCard(ME, t.hand[i])) return toast('Einsatzlimit erreicht', 'error');
   if (t && t.queued) { if (cards.preselect(ME, i)) uiSfx('select'); renderCards(true); return; }
   if (rushAutoHeld) setPaused(false); cardPlayed(ME, cards.pick(ME, i, simTime)); renderCards(true); }
 $('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; handCard(+b.dataset.card); });
@@ -2976,7 +3007,7 @@ function stancePress(st) { if (!cardMode || !cards.state()) return; const t = ca
   if (t.stance === st && t.marks && (t.marks[st] || t.marks[st + 'Sea'])) { cards.setMark(ME, st, null); cards.setMark(ME, st + 'Sea', null); uiSfx('move'); } // erneut tippen: Markierung weg, wieder automatisch
   else if (cards.setStance(ME, st, simTime)) uiSfx('move'); renderRushMark(); renderCards(true); }
 $('cardStance').addEventListener('click', e => { const b = e.target.closest('[data-stance]'); if (!b || !cardMode) return; stancePress(b.dataset.stance); });
-function rerollKey() { if (cards.reroll(ME, simTime)) uiSfx('select'); else toast('Zu wenige Punkte', 'error'); renderCards(true); }
+function rerollKey() { if (rushAim) return; if (cards.reroll(ME, simTime)) uiSfx('select'); else toast('Zu wenige Punkte', 'error'); renderCards(true); }
 $('cardReroll').addEventListener('click', rerollKey);
 $('cardFront').addEventListener('click', () => { camUserT = 0; });
 // ---------- Befehle ----------
@@ -3042,7 +3073,7 @@ const CMD = {
     if (w) w.oil += r; if (n) tell(team, `${n} Einheiten entlassen, +${r} Öl`); return n;
   },
   toggle(team, { id }) { const b = unitById(id); if (!b || b.team !== team) return false; b.off = !b.off; if (b.off) b.starved = false; tell(team, `${b.def.name} ${b.off ? 'abgeschaltet' : 'eingeschaltet'}`); return true; },
-  demolish(team, { id }) { const b = unitById(id), w = wallet(team); if (!b || b.team !== team || b.type === 'hq') return false; const r = refundOf(b); if (w) w.oil += r; kill(b, true); tell(team, `${b.def.name} abgerissen, +${r} Öl`); return true; },
+  demolish(team, { id }) { const b = unitById(id), w = wallet(team); if (!b || b.team !== team || b.type === 'hq' || rushProtected(b)) return false; const r = refundOf(b); if (w) w.oil += r; kill(b, true); tell(team, `${b.def.name} abgerissen, +${r} Öl`); return true; },
   dive(team, { ids, on }) { for (const u of own(team, ids)) if (u.type === 'sub') { u.dive = !!on; u.diveSet = simTime; if (on && u.attack) u.attack = null; } },
   patrol(team, { ids, pts }) {
     if (!pts || pts.length < 2) return false;
@@ -3683,12 +3714,20 @@ function bombAt(cx, cy) {
 let rushMarkMesh = null, rushSeaMesh = null, rushAim = null;
 // Zielen pausiert das Spiel; oben steht, was zu tun ist, „Automatisch“ lässt das Spiel den Ort wählen
 function aimStart(a) { rushAim = { ...a, t0: simTime, wasPaused: params.paused }; kbReset(); setPaused(true); aimRender(); kbShow(); }
-function aimDone() { const p = rushAim && !rushAim.wasPaused; rushAim = null; $('aimBar').hidden = true; kbShow(); if (p && !tut) setPaused(false); renderCards(true); }
+function aimDone() { const p = rushAim && !rushAim.wasPaused; if (rushAim) cards.completeAim(ME); rushAim = null; $('aimBar').hidden = true; kbShow(); if (p && !tut) setPaused(false); renderCards(true); }
+function aimCancel() {
+  if (!rushAim) return;
+  const resume = !rushAim.wasPaused, where = cards.cancelAim(ME);
+  rushAim = null; $('aimBar').hidden = true; kb.pointing = false; kbShow();
+  if (resume && !tut) setPaused(false);
+  renderStash(); renderCards(true); uiSfx('select');
+  toast(where === 'stash' ? 'Einsatz abgebrochen – Karte wieder im Vorrat.' : where === 'discard' ? 'Einsatz abgebrochen – Karte zurück im Stapel.' : 'Einsatz abgebrochen.');
+}
 function aimRender() {
   if (!rushAim) { $('aimBar').hidden = true; return; } const k = rushAim.kind, b = rushAim.build, coast = b && !TYPES[b].hits.includes('ground') && !TYPES[b].hits.includes('air');
   const [title, what] = k === 'build' ? [`${TYPES[b].name} platzieren`, coast ? 'Tippe auf eine Stelle am eigenen Ufer.' : 'Tippe auf einen deiner Bohrtürme (gelb markiert).'] : dropPayload(k) ? [CARDS[k].name, k === 'airdrop' ? 'Landepunkt auf festem Boden wählen.' : 'Freien Landepunkt auf erkundetem Land wählen.'] : [AIM_NAMES[k], rushAim.a ? 'Ende der Abwurflinie wählen.' : 'Start der Abwurflinie wählen.'];
   const bar = $('aimBar'); bar.style.setProperty('--aim-color', AIR_AIM_COLOR[k] || '#ffe14d');
-  $('aimTxt').innerHTML = `<b>${title}</b>${what}${PC ? ' <i>Pfeile bewegen das Fadenkreuz. Enter bestätigt.</i>' : rushAim.a ? ' Ziehen zeigt die Vorschau.' : ''}`;
+  $('aimTxt').innerHTML = `<b>${title}</b>${what}${PC ? ' <i>Pfeile bewegen das Fadenkreuz. Enter bestätigt, Esc bricht ab.</i>' : rushAim.a ? ' Ziehen zeigt die Vorschau.' : ''}`;
   bar.hidden = false;
 }
 function aimAuto() { if (!rushAim) return; if (rushAim.kind === 'build') cards.buildCard(ME, rushAim.build); else { const l = cards.autoLine(ME, rushAim.kind), ok = l && lineStrike(ME, rushAim.kind, l.a, l.b); if (!ok && dropPayload(rushAim.kind)) { cards.noteDelivery(ME, dropPayload(rushAim.kind).length, 0); dropFallback(ME); } } aimDone(); } // rushAim: Ziel-Einsatz wartet auf zwei Tipps (Anfang, Ende)
@@ -4377,7 +4416,7 @@ async function continueGame() {
   if (s.stats) stats = s.stats;
   const list = s.units.map(d => {
     const u = spawn(d.type, d.team, d.x, d.z, d.heading);
-    Object.assign(u, { hp: d.hp, built: d.built, ...(d.fuel !== undefined ? { fuel: d.fuel } : {}), ...(d.ammo != null ? { ammo: d.ammo } : {}), ...(d.sup !== undefined ? { sup: d.sup } : {}), off: !!d.off, starved: !!d.starved, upTo: d.upTo || null, upT: d.upT || 0, queue: d.queue, prodT: d.prodT, wave: d.wave && (s.v >= 2 || d.team === ME), retreat: d.retreat, scoutWps: d.scoutWps, autoUnload: d.autoUnload, scoutCard: d.scoutCard, ferry: d.ferry, dropComp: d.dropComp, loadT: d.loadT, ferryT: d.ferryT, group: d.group, seen: d.seen }); updateMembers(u); u.pos.y = d.y; u.g.position.copy(u.pos);
+    Object.assign(u, { hp: rushProtected(u) ? u.def.hp : d.hp, built: d.built, ...(d.fuel !== undefined ? { fuel: d.fuel } : {}), ...(d.ammo != null ? { ammo: d.ammo } : {}), ...(d.sup !== undefined ? { sup: d.sup } : {}), off: !!d.off, starved: !!d.starved, upTo: d.upTo || null, upT: d.upT || 0, queue: d.queue, prodT: d.prodT, wave: d.wave && (s.v >= 2 || d.team === ME), retreat: d.retreat, scoutWps: d.scoutWps, autoUnload: d.autoUnload, scoutCard: d.scoutCard, ferry: d.ferry, dropComp: d.dropComp, loadT: d.loadT, ferryT: d.ferryT, group: d.group, seen: d.seen }); updateMembers(u); u.pos.y = d.y; u.g.position.copy(u.pos);
     if (cardMode) { u.shotT = d.shotT; u.hitAt = d.hitAt; }
     u.anchor.set(d.anchor[0], 0, d.anchor[1]); if (d.dive) { u.dive = true; u.diveK = d.diveK ?? 1; } if (d.patrol) { u.patrol = d.patrol.map(p => ({ x: p[0], z: p[1] })); u.patI = d.patI || 0; } if (d.wps) u.wps = d.wps.map(p => new THREE.Vector3(p[0], 0, p[1])); if (d.rally) u.rally = new THREE.Vector3(...d.rally); if (d.path) u.path = d.path.map(p => new THREE.Vector2(p[0], p[1]));
     if (u.def.building) u.g.scale.y = 0.15 + 0.85 * u.built; if (!allied(u.team, ME)) { u.g.visible = false; u.visNow = u.shown = false; }
@@ -4406,7 +4445,9 @@ async function continueGame() {
   clouds.instanceMatrix.needsUpdate = true; sightedGroups = new Set(s.v === 1 ? s.sighted.map(g => 'red/' + g) : s.sighted); updateFog(true);
   showGameUi(); setZoom(s.cam.zi, true); target.set(s.cam.x, 0, s.cam.z); yaw = yawTarget = s.cam.yaw; setPaused(true); toast('Spielstand geladen');
   if (s.rush) {
-    cards.load(s.rush);
+    const oldAim = s.rushAir?.aim;
+    const oldAimId = oldAim && Object.keys(CARDS).find(id => oldAim.kind === 'build' ? CARDS[id].build === oldAim.build : CARDS[id].op === oldAim.kind);
+    cards.load(s.rush, oldAimId ? { [ME]: oldAimId } : {});
     airRuns.push(...(s.rushAir?.runs || [])); strikes.push(...(s.rushAir?.strikes || [])); zones.push(...(s.rushAir?.zones || []));
     if (s.rushAir?.aim) { rushAim = { ...s.rushAir.aim, wasPaused: true }; kbReset(); aimRender(); kbShow(); }
     $('endReward').hidden = true; camUserT = performance.now(); renderRushScore(cards.state()); renderCards(true); toast(`${s.mapName} · Spielstand geladen`);

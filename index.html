@@ -52,7 +52,7 @@
   <div class="ahead"><b id="galT">Kartensammlung</b><span id="galCount"></span><button id="bGalClose" class="buildClose" aria-label="Sammlung schließen"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3 L13 13 M13 3 L3 13" stroke="currentColor" stroke-width="2.5"/></svg></button></div>
   <div id="galReward"></div>
   <div class="seg atabs" id="galTabs" role="tablist"><button role="tab" data-tab="troops">Truppen</button><button role="tab" data-tab="orders">Befehle</button></div>
-  <label class="galRarity">Seltenheit <select id="galRarity"><option value="all">Alle</option><option value="common">Gewöhnlich</option><option value="rare">Selten</option><option value="epic">Episch</option><option value="legendary">Legendär</option></select></label>
+  <div class="galFilters"><label class="galRarity">Seltenheit <select id="galRarity"><option value="all">Alle</option><option value="common">Gewöhnlich</option><option value="rare">Selten</option><option value="epic">Episch</option><option value="legendary">Legendär</option></select></label><label class="galRarity">Besitz <select id="galOwned"><option value="all">Alle Karten</option><option value="owned">Im Besitz</option><option value="locked">Gesperrt</option><option value="new">Neu</option></select></label></div>
   <div class="alist" id="galGrid"></div>
 </div></div>
 <div id="army" hidden role="dialog" aria-modal="true" aria-labelledby="armyT"><div class="asheet">
@@ -69,7 +69,7 @@
 <div id="wait" hidden aria-label="Warteliste"></div>
 <div id="cardHist" hidden aria-label="Zuletzt gewählt"></div>
 <div id="cardStash" hidden aria-label="Vorrat: Befehle und Einsätze zum Auslösen"></div>
-<div id="aimBar" hidden><span id="aimTxt"></span><button id="aimAuto">Automatisch</button></div>
+<div id="aimBar" hidden><span id="aimTxt"></span><div class="aimActions"><button id="aimCancel">Abbrechen</button><button id="aimAuto">Automatisch</button></div></div>
 <div id="kbCross" hidden aria-hidden="true"></div>
 <div id="tutHole" hidden></div>
 <div id="tutBox" hidden role="dialog" aria-live="polite"><b id="tutT"></b><p id="tutP"></p><div class="tutRow"><span id="tutN"></span><button id="tutSkip">Einführung beenden</button><button id="tutOk" class="primary">Verstanden</button></div></div>
