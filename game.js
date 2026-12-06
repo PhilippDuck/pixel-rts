@@ -2470,6 +2470,7 @@ career.wins ??= 0; career.games ??= 0; career.offer ??= null;
 const startDeck = () => Object.fromEntries(CARD_START.map(id => [id, CARDS[id].units ? 2 : 1]));
 career.deck ??= startDeck(); career.ai ??= startDeck();
 career.pity ??= {}; career.aiPity ??= {}; career.rewardQueue ??= [];
+career.recentCards ??= []; // Karten aus dem zuletzt übernommenen Booster
 const RARITIES = { common: 'Gewöhnlich', rare: 'Selten', epic: 'Episch', legendary: 'Legendär' };
 const rarityRank = id => Object.keys(RARITIES).indexOf(CARDS[id].rarity);
 const cardCap = id => CARDS[id].stance ? 1 : Math.min([4, 3, 2, 1][rarityRank(id)], isOrderCard(CARDS[id]) ? 3 : 4), DECK_MIN = 10;
@@ -2630,10 +2631,10 @@ function packFor(deck, pity, wins, stars = 1) {
 function packOffer() { const o = career.offer; if (!o) return null; if (Array.isArray(o)) { career.offer = null; return null; } if (!o.pack) { const pack = [...(o.known || []).filter(id => (career.deck[id] || 0) < cardCap(id)).map(id => ({ id, kind: 'more' })), ...(o.fresh ? [{ id: o.fresh[0], kind: 'new' }] : [])]; career.offer = pack.length ? { pack } : null; saveCareer(); } return career.offer; }
 let lastPack = null; // zuletzt geöffneter Booster (für die Anzeige im Endfenster)
 const packLabel = p => p.kind === 'new' ? 'neu' : `×${career.deck[p.id] || 0} → ×${(career.deck[p.id] || 0) + 1}`;
-function rewardHtml() {
+function rewardHtml(showReceived = true) {
   const o = packOffer();
   const button = o ? `<button class="packBtn" data-reward="open"><span class="pbIco"><img src="${symbol('bolt')}" alt=""></span><span><b>Booster öffnen</b><small>${o.pack.length} Karten${o.pack.some(p => p.kind === 'new') ? ' · eine davon neu' : ''}${career.rewardQueue.length ? ' · ' + career.rewardQueue.length + ' weitere Booster warten' : ''}</small>${(o.stars || 1) > 1 ? '<small class="rewardBonus">' + bonusText(o.stars) + '</small>' : ''}</span></button>` : '';
-  const received = lastPack ? `<b class="rt">Neu in deinem Stapel:</b><div class="rgrid rgot">${lastPack.map(p => cardTile(p.id, '', false, p.label, true)).join('')}</div>` : '';
+  const received = showReceived && lastPack ? `<b class="rt">Neu in deinem Stapel:</b><div class="rgrid rgot">${lastPack.map(p => cardTile(p.id, '', false, p.label, true)).join('')}</div>` : '';
   return button + received;
 }
 function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = (stats.win ? rewardHtml() : '') || `<span class="rt">Keine Belohnung – gewinne, um deinen Stapel auszubauen.</span>`; el.insertAdjacentHTML('beforeend', `<span class="rt rinfo">Stufe ${career.wins + 1} · Stapel ${deckSize(career.deck)} Karten</span>`); }
@@ -2643,7 +2644,7 @@ function takeReward(key) {
     onDone: rej => {
       const got = [];
       o.pack.forEach((p, i) => { if (i === rej) return; const label = packLabel(p); if (p.kind === 'new') career.deck[p.id] = Math.max(1, career.deck[p.id] || 0); else if ((career.deck[p.id] || 0) < cardCap(p.id)) career.deck[p.id]++; else return; got.push({ id: p.id, label }); });
-      career.offer = null; while (!career.offer && career.rewardQueue.length) { const q = career.rewardQueue.shift(); career.offer = packFor(career.deck, career.pity, typeof q === 'number' ? q : q.wins, typeof q === 'number' ? 1 : q.stars); } lastPack = got; saveCareer(); refreshReward(); renderRushTitle();
+      career.offer = null; while (!career.offer && career.rewardQueue.length) { const q = career.rewardQueue.shift(); career.offer = packFor(career.deck, career.pity, typeof q === 'number' ? q : q.wins, typeof q === 'number' ? 1 : q.stars); } lastPack = got; career.recentCards = got.map(p => p.id); saveCareer(); refreshReward(); renderRushTitle();
     } });
 }
 function refreshReward() { renderReward(); if (!$('gallery').hidden) renderGallery(); }
@@ -2703,8 +2704,8 @@ function symbol(name) {
   return SYMS[name];
 }
 const cardImg = c => { const id = Object.keys(CARDS).find(k => CARDS[k] === c), sy = SYMBOL[id]; return sy && !c.units && !c.build ? symbol(sy) : thumb(cardIcon(c)); };
-function cardTile(id, attr = '', locked = false, count = null, asDiv = false) { const c = CARDS[id], n = c.units ? c.units.reduce((a, [, k]) => a + k, 0) : 0;
-  const inner = `${count != null && !c.stance ? `<span class="cnt${count ? '' : ' new'}">${typeof count === 'string' ? count : count ? '×' + count : 'neu'}</span>` : ''}<span class="ci"><img src="${cardImg(c)}" alt=""><b>${locked ? '???' : (n > 1 ? n + '× ' : '') + c.name}</b><small>${locked ? 'Noch gesperrt' : c.info}</small><span class="rarity-label">${RARITIES[c.rarity]}</span></span>`, cls = `card rarity-${c.rarity}${locked ? ' locked' : ''}${isOrderCard(c) ? ' order' : ''}`;
+function cardTile(id, attr = '', locked = false, count = null, asDiv = false, recent = false) { const c = CARDS[id], n = c.units ? c.units.reduce((a, [, k]) => a + k, 0) : 0;
+  const inner = `${recent && !locked ? '<span class="galNewBadge">Neu</span>' : ''}${count != null && !c.stance ? `<span class="cnt${count ? '' : ' new'}">${typeof count === 'string' ? count : count ? '×' + count : 'neu'}</span>` : ''}<span class="ci"><img src="${cardImg(c)}" alt=""><b>${locked ? '???' : (n > 1 ? n + '× ' : '') + c.name}</b><small>${locked ? 'Noch gesperrt' : c.info}</small><span class="rarity-label">${RARITIES[c.rarity]}</span></span>`, cls = `card rarity-${c.rarity}${locked ? ' locked' : ''}${isOrderCard(c) ? ' order' : ''}`;
   const tip = ` data-tip="${(locked ? `???\n${RARITIES[c.rarity]} · Noch gesperrt – gewinne, um Karten freizuschalten.` : cardDetail(id)).replace(/"/g, '&quot;')}"`;
   return attr && !asDiv ? `<button class="${cls}" ${attr}${tip}>${inner}</button>` : asDiv ? `<div class="${cls}" ${attr}${tip}>${inner}</div>` : `<div class="${cls}"${tip}>${inner}</div>`; } // Sammlung: div statt button (Safari rechnet Flex-Inhalt in Buttons falsch)
 const isOrderCard = c => !!(c.stance || c.op || c.buff || c.heal); // Befehle, Einsätze, Haltungen (blauer Rahmen) – sonst Truppen/Stellungen
@@ -2714,7 +2715,9 @@ function renderGallery() {
   for (const b of document.querySelectorAll('#galTabs button')) b.setAttribute('aria-selected', b.dataset.tab === galTab);
   const all = [...CARD_START, ...CARD_UNLOCKS].filter(id => (galTab === 'orders') === isOrderCard(CARDS[id]) && (galRarity === 'all' || CARDS[id].rarity === galRarity)), have = id => !!career.deck[id];
   $('galCount').textContent = `${all.filter(have).length} / ${all.length} ${galTab === 'orders' ? 'Befehle' : 'Truppen'} · Stapel ${deckSize(career.deck)} Karten · Stufe ${career.wins + 1} · ${career.wins} Siege in ${career.games} Partien`;
-  $('galReward').innerHTML = rewardHtml(); $('galGrid').innerHTML = all.map(id => cardTile(id, '', !have(id), have(id) ? career.deck[id] : null)).join('');
+  const recent = new Set(career.recentCards);
+  $('galReward').innerHTML = rewardHtml(false); // Ungeöffnete Booster bleiben erreichbar; erhaltene Karten nur im Raster.
+  $('galGrid').innerHTML = all.map(id => cardTile(id, '', !have(id), have(id) ? career.deck[id] : null, false, have(id) && recent.has(id))).join('');
 }
 $('tGallery').addEventListener('click', () => { $('gallery').hidden = false; renderGallery(); });
 $('galRarity').addEventListener('change', e => { galRarity = e.target.value; renderGallery(); });
@@ -2958,7 +2961,7 @@ $('sTut').addEventListener('click', () => { career.tutDone = false; saveCareer()
 let resetArm = -1e9;
 $('sReset').addEventListener('click', () => {
   const b = $('sReset'); if (performance.now() - resetArm > 4000) { resetArm = performance.now(); b.textContent = 'Wirklich? Stufe, Stapel und Sammlung gehen verloren – nochmal tippen'; b.classList.add('danger'); setTimeout(() => { if (performance.now() - resetArm >= 4000) { b.textContent = 'Rush-Fortschritt zurücksetzen'; b.classList.remove('danger'); } }, 4100); return; }
-  resetArm = -1e9; Object.assign(career, { wins: 0, games: 0, deck: startDeck(), ai: startDeck(), offer: null, tutDone: false }); saveCareer();
+  resetArm = -1e9; Object.assign(career, { wins: 0, games: 0, deck: startDeck(), ai: startDeck(), offer: null, recentCards: [], tutDone: false }); saveCareer();
   store.get('save').then(sv => { if (sv && sv.rush) { store.del('save'); $('tContinue').hidden = true; } }); b.textContent = 'Rush-Fortschritt zurücksetzen'; b.classList.remove('danger'); renderRushTitle(); toast('Rush zurückgesetzt – die nächste Partie startet mit der Einführung');
 });
 addEventListener('resize', () => { if (tut && tut.i >= 0) tutPlace(); });

@@ -500,3 +500,8 @@ label.graphicsSetting{flex-wrap:wrap;white-space:normal;padding:6px 10px;gap:4px
 #end.rush-reveal{animation:rushEndFade .6s ease-out both}
 @keyframes rushEndFade{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){#end.rush-reveal,#end.rush .ratingDetails,#end.rush #endReward,#end.rush .ebtns{animation:none!important;transition:none!important}}
+
+/* Neue Karten stehen weiterhin an ihrer üblichen Stelle in der Sammlung. */
+#galReward:empty{display:none}
+#galGrid .galNewBadge{position:absolute;top:3px;left:4px;z-index:1;background:#9ee675;color:#14230e;font-size:10px;font-weight:700;line-height:1.45;padding:0 5px;border-radius:4px;pointer-events:none}
+#galGrid .galNewBadge~.ci{padding-top:11px}
