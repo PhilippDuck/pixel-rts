@@ -628,16 +628,16 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
 .galCategoryTabs button[aria-selected=true]{color:#e8f2ff;border-bottom-color:#93be6a}
 .galFilters{display:flex;gap:6px;flex:0 1 auto;min-width:0}
 .galFilters select{min-width:0;min-height:44px;max-width:180px;background:#1d3050;color:#e6edf7;border:1px solid #405877;border-radius:4px;padding:4px 8px}
-#galGrid,#galGrid.deckEditing{grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:10px;align-content:start;padding:1px 3px 8px 1px}
-#galGrid .deckItem{gap:0;border-radius:6px;overflow:hidden;align-self:stretch;background:#122239;border:1px solid #40536d}
-#galGrid .deckItem .card{border:0;border-radius:5px 5px 0 0;min-height:130px;padding:10px 6px;box-shadow:none;flex:1}
+#galGrid,#galGrid.deckEditing{grid-template-columns:repeat(auto-fill,minmax(138px,1fr));grid-auto-rows:max-content;gap:10px;align-content:start;padding:1px 3px 8px 1px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y}
+#galGrid .deckItem{display:grid;grid-template-rows:minmax(max-content,1fr) max-content;min-height:max-content;gap:0;border-radius:6px;overflow:visible;align-self:stretch;background:#122239;border:1px solid #40536d}
+#galGrid .deckItem .card{border:0;border-radius:5px 5px 0 0;min-height:130px;height:auto;padding:10px 6px;box-shadow:none;flex:none}
 #galGrid .card .ci{gap:5px}#galGrid .card b{font-size:13px}#galGrid .card small{font-size:10px}
 #galGrid .inactiveCard .card .ci img{opacity:.65}
-.deckPriority{padding:5px;display:grid;gap:3px}.deckNote{padding:4px 2px;font-size:11px;color:#c0cde0}
+.deckPriority{padding:5px;display:grid;gap:3px;grid-template-rows:auto minmax(44px,auto);min-height:max-content}.deckNote{padding:4px 2px;font-size:11px;color:#c0cde0}
 .deckPriority select{background:#22374f;border:1px solid #455d78;border-radius:4px;font-size:12px;min-height:44px}
 .deckPriority select[data-priority=preferred]{color:#c8efa3;border-color:#7eaf5a}.deckPriority select[data-priority=rare]{color:#ffda9a}.deckPriority select[data-priority=off]{color:#b0b9c9}
 .deckEditOne{display:flex;justify-content:space-between;align-items:center;min-height:44px;border:0;border-radius:0;background:#162840;padding:0 9px;font-size:11px;color:#b8d6a0}
-.deckStepper{padding:5px;gap:4px}.deckStepper b{font-size:17px}.deckStepper b small{font-size:11px;opacity:.65}
+.deckStepper{padding:5px;gap:4px;min-height:54px}.deckStepper b{font-size:17px}.deckStepper b small{font-size:11px;opacity:.65}
 #galGrid .stanceItem .deckNote{padding:10px 4px}
 @media(max-width:600px){
  #gallery{padding:calc(4px + env(safe-area-inset-top)) 4px calc(4px + env(safe-area-inset-bottom))}
@@ -648,5 +648,11 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
  .galToolbar{gap:4px}.galCategoryTabs{flex:1}.galCategoryTabs button{flex:1;padding:0 6px}
  .galFilters{flex:1 1 100%;gap:5px}.galFilters select{flex:1;max-width:none;width:0}
  #galGrid,#galGrid.deckEditing{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .deckPriority select,.galFilters select{font-size:16px;min-height:44px}
+ #galGrid .deckItem .card{min-height:112px;padding:8px 5px}
+ #galGrid .deckItem .card img{width:40px;height:40px}
 }
 @media(max-height:500px) and (min-width:601px){#gallery .galSheet{padding:8px;gap:4px}.deckOverview{padding:5px 8px;gap:4px 10px}.galHeader b{font-size:15px}}
+
+/* Auf sehr kurzen Viewports darf auch der Kopfbereich mit den Karten scrollen. */
+@media(max-height:520px){#gallery .galSheet{overflow-y:auto}#galGrid,#galGrid.deckEditing{flex:0 0 auto;min-height:max-content;overflow:visible}}

@@ -2531,7 +2531,7 @@ const rushDifficulty = wins => ({
   aiStart: [8, 6][wins] ?? 1,
   playerDrain: [0.7, 0.82][wins] ?? 1,
 });
-// Karte wächst mit der Karrierestufe: Stufe 1 = 84 × 36, je Sieg 12 Felder länger bis 180 × 72; mehr Fläche = mehr Bohrtürme (Kartengenerator: Fläche / 750)
+// Karte wächst behutsam: Stufe 1–4 = 84 × 36, alle vier Siege +6 Felder auf der langen Seite, maximal 180; Tiefe wächst im 6er-Raster.
 // Kartenform je Stufe: 0 = durchgehendes Land, 1/2 = Meeresarm mit 1 bzw. 2 Brücken (ab Stufe 3), -1 = zwei Inseln ohne Brücke (später, mit Transportschiffen)
 function cardSplit() { const v = career.wins < 3 ? [0] : career.wins < 6 ? [0, 0, 1, 2] : [0, 1, 2, -1, -1]; return v[Math.floor(Math.random() * v.length)]; } // -1 = Inseln ohne Brücke (Transportschiffe)
 // Brücken über den Meeresarm bei x ≈ 0: Reihen, in denen Land – Wasser (≤ Brückenlänge) – Land quer liegt; bei zwei Brücken möglichst weit auseinander
@@ -2542,7 +2542,7 @@ function cardBridges(n) {
   for (const { pl } of pick) { const b = makeBridge(null, pl); for (let t = 0; t < pl.water.length; t++) finishBridgeTile(b, t); b.hp = 1e9; } // im Rush unzerstörbar
 }
 function cardLinked() { const [a, b] = previewSlots.map(i => sites()[i]); if (!a || !b) return false; const u = { type: 'tank', def: TYPES.tank, pos: new THREE.Vector3(a[0], 0, a[1]) }, p = findPath(u, b[0], b[1], a[0], a[1]); const e = p && p[p.length - 1]; return !!e && Math.hypot(e.x - b[0], e.y - b[1]) < 4; }
-const cardMapSize = () => Math.min(180, 84 + 12 * career.wins);
+const cardMapSize = () => Math.min(180, 84 + 6 * Math.floor(career.wins / 4));
 const lockedCards = () => CARD_UNLOCKS.filter(id => !career.deck[id]);
 // Rush-Wertung: Punkte und Dauer sind relativ zur Karte, Kontrolle aus dem zeitlichen Verlauf.
 const starBonus = stars => ({ 1: [0, 0], 1.5: [.1, .1], 2: [.2, .25], 2.5: [.35, .5], 3: [.5, 1] }[stars] || [0, 0]);
