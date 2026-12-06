@@ -53,6 +53,12 @@ export function flakPosition(u, ground, foes, objective, stance, compAt) {
 export function createCardMode(api) {
   let S = null;
   const T = team => S.teams[team];
+  // Leistungswerte liegen im Kartenzustand und werden mit dem Rush-Spielstand gespeichert.
+  const rating = team => { const t = T(team); return t.rating ||= { picked: 0, used: 0, rerolls: 0, requested: 0, delivered: 0, minPts: t.pts }; };
+  function noteDelivery(team, requested, delivered) {
+    if (!api.human(team)) return;
+    const r = rating(team); r.requested += requested; r.delivered += delivered;
+  }
   const army = team => api.units().filter(u => u.alive && u.team === team && !u.def.building);
   const slotsFree = team => Math.max(0, CARD_CAP - army(team).length - (api.pendingDrops?.(team) || 0));
   const hqOf = team => api.units().find(u => u.alive && u.team === team && u.type === 'hq');
@@ -118,13 +124,14 @@ export function createCardMode(api) {
   function rerollCost(team) { return REROLL * 2 ** T(team).rerolls; }
   function reroll(team, now) {
     const t = T(team), c = rerollCost(team); if (!t.hand.length || t.pts <= c + 1) return false;
-    t.pts -= c; t.rerolls++; const q = t.queued; deal(team, now); t.queued = q; t.pre = null; return true;
+    t.pts -= c; if (api.human(team)) { const r = rating(team); r.rerolls++; r.minPts = Math.min(r.minPts, t.pts); } t.rerolls++; const q = t.queued; deal(team, now); t.queued = q; t.pre = null; return true;
   }
   // Vormerken: Karte der kommenden Hand wählen (erneut tippen hebt auf); gespielt wird, sobald der Balken voll ist
   function preselect(team, i) { const t = T(team); if (!t.queued || !t.hand[i]) return false; t.pre = t.pre === i ? null : i; return true; }
   // Karte ausspielen: Einheiten an der Basis bzw. im Hangar; bei voller Armee heilt sie stattdessen alle eigenen Einheiten
   function pick(team, i, now, auto) {
     const t = T(team), id = t.hand[i]; if (!id || (t.queued && !auto)) return null; // vorgemerkte Hand erst, wenn der Balken voll ist
+    if (api.human(team)) rating(team).picked++;
     const card = CARDS[id], hq = hqOf(team); t.discard.push(...t.hand); t.hand = []; t.rerolls = 0; t.pre = null; t.queued = false; t.nextT = now + Math.max(CARD_EVERY * 0.4, CARD_EVERY * (card.slow || 1) * (api.human(team) ? 1 : 1 - 0.25 * t.skill) - CATCHUP * behind(team)); t.waitLen = t.nextT - now; // starke KI schneller; Rückstand bei den Türmen: je Turm früher neue Karten
     if (api.human(team)) { deal(team, now); t.queued = true; } // Spieler sieht die nächste Hand sofort und kann vormerken
     // Spieler: Befehle, Einsätze und Stellungen wandern in den Vorrat (rechts) und werden später ausgelöst; Einheiten kommen sofort
@@ -141,10 +148,12 @@ export function createCardMode(api) {
   function useStash(team, i, now) { const t = T(team); if (!t || !t.stash || !t.stash[i]) return null; const id = t.stash.splice(i, 1)[0]; return applyCard(team, id, now); }
   function applyCard(team, id, now) {
     const t = T(team), card = CARDS[id], hq = hqOf(team); let n = 0; const full = slotsFree(team) <= 0;
+    if (api.human(team) && !card.stance) rating(team).used++;
     if (!card.units && !card.stance) api.used?.(team, id); if (card.heal) t.healFx = now + 3; // Anzeige: wer setzt was ein
     if (card.stance) { t.stance = card.stance; t.stanceT = now; S.frontT = 0; redirect(team); return { id, order: true }; }
+    if (card.heal) { healAll(team, true); return { id, heal: true }; }
     if (card.buff) { t.buffs[card.buff] = now + BUFF_TIME; return { id, order: true }; }
-    if (card.drop && slotsFree(team) < card.drop.length) { healAll(team, true); t.healFx = now + 3; return { id, heal: true }; }
+    if (card.drop && slotsFree(team) < card.drop.length) { noteDelivery(team, card.drop.length, 0); healAll(team, true); t.healFx = now + 3; return { id, heal: true }; }
     if (card.aim) {
       if (api.human(team)) return { id, order: true, aim: card.op };
       const l = autoLine(team, card.op), ok = l && api.lineStrike(team, card.op, l.a, l.b);
@@ -158,6 +167,7 @@ export function createCardMode(api) {
     if (card.build && api.human(team)) return { id, aim: 'build', build: card.build }; // Spieler wählt den Bohrturm (bzw. das Ufer) per Tipp
     if (card.build) { const b = buildCard(team, card.build); return b ? { id, n: 1 } : (healAll(team), { id, heal: true }); }
     if (!full && hq && card.units) for (const [type, cnt] of card.units) for (let k = 0; k < cnt; k++) if (slotsFree(team) >= (TYPES[type].carry ? 2 : 1) && spawnAt(team, type, hq)) n++;
+    if (card.units) noteDelivery(team, card.units.reduce((sum, [, count]) => sum + count, 0), n);
     if (!n) { for (const u of api.units()) if (u.alive && u.team === team && !u.def.building) { if (u.hp < u.def.hp) u.healing = now + 2.4; u.hp = u.def.hp; } t.healFx = now + 3; return { id, heal: true }; }
     return { id, n };
   }
@@ -260,7 +270,7 @@ export function createCardMode(api) {
       const armor = Object.entries(seen).reduce((sum, [k, n]) => sum + (TYPES[k].veh ? n : 0), 0);
       const hq = hqOf(team), obj = objective(team), distance = hq && obj ? api.dist(hq.pos, obj) : 0;
       const logistics = Math.min(100, distance) + (S.islands ? 100 : 0) + Math.max(0, -lead) * 20;
-      const counter = card.op === 'aadrop' ? 100 * air - (air ? 0 : 100) : card.op === 'tankdrop' ? 45 * inf : card.op === 'airassault' ? 40 * armor : card.op === 'airbridge' ? 35 * air + 20 * inf : 0;
+      const counter = card.op === 'aadrop' ? 100 * air - (air ? 0 : 100) : card.op === 'tankdrop' ? 45 * inf : card.op === 'airdrop' ? 40 * armor : card.op === 'airbridge' ? 35 * air + 20 * inf : 0;
       return Math.max(0, 100 + logistics + counter + (card.drop.length - 1) * 35);
     }
     switch (card.stance || card.op || card.buff) {
@@ -596,6 +606,7 @@ export function createCardMode(api) {
   function tick(dt, now) {
     if (!S || api.over()) return;
     for (const [team, t] of Object.entries(S.teams)) {
+      if (api.human(team)) { const r = rating(team); r.minPts = Math.min(r.minPts, t.pts); }
       if (!t.hand.length && now >= t.nextT) deal(team, now);
       if (t.queued && now >= t.nextT) { t.queued = false; t.openT = now; t.banked = 0; if (t.pre != null) { const r = pick(team, t.pre, now, true); if (r) api.played?.(team, r); } }
       if (t.hand.length && !t.queued && now - t.openT > CARD_DECIDE && t.pts < waitCap()) { const g = Math.min(waitRate(t, now) * dt, waitCap() - t.pts); t.pts += g; t.banked = (t.banked || 0) + g; } // Abwarten bringt Punkte
@@ -610,6 +621,7 @@ export function createCardMode(api) {
     for (const [team, t] of Object.entries(S.teams)) {
       const mine = own[team] || 0, most = Math.max(0, ...Object.keys(S.teams).filter(o => !api.allied(o, team)).map(o => own[o] || 0));
       if (most > mine) t.pts = Math.max(0, t.pts - CARD_DRAIN * (most - mine) * (1 + Math.max(0, now - CARD_OVERTIME * (S.scale || 1)) / 120) * dt);
+      if (api.human(team)) { const r = rating(team); r.minPts = Math.min(r.minPts, t.pts); }
     }
     for (const [team, t] of Object.entries(S.teams)) if (t.pts <= 0) { api.lose(team); return; }
     if ((S.frontT -= dt) <= 0) { S.frontT = 1; for (const team of Object.keys(S.teams)) front(team); }
@@ -638,6 +650,6 @@ export function createCardMode(api) {
   // Spielstand: Kartenzustand ohne Verweise auf Einheiten (Ziele werden neu bestimmt)
   function waitCap() { return Math.round(WAIT_CAP * (S?.scale || 1) / 10) * 10; } // Abwarte-Deckel wächst mit der Karte
   function save() { return S && JSON.parse(JSON.stringify({ ...S, teams: Object.fromEntries(Object.entries(S.teams).map(([k, t]) => [k, { ...t, obj: null, camLead: null }])) })); }
-  function load(d) { S = JSON.parse(JSON.stringify(d)); S.frontT = 0; for (const t of Object.values(S.teams)) { t.pile ||= pileOf(t.deck); t.discard ||= []; } }
-  return { healAll, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
+  function load(d) { S = JSON.parse(JSON.stringify(d)); S.frontT = 0; for (const t of Object.values(S.teams)) { t.pile ||= pileOf(t.deck); t.discard ||= []; if (!t.rating) t.rating = { picked: 0, used: 0, rerolls: 0, requested: 0, delivered: 0, minPts: t.pts, partial: true }; } }
+  return { healAll, noteDelivery, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
 }

@@ -566,7 +566,7 @@ const stT = id => stats.teams[id] ??= { builtN: 0, builtV: 0, bldN: 0, lostN: 0,
 function sampleStats() {
   const row = { t: Math.round(simTime) };
   for (const id of Object.keys(players)) { const mine = units.filter(u => u.alive && u.team === id), army = mine.filter(u => !u.def.building).reduce((a, u) => a + TYPES[u.type].cost, 0);
-    row[id] = { army, inc: Math.round((econ[id]?.income || 0) * 10) / 10, n: mine.filter(u => !u.def.building).length, tw: derricks.filter(d => d.owner === id).length }; stT(id).peak = Math.max(stT(id).peak, army); }
+    row[id] = { army, inc: Math.round((econ[id]?.income || 0) * 10) / 10, n: mine.filter(u => !u.def.building).length, tw: derricks.filter(d => d.owner === id).length, ...(cardMode && cards.state() ? { pts: cards.team(id)?.pts } : {}) }; stT(id).peak = Math.max(stT(id).peak, army); }
   stats.samples.push(row);
 }
 let lobby = defaultRoster(), players = {}, memories = {}, controllers = {};
@@ -932,7 +932,7 @@ function kill(u, quiet = false) {
   }
   else if (u.team === ME) autoPause(`${u.def.name} verloren`, 'lost');
 }
-function endGame(win) { if (eco.over || demo) return; eco.over = true; sampleStats(); stats.win = win; $('endT').textContent = win ? 'Sieg!' : 'Niederlage'; $('end').classList.toggle('win', !!win); $('end').classList.toggle('lose', !win); renderEnd(); $('end').hidden = false; store.del('save'); if (cardMode) cardEnd(win); else $('endReward').hidden = true; }
+function endGame(win) { if (eco.over || demo) return; eco.over = true; sampleStats(); stats.win = win; $('endT').textContent = win ? 'Sieg!' : 'Niederlage'; $('end').classList.toggle('win', !!win); $('end').classList.toggle('lose', !win); renderEnd(); $('end').hidden = false; store.del('save'); if (cardMode) cardEnd(win); else { $('endReward').hidden = true; $('endRating').hidden = true; } }
 const shotGeos = {}, shotMats = {}, puffGeo = new THREE.IcosahedronGeometry(1, 0), puffMats = {};
 const shotGeo = t => shotGeos[t] ||= B(SHOT[t].size, SHOT[t].size, SHOT[t].len), shotMat = c => shotMats[c] ||= new THREE.MeshBasicMaterial({ color: c });
 const farZoom = () => params.icons && ZOOMS[zi] <= ICON_ZOOM && !demo;
@@ -2223,7 +2223,7 @@ function strikeEnd(a, b) {
 }
 // Luftnachschub: Nutzlasten stammen aus CARDS; alte Spielstände mit drop:true enthalten zwei Soldaten.
 const dropPayload = kind => CARDS[kind]?.drop;
-const savedDropPayload = st => st.payload || dropPayload(st.kind) || ['soldier', 'soldier'];
+const savedDropPayload = st => st.payload || (st.kind === 'airassault' ? ['soldier', 'atinf'] : st.kind === 'airdrop' || !st.kind ? ['soldier', 'soldier'] : dropPayload(st.kind)) || ['soldier', 'soldier'];
 const pendingDrops = team => strikes.reduce((n, st) => n + (st.drop && st.team === team ? savedDropPayload(st).length : 0), 0);
 const dropSlots = team => CARD_CAP - units.filter(u => u.alive && u.team === team && !u.def.building).length - pendingDrops(team);
 function dropExplored(team, k) {
@@ -2436,6 +2436,7 @@ function updateStrikes() {
     removeAirMesh(st);
     if (st.drop) {
       const payload = savedDropPayload(st), plan = dropSlots(st.team) >= payload.length && dropPlan(st.team, st.kind || 'airdrop', st, payload, true);
+      cards.noteDelivery(st.team, payload.length, plan ? plan.length : 0);
       if (!plan) { dropFallback(st.team); continue; }
       for (const q of plan) {
         const u = spawn(q.type, st.team, q.x, q.z); u.wave = true;
@@ -2465,10 +2466,13 @@ const CAREER_KEY = 'pixelrts-career-2'; // v2: Kartenstapel mit Kopien – alte 
 try { if (localStorage.getItem('pixelrts-career')) { localStorage.removeItem('pixelrts-career'); store.get('save').then(sv => { if (sv && sv.rush) store.del('save'); }); } } catch {}
 const career = (() => { try { return JSON.parse(localStorage.getItem(CAREER_KEY)) || {}; } catch { return {}; } })();
 career.wins ??= 0; career.games ??= 0; career.offer ??= null;
-// Stapel = Anzahl je Karte. Start: Einheiten 2×, Befehle/Haltungen 1×. Höchstzahl: große Karten 2, Befehle 3, Einheiten/Stellungen 4
+// Stapel = Anzahl je Karte. Start: Einheiten 2×, Befehle/Haltungen 1×. Neue Kopien sind nach Seltenheit begrenzt.
 const startDeck = () => Object.fromEntries(CARD_START.map(id => [id, CARDS[id].units ? 2 : 1]));
 career.deck ??= startDeck(); career.ai ??= startDeck();
-const cardCap = id => CARDS[id].stance ? 1 : CARDS[id].rare ? 2 : isOrderCard(CARDS[id]) ? 3 : 4, DECK_MIN = 10;
+career.pity ??= {}; career.aiPity ??= {}; career.rewardQueue ??= [];
+const RARITIES = { common: 'Gewöhnlich', rare: 'Selten', epic: 'Episch', legendary: 'Legendär' };
+const rarityRank = id => Object.keys(RARITIES).indexOf(CARDS[id].rarity);
+const cardCap = id => CARDS[id].stance ? 1 : Math.min([4, 3, 2, 1][rarityRank(id)], isOrderCard(CARDS[id]) ? 3 : 4), DECK_MIN = 10;
 const expand = deck => Object.entries(deck).flatMap(([id, n]) => CARDS[id] ? Array(n).fill(id) : []);
 const deckSize = deck => Object.entries(deck).reduce((a, [id, n]) => a + (CARDS[id] && !CARDS[id].stance ? n : 0), 0);
 const saveCareer = () => { try { localStorage.setItem(CAREER_KEY, JSON.stringify(career)); } catch {} };
@@ -2488,42 +2492,148 @@ function cardBridges(n) {
 function cardLinked() { const [a, b] = previewSlots.map(i => sites()[i]); if (!a || !b) return false; const u = { type: 'tank', def: TYPES.tank, pos: new THREE.Vector3(a[0], 0, a[1]) }, p = findPath(u, b[0], b[1], a[0], a[1]); const e = p && p[p.length - 1]; return !!e && Math.hypot(e.x - b[0], e.y - b[1]) < 4; }
 const cardMapSize = () => Math.min(180, 84 + 12 * career.wins);
 const lockedCards = () => CARD_UNLOCKS.filter(id => !career.deck[id]);
+// Rush-Wertung: Punkte und Dauer sind relativ zur Karte, Kontrolle aus dem zeitlichen Verlauf.
+const starBonus = stars => ({ 1: [0, 0], 1.5: [.1, .1], 2: [.2, .25], 2.5: [.35, .5], 3: [.5, 1] }[stars] || [0, 0]);
+const bonusText = stars => { const [e, l] = starBonus(stars); return `+${Math.round(e * 100)} % Chance auf episch · +${Math.round(l * 100)} % auf legendär`; };
+const ratingClamp = n => Math.max(0, Math.min(100, n));
+function rushRating(win) {
+  const s = stT(ME), t = cards.team(ME), r = t.rating || {}, start = cards.startPts(), total = Math.max(1, derricks.length);
+  const samples = stats.samples, share = row => (row[ME]?.tw || 0) / total;
+  let area = 0, elapsed = 0;
+  for (let i = 1; i < samples.length; i++) {
+    const dt = Math.max(0, samples[i].t - samples[i - 1].t);
+    area += dt * (share(samples[i]) + share(samples[i - 1])) / 2; elapsed += dt;
+  }
+  const finalShare = derricks.filter(d => d.owner === ME).length / total;
+  const control = elapsed ? area / elapsed : finalShare;
+  const points = ratingClamp(100 * t.pts / start);
+  const ratio = s.lostV ? s.killV / s.lostV : s.killV ? Infinity : null;
+  const combat = ratio === null ? 80 : ratingClamp(ratio <= 1 ? 60 * ratio : 60 + 20 * (ratio - 1));
+  const target = 240 * (cards.state().scale || 1) * (cards.state().islands ? 1.35 : 1);
+  const time = ratingClamp(100 * target / Math.max(1, simTime));
+  // Keine Strafe für Abwarten. Nur tatsächlich abgewickelte Verstärkungen zählen.
+  const picked = r.picked || 0, used = r.used || 0, requested = r.requested || 0, delivered = r.delivered || 0;
+  const delivery = requested ? ratingClamp(100 * delivered / requested) : 100;
+  const utilization = picked ? ratingClamp(100 * used / picked) : 100;
+  const rerolls = r.rerolls || 0, rerollScore = 100 * (picked + 3) / (picked + 3 + rerolls);
+  const efficiency = r.picked == null ? 80 : .6 * delivery + .25 * utilization + .15 * rerollScore;
+  const metrics = [
+    { name: 'Gebietskontrolle', weight: 30, value: ratingClamp(control * 100), detail: `${Math.round(control * 100)} % der Bohrtürme im Mittel` },
+    { name: 'Siegpunkte', weight: 25, value: points, detail: `${Math.round(t.pts)} / ${start} Punkte` },
+    { name: 'Kampfeffizienz', weight: 20, value: combat, detail: `${Math.round(s.killV)} zerstört / ${Math.round(s.lostV)} verloren (Wert)` },
+    { name: 'Spieldauer', weight: 15, value: time, detail: `${fmtT(simTime)} · Ziel ${fmtT(target)}` },
+    { name: 'Karteneffizienz', weight: 10, value: efficiency, detail: r.picked == null ? 'Keine vollständigen Kartendaten' : `${picked} gewählt · ${used} genutzt${requested ? ' · ' + delivered + '/' + requested + ' Verstärkungen' : ''} · ${rerolls} neu gewürfelt · ${t.stash?.length || 0} im Vorrat${r.partial ? ' (seit Laden)' : ''}` }
+  ];
+  const score = Math.round(metrics.reduce((sum, m) => sum + m.value * m.weight / 100, 0));
+  const stars = !win ? 0 : score >= 85 ? 3 : score >= 70 ? 2.5 : score >= 55 ? 2 : score >= 40 ? 1.5 : 1;
+  const title = ({ 0: 'Niederlage', 1: 'Hart erkämpfter Sieg', 1.5: 'Solider Sieg', 2: 'Guter Sieg', 2.5: 'Souveräner Sieg', 3: 'Überragender Sieg' })[stars];
+  const minPts = samples.reduce((min, row) => Math.min(min, row[ME]?.pts ?? start), r.minPts ?? start);
+  const awards = win ? [
+    [finalShare >= .8, 'Gebietsherrscher', 'Mindestens 80 % der Bohrtürme am Ende kontrolliert'],
+    [points >= 90, 'Unaufhaltsam', 'Mindestens 90 % der Startpunkte behalten'],
+    [minPts <= start * .2, 'Comeback', 'Mit höchstens 20 % der Startpunkte noch gesiegt'],
+    [simTime <= target * .65, 'Blitzsieg', 'Deutlich unter der Zielzeit gewonnen'],
+    [s.killV > 0 && s.killV >= 3 * s.lostV, 'Taktikmeister', 'Mindestens dreifacher zerstörter Einheitenwert'],
+    [s.builtV > 0 && s.lostV <= .2 * s.builtV, 'Lebensretter', 'Höchstens 20 % des gebauten Werts verloren']
+  ].filter(a => a[0]) : [];
+  return { win, score, stars, title, metrics, awards };
+}
+let ratingAnimation = 0;
+function renderRushRating(result) {
+  const el = $('endRating'), { win, score, stars, title, metrics, awards } = result;
+  const animated = win && params.graphics !== 'save' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const best = metrics.reduce((a, b) => b.value > a.value ? b : a), worst = metrics.reduce((a, b) => b.value < a.value ? b : a);
+  const path = 'M32 2 41 21 62 24 47 39 51 61 32 51 13 61 17 39 2 24 23 21Z';
+  el.hidden = false; el.dataset.fx = animated ? params.graphics : 'save';
+  el.innerHTML = `<div class="ratingStars" role="img" aria-label="${stars.toLocaleString('de-DE')} von 3 Sternen">${[0, 1, 2].map(i => { const fill = Math.max(0, Math.min(1, stars - i)); return `<span class="ratingStar${!animated && fill ? ' landed' : ''}" data-fill="${fill}"><svg viewBox="0 0 64 64" aria-hidden="true"><path class="starBase" d="${path}"/><path class="starGold" d="${path}" style="clip-path:inset(0 ${(1-fill)*100}% 0 0)"/></svg></span>`; }).join('')}</div>
+    <b class="ratingTitle">${title} · ${stars.toLocaleString('de-DE')} / 3 Sterne</b><div class="ratingScore"><b>${animated ? 0 : score}</b> / 100</div>
+    <div class="ratingMetrics">${metrics.map(m => `<div class="ratingMetric"><div><b>${m.name}</b><span>${Math.round(m.value)} %</span></div><div class="ratingTrack"><i style="width:${m.value}%;--rating-color:${m.value >= 80 ? '#75cf8a' : m.value >= 50 ? '#e2b84a' : '#ef8175'}"></i></div><small>${m.detail}</small></div>`).join('')}</div>
+    <div class="ratingFeedback">Stark: ${best.name} · Potenzial: ${worst.name}</div>
+    ${awards.length ? `<div class="ratingAwards">${awards.map(a => `<span title="${a[2]}"><b>${a[1]}</b><small>${a[2]}</small></span>`).join('')}</div>` : ''}
+    ${stars > 1 ? `<div class="ratingBonus"><b>Bonus für deinen Siegesbooster</b><span>${bonusText(stars)}</span></div>` : ''}`;
+  const token = ++ratingAnimation;
+  if (!animated) { if (win) uiSfx('ratingStar' + Math.ceil(stars)); return; }
+  const nodes = [...el.querySelectorAll('.ratingStar')], counter = el.querySelector('.ratingScore b'), startAt = performance.now();
+  function frame(now) {
+    if (token !== ratingAnimation) return;
+    const elapsed = now - startAt, finish = $('end').hidden || document.hidden;
+    counter.textContent = finish ? score : Math.round(score * Math.min(1, elapsed / 1100));
+    nodes.forEach((node, i) => {
+      if (+node.dataset.fill && !node.classList.contains('landed') && (finish || elapsed >= 180 + 300 * i)) {
+        node.classList.add('landed');
+        if (!finish) uiSfx('ratingStar' + (i + 1));
+      }
+    });
+    if (!finish && elapsed < 1200) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
 function cardEnd(win) {
+  const result = rushRating(win); renderRushRating(result);
   career.games++; lastPack = null; // Anzeige des letzten Boosters gehört nur zum abgeschlossenen Sieg
-  if (win) { career.wins++; career.offer = packFor(career.deck); aiBooster(); } // nur Siege werden belohnt
+  if (win) { career.wins++; if (packOffer()) career.rewardQueue.push({ wins: career.wins, stars: result.stars }); else career.offer = packFor(career.deck, career.pity, career.wins, result.stars); aiBooster(); } // nur Siege werden belohnt
   saveCareer(); renderReward();
-  // Rush-Ende: nur Dauer, Belohnung, Teilen, nächste Stufe, Hauptmenü
+  // Rush-Ende: Leistungswertung, Belohnung und nächste Stufe
   $('end').classList.add('rush'); $('endSub').textContent = `Rush · Dauer ${fmtT(simTime)}`;
   $('again').innerHTML = `${win ? 'Nächste Stufe' : 'Nochmal'}<small style="display:block;font-size:12px;opacity:.8">Stufe ${career.wins + 1}</small>`; $('again').classList.add('primary'); $('endShare').classList.remove('primary');
 }
-const pickN = (list, n) => { const a = list.slice(), o = []; while (o.length < n && a.length) o.push(a.splice(Math.floor(Math.random() * a.length), 1)[0]); return o; };
-function aiBooster() { const o = packFor(career.ai); if (!o) return; for (const p of o.pack) career.ai[p.id] = p.kind === 'new' ? 1 : Math.min(cardCap(p.id), (career.ai[p.id] || 0) + 1); } // KI bekommt denselben Booster (nimmt alles)
-// Booster nach einem Sieg: 1 neue Karte (solange es gesperrte gibt) + 3 reguläre (eigene Karten unter der Höchstzahl), zusammen 4.
-// Geöffnet wird er mit Animation (booster.js); in der Übersicht darf der Spieler eine reguläre Karte ablehnen.
+// Booster-Gewichte gelten pro Ziehung: zuerst Seltenheit, dann gleichverteilt eine verfügbare Karte.
+function rewardPick(pool, wins, minRank = 0, stars = 1) {
+  const progress = Math.min(1, Math.max(0, (wins - 1) / 19)), weights = [55 - 15 * progress, 30, 12 + 10 * progress, 3 + 5 * progress];
+  const [epic, legendary] = starBonus(stars);
+  const extraE = weights[2] * epic, extraL = weights[3] * legendary;
+  weights[0] -= extraE + extraL; weights[2] += extraE; weights[3] += extraL;
+  const groups = weights.map((w, rank) => pool.filter(id => rarityRank(id) === rank && rank >= minRank));
+  let roll = Math.random() * weights.reduce((n, w, rank) => n + (groups[rank].length ? w : 0), 0);
+  for (let rank = 0; rank < groups.length; rank++) {
+    if (!groups[rank].length) continue;
+    roll -= weights[rank];
+    if (roll < 0) return groups[rank][Math.floor(Math.random() * groups[rank].length)];
+  }
+  return null;
+}
+function aiBooster() { const o = packFor(career.ai, career.aiPity, career.wins); if (!o) return; for (const p of o.pack) career.ai[p.id] = p.kind === 'new' ? 1 : Math.min(cardCap(p.id), (career.ai[p.id] || 0) + 1); }
+// 1 neue Karte und bis zu 3 bekannte Karten, ohne doppelte IDs pro Booster.
 const PACK_SIZE = 4;
-function packFor(deck) {
-  const fresh = pickN(CARD_UNLOCKS.filter(id => !deck[id]), 1), known = pickN(Object.keys(deck).filter(id => CARDS[id] && !CARDS[id].stance && deck[id] < cardCap(id)), PACK_SIZE - fresh.length);
-  const pack = [...known.map(id => ({ id, kind: 'more' })), ...fresh.map(id => ({ id, kind: 'new' }))];
-  return pack.length ? { pack } : null;
+function packFor(deck, pity, wins, stars = 1) {
+  const fresh = CARD_UNLOCKS.filter(id => !deck[id]), known = Object.keys(deck).filter(id => CARDS[id] && !CARDS[id].stance && deck[id] < cardCap(id));
+  const pack = [];
+  const add = (pool, kind, rank = 0) => {
+    const id = rewardPick(pool, wins, rank, stars);
+    if (!id) return false;
+    pool.splice(pool.indexOf(id), 1); pack.push({ id, kind }); return true;
+  };
+  // Garantien zuerst reservieren, ohne den garantierten neuen Platz zu verlieren.
+  const due = (pity.legendary || 0) >= 14 ? 3 : (pity.epic || 0) >= 4 ? 2 : 0;
+  if (due) {
+    const reserved = add(fresh, 'new', due) || add(known, 'more', due);
+    if (!reserved && due === 3 && (pity.epic || 0) >= 4) add(fresh, 'new', 2) || add(known, 'more', 2);
+  }
+  if (!pack.some(p => p.kind === 'new')) add(fresh, 'new');
+  while (pack.length < PACK_SIZE && add(known, 'more')) {}
+  if (!pack.length) return null;
+  pity.epic = pack.some(p => rarityRank(p.id) >= 2) ? 0 : (pity.epic || 0) + 1;
+  pity.legendary = pack.some(p => rarityRank(p.id) === 3) ? 0 : (pity.legendary || 0) + 1;
+  return { pack, stars };
 }
 // alte Belohnung (Wahl aus „fresh“/„known“) in einen Booster umwandeln
-function packOffer() { const o = career.offer; if (!o || Array.isArray(o)) return null; if (!o.pack) { const pack = [...(o.known || []).filter(id => (career.deck[id] || 0) < cardCap(id)).map(id => ({ id, kind: 'more' })), ...(o.fresh ? [{ id: o.fresh[0], kind: 'new' }] : [])]; career.offer = pack.length ? { pack } : null; saveCareer(); } return career.offer; }
+function packOffer() { const o = career.offer; if (!o) return null; if (Array.isArray(o)) { career.offer = null; return null; } if (!o.pack) { const pack = [...(o.known || []).filter(id => (career.deck[id] || 0) < cardCap(id)).map(id => ({ id, kind: 'more' })), ...(o.fresh ? [{ id: o.fresh[0], kind: 'new' }] : [])]; career.offer = pack.length ? { pack } : null; saveCareer(); } return career.offer; }
 let lastPack = null; // zuletzt geöffneter Booster (für die Anzeige im Endfenster)
 const packLabel = p => p.kind === 'new' ? 'neu' : `×${career.deck[p.id] || 0} → ×${(career.deck[p.id] || 0) + 1}`;
 function rewardHtml() {
   const o = packOffer();
-  if (o) return `<button class="packBtn" data-reward="open"><span class="pbIco"><img src="${symbol('bolt')}" alt=""></span><span><b>Booster öffnen</b><small>${o.pack.length} Karten${o.pack.some(p => p.kind === 'new') ? ' · eine davon neu' : ''}</small></span></button>`;
-  if (lastPack) return `<b class="rt">Neu in deinem Stapel:</b><div class="rgrid rgot">${lastPack.map(p => cardTile(p.id, '', false, p.label, true)).join('')}</div>`;
-  return '';
+  const button = o ? `<button class="packBtn" data-reward="open"><span class="pbIco"><img src="${symbol('bolt')}" alt=""></span><span><b>Booster öffnen</b><small>${o.pack.length} Karten${o.pack.some(p => p.kind === 'new') ? ' · eine davon neu' : ''}${career.rewardQueue.length ? ' · ' + career.rewardQueue.length + ' weitere Booster warten' : ''}</small>${(o.stars || 1) > 1 ? '<small class="rewardBonus">' + bonusText(o.stars) + '</small>' : ''}</span></button>` : '';
+  const received = lastPack ? `<b class="rt">Neu in deinem Stapel:</b><div class="rgrid rgot">${lastPack.map(p => cardTile(p.id, '', false, p.label, true)).join('')}</div>` : '';
+  return button + received;
 }
 function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = (stats.win ? rewardHtml() : '') || `<span class="rt">Keine Belohnung – gewinne, um deinen Stapel auszubauen.</span>`; el.insertAdjacentHTML('beforeend', `<span class="rt rinfo">Stufe ${career.wins + 1} · Stapel ${deckSize(career.deck)} Karten</span>`); }
 function takeReward(key) {
   if (key !== 'open') return; const o = packOffer(); if (!o) return;
-  openPack({ pack: o.pack.map(p => ({ ...p, label: packLabel(p) })), tile: (id, label) => cardTile(id, '', false, label, true), packImg: symbol('bolt'), newImg: symbol('star'), sfx: uiSfx,
+  openPack({ pack: o.pack.map(p => ({ ...p, rarity: CARDS[p.id].rarity, label: packLabel(p) })), tile: (id, label) => cardTile(id, '', false, label, true), packImg: symbol('bolt'), newImg: symbol('star'), sfx: uiSfx, effects: params.graphics,
     onDone: rej => {
       const got = [];
       o.pack.forEach((p, i) => { if (i === rej) return; const label = packLabel(p); if (p.kind === 'new') career.deck[p.id] = Math.max(1, career.deck[p.id] || 0); else if ((career.deck[p.id] || 0) < cardCap(p.id)) career.deck[p.id]++; else return; got.push({ id: p.id, label }); });
-      career.offer = null; lastPack = got; saveCareer(); refreshReward(); renderRushTitle();
+      career.offer = null; while (!career.offer && career.rewardQueue.length) { const q = career.rewardQueue.shift(); career.offer = packFor(career.deck, career.pity, typeof q === 'number' ? q : q.wins, typeof q === 'number' ? 1 : q.stars); } lastPack = got; saveCareer(); refreshReward(); renderRushTitle();
     } });
 }
 function refreshReward() { renderReward(); if (!$('gallery').hidden) renderGallery(); }
@@ -2534,7 +2644,7 @@ function cardDetail(id) {
   if (c.units) t = c.units.map(([ty, n]) => { const d = TYPES[ty]; return `${n}× ${d.name}: ${d.info}. Leben ${d.hp}, Reichweite ${d.range}${d.rangeAir ? ' / Luft ' + d.rangeAir : ''}, Tempo ${d.speed}.`; }).join(' ') + (c.units.some(([ty]) => TYPES[ty].dom === 'sea') ? ' Kommt an der eigenen Werft ins Wasser.' : TYPES[c.units[0][0]].dom === 'air' ? ' Startet vom eigenen Flugplatz.' : ' Kommt an der eigenen Basis.');
   if (c.build === 'supplypost') t = c.desc;
   else if (c.build) t = `${TYPES[c.build].name}: ${TYPES[c.build].info}. Wird am vordersten eigenen Bohrturm gebaut (normale Bauzeit).`;
-  return `${c.name}\n${t}`;
+  return `${c.name}\n${RARITIES[c.rarity]} · ${t}${c.slow ? ` Nächste Hand: ${Math.round((c.slow - 1) * 100)} % längere Grundwartezeit.` : ''}`;
 }
 const cardIcon = c => c.units ? c.units[0][0] : c.icon || c.build || 'pioneer';
 // Pixel-Symbole für Befehls-, Einsatz- und Haltungskarten (statt Einheitenbildern): 16×16 aus Grundformen, automatisch dunkel umrandet
@@ -2584,18 +2694,20 @@ function symbol(name) {
 }
 const cardImg = c => { const id = Object.keys(CARDS).find(k => CARDS[k] === c), sy = SYMBOL[id]; return sy && !c.units && !c.build ? symbol(sy) : thumb(cardIcon(c)); };
 function cardTile(id, attr = '', locked = false, count = null, asDiv = false) { const c = CARDS[id], n = c.units ? c.units.reduce((a, [, k]) => a + k, 0) : 0;
-  const inner = `${count != null && !c.stance ? `<span class="cnt${count ? '' : ' new'}">${typeof count === 'string' ? count : count ? '×' + count : 'neu'}</span>` : ''}<span class="ci"><img src="${cardImg(c)}" alt=""><b>${locked ? '???' : (n > 1 ? n + '× ' : '') + c.name}</b><small>${locked ? 'Noch gesperrt' : c.info}</small></span>`, cls = `card${locked ? ' locked' : ''}${isOrderCard(c) ? ' order' : ''}`;
-  const tip = ` data-tip="${(locked ? `???\nNoch gesperrt – nach einem Sieg kannst du neue Karten wählen.` : cardDetail(id)).replace(/"/g, '&quot;')}"`;
+  const inner = `${count != null && !c.stance ? `<span class="cnt${count ? '' : ' new'}">${typeof count === 'string' ? count : count ? '×' + count : 'neu'}</span>` : ''}<span class="ci"><img src="${cardImg(c)}" alt=""><b>${locked ? '???' : (n > 1 ? n + '× ' : '') + c.name}</b><small>${locked ? 'Noch gesperrt' : c.info}</small><span class="rarity-label">${RARITIES[c.rarity]}</span></span>`, cls = `card rarity-${c.rarity}${locked ? ' locked' : ''}${isOrderCard(c) ? ' order' : ''}`;
+  const tip = ` data-tip="${(locked ? `???\n${RARITIES[c.rarity]} · Noch gesperrt – gewinne, um Karten freizuschalten.` : cardDetail(id)).replace(/"/g, '&quot;')}"`;
   return attr && !asDiv ? `<button class="${cls}" ${attr}${tip}>${inner}</button>` : asDiv ? `<div class="${cls}" ${attr}${tip}>${inner}</div>` : `<div class="${cls}"${tip}>${inner}</div>`; } // Sammlung: div statt button (Safari rechnet Flex-Inhalt in Buttons falsch)
 const isOrderCard = c => !!(c.stance || c.op || c.buff || c.heal); // Befehle, Einsätze, Haltungen (blauer Rahmen) – sonst Truppen/Stellungen
 let galTab = 'troops';
+let galRarity = 'all';
 function renderGallery() {
   for (const b of document.querySelectorAll('#galTabs button')) b.setAttribute('aria-selected', b.dataset.tab === galTab);
-  const all = [...CARD_START, ...CARD_UNLOCKS].filter(id => (galTab === 'orders') === isOrderCard(CARDS[id])), have = id => !!career.deck[id];
+  const all = [...CARD_START, ...CARD_UNLOCKS].filter(id => (galTab === 'orders') === isOrderCard(CARDS[id]) && (galRarity === 'all' || CARDS[id].rarity === galRarity)), have = id => !!career.deck[id];
   $('galCount').textContent = `${all.filter(have).length} / ${all.length} ${galTab === 'orders' ? 'Befehle' : 'Truppen'} · Stapel ${deckSize(career.deck)} Karten · Stufe ${career.wins + 1} · ${career.wins} Siege in ${career.games} Partien`;
   $('galReward').innerHTML = rewardHtml(); $('galGrid').innerHTML = all.map(id => cardTile(id, '', !have(id), have(id) ? career.deck[id] : null)).join('');
 }
 $('tGallery').addEventListener('click', () => { $('gallery').hidden = false; renderGallery(); });
+$('galRarity').addEventListener('change', e => { galRarity = e.target.value; renderGallery(); });
 $('galTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; galTab = b.dataset.tab; renderGallery(); });
 $('bGalClose').addEventListener('click', () => { $('gallery').hidden = true; renderRushTitle(); });
 // laufende Kurzzeit-Befehle mit Restzeit in echten Sekunden (bei der aktuellen Spielgeschwindigkeit), dazu ein laufender Aufklärungsflug
@@ -2749,12 +2861,12 @@ let rushHist = [];
 // Vorrat (rechts): gesammelte Befehle, Einsätze und Stellungen; Antippen löst sie aus
 function renderStash() {
   const el = $('cardStash'), t = cardMode && cards.state() && cards.team(ME), st = (t && t.stash) || []; el.hidden = !st.length; if (el.hidden) return;
-  const key = st.join(','); if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = st.map((id, i) => `<button data-stash="${i}" data-key="⇧${i + 1}" class="${isOrderCard(CARDS[id]) ? 'order' : ''}" data-tip="${cardDetail(id).replace(/"/g, '&quot;')}"><img src="${cardImg(CARDS[id])}" alt=""></button>`).join(''); }
+  const key = st.join(','); if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = st.map((id, i) => `<button data-stash="${i}" data-key="⇧${i + 1}" class="rarity-${CARDS[id].rarity} ${isOrderCard(CARDS[id]) ? 'order' : ''}" data-tip="${cardDetail(id).replace(/"/g, '&quot;')}"><img src="${cardImg(CARDS[id])}" alt=""></button>`).join(''); }
   el.style.bottom = `${innerHeight - $('cards').getBoundingClientRect().top + 8}px`;
 }
 function renderCardHist() {
   const el = $('cardHist'); el.hidden = !cardMode || !rushHist.length; if (el.hidden) return; const key = rushHist.join(',');
-  if (el.dataset.k !== key) el.dataset.k = key, el.innerHTML = rushHist.map((id, i) => `<div class="${isOrderCard(CARDS[id]) ? 'order' : ''}" style="opacity:${[0.35, 0.65, 1][i + 3 - rushHist.length]}" data-tip="${CARDS[id].name}"><img src="${cardImg(CARDS[id])}" alt=""></div>`).join('');
+  if (el.dataset.k !== key) el.dataset.k = key, el.innerHTML = rushHist.map((id, i) => `<div class="rarity-${CARDS[id].rarity} ${isOrderCard(CARDS[id]) ? 'order' : ''}" style="opacity:${[0.35, 0.65, 1][i + 3 - rushHist.length]}" data-tip="${CARDS[id].name}"><img src="${cardImg(CARDS[id])}" alt=""></div>`).join('');
   el.style.bottom = `${innerHeight - $('cards').getBoundingClientRect().top + 8}px`;
 }
 // ---------- Rush-Einführung: erste Partie, Spiel pausiert, ein Bedienelement hervorgehoben, Text mit Zweck; „Verstanden“ oder die verlangte Aktion führt weiter ----------
@@ -3565,7 +3677,7 @@ function aimRender() {
   $('aimTxt').innerHTML = `<b>${title}</b>${what}${PC ? ' <i>Pfeile bewegen das Fadenkreuz. Enter bestätigt.</i>' : rushAim.a ? ' Ziehen zeigt die Vorschau.' : ''}`;
   bar.hidden = false;
 }
-function aimAuto() { if (!rushAim) return; if (rushAim.kind === 'build') cards.buildCard(ME, rushAim.build); else { const l = cards.autoLine(ME, rushAim.kind), ok = l && lineStrike(ME, rushAim.kind, l.a, l.b); if (!ok && dropPayload(rushAim.kind)) dropFallback(ME); } aimDone(); } // rushAim: Ziel-Einsatz wartet auf zwei Tipps (Anfang, Ende)
+function aimAuto() { if (!rushAim) return; if (rushAim.kind === 'build') cards.buildCard(ME, rushAim.build); else { const l = cards.autoLine(ME, rushAim.kind), ok = l && lineStrike(ME, rushAim.kind, l.a, l.b); if (!ok && dropPayload(rushAim.kind)) { cards.noteDelivery(ME, dropPayload(rushAim.kind).length, 0); dropFallback(ME); } } aimDone(); } // rushAim: Ziel-Einsatz wartet auf zwei Tipps (Anfang, Ende)
 const DROP_IDS = Object.keys(CARDS).filter(id => dropPayload(id));
 const AIM_NAMES = { napalm: 'Napalm', bombrun: 'Luftschlag', smoke: 'Nebelwand', ...Object.fromEntries(DROP_IDS.map(id => [id, CARDS[id].name])) }, AIM_POINT = new Set([...DROP_IDS, 'build']);
 const AIR_AIM_COLOR = { napalm: '#ff9a54', bombrun: '#ff7470', smoke: '#a5dcff', ...Object.fromEntries(DROP_IDS.map(id => [id, '#b8ee88'])) };
@@ -3977,6 +4089,9 @@ function uiSfx(kind) {
     case 'packBurst': tone(180, 0, 0.25, 'square', 0.09, 60); tone(880, 0.02, 0.18, 'triangle', 0.06, 1760); tone(1320, 0.08, 0.3, 'triangle', 0.05); break;
     case 'deal': tone(520, 0, 0.04, 'square', 0.025, 780); break;
     case 'flip': tone(660, 0, 0.05, 'square', 0.04, 990); tone(1320, 0.05, 0.08, 'triangle', 0.035); break;
+    case 'ratingStar1': case 'ratingStar2': case 'ratingStar3': { const n = +kind.slice(-1), f = [0, 523, 659, 784][n]; tone(f, 0, .18, 'triangle', .075); tone(f * 2, .035, .22, 'triangle', .035); break; }
+    case 'rareCard': tone(880, 0, 0.10, 'triangle', 0.055); tone(1320, 0.08, 0.14, 'triangle', 0.045); break;
+    case 'epicCard': [440, 659, 880, 1320].forEach((f, k) => tone(f, k * 0.07, 0.19, 'triangle', 0.045)); break;
     case 'charge': tone(220, 0, 0.8, 'sawtooth', 0.04, 880); break;
     case 'newCard': [523, 659, 784, 1047].forEach((f, k) => tone(f, k * 0.08, 0.16, 'square', 0.05)); tone(1047, 0.32, 0.5, 'triangle', 0.07); tone(1568, 0.32, 0.5, 'triangle', 0.04); break;
     case 'reject': tone(300, 0, 0.12, 'square', 0.04, 180); break;
