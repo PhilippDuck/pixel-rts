@@ -65,9 +65,9 @@ export function createCardMode(api) {
 
   // skill (0…1) = Stärke der KI-Seite: schnellere und genauere Kartenwahl
   function start(teams, decks, skill = {}, opts = {}) {
-    const sc = opts.scale ?? 1; // größere Karten (höhere Stufe) = mehr Siegpunkte, späterer Nachspielzeit-Beginn, höherer Abwarte-Deckel
+    const sc = opts.scale ?? 1, difficulty = opts.difficulty || {}; // größere Karten (höhere Stufe) = mehr Siegpunkte, späterer Nachspielzeit-Beginn, höherer Abwarte-Deckel
     S = { teams: {}, frontT: 0, islands: !!opts.islands, scale: sc, startPts: Math.round(CARD_POINTS * sc / 10) * 10 };
-    for (const t of teams) S.teams[t] = { pts: S.startPts, deck: decks[t].slice(), pile: pileOf(decks[t].slice()), discard: [], hand: [], nextT: 1, openT: 0, rerolls: 0, aiT: 0, obj: null, shipT: 0, skill: skill[t] ?? 0.3, stance: 'advance', stanceT: 0, buffs: {} };
+    for (const t of teams) S.teams[t] = { cardTempo: api.human(t) ? 1 : (difficulty.aiTempo ?? 1), pointDrain: api.human(t) ? (difficulty.playerDrain ?? 1) : 1, pts: S.startPts, deck: decks[t].slice(), pile: pileOf(decks[t].slice()), discard: [], hand: [], nextT: api.human(t) ? 1 : (difficulty.aiStart ?? 1), openT: 0, rerolls: 0, aiT: 0, obj: null, shipT: 0, skill: skill[t] ?? 0.3, stance: 'advance', stanceT: 0, buffs: {} };
   }
   // 3 verschiedene Karten aus dem Deck (bei kleinem Deck auch doppelt)
   // Hand: 2 Einheitenkarten (Truppen) + 1 beliebige weitere (höchstens eine Befehlskarte); kleine Decks dürfen doppeln
@@ -132,7 +132,7 @@ export function createCardMode(api) {
   function pick(team, i, now, auto) {
     const t = T(team), id = t.hand[i]; if (!id || (t.queued && !auto)) return null; // vorgemerkte Hand erst, wenn der Balken voll ist
     if (api.human(team)) rating(team).picked++;
-    const card = CARDS[id], hq = hqOf(team); t.discard.push(...t.hand); t.hand = []; t.rerolls = 0; t.pre = null; t.queued = false; t.nextT = now + Math.max(CARD_EVERY * 0.4, CARD_EVERY * (card.slow || 1) * (api.human(team) ? 1 : 1 - 0.25 * t.skill) - CATCHUP * behind(team)); t.waitLen = t.nextT - now; // starke KI schneller; Rückstand bei den Türmen: je Turm früher neue Karten
+    const card = CARDS[id], hq = hqOf(team); t.discard.push(...t.hand); t.hand = []; t.rerolls = 0; t.pre = null; t.queued = false; t.nextT = now + Math.max(CARD_EVERY * 0.4, CARD_EVERY * (card.slow || 1) * (api.human(team) ? 1 : (t.cardTempo ?? 1) * (1 - 0.25 * t.skill)) - CATCHUP * behind(team) / (t.cardTempo ?? 1)); t.waitLen = t.nextT - now; // starke KI schneller; Rückstand bei den Türmen: je Turm früher neue Karten
     if (api.human(team)) { deal(team, now); t.queued = true; } // Spieler sieht die nächste Hand sofort und kann vormerken
     // Spieler: Befehle, Einsätze und Stellungen wandern in den Vorrat (rechts) und werden später ausgelöst; Einheiten kommen sofort
     if (api.human(team) && !card.units && !card.stance && !S.noStash) { t.stash ||= []; if (t.stash.length < STASH_MAX) { t.stash.push(id); return { id, stash: true }; } }
@@ -232,7 +232,7 @@ export function createCardMode(api) {
   // KI wählt den besten Konter gegen das, was sie vom Gegner gesehen hat
   function aiChoose(team) {
     const seen = api.seenTypes(team), tot = Object.values(seen).reduce((a, b) => a + b, 0), hand = T(team).hand;
-    let best = 0, bs = -1e9;
+    let best = 0, bs = -1e9; const scores = [];
     hand.forEach((id, i) => {
       let sc = 0; const card = CARDS[id];
       if (card.heal) sc = army(team).reduce((a, u) => a + (u.def.hp - u.hp) * 1.2, 0);
@@ -255,8 +255,13 @@ export function createCardMode(api) {
         }
       }
       if (id === 'carrier') { const air = army(team).filter(u => u.def.dom === 'air' && !u.def.bombs).length; sc = air >= 2 ? 60 + 70 * air : -200; } // Träger lohnt erst mit Fliegern
-      const noise = 0.4 - 0.3 * T(team).skill; sc *= 1 - noise / 2 + api.rnd() * noise; if (sc > bs) { bs = sc; best = i; }
+      const noise = 0.4 - 0.3 * T(team).skill; sc *= 1 - noise / 2 + api.rnd() * noise; scores[i] = sc; if (sc > bs) { bs = sc; best = i; }
     });
+    // Einsteiger-KI nimmt gelegentlich einen brauchbaren, aber nicht optimalen Konter.
+    if (T(team).skill < .4 && api.rnd() < .45 * (1 - T(team).skill / .4)) {
+      const candidates = scores.map((score, i) => i).filter(i => i !== best && CARDS[hand[i]].units && scores[i] >= Math.max(0, bs * .45));
+      if (candidates.length) return candidates[Math.floor(api.rnd() * candidates.length)];
+    }
     return best;
   }
   // KI: wann lohnt welche Befehlskarte? Kräfteverhältnis aus Kosten der eigenen Armee gegen die gesehene gegnerische
@@ -620,7 +625,7 @@ export function createCardMode(api) {
     const own = towerCounts();
     for (const [team, t] of Object.entries(S.teams)) {
       const mine = own[team] || 0, most = Math.max(0, ...Object.keys(S.teams).filter(o => !api.allied(o, team)).map(o => own[o] || 0));
-      if (most > mine) t.pts = Math.max(0, t.pts - CARD_DRAIN * (most - mine) * (1 + Math.max(0, now - CARD_OVERTIME * (S.scale || 1)) / 120) * dt);
+      if (most > mine) t.pts = Math.max(0, t.pts - CARD_DRAIN * (t.pointDrain ?? 1) * (most - mine) * (1 + Math.max(0, now - CARD_OVERTIME * (S.scale || 1)) / 120) * dt);
       if (api.human(team)) { const r = rating(team); r.minPts = Math.min(r.minPts, t.pts); }
     }
     for (const [team, t] of Object.entries(S.teams)) if (t.pts <= 0) { api.lose(team); return; }

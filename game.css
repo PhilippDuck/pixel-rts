@@ -393,7 +393,7 @@ button.danger{background:#5a1f1f!important;border-color:#e8453c!important;font-s
 .pk-card.charging{animation:pkCharge .8s linear both}
 @keyframes pkCharge{0%{transform:scale(1)}20%{transform:scale(1.04) rotate(-3deg)}40%{transform:scale(1.08) rotate(3deg)}60%{transform:scale(1.12) rotate(-4deg)}80%{transform:scale(1.16) rotate(4deg)}100%{transform:scale(1.2)}}
 .pk-card.shine{animation:pkPop .5s cubic-bezier(.3,1.6,.5,1) both;z-index:2}
-@keyframes pkPop{0%{transform:scale(1.2)}100%{transform:scale(1.08)}}
+@keyframes pkPop{0%{transform:scale(1.2)}100%{transform:scale(1)}}
 #pack.sum .pk-card.shine{animation:none;transform:none}
 .pk-rays{position:absolute;inset:-60%;pointer-events:none;opacity:0;background:repeating-conic-gradient(from 0deg,rgba(255,225,77,.55) 0 10deg,transparent 10deg 30deg);-webkit-mask:radial-gradient(circle,#000 20%,transparent 65%);mask:radial-gradient(circle,#000 20%,transparent 65%)}
 .pk-card.shine .pk-rays{animation:pkRays 1s linear both,pkRaysIn 1s ease-out both}
@@ -469,10 +469,34 @@ label.graphicsSetting{flex-wrap:wrap;white-space:normal;padding:6px 10px;gap:4px
 .ratingAwards small{font-size:10px;color:#e7d3a4}
 .ratingBonus{display:grid;gap:3px;background:#3b301d;color:#ffe19a;border:1px solid #846425;padding:7px;border-radius:5px;font-size:13px}
 .rewardBonus{color:#ffe19a!important}
-#endRating:not([data-fx=save]) .ratingStar.landed{animation:ratingImpact .55s cubic-bezier(.18,.75,.33,1) both}
+#endRating:not([data-fx=save]) .ratingStar.landed{animation:ratingImpact .8s cubic-bezier(.18,.75,.33,1) both}
 @keyframes ratingImpact{0%{transform:translateY(-65px) scale(1.6) rotate(-16deg);opacity:0}35%{transform:translateY(3px) scale(.88) rotate(8deg);opacity:1}53%{transform:translateY(-7px) scale(1.1) rotate(-7deg)}72%{transform:translateY(1px) scale(.97) rotate(4deg)}100%{transform:none;opacity:1}}
-#endRating:not([data-fx=save]) .ratingStar.landed::after{content:"";position:absolute;inset:-8px;pointer-events:none;background:radial-gradient(circle at 15% 27%,#fff1a3 0 2px,transparent 3px),radial-gradient(circle at 85% 25%,#ffdc63 0 3px,transparent 4px),radial-gradient(circle at 18% 78%,#ffcf45 0 2px,transparent 3px),radial-gradient(circle at 80% 83%,#fff1a3 0 2px,transparent 3px);animation:ratingSpark .55s ease-out both}
+#endRating:not([data-fx=save]) .ratingStar.landed::after{content:"";position:absolute;inset:-8px;pointer-events:none;background:radial-gradient(circle at 15% 27%,#fff1a3 0 2px,transparent 3px),radial-gradient(circle at 85% 25%,#ffdc63 0 3px,transparent 4px),radial-gradient(circle at 18% 78%,#ffcf45 0 2px,transparent 3px),radial-gradient(circle at 80% 83%,#fff1a3 0 2px,transparent 3px);animation:ratingSpark .8s ease-out both}
 #endRating[data-fx=quality] .ratingStar.landed::before{content:"";position:absolute;inset:-12px;background:radial-gradient(circle,rgba(255,211,77,.55),transparent 67%);pointer-events:none;animation:ratingSpark .7s ease-out both}
 @keyframes ratingSpark{0%{opacity:0;transform:scale(.6)}35%{opacity:1}100%{opacity:0;transform:scale(1.45)}}
 @media(max-width:400px){#end.rush .ebox{padding:10px 12px;gap:8px}.ratingStars{min-height:60px}.ratingStar{width:48px;height:48px}.ratingStar:nth-child(2){width:58px;height:58px}.ratingMetrics{gap:7px 9px}.ratingMetric>div:first-child{font-size:11px}.ratingTitle{font-size:17px}}
 @media(prefers-reduced-motion:reduce){#endRating *{animation:none!important}}
+
+/* Verdeckte Karten haben auch im WebKit keine sichtbare Vorderseite.
+   Der Inhalt wird erst beim gezielten Aufdecken in booster.js eingesetzt. */
+.pk-card:not(.flipped) .pk-front{visibility:hidden}
+.pk-card.flipped .pk-front{visibility:visible}
+.pk-card .pk-in,.pk-card .pk-badge{pointer-events:none}
+.pk-card{touch-action:manipulation;isolation:isolate}
+.pk-cards.dealing{pointer-events:none}
+#pack:not(.sum) .pk-btns:empty{min-height:0}
+.pk-hint{animation:none}
+
+/* Siegesansicht: erst das Ergebnis, danach Optionen. Kennzahlen nur bei Bedarf. */
+#endRating{gap:6px}
+.ratingDetails{text-align:left;background:#1c304b;border:1px solid #2c4468;border-radius:6px;padding:0 9px}
+.ratingDetails summary{min-height:44px;line-height:44px;cursor:pointer;font-size:13px;color:#c2d5e9;font-weight:600}
+.ratingDetails[open]>*:not(summary){margin-bottom:9px}
+#end.rush .ebox{width:min(480px,100%);gap:10px}
+#end.rush .ebtns button{flex:1 1 110px}
+#end.rush #endReward .rinfo{display:none}
+#end.rush .ratingDetails,#end.rush #endReward,#end.rush .ebtns{transition:opacity .4s ease-out}
+#end.rush-reveal .ratingDetails,#end.rush-reveal #endReward,#end.rush-reveal .ebtns{opacity:0;visibility:hidden;pointer-events:none}
+#end.rush-reveal{animation:rushEndFade .6s ease-out both}
+@keyframes rushEndFade{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#end.rush-reveal,#end.rush .ratingDetails,#end.rush #endReward,#end.rush .ebtns{animation:none!important;transition:none!important}}

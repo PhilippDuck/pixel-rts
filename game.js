@@ -932,7 +932,7 @@ function kill(u, quiet = false) {
   }
   else if (u.team === ME) autoPause(`${u.def.name} verloren`, 'lost');
 }
-function endGame(win) { if (eco.over || demo) return; eco.over = true; sampleStats(); stats.win = win; $('endT').textContent = win ? 'Sieg!' : 'Niederlage'; $('end').classList.toggle('win', !!win); $('end').classList.toggle('lose', !win); renderEnd(); $('end').hidden = false; store.del('save'); if (cardMode) cardEnd(win); else { $('endReward').hidden = true; $('endRating').hidden = true; } }
+function endGame(win) { if (eco.over || demo) return; eco.over = true; sampleStats(); stats.win = win; $('endT').textContent = win ? 'Sieg!' : 'Niederlage'; $('end').classList.toggle('win', !!win); $('end').classList.toggle('lose', !win); renderEnd(); $('end').hidden = false; store.del('save'); if (cardMode) cardEnd(win); else { $('endReward').hidden = true; $('endRating').hidden = true; $('end').classList.remove('rush-reveal'); } }
 const shotGeos = {}, shotMats = {}, puffGeo = new THREE.IcosahedronGeometry(1, 0), puffMats = {};
 const shotGeo = t => shotGeos[t] ||= B(SHOT[t].size, SHOT[t].size, SHOT[t].len), shotMat = c => shotMats[c] ||= new THREE.MeshBasicMaterial({ color: c });
 const farZoom = () => params.icons && ZOOMS[zi] <= ICON_ZOOM && !demo;
@@ -2478,10 +2478,16 @@ const deckSize = deck => Object.entries(deck).reduce((a, [id, n]) => a + (CARDS[
 const saveCareer = () => { try { localStorage.setItem(CAREER_KEY, JSON.stringify(career)); } catch {} };
 const playerDeck = () => expand(career.deck);
 const aiDeck = () => expand(career.ai); // eigener Stapel der KI: wächst bei jedem Sieg des Spielers nach denselben Regeln (1 neue Karte, 1 Verstärkung)
-const aiSkill = () => Math.min(1, 0.2 + career.wins * 0.08);
+// Einstieg bewusst langsamer: Kartenrhythmus und Reaktionszeit steigen mit der Karrierestufe.
+const rushDifficulty = wins => ({
+  skill: Math.min(1, [0.05, 0.12, 0.22, 0.34, 0.44][wins] ?? (0.2 + wins * 0.08)),
+  aiTempo: [1.7, 1.45, 1.25, 1.12, 1.04][wins] ?? 1,
+  aiStart: [8, 6, 4, 2, 1][wins] ?? 1,
+  playerDrain: [0.7, 0.82, 0.92][wins] ?? 1,
+});
 // Karte wächst mit der Karrierestufe: Stufe 1 = 84 × 36, je Sieg 12 Felder länger bis 180 × 72; mehr Fläche = mehr Bohrtürme (Kartengenerator: Fläche / 750)
 // Kartenform je Stufe: 0 = durchgehendes Land, 1/2 = Meeresarm mit 1 bzw. 2 Brücken (ab Stufe 3), -1 = zwei Inseln ohne Brücke (später, mit Transportschiffen)
-function cardSplit() { const v = career.wins < 2 ? [0] : career.wins < 4 ? [0, 0, 1, 2] : [0, 1, 2, -1, -1]; return v[Math.floor(Math.random() * v.length)]; } // -1 = Inseln ohne Brücke (Transportschiffe)
+function cardSplit() { const v = career.wins < 3 ? [0] : career.wins < 6 ? [0, 0, 1, 2] : [0, 1, 2, -1, -1]; return v[Math.floor(Math.random() * v.length)]; } // -1 = Inseln ohne Brücke (Transportschiffe)
 // Brücken über den Meeresarm bei x ≈ 0: Reihen, in denen Land – Wasser (≤ Brückenlänge) – Land quer liegt; bei zwei Brücken möglichst weit auseinander
 function cardBridges(n) {
   const cand = []; for (let j = Z0 + 2; j < Z1 - 2; j++) { let i = ti(-10); while (i < ti(10) && TH[j * N + i] <= 0) i++; for (; i < ti(10); i++) { const k = j * N + i; if (TH[k] > 0 && !WALL[k] && TH[k + 1] <= 0) { const pl = planBridge(k, k + 1); if (!pl.err && pl.water.length <= PION.bridgeMax && tc((pl.b % N)) > 0 && tc(i) < 0) { cand.push({ j, pl }); break; } } } }
@@ -2541,38 +2547,42 @@ function rushRating(win) {
 let ratingAnimation = 0;
 function renderRushRating(result) {
   const el = $('endRating'), { win, score, stars, title, metrics, awards } = result;
-  const animated = win && params.graphics !== 'save' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const animated = win && !matchMedia('(prefers-reduced-motion: reduce)').matches, light = params.graphics === 'save';
   const best = metrics.reduce((a, b) => b.value > a.value ? b : a), worst = metrics.reduce((a, b) => b.value < a.value ? b : a);
+  const end = $('end'); end.classList.toggle('rush-reveal', animated);
   const path = 'M32 2 41 21 62 24 47 39 51 61 32 51 13 61 17 39 2 24 23 21Z';
   el.hidden = false; el.dataset.fx = animated ? params.graphics : 'save';
   el.innerHTML = `<div class="ratingStars" role="img" aria-label="${stars.toLocaleString('de-DE')} von 3 Sternen">${[0, 1, 2].map(i => { const fill = Math.max(0, Math.min(1, stars - i)); return `<span class="ratingStar${!animated && fill ? ' landed' : ''}" data-fill="${fill}"><svg viewBox="0 0 64 64" aria-hidden="true"><path class="starBase" d="${path}"/><path class="starGold" d="${path}" style="clip-path:inset(0 ${(1-fill)*100}% 0 0)"/></svg></span>`; }).join('')}</div>
-    <b class="ratingTitle">${title} · ${stars.toLocaleString('de-DE')} / 3 Sterne</b><div class="ratingScore"><b>${animated ? 0 : score}</b> / 100</div>
-    <div class="ratingMetrics">${metrics.map(m => `<div class="ratingMetric"><div><b>${m.name}</b><span>${Math.round(m.value)} %</span></div><div class="ratingTrack"><i style="width:${m.value}%;--rating-color:${m.value >= 80 ? '#75cf8a' : m.value >= 50 ? '#e2b84a' : '#ef8175'}"></i></div><small>${m.detail}</small></div>`).join('')}</div>
+    <b class="ratingTitle">${title}</b><div class="ratingScore"><b>${animated ? 0 : score}</b> / 100</div>
+    <details class="ratingDetails"><summary>Rundenanalyse${awards.length ? ` · ${awards.length} Auszeichnung${awards.length === 1 ? '' : 'en'}` : ''}</summary><div class="ratingMetrics">${metrics.map(m => `<div class="ratingMetric"><div><b>${m.name}</b><span>${Math.round(m.value)} %</span></div><div class="ratingTrack"><i style="width:${m.value}%;--rating-color:${m.value >= 80 ? '#75cf8a' : m.value >= 50 ? '#e2b84a' : '#ef8175'}"></i></div><small>${m.detail}</small></div>`).join('')}</div>
     <div class="ratingFeedback">Stark: ${best.name} · Potenzial: ${worst.name}</div>
-    ${awards.length ? `<div class="ratingAwards">${awards.map(a => `<span title="${a[2]}"><b>${a[1]}</b><small>${a[2]}</small></span>`).join('')}</div>` : ''}
-    ${stars > 1 ? `<div class="ratingBonus"><b>Bonus für deinen Siegesbooster</b><span>${bonusText(stars)}</span></div>` : ''}`;
+    ${awards.length ? `<div class="ratingAwards">${awards.map(a => `<span title="${a[2]}"><b>${a[1]}</b><small>${a[2]}</small></span>`).join('')}</div>` : ''}</details>`;
   const token = ++ratingAnimation;
   if (!animated) { if (win) uiSfx('ratingStar' + Math.ceil(stars)); return; }
   const nodes = [...el.querySelectorAll('.ratingStar')], counter = el.querySelector('.ratingScore b'), startAt = performance.now();
+  const schedule = () => light ? setTimeout(() => frame(performance.now()), 100) : requestAnimationFrame(frame);
   function frame(now) {
     if (token !== ratingAnimation) return;
     const elapsed = now - startAt, finish = $('end').hidden || document.hidden;
-    counter.textContent = finish ? score : Math.round(score * Math.min(1, elapsed / 1100));
+    const progress = Math.max(0, Math.min(1, (elapsed - 800) / 2500));
+    const value = finish ? score : Math.round(score * progress); if (counter.textContent !== String(value)) counter.textContent = value;
     nodes.forEach((node, i) => {
-      if (+node.dataset.fill && !node.classList.contains('landed') && (finish || elapsed >= 180 + 300 * i)) {
+      if (+node.dataset.fill && !node.classList.contains('landed') && (finish || elapsed >= 750 + 850 * i)) {
         node.classList.add('landed');
         if (!finish) uiSfx('ratingStar' + (i + 1));
       }
     });
-    if (!finish && elapsed < 1200) requestAnimationFrame(frame);
+    if (!finish && elapsed < 3500) schedule();
+    else end.classList.remove('rush-reveal');
   }
-  requestAnimationFrame(frame);
+  schedule();
 }
 function cardEnd(win) {
   const result = rushRating(win); renderRushRating(result);
   career.games++; lastPack = null; // Anzeige des letzten Boosters gehört nur zum abgeschlossenen Sieg
   if (win) { career.wins++; if (packOffer()) career.rewardQueue.push({ wins: career.wins, stars: result.stars }); else career.offer = packFor(career.deck, career.pity, career.wins, result.stars); aiBooster(); } // nur Siege werden belohnt
   saveCareer(); renderReward();
+  if (win && result.stars > 1 && career.rewardQueue.length) $('endRating').querySelector('.ratingDetails').insertAdjacentHTML('beforeend', `<div class="ratingBonus"><b>Bonus für diesen Sieg</b><span>${bonusText(result.stars)}</span></div>`);
   // Rush-Ende: Leistungswertung, Belohnung und nächste Stufe
   $('end').classList.add('rush'); $('endSub').textContent = `Rush · Dauer ${fmtT(simTime)}`;
   $('again').innerHTML = `${win ? 'Nächste Stufe' : 'Nochmal'}<small style="display:block;font-size:12px;opacity:.8">Stufe ${career.wins + 1}</small>`; $('again').classList.add('primary'); $('endShare').classList.remove('primary');
@@ -2741,8 +2751,9 @@ function startCards(seed) {
   startGame(); showGameUi();
   for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && cardBuildSpot(team, 'airfield', hq); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; }
     const y = hq && cardYardSpot(team, hq); if (y) { const b = placeBuilding(team, 'yard', y[0], y[1]); b.built = 1; } }
+  const difficulty = rushDifficulty(career.wins);
   const isl = mapOpts.split < 0; // Inseln: Fähren (ohne Werft legen sie an der nächsten Küste ab)
-  cards.start(['blue', 'red'], { blue: playerDeck(), red: aiDeck() }, { red: aiSkill() }, { islands: isl, scale: mapOpts.size / 84 });
+  cards.start(['blue', 'red'], { blue: playerDeck(), red: aiDeck() }, { red: difficulty.skill }, { islands: isl, scale: mapOpts.size / 84, difficulty });
   if (isl) for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'); for (let k = 0; k < 2; k++) cards.spawnShip(team, hq); } $('endReward').hidden = true;
   const me = units.find(u => u.team === ME && u.type === 'hq'), foe = units.find(u => u.team !== ME && u.type === 'hq');
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner

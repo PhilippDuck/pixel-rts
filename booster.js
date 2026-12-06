@@ -19,7 +19,7 @@ export function openPack({ pack, tile, packImg, newImg, sfx = () => {}, effects 
       <div class="pk-cards"></div>
     </div>
     <div class="pk-hint">Tippen zum Öffnen</div>
-    <div class="pk-btns"><button class="pk-skip">Alle aufdecken</button></div>`;
+    <div class="pk-btns"></div>`;
   document.body.appendChild(root);
   const $ = s => root.querySelector(s), packEl = $('.pk-pack'), grid = $('.pk-cards'), hint = $('.pk-hint'), btns = $('.pk-btns');
   let phase = 'pack', rejected = -1, busy = false;
@@ -47,23 +47,30 @@ export function openPack({ pack, tile, packImg, newImg, sfx = () => {}, effects 
     });
   }
   function deal() {
-    phase = 'cards'; busy = false;
+    phase = 'dealing'; busy = true;
     grid.innerHTML = items.map((it, n) => `<div class="pk-card${it.kind === 'new' ? ' new' : ''}" data-n="${n}" data-rarity="${it.rarity}" role="button" aria-label="Karte aufdecken">
-      <div class="pk-rays"></div><div class="pk-in"><div class="pk-back"><img src="${it.kind === 'new' ? newImg : packImg}" alt=""></div><div class="pk-front">${tile(it.id, it.label)}</div></div>
+      <div class="pk-rays"></div><div class="pk-in"><div class="pk-back"><img src="${it.kind === 'new' ? newImg : packImg}" alt=""></div><div class="pk-front" aria-hidden="true"></div></div>
       ${it.kind === 'new' ? '<span class="pk-badge">Neu!</span>' : ''}</div>`).join('');
     if (!reduced) {
       const stage = $('.pk-stage').getBoundingClientRect(), cx = stage.left + stage.width / 2, cy = stage.top + stage.height / 2;
       grid.querySelectorAll('.pk-card').forEach((c, n) => { const r = c.getBoundingClientRect(); c.style.transform = `translate(${cx - r.left - r.width / 2}px, ${cy - r.top - r.height / 2}px) scale(.35) rotate(${(n - 1.5) * 12}deg)`; c.style.opacity = '0'; });
-      requestAnimationFrame(() => requestAnimationFrame(() => grid.querySelectorAll('.pk-card').forEach((c, n) => { c.style.transition = `transform .5s cubic-bezier(.2,1.3,.4,1) ${n * 0.13}s, opacity .2s ${n * 0.13}s`; c.style.transform = ''; c.style.opacity = '1'; later(n * 130, () => sfx('deal')); })));
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (phase !== 'dealing') return; grid.querySelectorAll('.pk-card').forEach((c, n) => { c.style.transition = `transform .5s cubic-bezier(.2,1.3,.4,1) ${n * 0.13}s, opacity .2s ${n * 0.13}s`; c.style.transform = ''; c.style.opacity = '1'; later(n * 130, () => sfx('deal')); }); }));
     }
-    hint.textContent = 'Tippe die Karten an, um sie aufzudecken'; btns.querySelector('.pk-skip').hidden = false;
+    const ready = () => {
+      phase = 'cards'; busy = false; grid.classList.remove('dealing');
+      grid.querySelectorAll('.pk-card').forEach(c => { c.style.transition = ''; c.style.transform = ''; c.style.opacity = ''; });
+      hint.textContent = 'Tippe eine Karte an, um sie aufzudecken';
+    };
+    if (reduced) ready();
+    else { grid.classList.add('dealing'); hint.textContent = 'Karten werden ausgeteilt …'; later(550 + 130 * Math.max(0, items.length - 1), ready); }
   }
 
   // 2) Aufdecken: Effekte richten sich nach Seltenheit und Grafikprofil.
   function flip(c) {
-    if (!c || c.classList.contains('flipped') || c.classList.contains('charging')) return;
+    if (phase !== 'cards' || !c || grid.querySelector('.charging') || c.classList.contains('flipped')) return;
     const it = items[+c.dataset.n], rank = ranks[it.rarity];
     const reveal = () => {
+      const front = c.querySelector('.pk-front'); front.innerHTML = tile(it.id, it.label); front.removeAttribute('aria-hidden');
       c.classList.remove('charging'); c.classList.add('flipped');
       if (rank >= 2 && !reduced) c.classList.add('shine');
       sfx(['flip', 'rareCard', 'epicCard', 'newCard'][rank]);
@@ -78,12 +85,12 @@ export function openPack({ pack, tile, packImg, newImg, sfx = () => {}, effects 
     if (grid.querySelector('.charging')) return;
     flip(grid.querySelector('.pk-card:not(.flipped)'));
   }
-  function check() { if (grid.querySelector('.pk-card:not(.flipped)').length) return; btns.querySelector('.pk-skip').hidden = true; hint.textContent = ''; later(reduced ? 0 : 700, summary); }
+  function check() { if (grid.querySelector('.pk-card:not(.flipped)').length) return; phase = 'revealed'; hint.textContent = ''; later(reduced ? 0 : 700, summary); }
 
   // 3) Übersicht: alle Karten mit Hinweis (neu bzw. ×n → ×n+1), eine reguläre darf abgelehnt werden
   function summary() {
-    if (phase === 'summary') return; phase = 'summary'; root.classList.add('sum');
-    grid.querySelectorAll('.pk-card').forEach(c => { c.classList.add('flipped'); c.classList.remove('charging', 'shine'); });
+    if (phase !== 'revealed') return; phase = 'summary'; root.classList.add('sum');
+    grid.querySelectorAll('.pk-card').forEach(c => { c.classList.remove('charging', 'shine'); });
     const canReject = items.some(it => it.kind === 'more');
     $('.pk-title').textContent = 'Neu in deinem Stapel';
     hint.textContent = canReject ? 'Eine reguläre Karte darfst du ablehnen – antippen. Erneut tippen nimmt sie doch.' : '';
@@ -97,17 +104,14 @@ export function openPack({ pack, tile, packImg, newImg, sfx = () => {}, effects 
   }
   function done() { if (phase !== 'summary') return; phase = 'done'; sfx('done'); root.classList.add('out'); later(reduced ? 0 : 220, () => { root.remove(); removeEventListener('keydown', key, true); onDone?.(rejected >= 0 ? items[rejected].i : -1); }); }
 
-  packEl.addEventListener('click', open);
+  packEl.addEventListener('click', e => { e.stopPropagation(); open(); });
   grid.addEventListener('click', e => { const c = e.target.closest('.pk-card'); if (!c) return; e.stopPropagation(); if (phase === 'summary') toggleReject(c); else if (phase === 'cards') flip(c); });
-  btns.querySelector('.pk-skip').addEventListener('click', e => { e.stopPropagation(); if (phase !== 'cards') return; grid.querySelectorAll('.pk-card:not(.flipped)').forEach(flip); });
-  btns.querySelector('.pk-skip').hidden = true;
-  // Tippen ins Leere: Paket öffnen bzw. nächste Karte aufdecken
-  root.addEventListener('click', e => { if (e.target.closest('button,.pk-card')) return; if (phase === 'pack') open(); else if (phase === 'cards') nextCard(); });
-  // Tastatur: Leertaste/Enter = weiter, Esc = alles aufdecken
+  // Nur der gezielte Kartentipp deckt eine Karte auf. Leere Fläche, Esc und Wiederholungstasten lösen keine Karten aus.
+  root.addEventListener('click', e => { e.stopPropagation(); });
   const key = e => {
     if (!root.isConnected) return removeEventListener('keydown', key, true);
-    e.stopImmediatePropagation(); if (![' ', 'Enter', 'Escape'].includes(e.key)) return; e.preventDefault(); // Spieltasten sind gesperrt, solange der Booster offen ist
-    if (e.key === 'Escape') { if (phase === 'cards') btns.querySelector('.pk-skip').click(); else if (phase === 'pack') open(); return; }
+    e.stopImmediatePropagation(); if (![' ', 'Enter', 'Escape'].includes(e.key)) return;
+    e.preventDefault(); if (e.repeat || e.key === 'Escape') return;
     if (phase === 'pack') open(); else if (phase === 'cards') nextCard(); else if (phase === 'summary') done();
   };
   addEventListener('keydown', key, true);
