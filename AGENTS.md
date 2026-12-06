@@ -340,3 +340,5 @@ Visuelle Feinheiten wie Shader, Pixel-Look und Klang lassen sich nur im echten B
 - v266 Booster: Akkusparprofil nutzt beim Öffnen die kurzen ausgewogenen Animationen inklusive Partikeln und Kartenbewegungen; systemseitige Bewegungsreduktion bleibt respektiert. Grafikprofil der Partie unverändert.
 
 - v267 Rush-Symbol: weißer Panzer mit Bewegungslinien als echtes 16×16-Pixelbild; dasselbe Symbol im Hauptmenü, beim Fortsetzen, auf Boostern und Kartenrückseiten. Eilmarsch behält den Blitz.
+
+- v268 Rush-Symbol: feineres 32×32-Pixelraster mit klarer weißer Silhouette, getrennten Bewegungslinien, längerem Rohr sowie Kettenkontur und drei Laufrollen. Verwendung auf Karten und Boostern bleibt erhalten.

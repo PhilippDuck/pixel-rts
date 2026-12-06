@@ -2713,7 +2713,7 @@ const cardIcon = c => c.units ? c.units[0][0] : c.icon || c.build || 'pioneer';
 const SYMS = {}, SYMBOL = { gather: 'flag', assault: 'up', hold: 'wall', retreat: 'down', scout: 'eye', aim: 'target', reach: 'binoc', rush: 'bolt', armor: 'shield', rapid: 'ammo', smoke: 'cloud', medic: 'cross', heal: 'heart', barrage: 'blast', jam: 'jam', morale: 'star', advance: 'go', napalm: 'fire', bombrun: 'bomb', airdrop: 'chute', tankdrop: 'chuteTank', airassault: 'chuteInf', aadrop: 'chuteAA', airbridge: 'chuteMix' };
 function symbol(name) {
   if (SYMS[name] !== undefined) return SYMS[name];
-  const G = 16, px = Array.from({ length: G * G }, () => null), set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < G && y < G) px[y * G + x] = c; };
+  const G = name === 'rushTank' ? 32 : 16, px = Array.from({ length: G * G }, () => null), set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < G && y < G) px[y * G + x] = c; };
   const each = (f, c) => { for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (f(x + 0.5, y + 0.5)) px[y * G + x] = c; };
   const disc = (cx, cy, r, c) => each((x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r, c), rect = (x0, y0, w, h, c) => each((x, y) => x > x0 && x < x0 + w && y > y0 && y < y0 + h, c);
   const ring = (cx, cy, r, w, c) => each((x, y) => Math.abs(Math.hypot(x - cx, y - cy) - r) <= w / 2, c);
@@ -2729,27 +2729,23 @@ function symbol(name) {
     case 'shield': poly([[2, 2], [14, 2], [14, 8], [8, 14.5], [2, 8]], S); poly([[8, 3], [13, 3], [13, 8], [8, 13]], L); break;
     case 'target': ring(8, 8, 5.6, 1.6, R); ring(8, 8, 2.6, 1.3, R); rect(7.3, 0.5, 1.4, 4, W); rect(7.3, 11.5, 1.4, 4, W); rect(0.5, 7.3, 4, 1.4, W); rect(11.5, 7.3, 4, 1.4, W); break;
     case 'binoc': rect(2.5, 3.5, 4, 6, D); rect(9.5, 3.5, 4, 6, D); rect(6, 5.5, 4, 2.5, S); disc(4.5, 11, 3.2, D); disc(11.5, 11, 3.2, D); disc(4.5, 11, 1.7, C); disc(11.5, 11, 1.7, C); break;
-    // Weißer Rush-Panzer mit Bewegungslinien auf demselben 16×16-Pixelraster wie die übrigen Symbole.
+    // Rush-Logo: feineres 32×32-Raster, klare weiße Silhouette wie beim ursprünglichen Symbol.
     case 'rushTank': {
-      const rows = [
-        '................',
-        '................',
-        '................',
-        '......####......',
-        '.##..######.###.',
-        '......#########.',
-        '....########....',
-        '##.###########..',
-        '....##########..',
-        '.....########...',
-        '.##.##########..',
-        '....#o##o##o##..',
-        '.....########...',
-        '................',
-        '................',
-        '................'
-      ];
-      rows.forEach((row, y) => [...row].forEach((p, x) => { if (p !== '.') set(x, y, p === 'o' ? D : W); }));
+      // Fahrwerk: zwei Pixel starke Kontur, freie Zwischenräume und drei erkennbare Laufrollen.
+      const track = (x, y) => y >= 19 && y < 27 && x >= 8 && x < 29
+        && (y >= 21 && y < 25 || x >= 10 && x < 27);
+      each(track, W);
+      each((x, y) => y >= 21 && y < 25 && x >= 10 && x < 27
+        && (y >= 22 && y < 24 || x >= 11 && x < 26), '#24354b');
+      for (const x of [13, 18.5, 24]) disc(x, 23, 1.6, W);
+      // Wanne, gestufter Turm und langes, gerades Kanonenrohr.
+      poly([[9, 13], [26, 13], [30, 16], [27, 20], [9, 20], [6, 17]], W);
+      poly([[13, 8], [21, 8], [24, 13], [11, 13]], W);
+      rect(20, 9, 11, 2, W);
+      // Bewegungslinien bleiben klar vom Fahrzeug getrennt.
+      rect(2, 8, 6, 2, W);
+      rect(1, 13, 4, 2, W);
+      rect(2, 22, 4, 2, W);
       break;
     }
     case 'bolt': poly([[10, 0.5], [3, 9], [7.5, 9], [5, 15.5], [13, 6], [8.5, 6]], Y); break;
@@ -2773,7 +2769,7 @@ function symbol(name) {
       break;
     case 'star': { const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 3.2 : 7.6; pts.push([8 + Math.cos(a) * r, 8.4 + Math.sin(a) * r]); } poly(pts, Y); break; }
   }
-  const K = '#141824', out = px.slice(); for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (!px[y * G + x] && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => x + dx >= 0 && y + dy >= 0 && x + dx < G && y + dy < G && px[(y + dy) * G + x + dx] && px[(y + dy) * G + x + dx] !== K)) out[y * G + x] = K;
+  const K = '#141824', out = px.slice(); for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (name !== 'rushTank' && !px[y * G + x] && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => x + dx >= 0 && y + dy >= 0 && x + dx < G && y + dy < G && px[(y + dy) * G + x + dx] && px[(y + dy) * G + x + dx] !== K)) out[y * G + x] = K;
   try { const cv = document.createElement('canvas'), sc = 4; cv.width = cv.height = G * sc; const ctx = cv.getContext('2d'); for (let i = 0; i < out.length; i++) if (out[i]) { ctx.fillStyle = out[i]; ctx.fillRect((i % G) * sc, ((i / G) | 0) * sc, sc, sc); } SYMS[name] = cv.toDataURL(); } catch (_) { SYMS[name] = ''; }
   return SYMS[name];
 }
