@@ -7,11 +7,14 @@ export function openPack({ pack, tile, detail, packImg, sfx = () => {}, effects 
   if (document.getElementById('pack') || !pack.length) return;
   const ranks = { common: 0, rare: 1, epic: 2, legendary: 3 };
   const palette = { common: ['#cbd5e1'], rare: ['#60a5fa', '#bfdbfe'], epic: ['#a855f7', '#e9d5ff', '#fff'], legendary: ['#ffe14d', '#fff3a8', '#ffb43a', '#fff'] };
-  const reduced = effects === 'save' || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const quality = effects === 'quality';
+  // Kurze Belohnungsanimationen bleiben auch bei Akku sparen aktiv.
+  // Nur der ausdrückliche Systemwunsch nach weniger Bewegung deaktiviert sie.
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const profile = effects === 'save' ? 'balanced' : effects;
+  const quality = profile === 'quality';
   // Höchste Seltenheit zuletzt; bei Gleichstand neue Karte zuletzt.
   const items = pack.map((p, i) => ({ ...p, rarity: p.rarity || 'common', i })).sort((a, b) => ranks[a.rarity] - ranks[b.rarity] || (a.kind === 'new') - (b.kind === 'new'));
-  const root = document.createElement('div'); root.id = 'pack'; root.dataset.effects = reduced ? 'save' : effects; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Booster öffnen');
+  const root = document.createElement('div'); root.id = 'pack'; root.dataset.effects = reduced ? 'save' : profile; root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Booster öffnen');
   root.innerHTML = `<div class="pk-flash"></div>
     <div class="pk-title">Sieg! Dein Booster</div>
     <div class="pk-stage">

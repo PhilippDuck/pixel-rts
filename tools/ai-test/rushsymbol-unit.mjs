@@ -1,0 +1,21 @@
+// Das Rush-Logo muss wie die übrigen Symbole als gerastertes Bild vorliegen.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const game = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
+const booster = readFileSync(new URL('../../booster.js', import.meta.url), 'utf8');
+const pixels = [];
+const ctx = { fillRect(x, y, w, h) { pixels.push([x, y, w, h, this.fillStyle]); } };
+const canvas = { getContext: () => ctx, toDataURL: () => 'data:image/png;base64,pixel' };
+const document = { createElement(tag) { assert.equal(tag, 'canvas'); return canvas; } };
+const start = game.indexOf('function symbol(name)');
+const symbol = new Function('document', 'const SYMS = {};\n' + game.slice(start, game.indexOf('const cardImg', start)) + '\nreturn symbol;')(document);
+assert.match(symbol('rushTank'), /^data:image\/png/);
+assert.equal(canvas.width, 64); assert.equal(canvas.height, 64);
+assert(pixels.length > 50);
+assert(pixels.every(([x, y, w, h]) => x % 4 === 0 && y % 4 === 0 && w === 4 && h === 4));
+assert(pixels.some(p => p[4] === '#f2f4f7'));
+assert(pixels.some(p => p[4] === '#4a5566'));
+assert.match(game, /packImg: symbol\('rushTank'\)/);
+assert.match(booster, /class="pk-back"><img src="\$\{packImg\}"/);
+assert.match(game, /rush: 'bolt'/);
+console.log('Rush-Pixelraster, Kartenrückseite und separates Eilmarsch-Symbol bestanden.');

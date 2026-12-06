@@ -336,3 +336,7 @@ Visuelle Feinheiten wie Shader, Pixel-Look und Klang lassen sich nur im echten B
 - v264 Rush-Kartenwachstum: Stufe 1–4 unverändert 84 × 36, danach alle vier Siege +6 Felder Länge statt +12 pro Sieg; Tiefe folgt dem bestehenden Format 2,2 im 6er-Raster. Obergrenze 180 bleibt. Gespeicherte Partien und Revanchen behalten die ursprüngliche Größe; KI-Schwierigkeit und Kartentypen unverändert.
 
 - v265 Rush-Kreuzer: eigener Feuerpositions-Marsch zum sichtbaren Gegner oder Landziel, auch bei weiter landeinwärts liegenden Türmen; kein Verfolgen von Feuerzielen durch die generische Schiffslogik. Halten bei beschießbaren Gegnern für Fernartillerie; automatische Artillerie wählt alternative sichere Ziele, statt an einem Ziel neben Verbündeten hängen zu bleiben. See-Markierungen und Haltungen bleiben erhalten.
+
+- v266 Booster: Akkusparprofil nutzt beim Öffnen die kurzen ausgewogenen Animationen inklusive Partikeln und Kartenbewegungen; systemseitige Bewegungsreduktion bleibt respektiert. Grafikprofil der Partie unverändert.
+
+- v267 Rush-Symbol: weißer Panzer mit Bewegungslinien als echtes 16×16-Pixelbild; dasselbe Symbol im Hauptmenü, beim Fortsetzen, auf Boostern und Kartenrückseiten. Eilmarsch behält den Blitz.

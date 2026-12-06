@@ -426,7 +426,7 @@ label.graphicsSetting{flex-wrap:wrap;white-space:normal;padding:6px 10px;gap:4px
 .galRarity{display:flex;align-items:center;gap:8px;font-size:13px}
 .galRarity select{flex:1;min-height:44px;background:#1d3050;color:#e6edf7;border:2px solid var(--edge);border-radius:5px;padding:4px 8px}
 .pk-card[data-rarity=epic] .pk-rays{background:repeating-conic-gradient(from 0deg,rgba(192,132,252,.65) 0 10deg,transparent 10deg 30deg)}
-/* Kurze Effekte statt dauerhaftem Glitzern, im Sparprofil sofortiges Aufdecken. */
+/* Sofortiges Aufdecken nur bei systemseitig gewünschter Bewegungsreduktion. */
 #pack[data-effects=save],#pack[data-effects=save] *{animation:none!important;transition:none!important}
 #pack[data-effects=save] .pk-card{will-change:auto}
 #pack[data-effects=save] .pk-in,#pack[data-effects=save] .pk-front{transform:none}

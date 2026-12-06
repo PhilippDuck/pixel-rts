@@ -2680,14 +2680,14 @@ let lastPack = null; // zuletzt geöffneter Booster (für die Anzeige im Endfens
 const packLabel = p => p.kind === 'new' ? 'neu' : `×${career.deck[p.id] || 0} → ×${(career.deck[p.id] || 0) + 1}`;
 function rewardHtml(showReceived = true) {
   const o = packOffer();
-  const button = o ? `<button class="packBtn" data-reward="open"><span class="pbIco"><img src="${symbol('bolt')}" alt=""></span><span><b>Booster öffnen</b><small>${o.pack.length} Karten${o.pack.some(p => p.kind === 'new') ? ' · eine davon neu' : ''}${career.rewardQueue.length ? ' · ' + career.rewardQueue.length + ' weitere Booster warten' : ''}</small>${(o.stars || 1) > 1 ? '<small class="rewardBonus">' + bonusText(o.stars) + '</small>' : ''}</span></button>` : '';
+  const button = o ? `<button class="packBtn" data-reward="open"><span class="pbIco"><img src="${symbol('rushTank')}" alt=""></span><span><b>Booster öffnen</b><small>${o.pack.length} Karten${o.pack.some(p => p.kind === 'new') ? ' · eine davon neu' : ''}${career.rewardQueue.length ? ' · ' + career.rewardQueue.length + ' weitere Booster warten' : ''}</small>${(o.stars || 1) > 1 ? '<small class="rewardBonus">' + bonusText(o.stars) + '</small>' : ''}</span></button>` : '';
   const received = showReceived && lastPack ? `<b class="rt">Neu in deiner Sammlung:</b><div class="rgrid rgot">${lastPack.map(p => cardTile(p.id, '', false, p.label, true)).join('')}</div>` : '';
   return button + received;
 }
 function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = (stats.win ? rewardHtml() : '') || `<span class="rt">Keine Belohnung – gewinne, um deine Sammlung auszubauen.</span>`; el.insertAdjacentHTML('beforeend', `<span class="rt rinfo">Stufe ${career.wins + 1} · Deck ${activeDeckSize()} Karten</span>`); }
 function takeReward(key) {
   if (key !== 'open') return; const o = packOffer(); if (!o) return;
-  openPack({ pack: o.pack.map(p => ({ ...p, rarity: CARDS[p.id].rarity, label: packLabel(p) })), tile: (id, label) => cardTile(id, '', false, label, true), detail: id => cardDetail(id).split('\n').slice(1).join('\n'), packImg: symbol('bolt'), sfx: uiSfx, effects: params.graphics,
+  openPack({ pack: o.pack.map(p => ({ ...p, rarity: CARDS[p.id].rarity, label: packLabel(p) })), tile: (id, label) => cardTile(id, '', false, label, true), detail: id => cardDetail(id).split('\n').slice(1).join('\n'), packImg: symbol('rushTank'), sfx: uiSfx, effects: params.graphics,
     onDone: action => {
       const got = [];
       o.pack.forEach(p => { const label = packLabel(p); if (p.kind === 'new') career.deck[p.id] = Math.max(1, career.deck[p.id] || 0); else if ((career.deck[p.id] || 0) < cardCap(p.id)) career.deck[p.id]++; else return; got.push({ id: p.id, label }); });
@@ -2713,8 +2713,6 @@ const cardIcon = c => c.units ? c.units[0][0] : c.icon || c.build || 'pioneer';
 const SYMS = {}, SYMBOL = { gather: 'flag', assault: 'up', hold: 'wall', retreat: 'down', scout: 'eye', aim: 'target', reach: 'binoc', rush: 'bolt', armor: 'shield', rapid: 'ammo', smoke: 'cloud', medic: 'cross', heal: 'heart', barrage: 'blast', jam: 'jam', morale: 'star', advance: 'go', napalm: 'fire', bombrun: 'bomb', airdrop: 'chute', tankdrop: 'chuteTank', airassault: 'chuteInf', aadrop: 'chuteAA', airbridge: 'chuteMix' };
 function symbol(name) {
   if (SYMS[name] !== undefined) return SYMS[name];
-  // Rush-Modus: weißer Panzer im Seitenprofil mit Bewegungslinien, unabhängig vom Eilmarsch-Symbol.
-  if (name === 'rushTank') return SYMS[name] = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 32"><g fill="#f4f7fb"><path d="M10 13H29L33 16 30 20H10L7 17Z"/><path d="M15 8H24L27 13H13Z"/><path d="M23 9H35V11.5H23Z"/><circle cx="14" cy="23" r="1.65"/><circle cx="20.5" cy="23" r="1.65"/><circle cx="27" cy="23" r="1.65"/></g><g fill="none" stroke="#f4f7fb" stroke-width="2" stroke-linecap="square"><rect x="9" y="19" width="23" height="8" rx="4"/><path d="M3 9H9M1 14H6M3 22H6"/></g></svg>');
   const G = 16, px = Array.from({ length: G * G }, () => null), set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < G && y < G) px[y * G + x] = c; };
   const each = (f, c) => { for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (f(x + 0.5, y + 0.5)) px[y * G + x] = c; };
   const disc = (cx, cy, r, c) => each((x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r, c), rect = (x0, y0, w, h, c) => each((x, y) => x > x0 && x < x0 + w && y > y0 && y < y0 + h, c);
@@ -2731,6 +2729,29 @@ function symbol(name) {
     case 'shield': poly([[2, 2], [14, 2], [14, 8], [8, 14.5], [2, 8]], S); poly([[8, 3], [13, 3], [13, 8], [8, 13]], L); break;
     case 'target': ring(8, 8, 5.6, 1.6, R); ring(8, 8, 2.6, 1.3, R); rect(7.3, 0.5, 1.4, 4, W); rect(7.3, 11.5, 1.4, 4, W); rect(0.5, 7.3, 4, 1.4, W); rect(11.5, 7.3, 4, 1.4, W); break;
     case 'binoc': rect(2.5, 3.5, 4, 6, D); rect(9.5, 3.5, 4, 6, D); rect(6, 5.5, 4, 2.5, S); disc(4.5, 11, 3.2, D); disc(11.5, 11, 3.2, D); disc(4.5, 11, 1.7, C); disc(11.5, 11, 1.7, C); break;
+    // Weißer Rush-Panzer mit Bewegungslinien auf demselben 16×16-Pixelraster wie die übrigen Symbole.
+    case 'rushTank': {
+      const rows = [
+        '................',
+        '................',
+        '................',
+        '......####......',
+        '.##..######.###.',
+        '......#########.',
+        '....########....',
+        '##.###########..',
+        '....##########..',
+        '.....########...',
+        '.##.##########..',
+        '....#o##o##o##..',
+        '.....########...',
+        '................',
+        '................',
+        '................'
+      ];
+      rows.forEach((row, y) => [...row].forEach((p, x) => { if (p !== '.') set(x, y, p === 'o' ? D : W); }));
+      break;
+    }
     case 'bolt': poly([[10, 0.5], [3, 9], [7.5, 9], [5, 15.5], [13, 6], [8.5, 6]], Y); break;
     case 'ammo': for (const x of [3, 8, 13]) { rect(x - 1.7, 6, 3.4, 8.5, '#d9a441'); disc(x, 6, 1.7, O); rect(x - 1.7, 12.5, 3.4, 2, '#a8772c'); } break;
     case 'cloud': disc(4.5, 9.5, 3.2, L); disc(8, 7, 4.3, L); disc(11.8, 9, 3.4, L); rect(1.3, 9.5, 13.9, 3.6, L); rect(1.3, 12, 13.9, 1.4, S); disc(6.5, 5.8, 1.2, W); break;
