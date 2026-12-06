@@ -984,7 +984,22 @@ const baseRangeAgainst = (u, t) => t.def.dom === 'air' ? (u.def.rangeAir ?? u.de
 const effRange = (u, t) => baseRangeAgainst(u, t) * (buff(u.team, 'range') ? 1.3 : 1) * (heightEdge(u, t) > 0 ? 1.25 : 1) * (t.def.high && u.def.dom !== 'air' && u.type !== 'sam' ? HIGH_RANGE : 1); // Jets und Raketen-Flak erreichen hoch fliegende Ziele voll
 // Im Baubereich einer gegnerischen Basis kann man sich nicht eingraben (dort liegt man unter ihrem Feuer)
 const underEnemyBase = u => units.some(b => b.alive && (b.type === 'hq' || (b.type === 'outpost' && b.built >= 1)) && !allied(b.team, u.team) && Math.hypot(b.pos.x - u.pos.x, b.pos.z - u.pos.z) < ZONE);
-const entrenched = u => u.def.dom === 'ground' && !u.def.building && u.def.speed && (u.stillT || 0) >= ENTRENCH_TIME && !u.noDig;
+const holdingRush = u => cardMode && cards.state()?.teams[u.team]?.stance === 'hold';
+const entrenchTime = u => holdingRush(u) ? 2 : ENTRENCH_TIME;
+const entrenched = u => u.def.dom === 'ground' && !u.def.building && u.def.speed && (!holdingRush(u) || !u.moving) && (u.stillT || 0) >= entrenchTime(u) && !u.noDig;
+const defenseDamage = u => (buff(u.team, 'armor') ? 0.6 : 1) * (holdingRush(u) && entrenched(u) ? .7 : 1);
+// Sammeln lässt nur kurze Gefechte nahe dem Sammelpunkt zu; Halten verfolgt am Boden/auf See niemanden.
+function rushPursuitAllowed(u, target) {
+  if (!cardMode) return true;
+  const t = cards.state()?.teams[u.team], st = t?.stance;
+  if (u.type === 'speedboat' && u.captureRig && u.captureRig.owner !== u.team && (st === 'advance' || st === 'assault')) return false; // schießt weiter, verlässt aber nicht seinen Eroberungsauftrag
+  if (st !== 'hold' && st !== 'gather') return true;
+  if (u.def.dom === 'air') {
+    const at = t.obj || u.anchor; return !at || Math.hypot(target.pos.x - at.x, target.pos.z - at.z) <= (st === 'hold' ? 12 : 14);
+  }
+  if (st === 'hold') return false;
+  return hd(u, target) <= effRange(u, target) || (t.obj && Math.hypot(target.pos.x - t.obj.x, target.pos.z - t.obj.z) < 7 && hd(u, target) <= effRange(u, target) + 2);
+}
 // Trefferchance: Grundwert der Waffe, schlechter auf Distanz, gegen bewegte, kleine oder gedeckte Ziele, besser von oben und gegen große
 function hitChance(u, t, key = u.type, range = baseRangeAgainst(u, t)) {
   let a = ACC[key] ?? 0.8; const k = hd(u, t) / Math.max(1, range);
@@ -992,7 +1007,7 @@ function hitChance(u, t, key = u.type, range = baseRangeAgainst(u, t)) {
   if (t.def.dom === 'air') { if (key !== 'aa' && key !== 'flak' && key !== 'hqflak' && key !== 'dflak' && key !== 'sam') a -= 0.15; } else if (t.moving) a -= 0.15;
   if (t.def.building) a += 0.2; else if (t.def.r >= 1.3) a += 0.15; else if (t.type === 'soldier') a -= 0.05;
   a += [-0.1, 0, 0.1][heightEdge(u, t) + 1];
-  if (entrenched(t)) a -= 0.15; if (inCover(t)) a -= 0.25;
+  if (entrenched(t)) a -= holdingRush(t) ? 0.25 : 0.15; if (inCover(t)) a -= 0.25;
   if (key === 'fighter' || key === 'sam') a += { bomber: 0.3, drone: 0.2, plane: 0, fighter: -0.05 }[t.type] ?? 0; // Lenkraketen: träge Ziele leicht, wendige schwer
   if (buff(u.team, 'acc')) a += 0.25; if (buff(t.team, 'smoke')) a -= 0.25; if (zones.length) { if (inSmoke(t)) a -= 0.35; if (inSmoke(u)) a -= 0.15; } // Nebelwand
   if (t.def.high && u.def.dom !== 'air' && key !== 'sam') return Math.min(0.98, Math.max(0.08, a - HIGH_ACC));
@@ -1016,7 +1031,7 @@ function fire(u, t, w = null) {
     shots.push({ m, from: from.clone(), dir, team: u.team, t: 0, delay: n * (sp.stagger || 0), started: false, vis, dur: sp.bombDrop ? Math.max(1.5, Math.hypot(dist, from.y - t.pos.y - 0.3) / sp.speed) : Math.max(0.15, dist / sp.speed), arc: sp.arc * Math.min(1, dist / 6), off, sp, target: t, dmg: n ? 0 : dmg, trailT: 0, side: Math.random() < 0.5 ? -1 : 1, splash: !n && sp.splash ? { key, per, r: sp.splash } : null });
   }
   if (w) { u.cd2 = w.cd * (0.8 + rnd() * 0.4) * (u.starved ? 2 : 1); return; }
-  if (u.def.bombs) { u.ammo = (u.ammo ?? u.def.bombs) - 1; if (u.ammo < 1) { u.attack = null; returnToBase(u); if (u.team === ME) toast(`${u.def.name}: Bomben abgeworfen – fliegt zum Nachladen`); } }
+  if (u.def.bombs) { u.ammo = (u.ammo ?? u.def.bombs) - 1; if (u.ammo < 1 || (cardMode && u.riskBomb)) { const risky = u.riskBomb; u.riskBomb = false; u.attack = null; returnToBase(u); if (u.team === ME) toast(risky ? 'Bomber: Bombe abgeworfen – Rückflug aus der Feuerzone' : `${u.def.name}: Bomben abgeworfen – fliegt zum Nachladen`); } }
   const su = SUPPLY[u.type]; if (su && !demo && !cardMode) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot * (u.def.mag ? u.def.cd : 1)); } // Dauerfeuer: Nachschub je Sekunde Feuer statt je Schuss
   u.cd = u.def.cd * (0.8 + rnd() * 0.4) * (buff(u.team, 'rapid') ? 0.6 : 1) * (u.starved ? 2 : 1) * (su && u.sup <= 0 ? 2.5 : 1); // ohne Treibstoff/Nachschub seltener
   const mg = u.def.mag; if (mg) { // Flak: Dauerfeuer aus dem Magazin (15 s Spielzeit), dann Nachladen; Pause ≥ Nachladezeit füllt das Magazin wieder
@@ -1133,10 +1148,12 @@ function updateUnits(dt, time) {
     }
     const ownHq = bases.get(u.team), enemyHq = demo && foes.find(f => f.type === 'hq');
     const rushGround = cardMode && d.dom === 'ground' && !d.building;
+    const holding = holdingRush(u);
+    if (u.attack && !rushPursuitAllowed(u, u.attack)) { u.attack = null; if (!holding || !u.holdGoal) u.path = null; u.repath = 0; }
     const support = rushGround && defensiveFlak(u, cards.state()?.teams[u.team]?.stance);
     if (support && u.attack) { u.attack = null; u.repath = 0; } // Feuerziel getrennt vom taktischen Marsch
-    if (!support && autoCtl(u.team) && d.range > 0 && d.dom !== 'air' && !d.building && !(rushGround && (d.arty || d.shell)) && !u.board && !u.retreat && (!u.attack || u.attack.type === 'hq') && (u.wave || !u.path)) {
-      let best = null, bs = 1e9, bt = -1; for (const f of foes) if (f.alive && !f.def.building && !stowed(f) && canHit(u, f) && seenBy(u, f)) {
+    if (!holding && !support && autoCtl(u.team) && d.range > 0 && d.dom !== 'air' && !d.building && !(rushGround && (d.arty || d.shell)) && !u.board && !u.retreat && (!u.attack || u.attack.type === 'hq') && (u.wave || !u.path)) {
+      let best = null, bs = 1e9, bt = -1; for (const f of foes) if (f.alive && !f.def.building && !stowed(f) && canHit(u, f) && seenBy(u, f) && rushPursuitAllowed(u, f)) {
         const dd = hd(u, f), sc = focusScore(u, f, dd);
         const tier = counterTier(u, f);
         if (dd > Math.max(12, d.rangeAir && f.def.dom === 'air' ? effRange(u, f) : 12) || tier < bt || (tier === bt && sc >= bs)) continue;
@@ -1167,7 +1184,7 @@ function updateUnits(dt, time) {
       }
     }
     const tgt = d.range > 0 ? selectFireTarget(u, foes) : null;
-    if (cardMode && !support && tgt && u.attack && tgt !== u.attack && !d.bombs && counterTier(u, tgt) > counterTier(u, u.attack)) {
+    if (cardMode && !support && tgt && rushPursuitAllowed(u, tgt) && u.attack && tgt !== u.attack && !d.bombs && counterTier(u, tgt) > counterTier(u, u.attack)) {
       u.attack = tgt; u.repath = 0; // im Rush auch die Verfolgung auf den besseren Konter umstellen
     }
     if (u.attack && stowed(u.attack)) u.attack = null;
@@ -1255,12 +1272,12 @@ function updateUnits(dt, time) {
       // Sprenggranate: Splitter treffen alle Gegner im Umkreis des Einschlags (halber Schaden), auch bei Fehlschuss
       if (s.splash && !demo) { const ff = s.splash.ff; for (const v of units) if (v.alive && !rushProtected(v) && v !== (s.dmg ? s.target : null) && (ff || !v.def.building) && v.def.dom !== 'air' && v.state !== 'cargo' && !stowed(v) && !submerged(v) && (ff || !allied(v.team, s.team))) {
         const dd = Math.hypot(v.pos.x - to.x, v.pos.z - to.z); if (dd >= s.splash.r + (ff && v.def.building ? v.def.r : 0)) continue;
-        v.lastBy = s.team; v.hp -= (buff(v.team, 'armor') ? 0.6 : 1) * s.splash.per * (MULT[s.splash.key]?.[v.type] ?? 1) * (ff ? Math.max(0.25, 1 - dd / s.splash.r * 0.75) : 0.5); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); }
+        v.lastBy = s.team; v.hp -= defenseDamage(v) * s.splash.per * (MULT[s.splash.key]?.[v.type] ?? 1) * (ff ? Math.max(0.25, 1 - dd / s.splash.r * 0.75) : 0.5); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); }
         if (ff && s.m.visible) { boom(to, s.sp.boom, false); sfxHit(to, true); }
         if (ff) for (const [cid, c] of Object.entries(controllers)) if (!allied(cid, s.team)) c.noteShell(to.x, to.z, s.dir.x, s.dir.z);
         if (!demo) damageBridges(to.x, to.z, s.splash.r, s.splash.per * (ff ? 1 : 0.5)); }
       if (!s.dmg || submerged(s.target)) { if (!s.sp.bombDrop && s.m.visible && s.target.alive) { impactFx(s.sp, to, onWater); if (s.sp.missBoom) boom(to, s.sp.missBoom, false); } continue; } // Rakete daneben: kleine Explosion // abgetaucht, bevor das Geschoss ankam
-      if (s.target.alive) { if (!rushProtected(s.target) && !(demo && s.target.def.building)) { s.target.lastBy = s.team; s.target.hp -= s.dmg * (buff(s.target.team, 'armor') ? 0.6 : 1); s.target.hitAt = simTime; updateMembers(s.target); } if (!s.sp.bombDrop && visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
+      if (s.target.alive) { if (!rushProtected(s.target) && !(demo && s.target.def.building)) { s.target.lastBy = s.team; s.target.hp -= s.dmg * defenseDamage(s.target); s.target.hitAt = simTime; updateMembers(s.target); } if (!s.sp.bombDrop && visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
   }
   shots = shots.filter(s => !s.done);
   updateWrecks(dt);
@@ -1389,9 +1406,9 @@ function modsOf(u) {
   const r = reliefOf(u);
   if (r > 0) m.push({ k: 'high', good: true, name: 'Anhöhe', text: 'gegen tiefer stehende Gegner +25 % Reichweite, 10 % mehr Treffer und Schaden' });
   if (inCover(u)) m.push({ k: 'wood', good: true, name: 'Wald', text: `Gegner treffen 25 % seltener, sichtbar erst aus ${COVER_SIGHT.toLocaleString('de-DE')} Feldern` });
-  if (entrenched(u)) m.push({ k: 'dug', good: true, name: 'Verschanzt', text: 'Gegner treffen 15 % seltener (nach 5 s Stillstand)' });
+  if (entrenched(u)) m.push({ k: 'dug', good: true, name: 'Verschanzt', text: holdingRush(u) ? 'Halten: 30 % weniger Schaden, Gegner treffen 25 Prozentpunkte seltener (nach 2 s Stillstand)' : 'Gegner treffen 15 Prozentpunkte seltener (nach 5 s Stillstand)' });
   if (r < 0) m.push({ k: 'low', good: false, name: 'Senke', text: 'höher stehende Gegner: +25 % Reichweite, 10 % mehr Treffer und Schaden' });
-  if (u.def.dom === 'ground' && u.def.speed && u.noDig && (u.stillT || 0) >= ENTRENCH_TIME) m.push({ k: 'nodig', good: false, name: 'Kein Eingraben', text: 'im Baubereich einer gegnerischen Basis nicht möglich' });
+  if (u.def.dom === 'ground' && u.def.speed && u.noDig && (u.stillT || 0) >= entrenchTime(u)) m.push({ k: 'nodig', good: false, name: 'Kein Eingraben', text: 'im Baubereich einer gegnerischen Basis nicht möglich' });
   if (u.type === 'sub') {
     if (allied(u.team, ME)) m.push(subSpotted(u) ? { k: 'eye', good: false, name: 'Entdeckt', text: 'ein Gegner sieht das U-Boot gerade' + (submerged(u) ? ' (getaucht trotzdem nicht angreifbar)' : '') }
       : { k: 'hid', good: true, name: 'Unentdeckt', text: 'kein Gegner sieht das U-Boot (Flugzeuge, Drohnen, Schnellboote, Sonarbojen und eigene Torpedoschüsse decken es auf)' });
@@ -1641,23 +1658,25 @@ function startTakeoff(u) {
 }
 // nächster eigener Landeplatz (Flugplatz oder Träger; Bomber nur Flugplatz) – im Rush ohne Platzgrenze
 function nearHome(u) { let best = null, bd = 1e9; for (const o of units) { if (!o.alive || o.team !== u.team || !HANGAR[o.type] || o.built < 1 || (o.type === 'carrier' && u.def.bombs)) continue; const d = Math.hypot(o.pos.x - u.pos.x, o.pos.z - u.pos.z); if (d < bd) { bd = d; best = o; } } return best; }
-function returnToBase(u) { if (u.home && u.home.alive && u.state !== 'parked') { u.state = 'rtb'; u.attack = null; u.wps = []; } }
+function returnToBase(u) { if (u.home && u.home.alive && u.state !== 'parked') { u.state = 'rtb'; u.attack = null; u.riskBomb = false; u.wps = []; } }
 const rushAirThreats = (u, foes) => {
   if (!cardMode || !u.wave) return [];
   const threats = [];
   for (const f of foes) {
     if (!f.alive || stowed(f) || !seenBy(u, f)) continue; // kein Ausweichen vor ungesehenen Gegnern
-    const add = (range, type) => {
-      if (!(range > 0)) return;
-      const effective = range * (u.def.high && type !== 'sam' ? HIGH_RANGE : 1);
-      threats.push({ x: f.pos.x, z: f.pos.z, r: effective + 2.5 });
+    const add = (range, type, weapon) => {
+      if (!(range > 0) || f.built < 1 || f.off || (f.def.dom === 'air' && f.state !== 'fly')) return;
+      const effective = type === f.type ? effRange(f,u) : range * (u.def.high ? HIGH_RANGE : 1);
+      const acc = Math.min(.98, Math.max(.15, (ACC[type] ?? .8) + (type === 'sam' || type === 'fighter' ? .3 : 0) - (u.def.high && f.def.dom !== 'air' && type !== 'sam' ? HIGH_ACC : 0) + (buff(f.team,'acc') ? .25 : 0)));
+      const dps = weapon.dmg / Math.max(.45,(ACC[type] ?? .8)-.12) * (MULT[type]?.[u.type] ?? 1) * DMG_SCALE * acc / Math.max(.1,weapon.cd * (buff(f.team,'rapid') ? .6 : 1));
+      threats.push({ x: f.pos.x, z: f.pos.z, r: effective + 2.5, fireRange: effective, dps });
     };
-    if (f.def.hits?.includes('air')) add(f.def.rangeAir ?? f.def.range, f.type);
-    if (f.def.aux?.hits?.includes('air')) add(f.def.aux.range, f.def.aux.key);
+    if (f.def.hits?.includes('air')) add(f.def.rangeAir ?? f.def.range, f.type, f.def);
+    if (f.def.aux?.hits?.includes('air')) add(f.def.aux.range, f.def.aux.key, f.def.aux);
   }
   return threats;
 };
-const updateAircraft = createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell: (...a) => tell(...a), isAI: team => autoCtl(team), seenBy, canHit, stowed, surfAt, counterTier, rushAirThreats });
+const updateAircraft = createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell: (...a) => tell(...a), isAI: team => autoCtl(team), seenBy, canHit, stowed, surfAt, counterTier, rushAirThreats, pursuitAllowed: rushPursuitAllowed });
 function queueUnit(b, type) {
   if (TYPES[type].dom === 'air' && HANGAR[b.type] && hangarUse(b) >= HANGAR[b.type]) return b.team === ME ? toast(`Hangar voll (${HANGAR[b.type]} Plätze)`, 'error') : null;
   if (b.built < 1) return b.team === ME ? toast('Gebäude ist noch im Bau', 'error') : null;
@@ -2407,7 +2426,7 @@ function updateZones(dt) {
     z.fx -= dt; if (z.fx <= 0) { z.fx = z.kind === 'smoke' ? 0.5 : 0.15; const k = Math.random() * lit, p = new THREE.Vector3(z.a.x + (z.b.x - z.a.x) * k + (Math.random() - 0.5), 0, z.a.z + (z.b.z - z.a.z) * k + (Math.random() - 0.5)); p.y = surfAt(p.x, p.z) + 0.2;
       if (visibleAt(p)) { if (z.kind === 'smoke') puff(p, '#c8cdd4', 0.9 + Math.random() * 0.5, 4, 0.15, 1.2); else puff(p, Math.random() < 0.5 ? '#ff7a2a' : '#ffd166', 0.35, 0.7, 1.2, 0.8); } }
     if (z.kind !== 'napalm') continue; const e = { x: z.a.x + (z.b.x - z.a.x) * lit, z: z.a.z + (z.b.z - z.a.z) * lit };
-    for (const v of units) if (v.alive && !rushProtected(v) && !allied(v.team, z.team) && v.def.dom === 'ground' && !stowed(v) && segDist(v.pos.x, v.pos.z, z.a, e) < 1.4) { v.lastBy = z.team; v.hp -= 26 * (NAPALM_M[v.type] ?? 1) * dt * (buff(v.team, 'armor') ? 0.6 : 1); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
+    for (const v of units) if (v.alive && !rushProtected(v) && !allied(v.team, z.team) && v.def.dom === 'ground' && !stowed(v) && segDist(v.pos.x, v.pos.z, z.a, e) < 1.4) { v.lastBy = z.team; v.hp -= 26 * (NAPALM_M[v.type] ?? 1) * dt * defenseDamage(v); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
   zones = zones.filter(z => simTime < z.end);
 }
 // Pionier-Panzer (Rush, Inselkarte): sucht am eigenen Ufer die kürzeste gerade Brückenstelle Richtung Ziel, fährt hin und baut Feld für Feld (1,5 s je Feld)
@@ -2471,14 +2490,15 @@ function updateStrikes() {
     if (st.kind === 'smoke' || st.kind === 'napalm') { if (st.a) strikeZone(st.team, st.kind, st.a, st.b); continue; }
     const sc = st.exact ? 0.4 : st.r, px = st.x + (rnd() - 0.5) * sc, pz = st.z + (rnd() - 0.5) * sc, p = new THREE.Vector3(px, surfAt(px, pz), pz);
     if (visibleAt(p)) { boom(p, 1.1, false); sfxBoom(p, 1); }
-    for (const v of units) if (v.alive && !rushProtected(v) && !allied(v.team, st.team) && v.def.dom !== 'air' && !stowed(v)) { const d = Math.hypot(v.pos.x - px, v.pos.z - pz); if (d < st.r) { v.lastBy = st.team; v.hp -= st.dmg * (st.mult ? st.mult[v.type] ?? 1 : 1) * (1 - d / st.r * 0.6) * (buff(v.team, 'armor') ? 0.6 : 1); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
+    for (const v of units) if (v.alive && !rushProtected(v) && !allied(v.team, st.team) && v.def.dom !== 'air' && !stowed(v)) { const d = Math.hypot(v.pos.x - px, v.pos.z - pz); if (d < st.r) { v.lastBy = st.team; v.hp -= st.dmg * (st.mult ? st.mult[v.type] ?? 1 : 1) * (1 - d / st.r * 0.6) * defenseDamage(v); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
   }
 }
 const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f && !p.def.hover).length; // Hubschrauber stehen neben dem Hangar und belegen keinen Platz
 const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), used: (team, id) => { if (!allied(team, ME)) toast(`Gegner setzt ${CARDS[id].name} ein`); }, units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
   rnd: () => rnd(), human, placeBuilding, supplyBuild: cardSupplyBuild, groundSpot: (x, z, type, radius, comp) => freeSpot(x, z, type, radius, false, k => compOf(k) === comp), hasYard: team => units.some(b => b.alive && b.team === team && b.type === 'yard'),
+  rigReachable: (d,u) => { const {comp}=seaRegions(2), id=comp[tileAt(u.pos.x,u.pos.z)]; return id>=0 && rigWaters(d,2).has(id); },
   seaSpot: rushSeaSpot, launchSpot: rushLaunchSpot, deepWater: (x, z, ship) => { const { comp } = seaRegions(ship.type === 'carrier' ? 3 : 2), id = comp[tileAt(ship.pos.x, ship.pos.z)], k = tileAt(x, z); return id != null && id >= 0 && k >= 0 && comp[k] === id; },
-  findPathInRange: (u, x, z, radius) => findPath(u, x, z, u.pos.x, u.pos.z, null, radius), attackRange: effRange,
+  findPathInRange: (u, x, z, radius, cost = null) => findPath(u, x, z, u.pos.x, u.pos.z, cost, radius), attackRange: effRange,
   now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), engineer: (u, obj) => engineerStep(u, obj), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, pendingDrops, autoDropTarget, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
   visibleFoes: team => [...(memories[players[team]?.side]?.visible || [])].filter(u => u.alive && !rushProtected(u) && !allied(team, u.team) && !stowed(u)),
   seenFoes: team => { const mem = memories[players[team]?.side]; return mem ? [...mem.seen.values()].filter(m => !rushProtected(m) && !allied(m.team, team) && TYPES[m.type].dom !== 'air' && simTime - (m.t ?? simTime) < 20) : []; }, remove: u => kill(u, true), returnToBase, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
@@ -2688,6 +2708,8 @@ const cardIcon = c => c.units ? c.units[0][0] : c.icon || c.build || 'pioneer';
 const SYMS = {}, SYMBOL = { gather: 'flag', assault: 'up', hold: 'wall', retreat: 'down', scout: 'eye', aim: 'target', reach: 'binoc', rush: 'bolt', armor: 'shield', rapid: 'ammo', smoke: 'cloud', medic: 'cross', heal: 'heart', barrage: 'blast', jam: 'jam', morale: 'star', advance: 'go', napalm: 'fire', bombrun: 'bomb', airdrop: 'chute', tankdrop: 'chuteTank', airassault: 'chuteInf', aadrop: 'chuteAA', airbridge: 'chuteMix' };
 function symbol(name) {
   if (SYMS[name] !== undefined) return SYMS[name];
+  // Rush-Modus: weißer Panzer im Seitenprofil mit Bewegungslinien, unabhängig vom Eilmarsch-Symbol.
+  if (name === 'rushTank') return SYMS[name] = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 32"><g fill="#f4f7fb"><path d="M10 13H29L33 16 30 20H10L7 17Z"/><path d="M15 8H24L27 13H13Z"/><path d="M23 9H35V11.5H23Z"/><circle cx="14" cy="23" r="1.65"/><circle cx="20.5" cy="23" r="1.65"/><circle cx="27" cy="23" r="1.65"/></g><g fill="none" stroke="#f4f7fb" stroke-width="2" stroke-linecap="square"><rect x="9" y="19" width="23" height="8" rx="4"/><path d="M3 9H9M1 14H6M3 22H6"/></g></svg>');
   const G = 16, px = Array.from({ length: G * G }, () => null), set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < G && y < G) px[y * G + x] = c; };
   const each = (f, c) => { for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (f(x + 0.5, y + 0.5)) px[y * G + x] = c; };
   const disc = (cx, cy, r, c) => each((x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r, c), rect = (x0, y0, w, h, c) => each((x, y) => x > x0 && x < x0 + w && y > y0 && y < y0 + h, c);
@@ -3245,7 +3267,7 @@ function updateEconomy(dt, counts) {
 // Rush: Bohrturm hat einen kleinen (unsichtbaren) Eroberungskreis; die Seite mit mehr Einheiten darin nimmt ihn ein, auch mitten im Gefecht (Gleichstand: nichts passiert)
 function rushCapture(d, dt) {
   const R = d.water ? RUSH_ZONE.water : RUSH_ZONE.land, n = {};
-  for (const u of units) if (u.alive && !u.def.building && !stowed(u) && !u.scoutCard && (d.water ? u.def.dom === 'sea' : u.def.dom === 'ground') && hd(u, d) < R) n[u.team] = (n[u.team] || 0) + (d.water && u.def.crew ? u.def.crew : 1); // Landungsboot zählt doppelt
+  for (const u of units) if (u.alive && !u.def.building && !stowed(u) && !u.scoutCard && (d.water ? u.def.dom === 'sea' : u.def.dom === 'ground' || u.type === 'speedboat') && hd(u, d) < (u.type === 'speedboat' ? RUSH_ZONE.water : R)) n[u.team] = (n[u.team] || 0) + (d.water && u.def.crew ? u.def.crew : 1); // Landungsboot zählt doppelt
   const ranked = Object.entries(n).sort((a, b) => b[1] - a[1]), top = ranked[0], before = d.owner;
   const lead = top && (!ranked[1] || top[1] > ranked[1][1]) ? top[0] : null; d.fight = !!top && !lead; // Gleichstand = umkämpft
   if (lead) {
@@ -4425,7 +4447,7 @@ function snapshot() {
     controllers: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id, {...c.state}])),
     wait: waitList.filter(w => idx.has(w.b)).map(w => ({ b: idx.get(w.b), type: w.type })),
     stats, simTime, sighted: [...sightedGroups], explored: explored.slice(),
-    units: list.map(u => ({ type: u.type, team: u.team, x: u.pos.x, y: u.pos.y, z: u.pos.z, hp: u.hp, heading: u.heading, built: u.built, fuel: u.fuel, ammo: u.ammo, sup: u.sup, ...(cardMode ? { shotT: u.shotT, hitAt: u.hitAt } : {}), ...(u.supplyDerrick ? { supplyDerrick: derricks.indexOf(u.supplyDerrick) } : {}), off: !!u.off, starved: !!u.starved, upTo: u.upTo || null, upT: u.upT || 0, queue: [...u.queue], prodT: u.prodT, rally: u.rally ? [u.rally.x, u.rally.y, u.rally.z] : null,
+    units: list.map(u => ({ type: u.type, team: u.team, x: u.pos.x, y: u.pos.y, z: u.pos.z, hp: u.hp, heading: u.heading, built: u.built, fuel: u.fuel, ammo: u.ammo, sup: u.sup, ...(cardMode ? { shotT: u.shotT, hitAt: u.hitAt, stillT: u.stillT, holdSet: u.holdSet, holdGoal: u.holdGoal } : {}), ...(u.supplyDerrick ? { supplyDerrick: derricks.indexOf(u.supplyDerrick) } : {}), off: !!u.off, starved: !!u.starved, upTo: u.upTo || null, upT: u.upT || 0, queue: [...u.queue], prodT: u.prodT, rally: u.rally ? [u.rally.x, u.rally.y, u.rally.z] : null,
       patrol: u.patrol ? u.patrol.map(p => [p.x, p.z]) : undefined, patI: u.patI, dive: u.dive || undefined, diveK: u.diveK || undefined, wave: u.wave, retreat: u.retreat, scoutWps: u.scoutWps, autoUnload: u.autoUnload, scoutCard: u.scoutCard, ferry: u.ferry, dropComp: u.dropComp, loadT: u.loadT, ferryT: u.ferryT, board: idx.get(u.board), group: u.group, seen: u.seen, anchor: [u.anchor.x, u.anchor.z], state: u.state, homeIdx: u.home && u.home.alive ? idx.get(u.home) ?? -1 : -1, wps: u.wps ? u.wps.map(p => [p.x, p.z]) : null, anchorIdx: u.anchorUnit && u.anchorUnit.alive ? idx.get(u.anchorUnit) ?? -1 : -1, carrierIdx: u.state === 'cargo' && u.carrier && u.carrier.alive ? idx.get(u.carrier) ?? -1 : -1, uid: u.uid, scouting: !!u.scouting, resupply: !!u.resupply, capt: u.capt ? derricks.indexOf(u.capt) : -1, bomb: u.bomb ? { x: u.bomb.x, z: u.bomb.z, unit: u.bomb.unit, until: u.bomb.until, ref: u.bomb.ref ? idx.get(u.bomb.ref) ?? -1 : -1 } : null, bombSince: u.bombSince, jobs: u.jobs && u.jobs.length ? u.jobs.map(j => ({ ...j, bad: undefined, b: j.b ? j.b.id : undefined })) : null, path: u.path ? u.path.map(p => [p.x, p.y]) : null })),
     derricks: derricks.map(d => ({ owner: d.owner, claim: d.claim, prog: d.prog, x: d.pos.x, z: d.pos.z, site: d.site, water: d.water })),
     memories: Object.fromEntries(Object.entries(memories).map(([side,m]) => [side, {
@@ -4456,7 +4478,7 @@ async function continueGame() {
   const list = s.units.map(d => {
     const u = spawn(d.type, d.team, d.x, d.z, d.heading);
     Object.assign(u, { hp: rushProtected(u) ? u.def.hp : d.hp, built: d.built, ...(d.fuel !== undefined ? { fuel: d.fuel } : {}), ...(d.ammo != null ? { ammo: d.ammo } : {}), ...(d.sup !== undefined ? { sup: d.sup } : {}), off: !!d.off, starved: !!d.starved, upTo: d.upTo || null, upT: d.upT || 0, queue: d.queue, prodT: d.prodT, wave: d.wave && (s.v >= 2 || d.team === ME), retreat: d.retreat, scoutWps: d.scoutWps, autoUnload: d.autoUnload, scoutCard: d.scoutCard, ferry: d.ferry, dropComp: d.dropComp, loadT: d.loadT, ferryT: d.ferryT, group: d.group, seen: d.seen }); updateMembers(u); u.pos.y = d.y; u.g.position.copy(u.pos);
-    if (cardMode) { u.shotT = d.shotT; u.hitAt = d.hitAt; }
+    if (cardMode) { u.shotT = d.shotT; u.hitAt = d.hitAt; u.stillT = d.stillT || 0; u.holdSet = !!d.holdSet; u.holdGoal = d.holdGoal || null; }
     u.anchor.set(d.anchor[0], 0, d.anchor[1]); if (d.dive) { u.dive = true; u.diveK = d.diveK ?? 1; } if (d.patrol) { u.patrol = d.patrol.map(p => ({ x: p[0], z: p[1] })); u.patI = d.patI || 0; } if (d.wps) u.wps = d.wps.map(p => new THREE.Vector3(p[0], 0, p[1])); if (d.rally) u.rally = new THREE.Vector3(...d.rally); if (d.path) u.path = d.path.map(p => new THREE.Vector2(p[0], p[1]));
     if (u.def.building) u.g.scale.y = 0.15 + 0.85 * u.built; if (!allied(u.team, ME)) { u.g.visible = false; u.visNow = u.shown = false; }
     return u;
@@ -4509,12 +4531,12 @@ function startDemo() {
   setZoom(innerWidth < 700 ? 11 : 13, true); target.set(0, 0, 0); demoFocus.set(0, 0, 0); yaw = yawTarget = Math.PI / 4;
   $('titleScr').hidden = false; $('mainBox').hidden = false; $('settingsBox').hidden = true;
   $('hud').hidden = true; $('top').hidden = true; $('menu').hidden = true; $('end').hidden = true;
-  store.get('save').then(sv => { $('tContinue').hidden = !sv; if (sv) { $('tSaveInfo').textContent = sv.mapName || ''; $('tContIco').src = symbol(sv.rush ? 'bolt' : 'base'); } }); // Symbol zeigt den Modus der gespeicherten Partie
+  store.get('save').then(sv => { $('tContinue').hidden = !sv; if (sv) { $('tSaveInfo').textContent = sv.mapName || ''; $('tContIco').src = symbol(sv.rush ? 'rushTank' : 'base'); } }); // Symbol zeigt den Modus der gespeicherten Partie
   renderRushTitle();
 }
 // Titel: Rush zeigt die nächste Stufe, die Sammlung den Stand (gehört sichtbar zum Rush)
 // Titel: Symbole in den Modus-Knöpfen, Info-Knöpfe (Tippen zeigt das Infofenster, Maus: Überfahren)
-for (const [id, sym] of [['tNew', 'base'], ['tCards', 'bolt']]) $(id).insertAdjacentHTML('afterbegin', `<img class="tico" src="${symbol(sym)}" alt="">`);
+for (const [id, sym] of [['tNew', 'base'], ['tCards', 'rushTank']]) $(id).insertAdjacentHTML('afterbegin', `<img class="tico" src="${symbol(sym)}" alt="">`);
 $('tGallery').innerHTML = `<img src="${symbol('cards')}" alt="">`;
 for (const b of document.querySelectorAll('.tinfo')) b.addEventListener('click', e => { e.stopPropagation(); tipAt(b); });
 function renderRushTitle() { const all = Object.keys(CARDS).length; $('tRushInfo').textContent = `Stufe ${career.wins + 1} · ${all - lockedCards().length} / ${all} Karten${career.offer ? ' · Belohnung wartet' : ''}`; $('tGallery').classList.toggle('badge', !!career.offer); }

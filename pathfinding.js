@@ -30,12 +30,18 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
     const busy = new Set();
     for (const other of getUnits()) if (other !== u && other.alive && other.def.dom === u.def.dom && !(other.path && other.path.length)) busy.add(tileAt(other.pos.x, other.pos.z));
     g[start] = 0; heap.push(heuristic(start), start);
-    let best = radius ? -1 : start, bestHeuristic = heuristic(start);
+    let best = radius ? -1 : start, bestHeuristic = heuristic(start), bestGoalCost = Infinity;
     while (heap.h.length) {
-      const [, k] = heap.pop();
+      const [priority, k] = heap.pop();
+      if (priority >= bestGoalCost) break;
       if (closed[k]) continue;
       closed[k] = 1;
-      if (radius ? distance(k) < radius && tileOk(u, k) : k === goal) { best = k; break; }
+      if (radius ? distance(k) < radius && tileOk(u, k) : k === goal) {
+        if (!radius || !infantryCover) { best = k; break; }
+        const score = g[k] + (FOREST[k] === 1 ? 0 : 3);
+        if (score < bestGoalCost) { best = k; bestGoalCost = score; }
+        if (FOREST[k] === 1) break;
+      }
       const i = k % N, j = (k / N) | 0;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         if (!di && !dj) continue;
@@ -44,7 +50,7 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
         const next = b * N + a;
         if (closed[next] || !stepOk(u, k, next)) continue;
         if (di && dj && (!stepOk(u, k, j * N + a) || !stepOk(u, k, b * N + i))) continue;
-        const nextCost = g[k] + (di && dj ? 1.414 : 1) + (next !== goal && busy.has(next) ? 3 : 0) + (cost ? cost[next] : 0) + (crush && FOREST[next] === 1 ? 4 : 0) + (infantryCover && !FOREST[next] ? 0.18 : 0);
+        const nextCost = g[k] + (di && dj ? 1.414 : 1) + (next !== goal && busy.has(next) ? 3 : 0) + (typeof cost === "function" ? cost(tc(a), tc(b)) : cost ? cost[next] : 0) + (crush && FOREST[next] === 1 ? 4 : 0) + (infantryCover && FOREST[next] !== 1 ? 0.8 : 0);
         if (nextCost < g[next]) {
           g[next] = nextCost; from[next] = k;
           const h = heuristic(next);
@@ -60,8 +66,18 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
     return path.reverse();
   }
   function goalTiles(list, x, z) {
-    const { N } = getMap(), ci = ti(x), cj = ti(z), taken = new Set(), seaTaken = [], out = new Map();
+    const { N, FOREST, CRUSH } = getMap(), ci = ti(x), cj = ti(z), taken = new Set(), seaTaken = [], out = new Map();
     for (const u of list) {
+      // Infanterie bezieht bevorzugt eine nahe Waldposition, ohne das Einsatzziel zu verlassen.
+      if (CRUSH && (u.type === 'soldier' || u.type === 'atinf')) {
+        let best = null, bd = 3;
+        for (let dz=-2; dz<=2; dz++) for (let dx=-2; dx<=2; dx++) {
+          const a=ci+dx,b=cj+dz,k=b*N+a,d=Math.hypot(dx,dz);
+          if (d>=bd || !inMap(a,b) || FOREST[k]!==1 || taken.has(k) || !tileOk(u,k)) continue;
+          best=[a,b,k]; bd=d;
+        }
+        if (best) { taken.add(best[2]); out.set(u,[tc(best[0]),tc(best[1])]); continue; }
+      }
       search: for (let r = 0; r < 16; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
         if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
         const a = ci + di, b = cj + dj;
