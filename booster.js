@@ -22,7 +22,8 @@ export function openPack({ pack, tile, packImg, newImg, sfx = () => {}, effects 
     <div class="pk-btns"></div>`;
   document.body.appendChild(root);
   const $ = s => root.querySelector(s), packEl = $('.pk-pack'), grid = $('.pk-cards'), hint = $('.pk-hint'), btns = $('.pk-btns');
-  let phase = 'pack', rejected = -1, busy = false;
+  let phase = 'pack', rejected = -1, busy = false, charging = null;
+  const revealed = new Set(); // Nur erfolgreich aufgedeckte Karten zählen; CSS-Klassen sind reine Darstellung.
   const later = (ms, f) => setTimeout(() => { if (root.isConnected) f(); }, ms);
 
   // Funken: kleine Pixel fliegen aus der Mitte eines Elements
@@ -67,29 +68,42 @@ export function openPack({ pack, tile, packImg, newImg, sfx = () => {}, effects 
 
   // 2) Aufdecken: Effekte richten sich nach Seltenheit und Grafikprofil.
   function flip(c) {
-    if (phase !== 'cards' || !c || grid.querySelector('.charging') || c.classList.contains('flipped')) return;
-    const it = items[+c.dataset.n], rank = ranks[it.rarity];
+    if (phase !== 'cards' || !c || charging !== null) return;
+    const index = Number(c.dataset.n), it = items[index];
+    if (!it || revealed.has(index)) return;
+    const rank = ranks[it.rarity];
     const reveal = () => {
+      if (phase !== 'cards' || revealed.has(index)) return;
       const front = c.querySelector('.pk-front'); front.innerHTML = tile(it.id, it.label); front.removeAttribute('aria-hidden');
+      revealed.add(index); charging = null;
       c.classList.remove('charging'); c.classList.add('flipped');
+      c.setAttribute('aria-label', 'Karte aufgedeckt');
       if (rank >= 2 && !reduced) c.classList.add('shine');
       sfx(['flip', 'rareCard', 'epicCard', 'newCard'][rank]);
       if (rank > 0) sparks(c, palette[it.rarity], [0, 10, 20, 32][rank], 75 + rank * 35);
       if (rank === 3 && quality && !reduced) later(400, () => sparks(c, palette.legendary, 14, 130));
       check();
     };
-    if (rank === 3 && !reduced) { c.classList.add('charging'); sfx('charge'); later(quality ? 800 : 450, reveal); }
+    if (rank === 3 && !reduced) { charging = index; c.classList.add('charging'); sfx('charge'); later(quality ? 800 : 450, reveal); }
     else reveal();
   }
   function nextCard() {
-    if (grid.querySelector('.charging')) return;
-    flip(grid.querySelector('.pk-card:not(.flipped)'));
+    if (phase !== 'cards' || charging !== null) return;
+    const index = items.findIndex((_, i) => !revealed.has(i));
+    if (index !== -1) flip(grid.querySelector(`[data-n="${index}"]`));
   }
-  function check() { if (grid.querySelector('.pk-card:not(.flipped)').length) return; phase = 'revealed'; hint.textContent = ''; later(reduced ? 0 : 700, summary); }
+  function check() {
+    if (phase !== 'cards') return;
+    if (revealed.size !== items.length) {
+      hint.textContent = `${revealed.size} / ${items.length} aufgedeckt · Tippe die nächste Karte an`;
+      return;
+    }
+    phase = 'revealed'; hint.textContent = ''; later(reduced ? 0 : 700, summary);
+  }
 
   // 3) Übersicht: alle Karten mit Hinweis (neu bzw. ×n → ×n+1), eine reguläre darf abgelehnt werden
   function summary() {
-    if (phase !== 'revealed') return; phase = 'summary'; root.classList.add('sum');
+    if (phase !== 'revealed' || revealed.size !== items.length) return; phase = 'summary'; root.classList.add('sum');
     grid.querySelectorAll('.pk-card').forEach(c => { c.classList.remove('charging', 'shine'); });
     const canReject = items.some(it => it.kind === 'more');
     $('.pk-title').textContent = 'Neu in deinem Stapel';
@@ -98,11 +112,12 @@ export function openPack({ pack, tile, packImg, newImg, sfx = () => {}, effects 
     btns.querySelector('.pk-take').addEventListener('click', done);
   }
   function toggleReject(c) {
-    const n = +c.dataset.n; if (items[n].kind !== 'more') { c.classList.add('nope'); later(400, () => c.classList.remove('nope')); return; }
+    const n = +c.dataset.n; if (phase !== 'summary' || revealed.size !== items.length || !revealed.has(n)) return;
+    if (items[n].kind !== 'more') { c.classList.add('nope'); later(400, () => c.classList.remove('nope')); return; }
     rejected = rejected === n ? -1 : n; sfx(rejected === n ? 'reject' : 'flip');
     grid.querySelectorAll('.pk-card').forEach(e => e.classList.toggle('rejected', +e.dataset.n === rejected));
   }
-  function done() { if (phase !== 'summary') return; phase = 'done'; sfx('done'); root.classList.add('out'); later(reduced ? 0 : 220, () => { root.remove(); removeEventListener('keydown', key, true); onDone?.(rejected >= 0 ? items[rejected].i : -1); }); }
+  function done() { if (phase !== 'summary' || revealed.size !== items.length) return; phase = 'done'; sfx('done'); root.classList.add('out'); later(reduced ? 0 : 220, () => { root.remove(); removeEventListener('keydown', key, true); onDone?.(rejected >= 0 ? items[rejected].i : -1); }); }
 
   packEl.addEventListener('click', e => { e.stopPropagation(); open(); });
   grid.addEventListener('click', e => { const c = e.target.closest('.pk-card'); if (!c) return; e.stopPropagation(); if (phase === 'summary') toggleReject(c); else if (phase === 'cards') flip(c); });
