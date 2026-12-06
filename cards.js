@@ -655,6 +655,25 @@ export function createCardMode(api) {
     }
     if (go.length) { const goals = api.goalTiles(go, obj.x, obj.z); for (const u of go) { const g = goals.get(u); if (g) u.path = api.findPath(u, g[0], g[1]); } }
   }
+  // Gleiche Abflussrate für Simulation und Prognose. Die Schätzung gilt bei unveränderter Lage.
+  function drainRate(team, own, now) {
+    const t = T(team), mine = own[team] || 0;
+    const most = Math.max(0, ...Object.keys(S.teams).filter(o => !api.allied(o, team)).map(o => own[o] || 0));
+    return CARD_DRAIN * (t.pointDrain ?? 1) * Math.max(0, most - mine) * (1 + Math.max(0, now - CARD_OVERTIME * (S.scale || 1)) / 120);
+  }
+  function endForecast(now) {
+    if (!S) return null;
+    const own = towerCounts(); let result = null;
+    for (const [team, t] of Object.entries(S.teams)) {
+      const drain = drainRate(team, own, now);
+      const gain = t.hand.length && !t.queued && now - t.openT > CARD_DECIDE && t.pts < waitCap() ? waitRate(t, now) : 0;
+      const net = drain - gain;
+      if (net <= 0 || t.pts <= 0) continue;
+      const seconds = t.pts / net;
+      if (!result || seconds < result.seconds) result = { team, seconds };
+    }
+    return result;
+  }
   function tick(dt, now) {
     if (!S || api.over()) return;
     for (const [team, t] of Object.entries(S.teams)) {
@@ -671,8 +690,7 @@ export function createCardMode(api) {
     // Siegpunkte: Rückstand bei den Bohrtürmen kostet Punkte
     const own = towerCounts();
     for (const [team, t] of Object.entries(S.teams)) {
-      const mine = own[team] || 0, most = Math.max(0, ...Object.keys(S.teams).filter(o => !api.allied(o, team)).map(o => own[o] || 0));
-      if (most > mine) t.pts = Math.max(0, t.pts - CARD_DRAIN * (t.pointDrain ?? 1) * (most - mine) * (1 + Math.max(0, now - CARD_OVERTIME * (S.scale || 1)) / 120) * dt);
+      t.pts = Math.max(0, t.pts - drainRate(team, own, now) * dt);
       if (api.human(team)) { const r = rating(team); r.minPts = Math.min(r.minPts, t.pts); }
     }
     for (const [team, t] of Object.entries(S.teams)) if (t.pts <= 0) { api.lose(team); return; }
@@ -729,5 +747,5 @@ export function createCardMode(api) {
     }
     S.reservesCards = true;
   }
-  return { healAll, noteDelivery, canDeployCard, completeAim, cancelAim, tutorialStash, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
+  return { healAll, noteDelivery, endForecast, canDeployCard, completeAim, cancelAim, tutorialStash, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
 }

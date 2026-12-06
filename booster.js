@@ -3,7 +3,7 @@
 // In der Übersicht darf eine reguläre Karte abgelehnt werden. Reine Oberfläche: das Ergebnis geht an onDone.
 //
 // openPack({ pack, tile(id, label), detail(id), packImg, sfx(kind), effects, onDone(rejectIndex) })
-export function openPack({ pack, tile, detail, packImg, sfx = () => {}, effects = 'balanced', onDone }) {
+export function openPack({ pack, tile, detail, packImg, sfx = () => {}, effects = 'balanced', showIntro = false, onIntro, onDone }) {
   if (document.getElementById('pack') || !pack.length) return;
   const ranks = { common: 0, rare: 1, epic: 2, legendary: 3 };
   const palette = { common: ['#cbd5e1'], rare: ['#60a5fa', '#bfdbfe'], epic: ['#a855f7', '#e9d5ff', '#fff'], legendary: ['#ffe14d', '#fff3a8', '#ffb43a', '#fff'] };
@@ -142,6 +142,15 @@ export function openPack({ pack, tile, detail, packImg, sfx = () => {}, effects 
     hint.textContent = canReject ? 'Eine reguläre Karte darfst du ablehnen – antippen. Erneut tippen nimmt sie doch.' : '';
     btns.innerHTML = '<button class="pk-take primary">In den Stapel</button>';
     btns.querySelector('.pk-take').addEventListener('click', done);
+    if (showIntro && canReject) introduceReject();
+  }
+  function introduceReject() {
+    phase = 'intro';
+    const guide = document.createElement('div'); guide.className = 'pk-guide'; guide.setAttribute('role', 'dialog'); guide.setAttribute('aria-label', 'Booster-Tipp');
+    guide.innerHTML = `<div class="pk-guide-box"><b>Dein Booster, deine Wahl</b><p>Du kannst <strong>eine bereits bekannte Karte</strong> ablehnen, wenn du sie nicht in deinem Stapel haben möchtest.</p><p>Tippe auf die Karte, um sie zu markieren. Ein zweiter Tipp nimmt sie wieder an. Neue Karten bleiben immer erhalten.</p><small>Du kannst auch einfach alle Karten behalten.</small><button class="primary">Verstanden</button></div>`;
+    root.appendChild(guide);
+    guide.querySelector('button').focus();
+    guide.querySelector('button').addEventListener('click', () => { guide.remove(); phase = 'summary'; onIntro?.(); });
   }
   function toggleReject(c) {
     const n = +c.dataset.n; if (phase !== 'summary' || revealed.size !== items.length || !revealed.has(n)) return;
@@ -163,6 +172,7 @@ export function openPack({ pack, tile, detail, packImg, sfx = () => {}, effects 
     e.stopImmediatePropagation(); if (![' ', 'Enter', 'Escape', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
     e.preventDefault(); if (e.repeat || e.key === 'Escape') return;
     const arrow = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+    if (phase === 'intro') { if (!arrow) root.querySelector('.pk-guide button')?.click(); return; }
     if (phase === 'view') advance(e.key === 'ArrowLeft' ? -1 : 1);
     else if (!arrow && phase === 'pack') open();
     else if (!arrow && phase === 'covered') flip();

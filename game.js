@@ -701,8 +701,8 @@ let lastAutoPause = -99, toastT = 0;
 const RUSH_TOAST = /Bohrturm|Bohrinsel|Nachschubstützpunkt|^Rush ·|Zu wenige Punkte|^Gegner setzt|^Luftnachschub/; // Rush: nur Turm-Meldungen und direkte Rückmeldung, sonst keine Einblendungen
 function toast(msg, sfx) { if (demo || (cardMode && !RUSH_TOAST.test(msg))) return; if (sfx) uiSfx(sfx); const t = $('toast'); t.innerHTML = oilHtml(msg); t.hidden = false; toastT = 3; }
 let rushAutoHeld = false, rushAutoKey = null; // Rush-Autopause: Spiel hält an, solange eine Kartenwahl offen ist
-function setPaused(p) { graphicsDirty = true; rushAutoHeld = false; params.paused = p; $('paused').hidden = !p; $('bPause').innerHTML = p ? '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="2" width="4" height="12" fill="currentColor"/><rect x="9" y="2" width="4" height="12" fill="currentColor"/></svg>'; $('bPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause'); }
-function autoPause(msg, sfx) { if (demo) return; toast(msg, sfx); if (cardMode) return; if (params.autoPause && !params.paused && performance.now() / 1000 - lastAutoPause > 6) { lastAutoPause = performance.now() / 1000; setPaused(true); } }
+function setPaused(p, reason = 'Pause') { graphicsDirty = true; rushAutoHeld = false; params.paused = p; $('paused').hidden = !p; $('paused').textContent = p ? reason : 'Pause'; $('bPause').innerHTML = p ? '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="2" width="4" height="12" fill="currentColor"/><rect x="9" y="2" width="4" height="12" fill="currentColor"/></svg>'; $('bPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause'); }
+function autoPause(msg, sfx) { if (demo) return; toast(msg, sfx); if (cardMode) return; if (params.autoPause && !params.paused && performance.now() / 1000 - lastAutoPause > 6) { lastAutoPause = performance.now() / 1000; setPaused(true, 'Auto-Pause'); } }
 const selected = new Set();
 const ringGeo = new THREE.RingGeometry(0.85, 1, 24); ringGeo.rotateX(-Math.PI / 2);
 const ringMat = new THREE.MeshBasicMaterial({ color: '#ffe14d', side: THREE.DoubleSide });
@@ -934,7 +934,7 @@ function kill(u, quiet = false) {
   }
   else if (u.team === ME) autoPause(`${u.def.name} verloren`, 'lost');
 }
-function endGame(win) { if (eco.over || demo) return; eco.over = true; sampleStats(); stats.win = win; $('endT').textContent = win ? 'Sieg!' : 'Niederlage'; $('end').classList.toggle('win', !!win); $('end').classList.toggle('lose', !win); renderEnd(); $('end').hidden = false; store.del('save'); if (cardMode) cardEnd(win); else { $('endReward').hidden = true; $('endRating').hidden = true; $('end').classList.remove('rush-reveal'); } }
+function endGame(win) { if (eco.over || demo) return; eco.over = true; clearRushForecast(); sampleStats(); stats.win = win; $('endT').textContent = win ? 'Sieg!' : 'Niederlage'; $('end').classList.toggle('win', !!win); $('end').classList.toggle('lose', !win); renderEnd(); $('end').hidden = false; store.del('save'); if (cardMode) cardEnd(win); else { $('endReward').hidden = true; $('endRating').hidden = true; $('end').classList.remove('rush-reveal'); } }
 const shotGeos = {}, shotMats = {}, puffGeo = new THREE.IcosahedronGeometry(1, 0), puffMats = {};
 const shotGeo = t => shotGeos[t] ||= B(SHOT[t].size, SHOT[t].size, SHOT[t].len), shotMat = c => shotMats[c] ||= new THREE.MeshBasicMaterial({ color: c });
 const farZoom = () => params.icons && ZOOMS[zi] <= ICON_ZOOM && !demo;
@@ -2663,7 +2663,7 @@ function rewardHtml(showReceived = true) {
 function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = (stats.win ? rewardHtml() : '') || `<span class="rt">Keine Belohnung – gewinne, um deinen Stapel auszubauen.</span>`; el.insertAdjacentHTML('beforeend', `<span class="rt rinfo">Stufe ${career.wins + 1} · Stapel ${deckSize(career.deck)} Karten</span>`); }
 function takeReward(key) {
   if (key !== 'open') return; const o = packOffer(); if (!o) return;
-  openPack({ pack: o.pack.map(p => ({ ...p, rarity: CARDS[p.id].rarity, label: packLabel(p) })), tile: (id, label) => cardTile(id, '', false, label, true), detail: id => cardDetail(id).split('\n').slice(1).join('\n'), packImg: symbol('bolt'), sfx: uiSfx, effects: params.graphics,
+  openPack({ pack: o.pack.map(p => ({ ...p, rarity: CARDS[p.id].rarity, label: packLabel(p) })), tile: (id, label) => cardTile(id, '', false, label, true), detail: id => cardDetail(id).split('\n').slice(1).join('\n'), packImg: symbol('bolt'), sfx: uiSfx, effects: params.graphics, showIntro: !career.boosterIntroDone, onIntro: () => { career.boosterIntroDone = true; saveCareer(); },
     onDone: rej => {
       const got = [];
       o.pack.forEach((p, i) => { if (i === rej) return; const label = packLabel(p); if (p.kind === 'new') career.deck[p.id] = Math.max(1, career.deck[p.id] || 0); else if ((career.deck[p.id] || 0) < cardCap(p.id)) career.deck[p.id]++; else return; got.push({ id: p.id, label }); });
@@ -2870,7 +2870,7 @@ function cardBuildSpot(team, type, hq, R = 16, anyZone = false, allowed = () => 
   for (const [x, z] of c.slice(0, 40)) { setBlock(x, z, r, 1); const n = reach(); setBlock(x, z, r, -1); if (n >= base - (2 * r + 1) ** 2 - 4) return [x, z]; }
   return c[0];
 }
-function stopCards() { rushAutoKey = null; kb.pointing = false; tutEnd(false); $('aimBar').hidden = true; $('cardStash').hidden = true; rushHist = []; $('cardHist').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; clearAirStrikes(); rushAim = null; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
+function stopCards() { clearRushForecast(); rushAutoKey = null; kb.pointing = false; tutEnd(false); $('aimBar').hidden = true; $('cardStash').hidden = true; rushHist = []; $('cardHist').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; clearAirStrikes(); rushAim = null; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';
 const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
@@ -2895,7 +2895,7 @@ function renderCards(force) {
   $('cardBank').hidden = !bank && !t.queued; $('cardBank').classList.toggle('pre', !!t.queued);
   if (rushAim) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = rushAim.kind === 'build' ? `${TYPES[rushAim.build].name}: ${TYPES[rushAim.build].hits.includes('ground') || TYPES[rushAim.build].hits.includes('air') ? 'eigenen Bohrturm antippen' : 'Stelle am eigenen Ufer antippen'}` : AIM_POINT.has(rushAim.kind) ? `${AIM_NAMES[rushAim.kind]}: Landepunkt auf der Karte antippen` : `${AIM_NAMES[rushAim.kind]}: ${rushAim.a ? 'jetzt das Ende der Linie antippen' : 'Anfang der Linie auf der Karte antippen'}`; }
   else if (kb.pointing) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = 'Punkt wählen: Pfeile bewegen (Umschalt = schnell), Enter setzt, Esc bricht ab'; }
-  else if (rushAutoHeld && params.paused) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = 'Pause – wartet auf deine Wahl'; }
+  else if (rushAutoHeld && params.paused) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = 'Auto-Pause – wartet auf deine Kartenwahl'; }
   else if (t.queued) $('cardBank').textContent = t.pre != null ? `Vorgemerkt: ${CARDS[t.hand[t.pre]].name} – kommt, sobald der Balken voll ist` : 'Nächste Karten – antippen zum Vormerken';
   else if (bank) $('cardBank').textContent = t.pts >= cards.waitCap() ? `Abwarten: Höchststand ${cards.waitCap()} erreicht` : `Abwarten: +${Math.floor(t.banked || 0)} Punkte (${(Math.round(waitRate(t, simTime) * GAME_SPEED * params.speed * 100) / 100).toLocaleString('de-DE')}/s)`;
 }
@@ -2957,7 +2957,7 @@ $('cardStash').addEventListener('click', e => { const b = e.target.closest('[dat
 function rushAutoTick() {
   if (!params.rushAuto || !cards.state() || eco.over || tut || rushAim || params.paused || !cards.team(ME)) return;
   const t = cards.team(ME); if (!t.hand.length || t.queued || rushAutoKey === t.openT) return;
-  rushAutoKey = t.openT; setPaused(true); rushAutoHeld = true; renderCards(true);
+  rushAutoKey = t.openT; setPaused(true, 'Auto-Pause'); rushAutoHeld = true; renderCards(true);
 }
 // ---------- Rush: Tastatur (PC) ----------
 // 1–3 Karten (während die nächste Hand sichtbar ist: Vormerken), 4–8 Haltungen (von links), Umschalt+1–5 Vorrat, R neu würfeln, F Frontkamera, Pfeile/Enter/Esc zielen
@@ -2991,7 +2991,7 @@ $('sTut').addEventListener('click', () => { career.tutDone = false; saveCareer()
 let resetArm = -1e9;
 $('sReset').addEventListener('click', () => {
   const b = $('sReset'); if (performance.now() - resetArm > 4000) { resetArm = performance.now(); b.textContent = 'Wirklich? Stufe, Stapel und Sammlung gehen verloren – nochmal tippen'; b.classList.add('danger'); setTimeout(() => { if (performance.now() - resetArm >= 4000) { b.textContent = 'Rush-Fortschritt zurücksetzen'; b.classList.remove('danger'); } }, 4100); return; }
-  resetArm = -1e9; Object.assign(career, { wins: 0, games: 0, deck: startDeck(), ai: startDeck(), offer: null, recentCards: [], tutDone: false }); saveCareer();
+  resetArm = -1e9; Object.assign(career, { wins: 0, games: 0, deck: startDeck(), ai: startDeck(), offer: null, recentCards: [], tutDone: false, boosterIntroDone: false }); saveCareer();
   store.get('save').then(sv => { if (sv && sv.rush) { store.del('save'); $('tContinue').hidden = true; } }); b.textContent = 'Rush-Fortschritt zurücksetzen'; b.classList.remove('danger'); renderRushTitle(); toast('Rush zurückgesetzt – die nächste Partie startet mit der Einführung');
 });
 addEventListener('resize', () => { if (tut && tut.i >= 0) tutPlace(); });
@@ -3884,6 +3884,41 @@ let rushScoreView = null;
 new ResizeObserver(([entry]) => {
   document.body.style.setProperty('--rush-score-height', `${entry.target.offsetHeight}px`);
 }).observe($('rushScore'));
+let rushForecastState = null, rushForecastAt = -Infinity, rushHeartAt = -Infinity, rushForecastMatch = null;
+function clearRushForecast() {
+  rushForecastState = null; rushForecastAt = rushHeartAt = -Infinity; rushForecastMatch = null;
+  const el = $('rushForecast'), edge = $('rushEdge');
+  el.hidden = true; edge.hidden = true; edge.className = '';
+}
+function renderRushForecast(state) {
+  if (!cardMode || eco.over || menuOpen || demo) { clearRushForecast(); return; }
+  const now = performance.now(), running = !params.paused && !document.hidden;
+  if (rushForecastMatch !== state) { clearRushForecast(); rushForecastMatch = state; }
+  if (now - rushForecastAt < 350) return;
+  rushForecastAt = now;
+  const prediction = cards.endForecast(simTime), speed = Math.max(.01, params.speed * GAME_SPEED);
+  const eta = prediction ? prediction.seconds / speed : Infinity;
+  const ownHq = units.find(u => u.alive && u.team === ME && u.type === 'hq');
+  const enemyHq = units.find(u => u.alive && !allied(u.team, ME) && u.type === 'hq' && visibleAt(u.pos));
+  const criticalHq = u => u && u.hp / u.def.hp <= .18 && simTime - (u.hitAt ?? -99) < 6;
+  const near = eta <= (rushForecastState ? 55 : 40);
+  let kind = null, critical = false, text = '';
+  if (criticalHq(ownHq)) { kind = 'lose'; critical = true; text = 'Hauptquartier in Gefahr!'; }
+  else if (near) {
+    kind = allied(prediction.team, ME) ? 'lose' : 'win'; critical = eta <= 15;
+    const seconds = Math.max(5, Math.ceil(eta / 5) * 5);
+    text = kind === 'lose' ? `Niederlage droht · ca. ${seconds} s` : `Sieg in Sicht · ca. ${seconds} s`;
+  } else if (criticalHq(enemyHq)) { kind = 'win'; critical = true; text = 'Gegnerisches HQ kurz vor Zerstörung!'; }
+  const el = $('rushForecast'), edge = $('rushEdge'), previous = rushForecastState;
+  if (!kind) { el.hidden = true; edge.hidden = true; edge.className = ''; rushForecastState = null; rushHeartAt = -Infinity; return; }
+  const profile = params.graphics, reduced = profile === 'save' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.hidden = false; if (el.textContent !== text) el.textContent = text; if (el.dataset.kind !== kind) el.dataset.kind = kind;
+  const edgeClass = kind + (critical ? ' critical' : '') + (reduced || !running ? ' still' : '');
+  edge.hidden = false; if (edge.className !== edgeClass) edge.className = edgeClass;
+  if (running && kind !== previous) { if (kind === 'win') uiSfx('rushWinNear'); else uiSfx('rushWarning'); }
+  if (kind === 'lose' && critical && running && now - rushHeartAt >= 1700) { rushHeartAt = now; uiSfx('rushHeart'); }
+  rushForecastState = kind;
+}
 function renderRushScore(state) {
   const teams = Object.keys(state.teams).sort((a, b) => Number(b === ME) - Number(a === ME));
   if (rushScoreView?.state !== state) {
@@ -3929,6 +3964,7 @@ function renderRushScore(state) {
     }
     $('rushTowers').innerHTML = `<div class="rushTowerRow"><span aria-hidden="true">Türme</span><span class="rushTowerIcons" role="img" aria-label="Türme: ${counts.join(', ')}">${icons.join('')}</span></div>`;
   }
+  renderRushForecast(state);
   const timers = cardTimers(state.teams[ME]);
   if (rushScoreView.timers !== timers) { rushScoreView.timers = timers; $('rushTimers').innerHTML = timers; }
 }
@@ -4142,6 +4178,9 @@ function uiSfx(kind) {
     case 'packBurst': tone(180, 0, 0.25, 'square', 0.09, 60); tone(880, 0.02, 0.18, 'triangle', 0.06, 1760); tone(1320, 0.08, 0.3, 'triangle', 0.05); break;
     case 'deal': tone(520, 0, 0.04, 'square', 0.025, 780); break;
     case 'flip': tone(660, 0, 0.05, 'square', 0.04, 990); tone(1320, 0.05, 0.08, 'triangle', 0.035); break;
+    case 'rushWarning': tone(175, 0, .18, 'triangle', .06); tone(130, .18, .25, 'triangle', .05); break;
+    case 'rushHeart': tone(66, 0, .15, 'sine', .13); tone(53, .19, .2, 'sine', .10); break;
+    case 'rushWinNear': [523, 659, 784].forEach((f, i) => tone(f, i * .12, .17, 'triangle', .045)); break;
     case 'ratingStar1': case 'ratingStar2': case 'ratingStar3': { const n = +kind.slice(-1), f = [0, 523, 659, 784][n]; tone(f, 0, .18, 'triangle', .075); tone(f * 2, .035, .22, 'triangle', .035); break; }
     case 'rareCard': tone(880, 0, 0.10, 'triangle', 0.055); tone(1320, 0.08, 0.14, 'triangle', 0.045); break;
     case 'epicCard': [440, 659, 880, 1320].forEach((f, k) => tone(f, k * 0.07, 0.19, 'triangle', 0.045)); break;

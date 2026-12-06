@@ -551,3 +551,22 @@ label.graphicsSetting{flex-wrap:wrap;white-space:normal;padding:6px 10px;gap:4px
 #aimTxt{flex:1 1 100%}
 #aimBar .aimActions{display:flex;gap:6px;width:100%}
 #aimBar .aimActions button{flex:1}
+
+/* Einmalige, bewusst bestätigte Einführung in die Booster-Auswahl. */
+.pk-guide{position:absolute;inset:0;z-index:12;background:rgba(6,10,20,.83);display:grid;place-items:center;padding:18px;overflow-y:auto}
+.pk-guide-box{width:min(100%,360px);background:#192b44;border:2px solid #ffe14d;box-shadow:6px 6px 0 #101522;padding:18px;display:grid;gap:10px;text-align:center}
+.pk-guide-box>b{font-size:21px;color:#ffe14d}
+.pk-guide-box p{margin:0;font-size:14px;line-height:1.45}
+.pk-guide-box small{font-size:12px;color:#c9d3e0}
+.pk-guide-box button{min-height:44px;margin-top:4px}
+#rushForecast[hidden],#rushEdge[hidden]{display:none}
+#rushForecast{font-weight:600;font-size:13px;line-height:1.25;padding:5px 6px;text-align:center;border:1px solid}
+#rushForecast[data-kind=lose]{background:#49252b;color:#ffb1a6;border-color:#c65b55}
+#rushForecast[data-kind=win]{background:#203d2b;color:#b8ef9b;border-color:#6baf71}
+#rushEdge{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.7}
+#rushEdge.lose{box-shadow:inset 0 0 55px 12px rgba(229,50,45,.45)}
+#rushEdge.win{box-shadow:inset 0 0 45px 8px rgba(105,205,111,.25)}
+#rushEdge.lose.critical{box-shadow:inset 0 0 80px 20px rgba(235,47,42,.6)}
+#rushEdge.lose.critical:not(.still){animation:rushHeartEdge 1.7s ease-in-out infinite}
+@keyframes rushHeartEdge{0%,28%,100%{opacity:.45}8%,19%{opacity:.95}13%{opacity:.62}}
+@media(prefers-reduced-motion:reduce){#rushEdge{animation:none!important}}

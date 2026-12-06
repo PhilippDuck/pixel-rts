@@ -23,12 +23,14 @@
 <body>
 <div id="msg">Lädt …</div>
 <canvas id="ov"></canvas>
+<div id="rushEdge" hidden aria-hidden="true"></div>
 <div id="top">
   <button id="title" aria-expanded="false"><span id="oil"></span><span id="more"><span id="score"></span><span id="score2"></span></span></button>
   <section id="rushScore" aria-label="Punkte und Bohrtürme">
     <div id="rushPoints"></div>
     <div id="rushTowers"></div>
     <div id="rushTimers"></div>
+    <div id="rushForecast" hidden role="status" aria-live="polite"></div>
   </section>
   <div id="ctl">
     <button class="sq touch" id="bDesel" hidden aria-label="Auswahl aufheben"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" style="vertical-align:-2px"><path d="M3 3 L13 13 M13 3 L3 13" stroke="currentColor" stroke-width="2.5"/></svg></button>
