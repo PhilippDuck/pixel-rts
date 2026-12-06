@@ -993,6 +993,7 @@ const defenseDamage = u => (buff(u.team, 'armor') ? 0.6 : 1) * (holdingRush(u) &
 function rushPursuitAllowed(u, target) {
   if (!cardMode) return true;
   const t = cards.state()?.teams[u.team], st = t?.stance;
+  if (u.type === 'cruiser') return false; // Feuerziel nie mit dem taktischen Seeweg verwechseln
   if (u.type === 'speedboat' && u.captureRig && u.captureRig.owner !== u.team && (st === 'advance' || st === 'assault')) return false; // schießt weiter, verlässt aber nicht seinen Eroberungsauftrag
   if (st !== 'hold' && st !== 'gather') return true;
   if (u.def.dom === 'air') {
@@ -1055,12 +1056,13 @@ function fireShell(u, x, z, w, delay, quiet) {
   const cdv = (w || u.def).cd * (0.9 + rnd() * 0.2) * (buff(u.team, 'rapid') ? 0.6 : 1) * (u.starved ? 2 : 1) * (u.sup <= 0 ? 2.5 : 1); if (w) u.cdB = cdv; else u.cd = cdv;
 }
 // Artillerie-Zielwahl: Bombardierungspunkt > befohlenes Ziel > nächster sichtbarer Feind (nie nahe eigener Truppen)
+const artilleryTargetSafe = (u,x,z) => !units.some(o => o.alive && o !== u && allied(o.team,u.team) && o.def.dom !== 'air' && !stowed(o) && Math.hypot(o.pos.x-x,o.pos.z-z)<SHOT.arty.splash+o.def.r+0.5);
 function artyStep(u, foes, w = null) {
   const d = w || u.def; u.artyAim = null; syncCross(u); if (u.built < 1 || u.off || u.upTo) return;
   let tx = null, tz = null, auto = false;
   if (u.bomb) { tx = u.bomb.x; tz = u.bomb.z; }
   else if (!autoCtl(u.team) && u.attack && u.attack.alive && seenBy(u, u.attack)) { tx = u.attack.pos.x; tz = u.attack.pos.z; }
-  else { let bd = 1e9, bt = -1; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f), k = counterTier(u, f, w ? 'arty' : u.type); if (dd >= d.minRange && dd <= d.range && (k > bt || (k === bt && dd < bd))) { bd = dd; bt = k; tx = f.pos.x; tz = f.pos.z; } } auto = tx !== null; }
+  else { let bd = 1e9, bt = -1; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && seenBy(u, f)) { const dd = hd(u, f), k = counterTier(u, f, w ? 'arty' : u.type); if (dd >= d.minRange && dd <= d.range && (!w || !cardMode || artilleryTargetSafe(u,f.pos.x,f.pos.z)) && (k > bt || (k === bt && dd < bd))) { bd = dd; bt = k; tx = f.pos.x; tz = f.pos.z; } } auto = tx !== null; }
   if (tx === null) return;
   const dist = Math.hypot(tx - u.pos.x, tz - u.pos.z); u.artyAim = { x: tx, z: tz };
   if (u.moving || dist > d.range || dist < d.minRange || (w ? u.cdB : u.cd) > 0) return;
@@ -2498,7 +2500,7 @@ const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.h
 const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), used: (team, id) => { if (!allied(team, ME)) toast(`Gegner setzt ${CARDS[id].name} ein`); }, units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
   rnd: () => rnd(), human, placeBuilding, supplyBuild: cardSupplyBuild, groundSpot: (x, z, type, radius, comp) => freeSpot(x, z, type, radius, false, k => compOf(k) === comp), hasYard: team => units.some(b => b.alive && b.team === team && b.type === 'yard'),
   rigReachable: (d,u) => { const {comp}=seaRegions(2), id=comp[tileAt(u.pos.x,u.pos.z)]; return id>=0 && rigWaters(d,2).has(id); },
-  seaSpot: rushSeaSpot, launchSpot: rushLaunchSpot, deepWater: (x, z, ship) => { const { comp } = seaRegions(ship.type === 'carrier' ? 3 : 2), id = comp[tileAt(ship.pos.x, ship.pos.z)], k = tileAt(x, z); return id != null && id >= 0 && k >= 0 && comp[k] === id; },
+  artilleryTargetSafe, seaSpot: rushSeaSpot, launchSpot: rushLaunchSpot, deepWater: (x, z, ship) => { const { comp } = seaRegions(ship.type === 'carrier' ? 3 : 2), id = comp[tileAt(ship.pos.x, ship.pos.z)], k = tileAt(x, z); return id != null && id >= 0 && k >= 0 && comp[k] === id; },
   findPathInRange: (u, x, z, radius, cost = null) => findPath(u, x, z, u.pos.x, u.pos.z, cost, radius), attackRange: effRange,
   now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), engineer: (u, obj) => engineerStep(u, obj), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, pendingDrops, autoDropTarget, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
   visibleFoes: team => [...(memories[players[team]?.side]?.visible || [])].filter(u => u.alive && !rushProtected(u) && !allied(team, u.team) && !stowed(u)),
@@ -2946,10 +2948,10 @@ function rushLaunchSpot(x, z, type) {
   const id = comp[tileAt(...harbor)];
   return freeSpot(x, z, type, 18, false, k => comp[k] === id);
 }
-function rushSeaSpot(x, z, ship) {
+function rushSeaSpot(x, z, ship, radius = 18) {
   const { comp } = seaRegions(ship.type === 'carrier' ? 3 : 2), id = comp[tileAt(ship.pos.x, ship.pos.z)];
   if (id == null || id < 0) return null;
-  return freeSpot(x, z, ship.type, 18, false, k => comp[k] === id);
+  return freeSpot(x, z, ship.type, radius, false, k => comp[k] === id);
 }
 // Werft am Fahrwasser zu den Bohrinseln suchen, bei Bedarf weiter außerhalb der Basis.
 function cardYardSpot(team, hq) {

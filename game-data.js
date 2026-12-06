@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '264';
+export const VERSION = '265';
 export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, supplypost: 6, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
 
 export const AI_LEVELS = {
@@ -173,7 +173,7 @@ export const CARDS = {
   boats: { rarity: 'common', name: 'Schnellboote', units: [['speedboat', 2]], info: 'schnell, erobern Bohrinseln und erreichbare Küstenbohrtürme' },
   destroyer: { rarity: 'rare', name: 'Zerstörer', units: [['destroyer', 1]], info: 'Kanone und Flugabwehr' },
   sub: { rarity: 'rare', name: 'U-Boot', units: [['sub', 1]], info: 'versenkt Schiffe, taucht von selbst ab' },
-  cruiser: { rarity: 'epic', name: 'Kreuzer', units: [['cruiser', 1]], info: 'beschießt die Küste von weit draußen' },
+  cruiser: { rarity: 'epic', name: 'Kreuzer', units: [['cruiser', 1]], info: 'rückt zur Front vor und beschießt Gegner mit Kanone und Fernartillerie' },
   carrier: { rarity: 'legendary', name: 'Flugzeug\u00adträger', units: [['carrier', 1]], info: 'schwimmender Flugplatz nahe der Front: Flieger tanken dort, er hält Abstand zum Feind' },
   // Befehlskarten: Haltung (gilt bis zur nächsten Haltung) bzw. Einsatz (einmalig). Höchstens eine je Hand.
   gather: { rarity: 'common', name: 'Sammeln', stance: 'gather', icon: 'outpost', info: 'Truppen sammeln sich kompakt am Sammelpunkt' , desc: 'Haltung, gilt bis zur nächsten Haltung: Alle Truppen ziehen zum vordersten eigenen Bohrturm und warten dort. Neue Einheiten stoßen dazu; Gegner werden nur kurz in der Nähe verfolgt. Gut, um einen großen Angriff vorzubereiten.' },

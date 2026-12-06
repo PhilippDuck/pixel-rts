@@ -108,7 +108,7 @@ export function createCardMode(api) {
   // Neue Haltung gilt sofort: laufende Wege verwerfen, front() verteilt im selben Takt neue Ziele (Gefechte laufen weiter, Fähren und Einsteigende bleiben)
   function redirect(team) {
     for (const u of army(team)) {
-      u.holdSet = false; u.holdGoal = null; u.captureRig = null;
+      u.holdSet = false; u.holdGoal = null; u.captureRig = null; u.cruiserGoal = null;
       if (u.def.dom !== 'air' && u.type !== 'transport' && !api.stowed(u) && !u.board) { u.path = null; u.supporting = false; if (['hold', 'gather'].includes(T(team).stance)) { u.attack = null; u.hunt = null; } }
     }
   }
@@ -409,13 +409,49 @@ export function createCardMode(api) {
     if (u.captureRig) u.path=null;
     u.captureRig=null; return false;
   }
+  // Kreuzer sind schwimmende Artillerie: erreichbare Feuerposition statt Bohrinsel-Eroberung.
+  function cruiserMove(team,u,st,obj) {
+    u.attack=null;
+    const mark=T(team).marks?.[st+'Sea'];
+    const dist=api.dist, shell=u.def.shell;
+    const visible=(api.visibleFoes?.(team)||[]).filter(f=>f.alive&&api.canHit(u,f));
+    const safe=f=>api.artilleryTargetSafe?.(u,f.pos.x,f.pos.z) ?? true;
+    const firing=visible.some(f=>{
+      const d=dist(u.pos,f.pos);
+      return d<=api.attackRange(u,f) || (d>=shell.minRange && d<=shell.range && safe(f));
+    });
+    if(!mark&&firing){u.path=null;return true;}
+    const targets=visible.filter(safe).sort((a,b)=>dist(a.pos,obj)-dist(b.pos,obj)+.4*(dist(u.pos,a.pos)-dist(u.pos,b.pos)));
+    const target=mark || targets[0]?.pos || obj;
+    if(!target)return false;
+    const radius=mark?2:targets.length?shell.range-3:Math.min(u.def.range-2,14);
+    const end=u.path?.at(-1);
+    if(end&&u.cruiserGoal&&dist(u.cruiserGoal,target)<3&&Math.hypot(end.x-u.pos.x,end.y-u.pos.z)>1)return true;
+    // Erst eine erreichbare Position nahe der Front finden, ggf. auch für reine Fernunterstützung.
+    for(const r of mark?[radius]:[radius,shell.range-2]){
+      if(dist(u.pos,target)<r) {
+        if(mark||targets.length){u.path=null;return true;}
+        break; // Ohne Feind näher an die Küste heranfahren, um aufzuklären.
+      }
+      const path=api.findPathInRange(u,target.x,target.z,r);
+      if(path?.length){u.path=path;u.cruiserGoal={x:target.x,z:target.z};return true;}
+    }
+    // Landziel tief im Inland: auch jenseits der üblichen 18 Felder nach Fahrwasser suchen.
+    const p=api.seaSpot(target.x,target.z,u,60);
+    if(p&&Math.hypot(u.pos.x-p[0],u.pos.z-p[1])>2){
+      const path=api.findPath(u,p[0],p[1]),last=path?.at(-1);
+      if(last&&Math.hypot(last.x-p[0],last.y-p[1])<2){u.path=path;u.cruiserGoal={x:target.x,z:target.z};return true;}
+    }
+    u.path=null;return true;
+  }
   // Schiffe: Rückzug zur Werft; sonst nächste nicht eigene Bohrinsel (von der Werft aus), sonst Wasser vor dem Landziel
   function seaMove(team, u, st, obj) {
     if (u.def.carry && api.cargoUse(u) && st !== 'retreat') { // Landungsboot mit Trupp: an die Küste beim Landziel, dort absetzen (unterwegs nicht kämpfen)
       u.wave = false; u.attack = null; if (u.autoUnload && u.path && u.path.length) return; const oc = api.compAt(obj.x, obj.z); if (oc < 0) return;
       const p = safeCoast(team, obj, oc, u, 60); if (p) { u.path = api.findPath(u, p[0], p[1]); u.autoUnload = true; u.dropComp = oc; } return;
     }
-    if (u.def.carry) u.wave = st !== 'retreat';
+    if (u.def.carry || u.type==='cruiser') u.wave = st !== 'retreat';
+    if(u.type==='cruiser') { if(st==='advance'||st==='assault'){cruiserMove(team,u,st,obj);return;} u.attack=null;u.cruiserGoal=null; }
     if (u.type === 'speedboat') {
       if (st === 'advance' || st === 'assault') {
         const mark=T(team).marks?.[st+'Sea'];
