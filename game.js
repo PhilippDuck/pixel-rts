@@ -2640,7 +2640,7 @@ function rewardHtml(showReceived = true) {
 function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = (stats.win ? rewardHtml() : '') || `<span class="rt">Keine Belohnung – gewinne, um deinen Stapel auszubauen.</span>`; el.insertAdjacentHTML('beforeend', `<span class="rt rinfo">Stufe ${career.wins + 1} · Stapel ${deckSize(career.deck)} Karten</span>`); }
 function takeReward(key) {
   if (key !== 'open') return; const o = packOffer(); if (!o) return;
-  openPack({ pack: o.pack.map(p => ({ ...p, rarity: CARDS[p.id].rarity, label: packLabel(p) })), tile: (id, label) => cardTile(id, '', false, label, true), packImg: symbol('bolt'), newImg: symbol('star'), sfx: uiSfx, effects: params.graphics,
+  openPack({ pack: o.pack.map(p => ({ ...p, rarity: CARDS[p.id].rarity, label: packLabel(p) })), tile: (id, label) => cardTile(id, '', false, label, true), detail: id => cardDetail(id).split('\n').slice(1).join('\n'), packImg: symbol('bolt'), sfx: uiSfx, effects: params.graphics,
     onDone: rej => {
       const got = [];
       o.pack.forEach((p, i) => { if (i === rej) return; const label = packLabel(p); if (p.kind === 'new') career.deck[p.id] = Math.max(1, career.deck[p.id] || 0); else if ((career.deck[p.id] || 0) < cardCap(p.id)) career.deck[p.id]++; else return; got.push({ id: p.id, label }); });

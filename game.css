@@ -505,3 +505,31 @@ label.graphicsSetting{flex-wrap:wrap;white-space:normal;padding:6px 10px;gap:4px
 #galReward:empty{display:none}
 #galGrid .galNewBadge{position:absolute;top:3px;left:4px;z-index:1;background:#9ee675;color:#14230e;font-size:10px;font-weight:700;line-height:1.45;padding:0 5px;border-radius:4px;pointer-events:none}
 #galGrid .galNewBadge~.ci{padding-top:11px}
+
+/* Booster: großformatiger Kartenstapel, eine Karte im Mittelpunkt. */
+#pack.single{gap:10px}
+#pack.single .pk-title{font-size:clamp(20px,5vw,30px);flex:none}
+#pack.single .pk-stage{flex:1 1 auto;min-height:0;max-width:460px;width:100%;display:flex;align-items:center;justify-content:center}
+#pack.single .pk-cards{display:grid;position:relative;isolation:isolate;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);width:min(92%,400px);max-width:none;height:min(100%,560px);gap:0}
+#pack.single .pk-cards.has-next::before,#pack.single .pk-cards.has-next::after{content:"";position:absolute;inset:3px -4px -5px 4px;border:2px solid #617a9a;background:#192a43;transform:rotate(2deg);z-index:-1;pointer-events:none}
+#pack.single .pk-cards.has-next::after{inset:6px -8px -9px 6px;transform:rotate(4deg);z-index:-2}
+#pack.single .pk-card{width:100%;height:100%;aspect-ratio:auto;touch-action:pan-y;transition:transform .26s ease-out,opacity .26s ease-out}
+#pack.single .pk-card.pk-drag{transition:none}
+#pack.single .pk-card.pk-enter{animation:pkEnter .3s ease-out both}
+@keyframes pkEnter{from{opacity:0;transform:translateY(12px) scale(.91)}to{opacity:1;transform:none}}
+#pack.single .pk-front .card{padding:16px 14px;overflow:hidden}
+#pack.single .pk-front .card .ci{height:100%;max-height:100%;justify-content:center;gap:clamp(6px,1.3vh,14px)}
+#pack.single .pk-front .card img{width:clamp(64px,18vh,152px);height:clamp(64px,18vh,152px);object-fit:contain;max-width:68%;flex:none}
+#pack.single .pk-front .card b{font-size:clamp(18px,5vw,28px);line-height:1.15}
+#pack.single .pk-front .card small{font-size:clamp(12px,3.5vw,16px);line-height:1.4;opacity:.92;overflow-y:auto;overscroll-behavior:contain;min-height:0;flex:0 1 auto}
+#pack.single .pk-front .rarity-label{font-size:14px;flex:none}
+#pack.single .pk-front .card .cnt{font-size:15px;top:8px;right:8px}
+#pack.single .pk-card.flipped .pk-in{pointer-events:auto}
+#pack.single .pk-front .card small{touch-action:pan-y}
+#pack.single .pk-hint{flex:none}
+#pack.single .pk-btns{flex:none;width:min(92%,400px)}
+#pack.single .pk-btns button{width:100%}
+#pack.single .pk-card.flipped .pk-back{visibility:hidden;transition:visibility 0s .25s}
+#pack.sum .pk-stage{min-height:0;flex:0 0 auto}
+#pack.sum{overflow-y:auto;justify-content:safe center}
+@media(max-height:560px){#pack.single .pk-front .card img{width:64px;height:64px}#pack.single .pk-front .card{padding:8px 12px}#pack.single .pk-front .card .ci{gap:5px}}
