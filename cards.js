@@ -66,7 +66,7 @@ export function createCardMode(api) {
   // skill (0…1) = Stärke der KI-Seite: schnellere und genauere Kartenwahl
   function start(teams, decks, skill = {}, opts = {}) {
     const sc = opts.scale ?? 1, difficulty = opts.difficulty || {}; // größere Karten (höhere Stufe) = mehr Siegpunkte, späterer Nachspielzeit-Beginn, höherer Abwarte-Deckel
-    S = { teams: {}, reservesCards: true, frontT: 0, islands: !!opts.islands, scale: sc, startPts: Math.round(CARD_POINTS * sc / 10) * 10 };
+    S = { teams: {}, reservesCards: true, stage: opts.stage ?? null, frontT: 0, islands: !!opts.islands, scale: sc, startPts: Math.round(CARD_POINTS * sc / 10) * 10 };
     for (const t of teams) S.teams[t] = { cardTempo: api.human(t) ? 1 : (difficulty.aiTempo ?? 1), pointDrain: api.human(t) ? (difficulty.playerDrain ?? 1) : 1, pts: S.startPts, deck: decks[t].slice(), pile: pileOf(decks[t].slice()), discard: [], hand: [], stash: [], pendingAim: null, nextT: api.human(t) ? 1 : (difficulty.aiStart ?? 1), openT: 0, rerolls: 0, aiT: 0, obj: null, shipT: 0, skill: skill[t] ?? 0.3, stance: 'advance', stanceT: 0, buffs: {} };
   }
   // 3 verschiedene Karten aus dem Deck (bei kleinem Deck auch doppelt)

@@ -570,3 +570,7 @@ label.graphicsSetting{flex-wrap:wrap;white-space:normal;padding:6px 10px;gap:4px
 #rushEdge.lose.critical:not(.still){animation:rushHeartEdge 1.7s ease-in-out infinite}
 @keyframes rushHeartEdge{0%,28%,100%{opacity:.45}8%,19%{opacity:.95}13%{opacity:.62}}
 @media(prefers-reduced-motion:reduce){#rushEdge{animation:none!important}}
+
+/* Rush bietet keine neue Karte mitten in der Partie; aktive Einstellungen verwenden dasselbe Grün. */
+body.cardmode #bMap,#optsRushStage[hidden]{display:none}
+#settingsBox button[aria-pressed=true]{background:#7cc04f;border-color:#a6e07a;color:#10220a}

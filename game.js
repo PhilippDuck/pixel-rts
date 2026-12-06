@@ -2785,7 +2785,7 @@ function startCards(seed) {
     const y = hq && cardYardSpot(team, hq); if (y) { const b = placeBuilding(team, 'yard', y[0], y[1]); b.built = 1; } }
   const difficulty = rushDifficulty(career.wins);
   const isl = mapOpts.split < 0; // Inseln: Fähren (ohne Werft legen sie an der nächsten Küste ab)
-  cards.start(['blue', 'red'], { blue: playerDeck(), red: aiDeck() }, { red: difficulty.skill }, { islands: isl, scale: mapOpts.size / 84, difficulty });
+  cards.start(['blue', 'red'], { blue: playerDeck(), red: aiDeck() }, { red: difficulty.skill }, { islands: isl, scale: mapOpts.size / 84, difficulty, stage: career.wins + 1 });
   if (isl) for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'); for (let k = 0; k < 2; k++) cards.spawnShip(team, hq); } $('endReward').hidden = true;
   const me = units.find(u => u.team === ME && u.type === 'hq'), foe = units.find(u => u.team !== ME && u.type === 'hq');
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner
@@ -4327,7 +4327,7 @@ $('bDesel').addEventListener('click', () => { clearSel(); updateUi(); });
 $('bMode').addEventListener('click', () => setMode(params.mode === 'pan' ? 'select' : 'pan'));
 $('bSpeed').addEventListener('click', e => { params.speed = params.speed === 1 ? 2 : params.speed === 2 ? 0.5 : 1; e.currentTarget.textContent = params.speed === 0.5 ? '½×' : params.speed + '×'; });
 $('tSound').addEventListener('click', () => { audio.on = !audio.on; if (audio.on) unlockAudio(); else audioSleep(); saveSettings(); });
-$('tAuto').addEventListener('click', () => { params.autoPause = !params.autoPause; saveSettings(); });
+$('tAuto').addEventListener('click', () => { if (cardMode) params.rushAuto = !params.rushAuto; else params.autoPause = !params.autoPause; saveSettings(); });
 $('again').addEventListener('click', () => cardMode ? startCards() : openMenu());
 $('tCards').addEventListener('click', () => { $('titleScr').hidden = true; startCards(); });
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); makeTargets(); if (menuOpen) fitPreview(); });
@@ -4406,8 +4406,8 @@ for (const b of document.querySelectorAll('#mType button')) b.addEventListener('
 for (const b of document.querySelectorAll('#mFormat button')) b.addEventListener('click', () => { mapOpts.format = +b.dataset.v; preview(); });
 $('mDice').addEventListener('click', () => { mapOpts.seed = (Math.random() * 1e6) | 0; preview(); });
 $('mStart').addEventListener('click', closeMenu);
-$('bMap').addEventListener('click', () => { $('opts').hidden = true; $('bOpts').setAttribute('aria-expanded', 'false'); openMenu(); });
-$('bOpts').addEventListener('click', e => { const o = $('opts'); o.hidden = !o.hidden; e.currentTarget.setAttribute('aria-expanded', !o.hidden); });
+$('bMap').addEventListener('click', () => { if (cardMode) return; $('opts').hidden = true; $('bOpts').setAttribute('aria-expanded', 'false'); openMenu(); });
+$('bOpts').addEventListener('click', e => { const o = $('opts'); o.hidden = !o.hidden; if (!o.hidden) syncMatchOptions(); e.currentTarget.setAttribute('aria-expanded', !o.hidden); });
 $('title').addEventListener('click', e => { const t = e.currentTarget; t.setAttribute('aria-expanded', t.getAttribute('aria-expanded') !== 'true'); updateUi(); });
 
 // ---------- Spielstand: IndexedDB, notfalls localStorage ----------
@@ -4535,8 +4535,13 @@ function demoCam(dt) {
 function loadSettings() { try { const s = JSON.parse(localStorage.getItem('pixelrts-settings') || '{}'); if (isGraphicsProfile(s.graphics)) params.graphics = s.graphics; if (s.sound === false) audio.on = false; if (s.autoPause === true) params.autoPause = true; if (s.rushAuto === false) params.rushAuto = false; if (s.pixel === false) params.pixLvl = 0; if (AI_LEVELS[s.ai]) mapOpts.ai = s.ai; if (Number.isInteger(s.pixLvl) && s.pixLvl >= 0 && s.pixLvl < PX_LEVELS.length) params.pixLvl = s.pixLvl; } catch (_) {} syncSettings(); }
 function saveSettings() { try { localStorage.setItem('pixelrts-settings', JSON.stringify({ graphics: params.graphics, sound: audio.on, autoPause: params.autoPause, rushAuto: params.rushAuto, pixLvl: params.pixLvl, ai: mapOpts.ai })); } catch (_) {} syncSettings(); }
 { let taps = []; document.addEventListener('click', e => { if (!e.target.closest?.('[data-version]')) return; const t = performance.now(); taps = taps.filter(x => t - x < 2500); taps.push(t); if (taps.length >= 5) { taps = []; cycleDevView(); } }); }
+function syncMatchOptions() {
+  const stage = $('optsRushStage'); stage.hidden = !cardMode;
+  if (cardMode) stage.textContent = ` · Rush-Stufe ${cards.state()?.stage ?? career.wins + 1}`;
+  $('tAuto').setAttribute('aria-pressed', cardMode ? params.rushAuto : params.autoPause);
+}
 function syncSettings() { for (const id of ['sGraphics', 'tGraphics']) $(id).value = params.graphics; document.querySelectorAll('[data-version]').forEach(el => { el.textContent = VERSION; }); for (const id of ['sSound', 'tSound', 'tMute']) $(id).setAttribute('aria-pressed', audio.on);
-  $('tMute').innerHTML = `<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M2 6 H5 L9 2.5 V13.5 L5 10 H2 Z" fill="currentColor"/>${audio.on ? '<path d="M11 5.5 Q13 8 11 10.5 M12.5 3.5 Q16 8 12.5 12.5" stroke="currentColor" stroke-width="1.5" fill="none"/>' : '<path d="M11 5.5 L15 10.5 M15 5.5 L11 10.5" stroke="currentColor" stroke-width="1.6"/>'}</svg>`; $('tMute').setAttribute('aria-label', audio.on ? 'Ton ausschalten' : 'Ton einschalten'); for (const id of ['sAuto', 'tAuto']) $(id).setAttribute('aria-pressed', params.autoPause); $('sRushAuto').setAttribute('aria-pressed', params.rushAuto); for (const id of ['sPixel', 'tPixel']) { const el = $(id); el.value = params.pixLvl; el.setAttribute('aria-valuetext', PX_NAMES[params.pixLvl]); el.nextElementSibling.textContent = PX_NAMES[params.pixLvl]; } }
+  $('tMute').innerHTML = `<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M2 6 H5 L9 2.5 V13.5 L5 10 H2 Z" fill="currentColor"/>${audio.on ? '<path d="M11 5.5 Q13 8 11 10.5 M12.5 3.5 Q16 8 12.5 12.5" stroke="currentColor" stroke-width="1.5" fill="none"/>' : '<path d="M11 5.5 L15 10.5 M15 5.5 L11 10.5" stroke="currentColor" stroke-width="1.6"/>'}</svg>`; $('tMute').setAttribute('aria-label', audio.on ? 'Ton ausschalten' : 'Ton einschalten'); $('sAuto').setAttribute('aria-pressed', params.autoPause); syncMatchOptions(); $('sRushAuto').setAttribute('aria-pressed', params.rushAuto); for (const id of ['sPixel', 'tPixel']) { const el = $(id); el.value = params.pixLvl; el.setAttribute('aria-valuetext', PX_NAMES[params.pixLvl]); el.nextElementSibling.textContent = PX_NAMES[params.pixLvl]; } }
 $('tNew').addEventListener('click', () => { $('titleScr').hidden = true; demo = false; mode = 'map'; openMenu(); });
 $('tContinue').addEventListener('click', continueGame);
 $('tSettings').addEventListener('click', () => { $('mainBox').hidden = true; $('settingsBox').hidden = false; });
