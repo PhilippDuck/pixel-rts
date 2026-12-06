@@ -6,6 +6,7 @@ import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
 import { createController } from './ai.js';
 import { openPack } from './booster.js';
+import { deckCardCap, deckStats, resolveDeck, playableDeck } from './deck.js';
 import { GRAPHICS, defaultGraphics, isGraphicsProfile, createFramePacer, advanceSimulation, trackRushIndicators, rushIndicatorState } from './graphics.js';
 import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP, waitRate, RUSH_ZONE, CARD_CAP, defensiveFlak } from './cards.js';
 
@@ -2513,14 +2514,15 @@ career.wins ??= 0; career.games ??= 0; career.offer ??= null;
 const startDeck = () => Object.fromEntries(CARD_START.map(id => [id, CARDS[id].units ? 2 : 1]));
 career.deck ??= startDeck(); career.ai ??= startDeck();
 career.pity ??= {}; career.aiPity ??= {}; career.rewardQueue ??= [];
+career.deckSettings ??= { mode: 'simple', priorities: {}, counts: {} };
 career.recentCards ??= []; // Karten aus dem zuletzt übernommenen Booster
 const RARITIES = { common: 'Gewöhnlich', rare: 'Selten', epic: 'Episch', legendary: 'Legendär' };
 const rarityRank = id => Object.keys(RARITIES).indexOf(CARDS[id].rarity);
-const cardCap = id => CARDS[id].stance ? 1 : Math.min([4, 3, 2, 1][rarityRank(id)], isOrderCard(CARDS[id]) ? 3 : 4), DECK_MIN = 10;
+const cardCap = deckCardCap;
 const expand = deck => Object.entries(deck).flatMap(([id, n]) => CARDS[id] ? Array(n).fill(id) : []);
-const deckSize = deck => Object.entries(deck).reduce((a, [id, n]) => a + (CARDS[id] && !CARDS[id].stance ? n : 0), 0);
 const saveCareer = () => { try { localStorage.setItem(CAREER_KEY, JSON.stringify(career)); } catch {} };
-const playerDeck = () => expand(career.deck);
+const playerDeck = () => playableDeck(career.deck, career.deckSettings, career.wins + 1);
+const activeDeckSize = () => playerDeck().filter(id => !CARDS[id].stance).length;
 const aiDeck = () => expand(career.ai); // eigener Stapel der KI: wächst bei jedem Sieg des Spielers nach denselben Regeln (1 neue Karte, 1 Verstärkung)
 // Einstieg bewusst langsamer: Kartenrhythmus und Reaktionszeit steigen mit der Karrierestufe.
 const rushDifficulty = wins => ({
@@ -2677,17 +2679,18 @@ const packLabel = p => p.kind === 'new' ? 'neu' : `×${career.deck[p.id] || 0} �
 function rewardHtml(showReceived = true) {
   const o = packOffer();
   const button = o ? `<button class="packBtn" data-reward="open"><span class="pbIco"><img src="${symbol('bolt')}" alt=""></span><span><b>Booster öffnen</b><small>${o.pack.length} Karten${o.pack.some(p => p.kind === 'new') ? ' · eine davon neu' : ''}${career.rewardQueue.length ? ' · ' + career.rewardQueue.length + ' weitere Booster warten' : ''}</small>${(o.stars || 1) > 1 ? '<small class="rewardBonus">' + bonusText(o.stars) + '</small>' : ''}</span></button>` : '';
-  const received = showReceived && lastPack ? `<b class="rt">Neu in deinem Stapel:</b><div class="rgrid rgot">${lastPack.map(p => cardTile(p.id, '', false, p.label, true)).join('')}</div>` : '';
+  const received = showReceived && lastPack ? `<b class="rt">Neu in deiner Sammlung:</b><div class="rgrid rgot">${lastPack.map(p => cardTile(p.id, '', false, p.label, true)).join('')}</div>` : '';
   return button + received;
 }
-function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = (stats.win ? rewardHtml() : '') || `<span class="rt">Keine Belohnung – gewinne, um deinen Stapel auszubauen.</span>`; el.insertAdjacentHTML('beforeend', `<span class="rt rinfo">Stufe ${career.wins + 1} · Stapel ${deckSize(career.deck)} Karten</span>`); }
+function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = (stats.win ? rewardHtml() : '') || `<span class="rt">Keine Belohnung – gewinne, um deine Sammlung auszubauen.</span>`; el.insertAdjacentHTML('beforeend', `<span class="rt rinfo">Stufe ${career.wins + 1} · Deck ${activeDeckSize()} Karten</span>`); }
 function takeReward(key) {
   if (key !== 'open') return; const o = packOffer(); if (!o) return;
-  openPack({ pack: o.pack.map(p => ({ ...p, rarity: CARDS[p.id].rarity, label: packLabel(p) })), tile: (id, label) => cardTile(id, '', false, label, true), detail: id => cardDetail(id).split('\n').slice(1).join('\n'), packImg: symbol('bolt'), sfx: uiSfx, effects: params.graphics, showIntro: !career.boosterIntroDone, onIntro: () => { career.boosterIntroDone = true; saveCareer(); },
-    onDone: rej => {
+  openPack({ pack: o.pack.map(p => ({ ...p, rarity: CARDS[p.id].rarity, label: packLabel(p) })), tile: (id, label) => cardTile(id, '', false, label, true), detail: id => cardDetail(id).split('\n').slice(1).join('\n'), packImg: symbol('bolt'), sfx: uiSfx, effects: params.graphics,
+    onDone: action => {
       const got = [];
-      o.pack.forEach((p, i) => { if (i === rej) return; const label = packLabel(p); if (p.kind === 'new') career.deck[p.id] = Math.max(1, career.deck[p.id] || 0); else if ((career.deck[p.id] || 0) < cardCap(p.id)) career.deck[p.id]++; else return; got.push({ id: p.id, label }); });
+      o.pack.forEach(p => { const label = packLabel(p); if (p.kind === 'new') career.deck[p.id] = Math.max(1, career.deck[p.id] || 0); else if ((career.deck[p.id] || 0) < cardCap(p.id)) career.deck[p.id]++; else return; got.push({ id: p.id, label }); });
       career.offer = null; while (!career.offer && career.rewardQueue.length) { const q = career.rewardQueue.shift(); career.offer = packFor(career.deck, career.pity, typeof q === 'number' ? q : q.wins, typeof q === 'number' ? 1 : q.stars); } lastPack = got; career.recentCards = got.map(p => p.id); saveCareer(); refreshReward(); renderRushTitle();
+      if (action === 'deck') openDeck();
     } });
 }
 function refreshReward() { renderReward(); if (!$('gallery').hidden) renderGallery(); }
@@ -2758,22 +2761,81 @@ function cardTile(id, attr = '', locked = false, count = null, asDiv = false, re
   const tip = ` data-tip="${(cardDetail(id) + (locked ? ' Noch nicht freigeschaltet – gewinne, um diese Karte zu sammeln.' : '')).replace(/"/g, '&quot;')}"`;
   return attr && !asDiv ? `<button class="${cls}" ${attr}${tip}>${inner}</button>` : asDiv ? `<div class="${cls}" ${attr}${tip}>${inner}</div>` : `<div class="${cls}"${tip}>${inner}</div>`; } // Sammlung: div statt button (Safari rechnet Flex-Inhalt in Buttons falsch)
 const isOrderCard = c => !!(c.stance || c.op || c.buff || c.heal); // Befehle, Einsätze, Haltungen (blauer Rahmen) – sonst Truppen/Stellungen
-let galTab = 'troops';
-let galRarity = 'all', galOwned = 'all';
+let galTab = 'troops', galRarity = 'all', galOwned = 'all', galView = 'collection', deckDraft = null;
+const PRIORITIES = { preferred: 'Bevorzugt', normal: 'Normal', rare: 'Selten', off: 'Deaktiviert' };
+const copySettings = () => ({ mode: career.deckSettings.mode || 'simple', priorities: {...career.deckSettings.priorities}, counts: {...career.deckSettings.counts} });
+const deckStage = () => career.wins + 1;
+const prioritySelect = (id, settings, attr) => `<select ${attr}="${id}" aria-label="Priorität für ${CARDS[id].name}">${Object.entries(PRIORITIES).map(([v,label])=>`<option value="${v}"${(settings.priorities[id] || 'normal')===v?' selected':''}>${label}</option>`).join('')}</select>`;
+function openDeck(id = null) {
+  deckDraft = copySettings(); galView = 'deck'; $('gallery').hidden = false;
+  galTab = id && isOrderCard(CARDS[id]) ? 'orders' : 'troops'; galRarity = 'all'; galOwned = 'all';
+  renderGallery();
+  if (id) $('galGrid').querySelector(`[data-deck-id="${id}"]`)?.scrollIntoView({block:'nearest'});
+}
+function openCollection() { galView='collection'; deckDraft=null; galOwned='all'; $('gallery').hidden=false; renderGallery(); }
 function renderGallery() {
+  const editing = galView === 'deck', settings = editing ? deckDraft : career.deckSettings;
+  $('galT').textContent = editing ? 'Mein Deck' : 'Kartensammlung';
+  $('deckControls').hidden = !editing;
+  $('galOwned').parentElement.hidden = editing;
+  $('galRarity').value = galRarity; $('galOwned').value = galOwned;
+  for (const b of document.querySelectorAll('#galView button')) b.setAttribute('aria-selected',b.dataset.view===galView);
+  for (const b of document.querySelectorAll('#deckMode button')) b.setAttribute('aria-selected',b.dataset.mode===settings.mode);
   for (const b of document.querySelectorAll('#galTabs button')) b.setAttribute('aria-selected', b.dataset.tab === galTab);
   const all = [...CARD_START, ...CARD_UNLOCKS].filter(id => (galTab === 'orders') === isOrderCard(CARDS[id]) && (galRarity === 'all' || CARDS[id].rarity === galRarity)), have = id => !!career.deck[id];
-  $('galCount').textContent = `${all.filter(have).length} / ${all.length} ${galTab === 'orders' ? 'Befehle' : 'Truppen'} · Stapel ${deckSize(career.deck)} Karten · Stufe ${career.wins + 1} · ${career.wins} Siege in ${career.games} Partien`;
+  const deck = resolveDeck(career.deck, settings, deckStage()), stats = deckStats(deck, deckStage());
+  $('galCount').textContent = editing ? `${stats.total} / ${stats.max} aktive Karten · ${stats.troops} Einheitenkarten` : `${all.filter(have).length} / ${all.length} ${galTab === 'orders' ? 'Befehle' : 'Truppen'} · Deck ${activeDeckSize()} Karten · Stufe ${deckStage()}`;
+  $('deckStatus').textContent = stats.errors.length ? stats.errors.join(' · ') : settings.mode==='manual' ? 'Du bestimmst jedes Exemplar. Neue Karten bleiben in der Sammlung.' : 'Bevorzugt: bis zum Seltenheitslimit · Normal: bis zu 2 · Selten: maximal 1 · Deaktiviert: 0';
+  $('deckStatus').classList.toggle('invalid',!!stats.errors.length);
+  $('deckSave').disabled=!!stats.errors.length;
   const recent = new Set(career.recentCards);
-  const visible = all.filter(id => galOwned === 'all' || (galOwned === 'owned' && have(id)) || (galOwned === 'locked' && !have(id)) || (galOwned === 'new' && have(id) && recent.has(id)));
-  $('galReward').innerHTML = rewardHtml(false); // Ungeöffnete Booster bleiben erreichbar; erhaltene Karten nur im Raster.
-  $('galGrid').innerHTML = visible.map(id => cardTile(id, '', !have(id), career.deck[id] || 0, false, have(id) && recent.has(id))).join('') || '<div class="galEmpty">Keine Karten für diese Auswahl.</div>';
+  const visible = all.filter(id => editing ? have(id) : galOwned === 'all' || (galOwned === 'owned' && have(id)) || (galOwned === 'locked' && !have(id)) || (galOwned === 'new' && have(id) && recent.has(id)));
+  $('galReward').innerHTML = editing ? '' : rewardHtml(false);
+  const grid=$('galGrid'), scroll=grid.scrollTop;
+  grid.classList.toggle('deckEditing',editing);
+  grid.innerHTML = visible.map(id => {
+    const owned=career.deck[id]||0, count=deck[id]||0, c=CARDS[id];
+    const tile=cardTile(id,'',!owned,owned,false,owned&&recent.has(id));
+    if(!owned)return tile;
+    if(c.stance)return `<div class="deckItem" data-deck-id="${id}">${tile}<small class="deckNote">Haltung · immer verfügbar</small></div>`;
+    const control=editing && settings.mode==='manual' ? `<div class="deckStepper"><button data-deck-step="-1" data-id="${id}" aria-label="${c.name} entfernen" ${count===0?'disabled':''}>−</button><b>${count} / ${owned}</b><button data-deck-step="1" data-id="${id}" aria-label="${c.name} hinzufügen" ${count>=Math.min(owned,cardCap(id))?'disabled':''}>+</button></div>` :
+      settings.mode==='simple' ? prioritySelect(id,settings,editing?'data-deck-priority':'data-gal-priority') : `<button class="deckEditOne" data-deck-open="${id}">Deck bearbeiten</button>`;
+    return `<div class="deckItem" data-deck-id="${id}">${tile}<small class="deckNote">${count} im Deck · ${owned} im Besitz</small>${control}</div>`;
+  }).join('') || '<div class="galEmpty">Keine Karten für diese Auswahl.</div>';
+  grid.scrollTop=scroll;
 }
-$('tGallery').addEventListener('click', () => { $('gallery').hidden = false; renderGallery(); });
+$('tGallery').addEventListener('click', openCollection);
+$('tDeck').addEventListener('click', () => openDeck());
+$('galView').addEventListener('click', e => { const b=e.target.closest('[data-view]'); if(!b||b.dataset.view===galView)return; if(b.dataset.view==='deck')openDeck();else openCollection(); });
+$('deckMode').addEventListener('click',e=>{
+  const b=e.target.closest('[data-mode]');if(!b||!deckDraft||b.dataset.mode===deckDraft.mode)return;
+  if(b.dataset.mode==='manual')deckDraft.counts=resolveDeck(career.deck,deckDraft,deckStage());
+  deckDraft.mode=b.dataset.mode;renderGallery();
+});
+$('deckReset').addEventListener('click',()=>{deckDraft={mode:'simple',priorities:{},counts:{}};renderGallery();});
+$('deckSave').addEventListener('click',()=>{
+  if(!deckDraft||deckStats(resolveDeck(career.deck,deckDraft,deckStage()),deckStage()).errors.length)return;
+  career.deckSettings=JSON.parse(JSON.stringify(deckDraft));saveCareer();renderRushTitle();renderReward();$('gallery').hidden=true;deckDraft=null;
+});
+$('galGrid').addEventListener('click',e=>{
+  const open=e.target.closest('[data-deck-open]');if(open){openDeck(open.dataset.deckOpen);return;}
+  const b=e.target.closest('[data-deck-step]');if(!b||!deckDraft||b.disabled)return;
+  const id=b.dataset.id, count=deckDraft.counts[id]||0;
+  deckDraft.counts[id]=Math.max(0,Math.min(career.deck[id],cardCap(id),count+Number(b.dataset.deckStep)));renderGallery();
+});
+$('galGrid').addEventListener('change',e=>{
+  const b=e.target;
+  if(b.dataset.deckPriority&&deckDraft){deckDraft.priorities[b.dataset.deckPriority]=b.value;renderGallery();}
+  else if(b.dataset.galPriority){
+    const id=b.dataset.galPriority, draft=copySettings();draft.priorities[id]=b.value;
+    if(deckStats(resolveDeck(career.deck,draft,deckStage()),deckStage()).errors.length){openDeck(id);deckDraft.priorities[id]=b.value;renderGallery();return;}
+    career.deckSettings=draft;saveCareer();renderRushTitle();renderGallery();
+  }
+});
 $('galRarity').addEventListener('change', e => { galRarity = e.target.value; renderGallery(); });
 $('galOwned').addEventListener('change', e => { galOwned = e.target.value; renderGallery(); });
 $('galTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; galTab = b.dataset.tab; renderGallery(); });
-$('bGalClose').addEventListener('click', () => { $('gallery').hidden = true; renderRushTitle(); });
+$('bGalClose').addEventListener('click', () => { $('gallery').hidden = true; deckDraft=null; renderRushTitle(); });
 // laufende Kurzzeit-Befehle mit Restzeit in echten Sekunden (bei der aktuellen Spielgeschwindigkeit), dazu ein laufender Aufklärungsflug
 const realSec = gs => Math.ceil(gs / (GAME_SPEED * params.speed));
 function cardTimers(ct) {
@@ -2949,7 +3011,7 @@ const TUT = [
   { t: 'Karten genauer ansehen', p: () => PC ? 'Fahr mit der Maus über eine Karte oder einen Knopf – dann siehst du, was sie genau kann.' : '<i>Lange drücken</i> auf eine Karte oder einen Knopf zeigt, was sie genau kann.', at: '#cardHand' },
   { t: 'Kamera und Pause', p: () => (PC ? 'Mit dem Mausrad zoomst du, mit gedrückter Maustaste verschiebst du die Karte.' : 'Mit zwei Fingern zoomst und drehst du, mit einem wischst du über die Karte.') + ' Die Kamera folgt sonst der Front – der Knopf mit dem Fadenkreuz holt sie zurück. ' + (PC ? 'Die <i>Leertaste</i> pausiert das Spiel.' : '<i>Doppeltippen</i> auf die Karte pausiert.'), at: '#cardFront' },
   { t: 'Der Vorrat', p: 'Befehle, Einsätze und Stellungen (blauer Rahmen) wirken nicht sofort: Sie landen rechts im <i>Vorrat</i>. Solange eine Karte dort wartet, kannst du sie nicht erneut ziehen. Hier liegt jetzt eine Präzision – <i>tippe sie an</i>, sie wirkt sofort. Karten mit Ziel (Napalm, Stellungen …) halten beim Antippen das Spiel an, bis du den Ort angetippt hast.', at: '#cardStash', enter: () => { const t = cards.team(ME); if (t) { cards.tutorialStash(ME, 'aim'); renderCards(true); renderStash(); } }, wait: () => !(cards.team(ME)?.stash || []).length },
-  { t: 'Los geht’s!', p: 'Nach einem Sieg wählst du neue Karten für deinen Stapel. Viel Erfolg!', at: null, last: true },
+  { t: 'Los geht’s!', p: 'Nach einem Sieg erhältst du Karten für deine Sammlung. Dein Deck kannst du zwischen den Partien bearbeiten. Viel Erfolg!', at: null, last: true },
 ];
 function tutStart() { tut = { i: -1, waitHand: true }; }
 function tutTick() {
@@ -2959,8 +3021,9 @@ function tutTick() {
   if (st.wait && st.wait()) tutShow(tut.i + 1); else tutPlace();
 }
 function tutShow(i) {
-  if (i >= TUT.length) return tutEnd(true); tut.i = i; const st = TUT[i];
-  if (i === 2 && cards.team(ME) && !cards.team(ME).queued) { const h = cards.team(ME); h.hand = ['inf', 'tank', 'aa']; renderCards(true); } // gut erklärbare erste Hand
+  if (i >= TUT.length) return tutEnd(true);
+  if (TUT[i].t === 'Der Vorrat' && !cards.team(ME)?.deck.includes('aim')) return tutShow(i+1);
+  tut.i = i; const st = TUT[i];
   if (st.enter) st.enter(); setPaused(true); $('tutT').textContent = st.t; $('tutP').innerHTML = typeof st.p === 'function' ? st.p() : st.p; $('tutN').textContent = `${i + 1} / ${TUT.length}`; $('tutOk').hidden = !!st.wait; $('tutOk').textContent = st.last ? 'Spiel starten' : 'Verstanden';
   $('tutBox').hidden = false; $('tutHole').hidden = false; tutPlace(); uiSfx('select');
 }
@@ -3013,7 +3076,7 @@ $('sTut').addEventListener('click', () => { career.tutDone = false; saveCareer()
 let resetArm = -1e9;
 $('sReset').addEventListener('click', () => {
   const b = $('sReset'); if (performance.now() - resetArm > 4000) { resetArm = performance.now(); b.textContent = 'Wirklich? Stufe, Stapel und Sammlung gehen verloren – nochmal tippen'; b.classList.add('danger'); setTimeout(() => { if (performance.now() - resetArm >= 4000) { b.textContent = 'Rush-Fortschritt zurücksetzen'; b.classList.remove('danger'); } }, 4100); return; }
-  resetArm = -1e9; Object.assign(career, { wins: 0, games: 0, deck: startDeck(), ai: startDeck(), offer: null, recentCards: [], tutDone: false, boosterIntroDone: false }); saveCareer();
+  resetArm = -1e9; Object.assign(career, { wins: 0, games: 0, deck: startDeck(), ai: startDeck(), offer: null, recentCards: [], deckSettings: { mode: 'simple', priorities: {}, counts: {} }, tutDone: false, pity: {}, aiPity: {}, rewardQueue: [] }); saveCareer();
   store.get('save').then(sv => { if (sv && sv.rush) { store.del('save'); $('tContinue').hidden = true; } }); b.textContent = 'Rush-Fortschritt zurücksetzen'; b.classList.remove('danger'); renderRushTitle(); toast('Rush zurückgesetzt – die nächste Partie startet mit der Einführung');
 });
 addEventListener('resize', () => { if (tut && tut.i >= 0) tutPlace(); });
@@ -4541,15 +4604,14 @@ function startDemo() {
   setZoom(innerWidth < 700 ? 11 : 13, true); target.set(0, 0, 0); demoFocus.set(0, 0, 0); yaw = yawTarget = Math.PI / 4;
   $('titleScr').hidden = false; $('mainBox').hidden = false; $('settingsBox').hidden = true;
   $('hud').hidden = true; $('top').hidden = true; $('menu').hidden = true; $('end').hidden = true;
-  store.get('save').then(sv => { $('tContinue').hidden = !sv; if (sv) { $('tSaveInfo').textContent = sv.mapName || ''; $('tContIco').src = symbol(sv.rush ? 'rushTank' : 'base'); } }); // Symbol zeigt den Modus der gespeicherten Partie
+  store.get('save').then(sv => { $('tContinue').hidden = !sv?.rush; if (sv?.rush) { $('tSaveInfo').textContent = sv.mapName || ''; $('tContIco').src = symbol(sv.rush ? 'rushTank' : 'base'); } }); // Symbol zeigt den Modus der gespeicherten Partie
   renderRushTitle();
 }
 // Titel: Rush zeigt die nächste Stufe, die Sammlung den Stand (gehört sichtbar zum Rush)
 // Titel: Symbole in den Modus-Knöpfen, Info-Knöpfe (Tippen zeigt das Infofenster, Maus: Überfahren)
-for (const [id, sym] of [['tNew', 'base'], ['tCards', 'rushTank']]) $(id).insertAdjacentHTML('afterbegin', `<img class="tico" src="${symbol(sym)}" alt="">`);
-$('tGallery').innerHTML = `<img src="${symbol('cards')}" alt="">`;
+for (const [id, sym] of [['tNew', 'base'], ['tCards', 'rushTank'], ['tDeck','cards'], ['tGallery','cards']]) $(id).insertAdjacentHTML('afterbegin', `<img class="tico" src="${symbol(sym)}" alt="">`);
 for (const b of document.querySelectorAll('.tinfo')) b.addEventListener('click', e => { e.stopPropagation(); tipAt(b); });
-function renderRushTitle() { const all = Object.keys(CARDS).length; $('tRushInfo').textContent = `Stufe ${career.wins + 1} · ${all - lockedCards().length} / ${all} Karten${career.offer ? ' · Belohnung wartet' : ''}`; $('tGallery').classList.toggle('badge', !!career.offer); }
+function renderRushTitle() { const all = Object.keys(CARDS).length; $('tRushInfo').textContent = `Stufe ${career.wins + 1} · ${all - lockedCards().length} / ${all} Karten${career.offer ? ' · Belohnung wartet' : ''}`; $('tGallery').classList.toggle('badge', !!career.offer); $('tCollectionInfo').textContent = `${all - lockedCards().length} / ${all} entdeckt${career.offer ? ' · Booster wartet' : ''}`; $('tDeckInfo').textContent = `${activeDeckSize()} / ${deckStats({},deckStage()).max} aktive Karten · ${career.deckSettings.mode==='manual'?'Manuell':Object.values(career.deckSettings.priorities||{}).some(p=>p!=='normal')?'Personalisiert':'Automatisch'}`; }
 // Kamera im Titel folgt dem Gefecht: Schwerpunkt der Einheiten, die gerade schießen
 const demoFocus = new THREE.Vector3();
 function demoCam(dt) {
