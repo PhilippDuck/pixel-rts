@@ -356,3 +356,7 @@ Visuelle Feinheiten wie Shader, Pixel-Look und Klang lassen sich nur im echten B
 - v272: versteckter Zugang reagiert auf die gesamte Versionszeile mittels Pointerup (fünf Taps innerhalb 6 s) statt nur die Versionsnummer; direkter Zugang im Hauptmenü via ?dev=1.
 
 - v273: Biome-Vertrag + Wüstenlandschaft mit Sand-/Felsfarben, weniger Vegetation und sanfterem Höhenrelief; Wasser und Kartentopologie unabhängig. Auswahl im Kartenlabor; Rush Stufe 5, 9, 13 usw. nutzt Wüste, alte Partien bleiben Grasland und Revanche behält das Profil. 16 Wüstenkarten und 9 Legacy-Referenzen erfolgreich getestet, Browser-Abnahme offen.
+
+- v274: Kartenlabor mit „3D-Karte ansehen“; nutzt die bestehende Kommando-Vorschau-Kamera, generateWorld (inkl. Wasser-Bohrtürmen) und cardBridges. Nur vom Titel aus, Modus map statt game, Simulation gestoppt, keine Speicherung. Optionen werden beim Verlassen komplett wiederhergestellt; 2D-Labor behält seine Konfiguration.
+
+- v275: Winterlandschaft (Schnee, kühle Fels-/Wasserfarben, Nadelbaumfarben, erhöhtes Relief) und Waldgebiet (dichte Vegetation, dunkler Boden, größere Bäume). Rush ab Stufe 5 rotiert Wüste, Winter, Wald, Grasland. Vorhandene Partien behalten Biome. Keine Änderung an Kampf-/Mobilitätsregeln. 32 neue Geländefälle und Legacy-Referenzen erfolgreich getestet.

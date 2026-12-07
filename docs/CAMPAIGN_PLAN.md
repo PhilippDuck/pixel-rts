@@ -1,6 +1,6 @@
 # Pixelfront Rush – Umsetzungsplan für Coding-Agenten
 
-Stand: v273. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
+Stand: v275. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
 
 ## Arbeitsregeln
 
@@ -18,9 +18,9 @@ Stand: v273. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 - terrain/config.js enthält Standardwerte und Validierung für das Labor. Wasser-/Wald-/Relief-/Gebirgsregler ändern nur isolierte Testdaten.
 - Kartenlabor: Hauptmenü, F9 oder fünf Tippaktionen innerhalb sechs Sekunden auf die gesamte Versionszeile; alternativ URL-Parameter ?dev=1. Eindeutige 2D-Rastervorschau, Messwerte und JSON-Import/Export. Kein Zugriff auf Karriere oder gespeicherte Partie.
 - Abnahme: `node tools/ai-test/terrain-unit.mjs` (neun bitgenaue Referenzen aus v270 + Regler/Extremfälle). Reine Daten ohne Three.js testbar. `node tools/ai-test/terrain-lab-unit.mjs` prüft die Labor-Bedienlogik. Der reale Browser-Smoke-Test ist noch offen: Chromium konnte in der Entwicklungsumgebung nicht starten.
-- Einschränkung: Labor zeigt den Generator vor Missionsaufbau; künstliche Brücken und Wasser-Bohrtürme werden erst in game.js hinzugefügt. Noch kein spielbarer Labormodus.
+- Einschränkung: Labor zeigt den Generator vor Missionsaufbau; künstliche Brücken und Wasser-Bohrtürme werden erst in game.js hinzugefügt. Noch kein spielbarer Labormodus. Seit v274 zusätzlich echte 3D-Weltvorschau über den Kommando-Kameramodus mit Land-/Wasserbohrtürmen und vorgesehenen Rush-Brücken, ohne Spielstart oder Speicherung.
 
-## Phase 2 – Biome und vollständige Weltvorschau [teilweise umgesetzt in v273]
+## Phase 2 – Biome und vollständige Weltvorschau [teilweise umgesetzt in v275]
 
 ### Paket 2A: Biome-Vertrag [umgesetzt]
 - v273: Profile grassland und desert, gemeinsame Farbwahl, deterministische Parameter und Labor-Auswahl. Weitere IDs erst bei Umsetzung ergänzen.
@@ -30,15 +30,17 @@ Stand: v273. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 - Konfiguration normalisieren, eindeutig speichern, Laborauswahl + Tests ergänzen.
 - Abnahme: Default-Referenzen unverändert, pro Biome gleiche Seeds reproduzierbar, Vorschau und Spiel verwenden dasselbe Profil.
 
-### Paket 2B: Wüste, danach Winter und Wald [Wüste umgesetzt, Winter/Wald offen]
+### Paket 2B: Wüste, danach Winter und Wald [Wüste, Winter und Wald umgesetzt; Stadtgebiet offen]
 - Wüste in v273: ab Stufe 5 jede vierte Rush-Stufe; ältere Spielstände ohne Biome bleiben Grasland; Revanche nutzt das gespeicherte Profil. 16 Wüstenkarten und neun unveränderte Referenzkarten automatisiert getestet. Sichtprüfung im Browser und vollständige Spiel-/Hafenprüfung offen.
 - Wüste: weniger Vegetation, Sandpalette, sanfte Höhen und offene Sicht; Wasser bleibt optional je Topologie.
+- v275: Winter und Wald in Kartenlabor und 3D-Vorschau integriert. Rush ab Stufe 5 rotiert Wüste, Winter, Wald, Grasland; Revanche und bestehende Speicherstände behalten das Profil. 32 neue Referenzkonfigurationen geprüft, Browser-Abnahme offen.
 - Winter: Schnee-/Fels-/Nadelbaumpalette; Engpässe zunächst durch bewährte Gebirgsprofile, nicht durch ungetestete Mobilitätsmodifikatoren.
 - Wald: mehr Deckung, immer erreichbare Startplätze und sinnvolle Fahrzeugwege.
 - Tests: mehrere Seeds, Größe 48/84/144/192, Land-/Wasserziele erreichbar, keine ungültigen Startfelder; Revanche und Speicherkompatibilität.
 - Erst danach Stadtgebiet: eigene Gebäude-/Straßen-/Deckungsdaten, passierbare Straßen, Weg-/Sichtregeln und Performance messen.
 
-### Paket 2C: Weltaufbau extrahieren
+### Paket 2C: Weltaufbau extrahieren [3D-Vorschau implementiert, Extraktion offen]
+- v274: Labor nutzt die bestehende Weltgenerierung und Kamera; 2D-Rohdatenansicht bleibt erhalten. Startpositionen markiert, keine Simulations- oder Speicheraktionen. Integrationstests ohne WebGL bestanden; visuelle Abnahme offen.
 - Bohrturmplanung inklusive Wasser, Rush-Brücken und Startzuordnung aus game.js als reine, geordnete Datenerzeugung auslagern. Keine Renderer-Objekte im Plan.
 - Labor zeigt die vollständige Welt inkl. Seeziele, Brücken und Erreichbarkeit; optional isolierter Testkampf mit eigenem Spielzustand und ohne Karrierebelohnung.
 - Abnahme: gleicher Seed/Config → gleiche Welt und Startpositionen; Spielstände und Revanche behalten ihre bisherige Welt.
@@ -72,4 +74,4 @@ Stand: v273. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 
 ## Übergabe an den nächsten Agenten
 
-Nächste konkrete Aufgabe: **Winterlandschaft und Waldgebiet auf dem vorhandenen Biome-Vertrag (Paket 2B)**. Keine neuen Missionen gleichzeitig. Anschließend Tests, Foto/Screenshot der Vorschau und Spielkarte, klare Übergabe mit geänderten Dateien sowie offenen Risiken. Bei aktiver paralleler Arbeit: je Paket eigener Branch, gemeinsamer Vertrag zuerst, Integration nacheinander.
+Nächste konkrete Aufgabe: **Stadtgebiet vorbereiten: Straßen-/Gebäudedaten und Deckungslogik (Paket 2B), danach Weltaufbau extrahieren (2C)**. Keine neuen Missionen gleichzeitig. Anschließend Tests, Foto/Screenshot der Vorschau und Spielkarte, klare Übergabe mit geänderten Dateien sowie offenen Risiken. Bei aktiver paralleler Arbeit: je Paket eigener Branch, gemeinsamer Vertrag zuerst, Integration nacheinander.

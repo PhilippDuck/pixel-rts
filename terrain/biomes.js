@@ -8,6 +8,14 @@ export const BIOMES = Object.freeze({
   desert: Object.freeze({name:'Wüste', parameters:Object.freeze({waterBias:0,forestDensity:.4,reliefScale:.75,mountainScale:.85}), palette:palette({
     shore:'#f1d9a0', ground:['#d5af70','#e5c58a'], high:'#b78a5c', peak:'#a47853', rock:['#9b704d','#b18860'], water:['#77c6d7','#539dbf','#397fa9'],
     crowns:['#74834b','#8c9450','#697639'], trunk:'#8d6745', strata:['#347da3','#c09862','#a97b4e'], vegetationScale:.65
+  })}),
+  winter: Object.freeze({name:'Winterlandschaft', parameters:Object.freeze({waterBias:0,forestDensity:.85,reliefScale:1.15,mountainScale:1.25}), palette:palette({
+    shore:'#d8e5e9', ground:['#d5e4e9','#f0f5f7'], high:'#c0cad2', peak:'#fafcfe', rock:['#768391','#9eabb2'], water:['#8bc5d8','#639eb9','#3d7398'],
+    crowns:['#497368','#6a8b83','#b9cbd0'], trunk:'#695a50', strata:['#477e9d','#a3a7a0','#7b8588'], vegetationScale:1.05
+  })}),
+  forest: Object.freeze({name:'Waldgebiet', parameters:Object.freeze({waterBias:0,forestDensity:1.65,reliefScale:.95,mountainScale:1}), palette:palette({
+    shore:'#c9b88b', ground:['#597c40','#72934f'], high:'#858579', peak:'#d9e0da', rock:['#696b60','#85867b'], water:['#71baca','#4d99b5','#356f97'],
+    crowns:['#254c32','#3a6d3d','#2e5a35'], trunk:'#60452e', strata:['#326f9d','#8c7753','#6c533b'], vegetationScale:1.15
   })})
 });
 export const biomeId = id => Object.hasOwn(BIOMES,id) ? id : 'grassland';
@@ -19,6 +27,6 @@ export function terrainColor(p, h, depth, wall, variation, forest = false) {
   if(forest)return p.crowns[0];
   return h<=.5?p.shore:h<3?p.ground[variation?1:0]:h<3.75?p.high:p.peak;
 }
-// Erste dosierte Biome-Abwechslung: Stufen 1–4 wie bisher, dann jede vierte Stufe Wüste.
+// Erste dosierte Biome-Abwechslung: Stufen 1–4 wie bisher, dann rotieren Wüste, Winter, Wald und Grasland.
 // Die spätere Kampagne ersetzt diese Auswahl durch den gespeicherten MissionDescriptor.
-export const rushBiome = stage => stage >= 5 && (stage-5)%4===0 ? 'desert' : 'grassland';
+export const rushBiome = stage => stage >= 5 ? ['desert','winter','forest','grassland'][(stage-5)%4] : 'grassland';

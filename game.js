@@ -14,7 +14,7 @@ import { GRAPHICS, defaultGraphics, isGraphicsProfile, createFramePacer, advance
 import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP, waitRate, RUSH_ZONE, CARD_CAP, defensiveFlak } from './cards.js';
 
 const $ = id => document.getElementById(id);
-const terrainLab = setupTerrainLab($('terrainLab'));
+const terrainLab = setupTerrainLab($('terrainLab'), openLab3d);
 // Öl-Symbol: Tropfen statt des Wortes in Zahlenangaben; oilHtml macht aus Klartext (Toast, Tooltip) HTML mit Tropfen
 // Öltropfen als Pixelgrafik (7×9 Raster) passend zum Pixel-Kommandopult
 const OIL = '<svg class="oil" viewBox="0 0 7 9" width="9" height="12" shape-rendering="crispEdges" aria-hidden="true"><path d="M3 0h1v2H3zM2 2h3v2H2zM1 4h5v1H1zM0 5h7v2H0zM1 7h5v1H1zM2 8h3v1H2z" fill="currentColor"/><path d="M1 5h1v2H1z" fill="#fff6c8"/></svg>';
@@ -3233,6 +3233,13 @@ function drawAiDebug() {
 function drawOverlay() {
   const dpr = renderer.getPixelRatio(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, innerWidth, innerHeight);
   if (menuOpen) {
+    if (lab3dState) {
+      for (const [team, points] of Object.entries(mapInfo.sites)) for (const [x,z] of points) {
+        const [sx,sy] = toScreen(new THREE.Vector3(x,surfAt(x,z)+.35,z));
+        ctx.fillStyle=TEAM[team].main;ctx.strokeStyle='#0c1325';ctx.lineWidth=2;ctx.fillRect(sx-5,sy-5,10,10);ctx.strokeRect(sx-5,sy-5,10,10);
+      }
+      return;
+    }
     if (mapOpts.type === 'random') {
       const sheet = document.querySelector('#menu .sheet').getBoundingClientRect(), side = innerWidth >= innerHeight;
       const w = side ? Math.max(0, sheet.left - 16) : innerWidth, h = side ? innerHeight : Math.max(0, sheet.top - 16);
@@ -3640,6 +3647,7 @@ function selectType(u, add) {
   if (selected.size) uiSfx('select'); updateUi();
 }
 function handleTap(x, y, mouse, shift) {
+  if (lab3dState) return; // nur Kamera, keine Spielaktionen
   if (cardMode && mouse) return rushTap(x, y); // Maus: sofort (Pause über Knopf oder Leertaste)
   if (!$('build').hidden) toggleBuild(false); // Tippen ins Spielfeld schließt das Baumenü
   const now = performance.now();
@@ -4026,7 +4034,7 @@ canvas.addEventListener('pointerdown', e => {
   canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pts.size === 1) {
     down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, btn: e.button, used: false, mouse: e.pointerType === 'mouse' };
-    if (mode === 'map' || (cardMode && e.button === 0)) { if (e.pointerType === 'mouse') down.pan = true; } // Kartenvorschau und Rush: Maus zieht die Karte (ein Klick ohne Ziehen tippt weiterhin)
+    if (mode === 'map' || (cardMode && e.button === 0)) { if (mode === 'map' || e.pointerType === 'mouse') down.pan = true; } // Kartenvorschau und Rush: Maus zieht die Karte (ein Klick ohne Ziehen tippt weiterhin)
     else if (e.button === 2) { down.used = true; if (placing) cancelPlace(); else order(e.clientX, e.clientY, e.shiftKey); }
     else if (e.button === 1) down.pan = true;
     else if (e.pointerType !== 'mouse' && mode === 'game') { const x = e.clientX, y = e.clientY; holdTimer = setTimeout(() => { holdTimer = 0; if (!down || down.moved) return; const u = pickUnit(x, y); if (!u || u.team !== ME || u.def.building) return; // Lang drücken: Einheit zur Auswahl hinzufügen oder entfernen
@@ -4131,7 +4139,7 @@ $('tCards').addEventListener('click', () => { $('titleScr').hidden = true; start
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); makeTargets(); if (menuOpen) fitPreview(); });
 
 // ---------- Kartenmenü mit Live-Vorschau ----------
-let menuOpen = false, previewSlots = [];
+let menuOpen = false, previewSlots = [], lab3dState = null;
 function chooseStarts(roster) {
   const points = sites(); let best = null, bestScore = -Infinity;
   function assign(slots, picked, score) {
@@ -4191,12 +4199,50 @@ function syncMenu() {
 function preview() { post.uniforms.uFogOn.value = 0; generateWorld(Math.min(lobby.length, playerLimit()), true); if (clouds) clouds.visible = fogClouds.visible = false; syncMenu(); fitPreview(); }
 // Vorschau in den freien Bereich neben bzw. über dem Menü einpassen
 function fitPreview() {
-  const r = document.querySelector('#menu .sheet').getBoundingClientRect(), side = innerWidth >= innerHeight;
+  const r = document.querySelector(lab3dState ? '#lab3d .lab3dPanel' : '#menu .sheet').getBoundingClientRect(), side = innerWidth >= innerHeight;
   const aw = side ? r.left - 16 : innerWidth - 16, ah = side ? innerHeight - 16 : r.top - 16, span = (W + D) / Math.SQRT2;
   let best = 0; for (let i = 0; i < ZOOMS.length; i++) if (span * ZOOMS[i] * ZSCALE <= aw * 0.95 && (span * Math.sin(PITCH) + 8) * ZOOMS[i] * ZSCALE <= ah * 0.95) best = i;
   setZoom(best, true); target.set(0, 0, 0); updateCamera();
   if (side) pan(-(innerWidth / 2 - (8 + aw / 2)), 0); else pan(0, -(innerHeight / 2 - (8 + ah / 2)));
 }
+// Labor-Vorschau ersetzt nur das Titel-Demogefecht, niemals eine laufende Partie.
+// Der alte Kommando-Kameramodus, Renderer und die vollständige Weltgenerierung bleiben gemeinsam.
+function openLab3d(config) {
+  if (mode !== 'title' || lab3dState) return;
+  const {startCount,...opts} = config;
+  lab3dState = {opts:{...mapOpts}, slots:[...previewSlots], settings:!$('settingsBox').hidden};
+  terrainLab.close(); stopCards(); demo = false; mode = 'map'; menuOpen = true;
+  $('titleScr').hidden = true; $('menu').hidden = true; $('hud').hidden = true; $('top').hidden = true; $('end').hidden = true; $('lab3d').hidden = false;
+  Object.assign(mapOpts,opts);
+  try {
+    post.uniforms.uFogOn.value = 0;
+    generateWorld(startCount,false);
+    if (opts.type === 'front' && opts.split > 0) cardBridges(opts.split);
+    if (clouds) clouds.visible = fogClouds.visible = false;
+    yaw = yawTarget = Math.PI/4;
+    $('lab3dInfo').textContent = `${biomeProfile(mapInfo.biome).name} · ${W}×${D} · Seed ${opts.seed} · ${derricks.filter(d=>!d.water).length} Land / ${derricks.filter(d=>d.water).length} Wasser · ${bridges.length} Brücken`;
+    fitPreview(); markGraphicsDirty();
+  } catch(err) { console.error('3D-Kartenlabor',err); closeLab3d(true); toast('3D-Vorschau konnte nicht erzeugt werden','error'); }
+}
+function closeLab3d(back = false) {
+  if (!lab3dState) return;
+  const old = lab3dState; lab3dState = null;
+  $('lab3d').hidden = true;
+  for (const key of Object.keys(mapOpts)) if (!(key in old.opts)) delete mapOpts[key];
+  Object.assign(mapOpts,old.opts); previewSlots = old.slots;
+  startDemo(); // keine Spielstandsänderung, nur die Titel-Demo neu aufbauen
+  if (back) {
+    if (old.settings) { $('mainBox').hidden = true; $('settingsBox').hidden = false; }
+    terrainLab.open();
+  }
+}
+$('lab3dBack').addEventListener('click',()=>closeLab3d(true));
+$('lab3dExit').addEventListener('click',()=>closeLab3d(false));
+$('lab3dZoomOut').addEventListener('click',()=>setZoom(zi-1));
+$('lab3dZoomIn').addEventListener('click',()=>setZoom(zi+1));
+$('lab3dRotate').addEventListener('click',()=>{rotate(1);markGraphicsDirty();});
+$('lab3dFit').addEventListener('click',fitPreview);
+addEventListener('keydown',e=>{if(lab3dState&&(e.key==='Escape'||e.key==='F9')){e.preventDefault();closeLab3d(true);}});
 function openMenu(fresh = true) { stopCards(); if (fresh) { mapOpts.seed = (Math.random() * 1e6) | 0; mapOpts.biome = 'grassland'; } demo = false; mode = 'map'; $('titleScr').hidden = true; menuOpen = true; $('menu').hidden = false; $('hud').hidden = true; $('top').hidden = true; $('end').hidden = true; clearSel(); preview(); }
 function closeMenu() { generateWorld(Math.min(lobby.length, playerLimit())); menuOpen = false; mode = 'game'; startGame(); saveGame(); if (clouds) clouds.visible = fogClouds.visible = true; $('menu').hidden = true; $('hud').hidden = false; $('top').hidden = false; setZoom(Z_DEFAULT); target.set(mapInfo.blue[0] + 4, 0, mapInfo.blue[1]); toast(`${MAP_NAMES[mapInfo.type]} · ${W}×${D} · ${lobby.length} Teilnehmer`); }
 for (const b of document.querySelectorAll('#mSize button')) b.addEventListener('click', () => { mapOpts.size = +b.dataset.v; const over = lobby.length - playerLimit(); if (over > 0) { lobby.splice(playerLimit()); toast(`${over} Teilnehmer entfernt – diese Karte hat nur ${playerLimit()} Startplätze`); } preview(); });

@@ -4,7 +4,7 @@ import { hash, vnoise } from '../math.js';
 import { labConfig } from './config.js';
 
 // Eigenständiges Kartenlabor: arbeitet nur mit neuen Arrays und berührt weder Partie noch Karriere.
-export function setupTerrainLab(root) {
+export function setupTerrainLab(root, onPreview = null) {
   const form = root.querySelector('form'), canvas = root.querySelector('canvas');
   const status = root.querySelector('[data-lab-status]'), output = root.querySelector('textarea');
   const ctx = canvas.getContext('2d');
@@ -47,6 +47,7 @@ export function setupTerrainLab(root) {
       const {startCount,...opts}=config;
       const terrain=generateTerrain(opts,startCount);
       draw(terrain); lastConfig=config; output.value=JSON.stringify(config,null,2);
+      return config;
     } catch(err) { status.textContent='Erzeugung fehlgeschlagen: '+err.message; }
   }
   form.addEventListener('submit', e=>{e.preventDefault();generate();});
@@ -62,6 +63,7 @@ export function setupTerrainLab(root) {
     catch {output.focus();output.select();status.textContent='Konfiguration markiert – manuell kopieren.';}
   });
   root.querySelector('[data-lab-import]').addEventListener('click',()=>{try{write(labConfig(JSON.parse(output.value)));generate();}catch{status.textContent='Ungültiges Konfigurations-JSON.';}});
+  root.querySelector('[data-lab-3d]')?.addEventListener('click',()=>{const config=generate();if(config&&onPreview)onPreview({...config});});
   function close(){root.hidden=true;lastFocus?.focus();}
   root.querySelector('[data-lab-close]').addEventListener('click',close);
   root.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'||e.key==='F9'){e.preventDefault();close();}else if(e.key==='Tab'){const focusable=[...root.querySelectorAll('button,select,input,textarea')].filter(el=>!el.disabled);const first=focusable[0],last=focusable.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});

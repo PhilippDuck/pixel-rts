@@ -7,7 +7,7 @@ assert.equal(biomeId('unknown'),'grassland');
 assert.equal(biomeId('toString'),'grassland');
 assert.deepEqual(terrainParameters({biome:'desert'}),biomeProfile('desert').parameters);
 assert.equal(labConfig({biome:'desert',forestDensity:.9}).forestDensity,.9);
-assert.deepEqual(Array.from({length:10},(_,i)=>rushBiome(i+1)),['grassland','grassland','grassland','grassland','desert','grassland','grassland','grassland','desert','grassland']);
+assert.deepEqual(Array.from({length:10},(_,i)=>rushBiome(i+1)),['grassland','grassland','grassland','grassland','desert','winter','forest','grassland','desert','winter']);
 const forest=r=>r.FOREST.reduce((a,b)=>a+b,0);
 let totalGrass=0,totalDesert=0;
 for(const size of [48,84,144,192]) for(const seed of [17,2026,78901]) {
@@ -39,3 +39,33 @@ assert.equal(terrainColor(g,1,0,false,true),'#7cc04f');
 assert.equal(terrainColor(d,1,0,false,true),'#e5c58a');
 assert.notEqual(terrainColor(g,1,0,false,true),terrainColor(d,1,0,false,true));
 console.log('Wüste: 16 Karten, Startfelder, Land/Wasser, Wiederholung, Farbpalette und Kampagnenwahl bestanden; Wald '+totalGrass+' → '+totalDesert+'.');
+
+let winterTiles=0, forestTiles=0, grassTiles=0, cases=0;
+for(const biome of ['winter','forest']){
+  assert.deepEqual(terrainParameters({biome}),biomeProfile(biome).parameters);
+  for(const size of [48,84,144,192]) for(const seed of [17,2026,78901]){
+    const opts={size,format:2.2,type:'front',seed,sea:1,split:0};
+    const r=generateTerrain({...opts,biome},2);
+    assert.deepEqual(r,generateTerrain(JSON.parse(JSON.stringify({...opts,biome})),2));
+    assert.equal(r.mapInfo.biome,biome);assert(r.mapInfo.allLinked);
+    assert(r.TH.some(h=>h>0)&&r.TH.some(h=>h<=0&&h!==-99));
+    for(const [x,z] of [...r.mapInfo.sites.blue,...r.mapInfo.sites.red]){
+      const k=Math.floor(z+r.HALF)*r.N+Math.floor(x+r.HALF);assert(r.TH[k]>0&&!r.WALL[k]&&!r.FOREST[k]);
+    }
+    if(biome==='winter')winterTiles+=forest(r);
+    else {forestTiles+=forest(r);grassTiles+=forest(generateTerrain(opts,2));}
+    cases++;
+  }
+  for(const type of ['continents','islands','mountains','pangaea']){
+    const r=generateTerrain({size:84,format:1,type,seed:17,biome},2);
+    assert.equal(r.mapInfo.biome,biome);
+    for(const [x,z] of [...r.mapInfo.sites.blue,...r.mapInfo.sites.red]){
+      const k=Math.floor(z+r.HALF)*r.N+Math.floor(x+r.HALF);assert(r.TH[k]>0&&!r.WALL[k]);
+    }
+    cases++;
+  }
+}
+assert(forestTiles>grassTiles*1.5);
+assert.equal(terrainColor(biomeProfile('winter').palette,1,0,false,true),'#f0f5f7');
+assert.notEqual(terrainColor(biomeProfile('forest').palette,1,0,false,true),terrainColor(g,1,0,false,true));
+console.log('Winter/Wald: '+cases+' Karten, Startfelder, Land/Wasser, Wiederholung und Palette bestanden. Wald '+grassTiles+' → '+forestTiles+'; Winter '+winterTiles+'.');
