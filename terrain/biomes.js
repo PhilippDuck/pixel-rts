@@ -1,0 +1,24 @@
+// Klima und Material sind unabhängig von der Kartentopologie und Missionsregeln.
+const palette = (p) => Object.freeze({...p, crowns:Object.freeze(p.crowns), ground:Object.freeze(p.ground), rock:Object.freeze(p.rock), water:Object.freeze(p.water), strata:Object.freeze(p.strata)});
+export const BIOMES = Object.freeze({
+  grassland: Object.freeze({name:'Grasland', parameters:Object.freeze({waterBias:0,forestDensity:1,reliefScale:1,mountainScale:1}), palette:palette({
+    shore:'#ead59c', ground:['#6aae44','#7cc04f'], high:'#8c8378', peak:'#eef2f5', rock:['#776d64','#857a70'], water:['#78c8ef','#58b0e3','#3b8fd1'],
+    crowns:['#3f8f3a','#4ea343','#2f7a3a'], trunk:'#6b4a2f', strata:['#2f78b8','#a08a62','#7a5f45'], vegetationScale:1
+  })}),
+  desert: Object.freeze({name:'Wüste', parameters:Object.freeze({waterBias:0,forestDensity:.4,reliefScale:.75,mountainScale:.85}), palette:palette({
+    shore:'#f1d9a0', ground:['#d5af70','#e5c58a'], high:'#b78a5c', peak:'#a47853', rock:['#9b704d','#b18860'], water:['#77c6d7','#539dbf','#397fa9'],
+    crowns:['#74834b','#8c9450','#697639'], trunk:'#8d6745', strata:['#347da3','#c09862','#a97b4e'], vegetationScale:.65
+  })})
+});
+export const biomeId = id => Object.hasOwn(BIOMES,id) ? id : 'grassland';
+export const biomeProfile = id => BIOMES[biomeId(id)];
+// Farbwahl ist für 3D-Welt und Labor identisch. Waldfläche wird in 3D separat durch Modelle dargestellt.
+export function terrainColor(p, h, depth, wall, variation, forest = false) {
+  if(h<=0)return p.water[depth===1?0:depth===2?1:2];
+  if(wall)return p.rock[variation?1:0];
+  if(forest)return p.crowns[0];
+  return h<=.5?p.shore:h<3?p.ground[variation?1:0]:h<3.75?p.high:p.peak;
+}
+// Erste dosierte Biome-Abwechslung: Stufen 1–4 wie bisher, dann jede vierte Stufe Wüste.
+// Die spätere Kampagne ersetzt diese Auswahl durch den gespeicherten MissionDescriptor.
+export const rushBiome = stage => stage >= 5 && (stage-5)%4===0 ? 'desert' : 'grassland';

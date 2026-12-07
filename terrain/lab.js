@@ -1,4 +1,6 @@
 import { generateTerrain } from './generator.js';
+import { biomeProfile, terrainColor } from './biomes.js';
+import { hash, vnoise } from '../math.js';
 import { labConfig } from './config.js';
 
 // Eigenständiges Kartenlabor: arbeitet nur mit neuen Arrays und berührt weder Partie noch Karriere.
@@ -23,23 +25,21 @@ export function setupTerrainLab(root) {
     canvas.width = r.W; canvas.height = r.D;
     const pixels = ctx.createImageData(r.W,r.D), data = pixels.data;
     let wet=0, forest=0, walls=0, dry=0;
+    const profile=biomeProfile(r.mapInfo.biome),palette=profile.palette;
+    const legend=root.querySelector('[data-lab-forest]');if(legend)legend.style.background=palette.crowns[0];
     for(let j=r.Z0;j<r.Z1;j++) for(let i=r.X0;i<r.X1;i++) {
-      const k=j*r.N+i,h=r.TH[k]; let rgb;
-      if(h<=0){ wet++; rgb=r.WD[k]<=1?[91,174,210]:r.WD[k]<=2?[59,142,188]:[39,96,149]; }
-      else { dry++; if(r.WALL[k]) {walls++;rgb=[118,111,104];}
-        else if(r.FOREST[k]) {forest++;rgb=[40,99,56];}
-        else if(h<=.5)rgb=[222,203,148];
-        else if(h>=3.75)rgb=[229,237,241];
-        else if(h>=3)rgb=[149,144,134];
-        else rgb=[98+Math.round(h*9),150+Math.round(h*9),67+Math.round(h*3)];}
-      const p=((j-r.Z0)*r.W+(i-r.X0))*4; data.set([...rgb,255],p);
+      const k=j*r.N+i,h=r.TH[k];
+      if(h<=0)wet++;else {dry++;if(r.WALL[k])walls++;else if(r.FOREST[k])forest++;}
+      const color = terrainColor(palette,h,r.WD[k],r.WALL[k],r.WALL[k]?hash(i,j)>.5:vnoise(i*.3,j*.3)>.5,r.FOREST[k]);
+      const rgb = parseInt(color.slice(1),16);
+      const p=((j-r.Z0)*r.W+(i-r.X0))*4; data.set([rgb>>16,(rgb>>8)&255,rgb&255,255],p);
     }
     ctx.putImageData(pixels,0,0);
     const all=[...r.mapInfo.sites.blue,...r.mapInfo.sites.red];
     all.forEach(([x,z],i)=>mark(x,z,i<r.mapInfo.sites.blue.length?'#78b7ff':'#ff7570','start',r));
     for(const [x,z] of r.mapInfo.oilSpots)mark(x,z,'#ffe05b','oil',r);
     const pct=(a,b)=>Math.round(a/Math.max(1,b)*100);
-    status.textContent = `${r.W} × ${r.D} · ${wet? pct(wet,wet+dry):0} % Wasser · ${pct(forest,dry)} % Wald auf Land · ${pct(walls,dry)} % Fels · ${all.length} Starts · ${r.mapInfo.oilSpots.length} Land-Bohrtürme · ${r.mapInfo.allLinked?'Landverbindung':'Teils getrennt'}`;
+    status.textContent = `${profile.name} · ${r.W} × ${r.D} · ${wet? pct(wet,wet+dry):0} % Wasser · ${pct(forest,dry)} % Wald auf Land · ${pct(walls,dry)} % Fels · ${all.length} Starts · ${r.mapInfo.oilSpots.length} Land-Bohrtürme · ${r.mapInfo.allLinked?'Landverbindung':'Teils getrennt'}`;
   }
   function generate() {
     const config=read(); write(config);
@@ -51,6 +51,7 @@ export function setupTerrainLab(root) {
   }
   form.addEventListener('submit', e=>{e.preventDefault();generate();});
   form.addEventListener('input',e=>{
+    if(e.target.name==='biome') { const config=read(); write({...config,...biomeProfile(config.biome).parameters}); }
     if(e.target.type==='range')e.target.nextElementSibling.value=e.target.value;
     status.textContent='Parameter geändert – mit „Karte erzeugen“ übernehmen.';
   });

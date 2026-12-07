@@ -1,6 +1,6 @@
 # Pixelfront Rush – Umsetzungsplan für Coding-Agenten
 
-Stand: v271. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
+Stand: v273. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
 
 ## Arbeitsregeln
 
@@ -20,16 +20,18 @@ Stand: v271. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 - Abnahme: `node tools/ai-test/terrain-unit.mjs` (neun bitgenaue Referenzen aus v270 + Regler/Extremfälle). Reine Daten ohne Three.js testbar. `node tools/ai-test/terrain-lab-unit.mjs` prüft die Labor-Bedienlogik. Der reale Browser-Smoke-Test ist noch offen: Chromium konnte in der Entwicklungsumgebung nicht starten.
 - Einschränkung: Labor zeigt den Generator vor Missionsaufbau; künstliche Brücken und Wasser-Bohrtürme werden erst in game.js hinzugefügt. Noch kein spielbarer Labormodus.
 
-## Phase 2 – Biome und vollständige Weltvorschau [offen]
+## Phase 2 – Biome und vollständige Weltvorschau [teilweise umgesetzt in v273]
 
-### Paket 2A: Biome-Vertrag (Grundlage für weitere Agenten)
+### Paket 2A: Biome-Vertrag [umgesetzt]
+- v273: Profile grassland und desert, gemeinsame Farbwahl, deterministische Parameter und Labor-Auswahl. Weitere IDs erst bei Umsetzung ergänzen.
 - Neues terrain/biomes.js mit IDs grassland, desert, winter, forest, später urban.
 - Biome (Klima/Material/Vegetation) strikt getrennt von Kartentopologie (front, islands, mountains etc.). Grasland als kompatibler Default.
 - Biome liefert Generatorparameter und Farb-/Vegetationspalette, keine Missionslogik. Echte Kartenparameter und Palette in Labor und Renderer gemeinsam nutzen; keine zweite künstliche Kartengenerierung.
 - Konfiguration normalisieren, eindeutig speichern, Laborauswahl + Tests ergänzen.
 - Abnahme: Default-Referenzen unverändert, pro Biome gleiche Seeds reproduzierbar, Vorschau und Spiel verwenden dasselbe Profil.
 
-### Paket 2B: Wüste, danach Winter und Wald
+### Paket 2B: Wüste, danach Winter und Wald [Wüste umgesetzt, Winter/Wald offen]
+- Wüste in v273: ab Stufe 5 jede vierte Rush-Stufe; ältere Spielstände ohne Biome bleiben Grasland; Revanche nutzt das gespeicherte Profil. 16 Wüstenkarten und neun unveränderte Referenzkarten automatisiert getestet. Sichtprüfung im Browser und vollständige Spiel-/Hafenprüfung offen.
 - Wüste: weniger Vegetation, Sandpalette, sanfte Höhen und offene Sicht; Wasser bleibt optional je Topologie.
 - Winter: Schnee-/Fels-/Nadelbaumpalette; Engpässe zunächst durch bewährte Gebirgsprofile, nicht durch ungetestete Mobilitätsmodifikatoren.
 - Wald: mehr Deckung, immer erreichbare Startplätze und sinnvolle Fahrzeugwege.
@@ -70,4 +72,4 @@ Stand: v271. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 
 ## Übergabe an den nächsten Agenten
 
-Nächste konkrete Aufgabe: **Paket 2A und Wüste als erster enger vertikaler Slice**. Keine neuen Missionen gleichzeitig. Anschließend Tests, Foto/Screenshot der Vorschau und Spielkarte, klare Übergabe mit geänderten Dateien sowie offenen Risiken. Bei aktiver paralleler Arbeit: je Paket eigener Branch, gemeinsamer Vertrag zuerst, Integration nacheinander.
+Nächste konkrete Aufgabe: **Winterlandschaft und Waldgebiet auf dem vorhandenen Biome-Vertrag (Paket 2B)**. Keine neuen Missionen gleichzeitig. Anschließend Tests, Foto/Screenshot der Vorschau und Spielkarte, klare Übergabe mit geänderten Dateien sowie offenen Risiken. Bei aktiver paralleler Arbeit: je Paket eigener Branch, gemeinsamer Vertrag zuerst, Integration nacheinander.

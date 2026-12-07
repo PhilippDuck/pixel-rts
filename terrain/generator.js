@@ -1,3 +1,4 @@
+import { biomeId } from './biomes.js';
 import { terrainParameters } from './config.js';
 import { hash, vnoise, fbm, smooth, seeded, makeHeap, N4 } from '../math.js';
 
@@ -382,7 +383,8 @@ function generateMap() {
     for (const k of q) { const i = k % N, j = (k / N) | 0; let edge = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!inMap(i + di, j + dj)) continue; const n = k + dj * N + di; if (!WALL[n] && TH[n] > 0) edge = Math.max(edge, TH[n]); }
       if (dep[k] > 1) { for (const [di, dj] of N4) { if (!inMap(i + di, j + dj)) continue; const n = k + dj * N + di; if (dep[n] && dep[n] < dep[k]) edge = Math.max(edge, TH[n]); } TH[k] = Math.max(TH[k], Math.min(6, edge + 0.3 + hash(i, j) * 0.4)); }
       else TH[k] = Math.max(TH[k], Math.max(edge, 2) + 0.75 + hash(i, j) * 0.5); } }
-  const mapInfo = { blue: all[0], red: sites.red[0] || all[0], sites, type, groundLink: allLinked, allLinked, startCount, oilSpots };
+  const biome = biomeId(mapOpts.biome);
+  const mapInfo = { ...(biome !== 'grassland' ? { biome } : {}), blue: all[0], red: sites.red[0] || all[0], sites, type, groundLink: allLinked, allLinked, startCount, oilSpots };
   return { N, HALF, W, D, HX, HZ, X0, X1, Z0, Z1, TH, WD, WALL, BLOCK, FOREST, WRECK, BRIDGE, BY, BH, TRAP, mapInfo };
 }
 

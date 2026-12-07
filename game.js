@@ -1,5 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { store } from './storage.js';
+import { biomeId, biomeProfile, terrainColor, rushBiome } from './terrain/biomes.js';
 import { generateTerrain, VOID } from './terrain/generator.js';
 import { setupTerrainLab, createDevTapCounter } from './terrain/lab.js';
 import { CARDS, RUSH_ACTIVE_LIMITS, CARD_START, CARD_UNLOCKS, STANCES, PION, VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
@@ -56,7 +57,7 @@ const rnd = Math.random;
 // ---------- Kartengenerator ----------
 let BLOCK = new Uint8Array(1), FOREST = new Uint8Array(1), WRECK = new Uint8Array(1), BRIDGE = new Uint8Array(1), BY = new Float32Array(1), BH = new Float32Array(1), TRAP = new Uint8Array(1);
 let N = 72, HALF = 36, W = 72, D = 72, HX = 36, HZ = 36, X0 = 0, X1 = 72, Z0 = 0, Z1 = 72, TH = new Float32Array(1), WD = new Uint8Array(1), WALL = new Uint8Array(1);
-const mapOpts = { size: 72, format: 1, type: 'continents', ai: 'normal', seed: (Math.random() * 1e6) | 0 };
+const mapOpts = { biome: 'grassland', size: 72, format: 1, type: 'continents', ai: 'normal', seed: (Math.random() * 1e6) | 0 };
 let mapInfo = { blue: [-22, 0], red: [22, 0], sites: { blue: [], red: [] }, type: 'continents', groundLink: true, allLinked: true };
 const inMap = (i, j) => i >= X0 && j >= Z0 && i < X1 && j < Z1;
 const tc = i => i - HALF + 0.5, ti = x => Math.floor(x + HALF);
@@ -129,11 +130,11 @@ const trunkG = new THREE.CylinderGeometry(0.07, 0.1, 0.4, 5); trunkG.translate(0
 const crownG = new THREE.ConeGeometry(0.42, 0.9, 6); crownG.translate(0, 0.8, 0);
 const sparkGeo = new THREE.PlaneGeometry(0.38, 0.1); sparkGeo.rotateX(-Math.PI / 2);
 const SHARED = new Set([colGeo, tileGeo, trunkG, crownG, sparkGeo]);
-const greens = ['#3f8f3a', '#4ea343', '#2f7a3a'];
 const worldGroup = new THREE.Group(); scene.add(worldGroup);
 let deepTiles = [], sparks = null;
 const sparkLife = Array.from({ length: 60 }, () => ({ x: 0, z: 0, t: rnd() * 3 }));
 function buildWorld() {
+  const palette = biomeProfile(mapInfo.biome).palette;
   graphicsDirty = shadowDirty = true;
   worldGroup.traverse(o => { if (o.isMesh) { if (!SHARED.has(o.geometry)) o.geometry.dispose(); o.material.dispose(); if (o.isInstancedMesh) o.dispose(); } });
   worldGroup.clear();
@@ -156,10 +157,10 @@ function buildWorld() {
     if (h > 0) {
       if (WALL[k]) {
         m4.makeScale(1, h * RELIEF + 2.5, 1); m4.setPosition(x, h * RELIEF, z); land.setMatrixAt(li, m4);
-        c.set(hash(i, j) > 0.5 ? '#857a70' : '#776d64'); c.offsetHSL(0, 0, (hash(i, j + 99) - 0.5) * 0.04); land.setColorAt(li++, c);
+        c.set(terrainColor(palette,h,WD[k],true,hash(i,j)>.5)); c.offsetHSL(0, 0, (hash(i, j + 99) - 0.5) * 0.04); land.setColorAt(li++, c);
         continue;
       }
-      if (h <= 0.5) c.set('#ead59c'); else if (h < 3) c.set(vnoise(i * 0.3, j * 0.3) > 0.5 ? '#7cc04f' : '#6aae44'); else if (h < 3.75) c.set('#8c8378'); else c.set('#eef2f5');
+      c.set(terrainColor(palette,h,WD[k],false,vnoise(i*.3,j*.3)>.5));
       c.offsetHSL(0, 0, (hash(i, j + 99) - 0.5) * 0.04);
       // Oberfläche als zwei Dreiecke mit den Eckhöhen
       const [c00, c10, c11, c01] = cornerH(i, j), x0 = x - 0.5, x1 = x + 0.5, z0 = z - 0.5, z1 = z + 0.5;
@@ -176,7 +177,7 @@ function buildWorld() {
       if (FOREST[k]) for (const [dx, dz] of [[-0.22 + (hash(i, j) - 0.5) * 0.2, -0.18 + (hash(j, i) - 0.5) * 0.2], [0.22 + (hash(i + 7, j) - 0.5) * 0.2, 0.2 + (hash(j, i + 7) - 0.5) * 0.2]]) treeSpots.push([x + dx, surfAt(x + dx, z + dz), z + dz]);
     } else {
       m4.makeTranslation(x, 0, z); sea.setMatrixAt(wi, m4);
-      c.set(WD[k] === 1 ? '#78c8ef' : WD[k] === 2 ? '#58b0e3' : '#3b8fd1'); sea.setColorAt(wi++, c);
+      c.set(terrainColor(palette,h,WD[k],false,false)); sea.setColorAt(wi++, c);
     }
   }
   const terrain = new THREE.BufferGeometry(); terrain.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); terrain.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); terrain.computeVertexNormals();
@@ -186,15 +187,15 @@ function buildWorld() {
   worldGroup.add(land, sea);
   // Schwebende Insel: Wasserkörper, Erdschichten und Felsunterseite
   const layer = (h, y, color) => { const m = new THREE.Mesh(new THREE.BoxGeometry(W - 0.04, h, D - 0.04), toon(color)); m.position.y = y - h / 2; m.receiveShadow = true; worldGroup.add(m); };
-  layer(0.8, -0.02, '#2f78b8'); layer(1.0, -0.82, '#a08a62'); layer(1.6, -1.82, '#7a5f45');
+  layer(0.8, -0.02, palette.strata[0]); layer(1.0, -0.82, palette.strata[1]); layer(1.6, -1.82, palette.strata[2]);
   let y = -3.42, sc = 1;
   for (const [h, f, col] of [[2.5, 0.86, '#5b5049'], [3, 0.66, '#544a44'], [3.5, 0.42, '#4b433e'], [4, 0.16, '#423b37']]) {
     const g = new THREE.CylinderGeometry(sc / Math.SQRT2, sc * f / Math.SQRT2, h, 4); g.rotateY(Math.PI / 4); g.scale(W - 0.04, 1, D - 0.04);
     const m = new THREE.Mesh(g, toon(col, { flatShading: true })); m.position.y = y - h / 2; worldGroup.add(m); y -= h; sc *= f * 0.97;
   }
-  const trunks = new THREE.InstancedMesh(trunkG, toon('#6b4a2f'), Math.max(1, treeSpots.length));
+  const trunks = new THREE.InstancedMesh(trunkG, toon(palette.trunk), Math.max(1, treeSpots.length));
   const crowns = new THREE.InstancedMesh(crownG, toon('#ffffff', { flatShading: true }), Math.max(1, treeSpots.length));
-  treeSpots.forEach(([x, h, z], i) => { const s = 0.8 + hash(i, 5) * 0.45; m4.compose(vv.set(x, h, z), qq.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, hash(i, 9) * 6), ss.set(s, s, s)); trunks.setMatrixAt(i, m4); crowns.setMatrixAt(i, m4); crowns.setColorAt(i, c.set(greens[i % 3])); });
+  treeSpots.forEach(([x, h, z], i) => { const s = (0.8 + hash(i, 5) * 0.45) * palette.vegetationScale; m4.compose(vv.set(x, h, z), qq.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, hash(i, 9) * 6), ss.set(s, s, s)); trunks.setMatrixAt(i, m4); crowns.setMatrixAt(i, m4); crowns.setColorAt(i, c.set(palette.crowns[i % 3])); });
   if (!treeSpots.length) trunks.count = crowns.count = 0; else crowns.instanceColor.needsUpdate = true;
   for (const im of [trunks, crowns]) { im.castShadow = im.receiveShadow = true; worldGroup.add(im); }
   deepTiles = []; for (let k = 0; k < N * N; k++) if (TH[k] < 0 && TH[k] !== VOID && WD[k] >= 3) deepTiles.push(k);
@@ -2557,7 +2558,7 @@ let camUserT = 0; // letzte Kamerabewegung durch den Spieler (Frontkamera pausie
 function startCards(seed) {
   rushHist = []; tut = null;
   cardMode = true; demo = false; mode = 'game'; document.body.classList.add('cardmode');
-  Object.assign(mapOpts, { size: seed != null ? mapOpts.size : cardMapSize(), format: 2.2, type: 'front', sea: seed != null ? mapOpts.sea : Math.random() < 0.5 ? 1 : -1, split: seed != null ? mapOpts.split : cardSplit(), seed: seed ?? (Math.random() * 1e6) | 0 }); // Revanche: gleiche Karte und Größe
+  Object.assign(mapOpts, { size: seed != null ? mapOpts.size : cardMapSize(), format: 2.2, type: 'front', biome: seed != null ? biomeId(mapOpts.biome) : rushBiome(career.wins + 1), sea: seed != null ? mapOpts.sea : Math.random() < 0.5 ? 1 : -1, split: seed != null ? mapOpts.split : cardSplit(), seed: seed ?? (Math.random() * 1e6) | 0 }); // Revanche: gleiche Karte und Größe
   lobby = [{ id: 'blue', side: 1, human: true }, { id: 'red', side: 2, level: 'normal' }];
   for (let tries = 0; ; tries++) { // Karte mit Brücken: beide Basen müssen für Fahrzeuge verbunden sein, sonst neuer Seed (höchstens 6 Versuche, dann ohne Meeresarm)
     generateWorld(2); if (mapOpts.split > 0) cardBridges(mapOpts.split); previewSlots = chooseStarts(lobby) || [];
@@ -2575,7 +2576,7 @@ function startCards(seed) {
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 4, 10), true); // deutlich näher als die ganze Kartenbreite (Front im Blick, Rest per Wischen)
   camUserT = 0; renderRushScore(cards.state()); renderCards(true);
-  toast(`Rush · Stufe ${career.wins + 1}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}\n${cards.startPts()} Siegpunkte je Seite${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
+  toast(`Rush · Stufe ${career.wins + 1} · ${biomeProfile(mapInfo.biome).name}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}\n${cards.startPts()} Siegpunkte je Seite${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
   if (!career.tutDone) tutStart();
 }
 // Rush: Küstenstellung am eigenen Ufer, möglichst nah an der nächsten nicht eigenen Bohrinsel (sonst am Ufer vor dem HQ)
@@ -4196,7 +4197,7 @@ function fitPreview() {
   setZoom(best, true); target.set(0, 0, 0); updateCamera();
   if (side) pan(-(innerWidth / 2 - (8 + aw / 2)), 0); else pan(0, -(innerHeight / 2 - (8 + ah / 2)));
 }
-function openMenu(fresh = true) { stopCards(); if (fresh) mapOpts.seed = (Math.random() * 1e6) | 0; demo = false; mode = 'map'; $('titleScr').hidden = true; menuOpen = true; $('menu').hidden = false; $('hud').hidden = true; $('top').hidden = true; $('end').hidden = true; clearSel(); preview(); }
+function openMenu(fresh = true) { stopCards(); if (fresh) { mapOpts.seed = (Math.random() * 1e6) | 0; mapOpts.biome = 'grassland'; } demo = false; mode = 'map'; $('titleScr').hidden = true; menuOpen = true; $('menu').hidden = false; $('hud').hidden = true; $('top').hidden = true; $('end').hidden = true; clearSel(); preview(); }
 function closeMenu() { generateWorld(Math.min(lobby.length, playerLimit())); menuOpen = false; mode = 'game'; startGame(); saveGame(); if (clouds) clouds.visible = fogClouds.visible = true; $('menu').hidden = true; $('hud').hidden = false; $('top').hidden = false; setZoom(Z_DEFAULT); target.set(mapInfo.blue[0] + 4, 0, mapInfo.blue[1]); toast(`${MAP_NAMES[mapInfo.type]} · ${W}×${D} · ${lobby.length} Teilnehmer`); }
 for (const b of document.querySelectorAll('#mSize button')) b.addEventListener('click', () => { mapOpts.size = +b.dataset.v; const over = lobby.length - playerLimit(); if (over > 0) { lobby.splice(playerLimit()); toast(`${over} Teilnehmer entfernt – diese Karte hat nur ${playerLimit()} Startplätze`); } preview(); });
 for (const b of document.querySelectorAll('#mType button')) b.addEventListener('click', () => { mapOpts.type = b.dataset.v; preview(); });
@@ -4212,7 +4213,7 @@ $('title').addEventListener('click', e => { const t = e.currentTarget; t.setAttr
 function snapshot() {
   const list = units.filter(u => u.alive), idx = new Map(list.map((u, i) => [u, i]));
   return {
-    v: 2, startCount: mapInfo.startCount, roster: Object.values(players), at: Date.now(), opts: { ...mapOpts }, mapName: cardMode ? `Rush · Stufe ${career.wins + 1} · ${W}×${D}` : `${MAP_NAMES[mapInfo.type]} · ${W}×${D}`, rush: cardMode ? cards.save() : undefined, blue: mapInfo.blue, red: mapInfo.red, groundLink: mapInfo.groundLink,
+    v: 2, startCount: mapInfo.startCount, roster: Object.values(players), at: Date.now(), opts: { ...mapOpts }, mapName: cardMode ? `Rush · Stufe ${career.wins + 1} · ${biomeProfile(mapInfo.biome).name} · ${W}×${D}` : `${MAP_NAMES[mapInfo.type]} · ${W}×${D}`, rush: cardMode ? cards.save() : undefined, blue: mapInfo.blue, red: mapInfo.red, groundLink: mapInfo.groundLink,
     rushAir: cardMode ? { runs: [...airRuns], strikes: [...strikes], zones: [...zones], aim: rushAim } : undefined,
     eco: { oil: eco.oil, income: eco.income }, terrain: [...terrainEdits], flat: terrainFlat.slice(),
     pion: { canal: canalTiles.slice(), cut: forestCut.slice(), bridges: bridges.map(b => ({ id: b.id, team: b.team, a: b.a, b: b.b, tiles: b.tiles, dir: b.dir, ys: b.ys, ya: b.ya, yb: b.yb, built: b.built, hp: b.hp })),
@@ -4235,7 +4236,7 @@ function snapshot() {
 function saveGame() { if (mode !== 'game' || demo || eco.over) return; store.put('save', snapshot()); } // ein Spielstand: die zuletzt gespielte Partie (Kommando oder Rush)
 async function continueGame() {
   const s = await store.get('save'); if (!s) return;
-  stopCards(); demo = false; mode = 'game'; if (s.rush) { cardMode = true; document.body.classList.add('cardmode'); } Object.assign(mapOpts, s.opts); generateWorld(s.startCount, false, s.derricks?.[0]?.x !== undefined ? s.derricks : null);
+  stopCards(); demo = false; mode = 'game'; if (s.rush) { cardMode = true; document.body.classList.add('cardmode'); } Object.assign(mapOpts, s.opts, { biome: biomeId(s.opts.biome) }); generateWorld(s.startCount, false, s.derricks?.[0]?.x !== undefined ? s.derricks : null);
   if (s.terrain && s.terrain.length || s.flat && s.flat.length) { for (const [k, h] of s.terrain || []) { TH[k] = h; terrainEdits.set(k, h); } terrainFlat.push(...(s.flat || [])); buildVH(); buildWorld(); }
   if (s.pion) { const P = s.pion; for (const e of P.canal) { const [k, d] = Array.isArray(e) ? e : [e, 2]; WD[k] = Math.max(WD[k] === 255 ? 0 : WD[k], d); if (TH[k] > 0) TH[k] = -0.5; FOREST[k] = 0; canalTiles.push([k, d]); } for (const k of P.cut) { FOREST[k] = 0; forestCut.push(k); } if (P.cut.length || P.canal.length) { buildVH(); buildWorld(); }
     for (const d of P.bridges) { const b = makeBridge(d.team, { a: d.a, b: d.b, water: d.tiles, dir: d.dir }); Object.assign(b, { id: d.id, ys: d.ys, ya: d.ya, yb: d.yb, hp: d.hp }); bridgeSeq = Math.max(bridgeSeq, d.id); for (let n = 0; n < d.built; n++) finishBridgeTile(b, n); }
@@ -4295,7 +4296,7 @@ function startDemo() {
   stopCards();
   keys.clear(); setPaused(false);
   demo = true; mode = 'title'; menuOpen = false; placing = null; refreshPlaceTiles(); clearSel();
-  const keep = { ...mapOpts }; Object.assign(mapOpts, { size: 48, format: 1, type: 'pangaea', seed: 4242 + Math.floor(rnd() * 99) });
+  const keep = { ...mapOpts }; Object.assign(mapOpts, { size: 48, format: 1, type: 'pangaea', biome: 'grassland', seed: 4242 + Math.floor(rnd() * 99) });
   generateWorld(); Object.assign(mapOpts, keep);
   mapInfo.blue = mapInfo.sites.blue[1]; mapInfo.red = mapInfo.sites.red[1]; mapInfo.groundLink = true;
   Object.assign(eco, { over: false, oil: 0 });
@@ -4391,7 +4392,7 @@ function teamLabel(id) {
   return `${colorNames[id]} · ${p?.level ? AI_LEVELS[p.level].name : ''}${ch ? ' · ' + ch : ''}`;
 }
 function replayUrl() {
-  const q = new URLSearchParams({ seed: mapOpts.seed, type: mapOpts.type, size: mapOpts.size, format: mapOpts.format, p: Object.values(players).map(p => `${p.id}:${p.side}:${p.level || ''}`).join(',') });
+  const q = new URLSearchParams({ seed: mapOpts.seed, type: mapOpts.type, biome: biomeId(mapOpts.biome), size: mapOpts.size, format: mapOpts.format, p: Object.values(players).map(p => `${p.id}:${p.side}:${p.level || ''}`).join(',') });
   return location.origin + location.pathname + '?' + q;
 }
 const endRows = () => Object.keys(players).sort((a, b) => scoreOf(b) - scoreOf(a));
@@ -4447,7 +4448,7 @@ $('endReplay').addEventListener('click', () => { if (cardMode) return startCards
 // Nachspiel-Link: ?seed=…&type=…&size=…&format=…&p=blue:1:,red:2:normal öffnet die Kartenwahl mit diesen Einstellungen
 function readReplayLink() {
   const q = new URLSearchParams(location.search); if (!q.has('seed')) return false;
-  Object.assign(mapOpts, { seed: +q.get('seed') | 0, type: q.get('type') || mapOpts.type, size: +q.get('size') || mapOpts.size, format: +q.get('format') || mapOpts.format });
+  Object.assign(mapOpts, { seed: +q.get('seed') | 0, type: q.get('type') || mapOpts.type, biome: biomeId(q.get('biome')), size: +q.get('size') || mapOpts.size, format: +q.get('format') || mapOpts.format });
   const ps = (q.get('p') || '').split(',').map(s => s.split(':')).filter(([id]) => TEAM[id]).map(([id, side, level]) => ({ id, side: +side || 1, ...(level && AI_LEVELS[level] ? { level } : { human: true }) }));
   if (ps.some(p => p.human) && ps.length >= 2) lobby = ps;
   history.replaceState(null, '', location.pathname); openMenu(false); toast('Karte aus Link geladen – Start drücken'); return true;

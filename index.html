@@ -161,18 +161,19 @@ Du baust und steuerst nichts selbst: Alle paar Sekunden wählst du eine von drei
     <header class="labHeader"><div><b id="terrainLabTitle">Kartenlabor</b><small>Entwicklermodus · unabhängige Vorschau</small></div><button type="button" data-lab-close aria-label="Kartenlabor schließen">Schließen</button></header>
     <div class="labLayout">
       <section class="labPreview"><canvas width="84" height="36" aria-label="Generierte Karte mit Gelände, Starts und Bohrtürmen"></canvas>
-        <div class="labLegend"><span><i style="background:#78b7ff"></i> Blaue Starts</span><span><i style="background:#ff7570"></i> Rote Starts</span><span><i style="background:#ffe05b"></i> Land-Bohrtürme</span><span><i style="background:#286338"></i> Wald</span></div>
+        <div class="labLegend"><span><i style="background:#78b7ff"></i> Blaue Starts</span><span><i style="background:#ff7570"></i> Rote Starts</span><span><i style="background:#ffe05b"></i> Land-Bohrtürme</span><span><i data-lab-forest style="background:#286338"></i> Vegetation</span></div>
         <p data-lab-status role="status"></p><small>Generator-Rohdaten, vor Brücken, Wasser-Bohrtürmen und Missionsaufbau. Keine Änderung am Spielstand.</small>
       </section>
       <form class="labForm">
+        <label>Landschaft<select name="biome"><option value="grassland">Grasland</option><option value="desert">Wüste</option></select></label>
         <label>Kartentyp<select name="type"><option value="front">Rush-Küste</option><option value="continents">Kontinente</option><option value="islands">Inselgruppen</option><option value="pangaea">Pangäa</option><option value="mountains">Gebirge</option><option value="random">Zufall</option></select></label>
         <div class="labPair"><label>Größe<select name="size"><option>48</option><option>54</option><option>60</option><option>66</option><option>72</option><option>78</option><option>84</option><option>90</option><option>96</option><option>102</option><option>108</option><option>114</option><option>120</option><option>126</option><option>132</option><option>138</option><option>144</option><option>150</option><option>156</option><option>162</option><option>168</option><option>174</option><option>180</option><option>186</option><option>192</option></select></label><label>Format<select name="format"><option value="1">1:1</option><option value="1.5">1,5:1</option><option value="2">2:1</option><option value="2.2">Rush 2,2:1</option></select></label></div>
         <div class="labPair"><label>Startplätze<select name="startCount"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label><label>Seed<input name="seed" type="number" min="0" max="999999" step="1"></label></div>
         <div class="labPair"><label>Rush-Küste<select name="sea"><option value="1">Süden</option><option value="-1">Norden</option></select></label><label>Meeresarm (Rush)<select name="split"><option value="0">Keiner</option><option value="1">Schmal (1 Brücke geplant)</option><option value="2">Schmal (2 Brücken geplant)</option><option value="-1">Breit (Inseln)</option></select></label></div>
         <label>Wasser (relativer Einfluss)<span class="labRange"><input name="waterBias" type="range" min="-0.75" max="0.75" step="0.05"><output></output></span></label>
         <label>Walddichte (Faktor)<span class="labRange"><input name="forestDensity" type="range" min="0" max="2" step="0.1"><output></output></span></label>
-        <label>Höhenrelief (Faktor)<span class="labRange"><input name="reliefScale" type="range" min="0.5" max="1.5" step="0.1"><output></output></span></label>
-        <label>Gebirgsbreite (nur Gebirgskarten)<span class="labRange"><input name="mountainScale" type="range" min="0.5" max="1.5" step="0.1"><output></output></span></label>
+        <label>Höhenrelief (Faktor)<span class="labRange"><input name="reliefScale" type="range" min="0.5" max="1.5" step="0.05"><output></output></span></label>
+        <label>Gebirgsbreite (nur Gebirgskarten)<span class="labRange"><input name="mountainScale" type="range" min="0.5" max="1.5" step="0.05"><output></output></span></label>
         <button type="submit" class="primary">Karte erzeugen</button>
         <div class="labPair"><button type="button" data-lab-random>Neuer Seed</button><button type="button" data-lab-reset>Standard</button></div>
       </form>

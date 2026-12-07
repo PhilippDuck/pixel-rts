@@ -26,6 +26,7 @@ Pixelfront (bis v137 „Pixel-RTS“) ist ein Echtzeitstrategiespiel im 3D-Pixel
 | `ai.js` | KI-Controller `createController` (Strategie, Basisbau, Operationen, Aufklärung, Artillerie-Abwehr, KI-Spielstand) |
 | `game-data.js` | Statische Einheitendaten, Teams, KI-Profile und Balancewerte |
 | `terrain/generator.js` | Reiner deterministischer Kartengenerator (Rohdaten), unabhängig von DOM und Three.js; Standardwerte sind kompatibel zu v270 |
+| `terrain/biomes.js` | Klima-/Materialprofile, gemeinsame Farbwahl und vorläufige Rush-Biome-Auswahl |
 | `terrain/config.js`, `terrain/lab.js` | Parameter und isoliertes Kartenlabor (im Hauptmenü F9 oder fünfmal auf Versionsnummer tippen) |
 | `docs/CAMPAIGN_PLAN.md` | Verbindlicher Fahrplan für weitere Agenten: Biome, Missionssystem, Kampagne, Boss-Stufen |
 | `math.js` | Seeded Zufall, Rauschen, Heap und allgemeine Rechenhilfen |
@@ -353,3 +354,5 @@ Visuelle Feinheiten wie Shader, Pixel-Look und Klang lassen sich nur im echten B
 - v271 Karten-Refactoring: `generateTerrain(opts, startCount, previewOnly)` liefert Dimensionen, unabhängige Rasterarrays und mapInfo; game.js übernimmt die Daten und baut Darstellung und Laufzeitobjekte. Kartenlabor im Hauptmenü per F9 oder fünfmal Versionsnummer innerhalb 2,5 s; nur Rohdaten, keine Karriere-/Save-Änderung. Neun v270-Referenzen bitgenau (terrain-unit.mjs). Weitere Arbeit nach docs/CAMPAIGN_PLAN.md.
 
 - v272: versteckter Zugang reagiert auf die gesamte Versionszeile mittels Pointerup (fünf Taps innerhalb 6 s) statt nur die Versionsnummer; direkter Zugang im Hauptmenü via ?dev=1.
+
+- v273: Biome-Vertrag + Wüstenlandschaft mit Sand-/Felsfarben, weniger Vegetation und sanfterem Höhenrelief; Wasser und Kartentopologie unabhängig. Auswahl im Kartenlabor; Rush Stufe 5, 9, 13 usw. nutzt Wüste, alte Partien bleiben Grasland und Revanche behält das Profil. 16 Wüstenkarten und 9 Legacy-Referenzen erfolgreich getestet, Browser-Abnahme offen.

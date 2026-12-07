@@ -1,7 +1,7 @@
 // Prüft die Bedienlogik ohne WebGL und Browser: erzeugen, JSON übernehmen, schließen.
 import assert from 'node:assert/strict';
 import { setupTerrainLab, createDevTapCounter } from '../../terrain/lab.js';
-const controls=Object.fromEntries(['type','size','format','startCount','seed','sea','split','waterBias','forestDensity','reliefScale','mountainScale'].map(name=>[name,{name,value:'',nextElementSibling:{value:''}}]));
+const controls=Object.fromEntries(['biome','type','size','format','startCount','seed','sea','split','waterBias','forestDensity','reliefScale','mountainScale'].map(name=>[name,{name,value:'',nextElementSibling:{value:''}}]));
 const sliders=['waterBias','forestDensity','reliefScale','mountainScale'].map(k=>controls[k]);
 const listeners={};
 const form={elements:{...controls,namedItem:n=>controls[n]},querySelectorAll:()=>sliders,addEventListener:(name,fn)=>listeners[name]=fn};
@@ -17,6 +17,7 @@ const lab=setupTerrainLab(root);
 lab.open();
 assert.equal(root.hidden,false);assert.equal(canvas.width,84);assert.match(status.textContent,/84 × 36/);
 assert.equal(JSON.parse(textarea.value).type,'front');
+controls.biome.value='desert';listeners.input({target:controls.biome});assert.equal(Number(controls.forestDensity.value),.4);listeners.submit({preventDefault(){}});assert.match(status.textContent,/Wüste/);assert.equal(JSON.parse(textarea.value).biome,'desert');
 controls.type.value='mountains';controls.forestDensity.value='0';
 listeners.submit({preventDefault(){}});
 assert.equal(JSON.parse(textarea.value).type,'mountains');assert.match(status.textContent,/0 % Wald/);
