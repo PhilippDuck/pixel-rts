@@ -70,3 +70,16 @@ export function setupTerrainLab(root) {
     toggle(){if(root.hidden)this.open();else close();}
   };
 }
+
+
+// Großzügiges Zeitfenster für fünf echte Taps auf derselben Versionszeile.
+export function createDevTapCounter(open, now = () => performance.now()) {
+  let taps = [], lastTarget = null;
+  return target => {
+    const t = now();
+    if (target !== lastTarget) { taps = []; lastTarget = target; }
+    taps = taps.filter(x => t - x < 6000);
+    taps.push(t);
+    if (taps.length >= 5) { taps = []; open(); }
+  };
+}

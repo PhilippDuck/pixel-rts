@@ -1,7 +1,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { store } from './storage.js';
 import { generateTerrain, VOID } from './terrain/generator.js';
-import { setupTerrainLab } from './terrain/lab.js';
+import { setupTerrainLab, createDevTapCounter } from './terrain/lab.js';
 import { CARDS, RUSH_ACTIVE_LIMITS, CARD_START, CARD_UNLOCKS, STANCES, PION, VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
 import { hash, vnoise, fbm, smooth, seeded, N4 } from './math.js';
 import { createAircraftSystem } from './aircraft.js';
@@ -4330,7 +4330,12 @@ function demoCam(dt) {
 // Einstellungen (dauerhaft in localStorage)
 function loadSettings() { try { const s = JSON.parse(localStorage.getItem('pixelrts-settings') || '{}'); if (isGraphicsProfile(s.graphics)) params.graphics = s.graphics; if (s.sound === false) audio.on = false; if (s.autoPause === true) params.autoPause = true; if (s.rushAuto === false) params.rushAuto = false; if (s.pixel === false) params.pixLvl = 0; if (AI_LEVELS[s.ai]) mapOpts.ai = s.ai; if (Number.isInteger(s.pixLvl) && s.pixLvl >= 0 && s.pixLvl < PX_LEVELS.length) params.pixLvl = s.pixLvl; } catch (_) {} syncSettings(); }
 function saveSettings() { try { localStorage.setItem('pixelrts-settings', JSON.stringify({ graphics: params.graphics, sound: audio.on, autoPause: params.autoPause, rushAuto: params.rushAuto, pixLvl: params.pixLvl, ai: mapOpts.ai })); } catch (_) {} syncSettings(); }
-{ let taps = []; document.addEventListener('click', e => { if (!e.target.closest?.('[data-version]')) return; const t = performance.now(); taps = taps.filter(x => t - x < 2500); taps.push(t); if (taps.length >= 5) { taps = []; if (mode === 'title') terrainLab.open(); else cycleDevView(); } }); }
+// Pointerup statt Click: iOS fasst schnelle Taps auf Kleintext sonst gelegentlich zusammen.
+const devTap = createDevTapCounter(() => { if (mode === 'title') terrainLab.open(); else cycleDevView(); });
+for (const el of document.querySelectorAll('.version')) {
+  el.addEventListener('pointerup', e => { if (e.isPrimary && e.button === 0) devTap(el); });
+  el.addEventListener('click', e => { if (e.detail === 0) devTap(el); }); // Tastatur/Assistenz, kein doppeltes Zählen von Touch
+}
 function syncMatchOptions() {
   const stage = $('optsRushStage'); stage.hidden = !cardMode;
   if (cardMode) stage.textContent = ` · Rush-Stufe ${cards.state()?.stage ?? career.wins + 1}`;
@@ -4457,7 +4462,8 @@ let lastShadowAt = -Infinity, focusT = 0, focusCache = null, focusState = null, 
 // Eingaben und UI-Änderungen machen die ruhende Karte wieder zeichnungsbedürftig.
 for (const ev of ['pointerdown', 'pointerup', 'pointermove', 'wheel', 'keydown', 'keyup', 'click', 'change', 'resize']) addEventListener(ev, markGraphicsDirty, true);
 document.addEventListener('visibilitychange', () => { framePacer.reset(); effectDt = 0; graphicsDirty = true; });
-loadSettings(); applyGraphics(); lobby = defaultRoster(); startDemo(); readReplayLink();
+loadSettings(); applyGraphics(); lobby = defaultRoster(); startDemo();
+if (new URLSearchParams(location.search).get('dev') === '1') terrainLab.open(); else readReplayLink();
 renderer.setAnimationLoop(() => {
   const rawDt = Math.min(clock.getDelta(), 0.1);
   if (document.hidden) { framePacer.reset(); effectDt = 0; return; }

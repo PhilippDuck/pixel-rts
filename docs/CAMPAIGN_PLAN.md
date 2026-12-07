@@ -16,7 +16,7 @@ Stand: v271. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 - Reine Funktion `generateTerrain(opts, startCount, previewOnly)` in terrain/generator.js. Rückgabe: Dimensionen N/W/D/HALF/X0… sowie TH (Höhe), WD (Wassertiefe), WALL, FOREST, initial leere BLOCK/WRECK/BRIDGE/BY/BH/TRAP und mapInfo (Starts, Land-Bohrtürme).
 - game.js verwaltet weiterhin die laufende Partie, Bauplätze, Brücken, Wasser-Bohrtürme, Geometrie und Nebenwirkungen.
 - terrain/config.js enthält Standardwerte und Validierung für das Labor. Wasser-/Wald-/Relief-/Gebirgsregler ändern nur isolierte Testdaten.
-- Kartenlabor: Hauptmenü, F9 oder fünf schnelle Tippaktionen auf Versionsnummer. Eindeutige 2D-Rastervorschau, Messwerte und JSON-Import/Export. Kein Zugriff auf Karriere oder gespeicherte Partie.
+- Kartenlabor: Hauptmenü, F9 oder fünf Tippaktionen innerhalb sechs Sekunden auf die gesamte Versionszeile; alternativ URL-Parameter ?dev=1. Eindeutige 2D-Rastervorschau, Messwerte und JSON-Import/Export. Kein Zugriff auf Karriere oder gespeicherte Partie.
 - Abnahme: `node tools/ai-test/terrain-unit.mjs` (neun bitgenaue Referenzen aus v270 + Regler/Extremfälle). Reine Daten ohne Three.js testbar. `node tools/ai-test/terrain-lab-unit.mjs` prüft die Labor-Bedienlogik. Der reale Browser-Smoke-Test ist noch offen: Chromium konnte in der Entwicklungsumgebung nicht starten.
 - Einschränkung: Labor zeigt den Generator vor Missionsaufbau; künstliche Brücken und Wasser-Bohrtürme werden erst in game.js hinzugefügt. Noch kein spielbarer Labormodus.
 

@@ -18,7 +18,8 @@ body>canvas{display:block;position:fixed;inset:0;width:100vw;height:100vh;touch-
 @media (hover:hover) and (pointer:fine){.touch{display:none!important}}
 #opts{position:absolute;right:0;top:50px;display:grid;gap:6px;background:rgba(16,28,48,.95);border:2px solid #2c4468;border-radius:8px;padding:8px;min-width:250px}
 #opts[hidden]{display:none}
-.version{display:block;text-align:center;color:#aebbd0;font-size:12px;padding:2px 0}
+.version{display:block;text-align:center;color:#aebbd0;font-size:12px;padding:2px 0;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#titleScr .version{min-height:32px;display:flex;align-items:center;justify-content:center;gap:3px;cursor:pointer}
 #ctl button{background:rgba(29,48,80,.92)}
 #ctl button[aria-pressed=true]{background:#7cc04f}
 .bar button{background:rgba(29,48,80,.92)}

@@ -1,6 +1,6 @@
 // Prüft die Bedienlogik ohne WebGL und Browser: erzeugen, JSON übernehmen, schließen.
 import assert from 'node:assert/strict';
-import { setupTerrainLab } from '../../terrain/lab.js';
+import { setupTerrainLab, createDevTapCounter } from '../../terrain/lab.js';
 const controls=Object.fromEntries(['type','size','format','startCount','seed','sea','split','waterBias','forestDensity','reliefScale','mountainScale'].map(name=>[name,{name,value:'',nextElementSibling:{value:''}}]));
 const sliders=['waterBias','forestDensity','reliefScale','mountainScale'].map(k=>controls[k]);
 const listeners={};
@@ -27,3 +27,9 @@ listeners.reset();assert.equal(JSON.parse(textarea.value).type,'front');
 listeners.keydown({key:'Escape',preventDefault(){},stopPropagation(){}});
 assert(root.hidden&&focused);
 console.log('Kartenlabor: Öffnen, Regler, Import, Reset, Vorschau und Schließen bestanden.');
+
+let clock=0, opens=0;const hit=createDevTapCounter(()=>opens++,()=>clock);
+for(let i=0;i<5;i++){hit('version');clock+=900;}assert.equal(opens,1);
+for(let i=0;i<4;i++){hit('version');clock+=100;}hit('other');assert.equal(opens,1);
+clock+=7000;for(let i=0;i<5;i++){hit('other');clock+=1100;}assert.equal(opens,2);
+console.log('Versteckter Mehrfach-Tap mit erweitertem Zeitfenster bestanden.');

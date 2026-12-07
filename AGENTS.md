@@ -351,3 +351,5 @@ Visuelle Feinheiten wie Shader, Pixel-Look und Klang lassen sich nur im echten B
 - v270 Schützenpanzer: gewöhnliche Rush-Karte mit zwei Fahrzeugen, 150 LP, Tempo 1,9, Reichweite 6, Schaden 8 / 0,4 s, spezialisiert gegen Infanterie (2,8×) und Panzerjäger (2,5×), schwach gegen Panzer (0,4×); eigenes Kettenmodell, Projektile und Ton, Transportplatzbedarf 2. Schnellboote nutzen ihr MG auch gegen Flugziele (Reichweite 5, Jagdbomber 0,6×), verfolgen keine Flieger im Rush und bilden keine harte Flugverbotszone.
 
 - v271 Karten-Refactoring: `generateTerrain(opts, startCount, previewOnly)` liefert Dimensionen, unabhängige Rasterarrays und mapInfo; game.js übernimmt die Daten und baut Darstellung und Laufzeitobjekte. Kartenlabor im Hauptmenü per F9 oder fünfmal Versionsnummer innerhalb 2,5 s; nur Rohdaten, keine Karriere-/Save-Änderung. Neun v270-Referenzen bitgenau (terrain-unit.mjs). Weitere Arbeit nach docs/CAMPAIGN_PLAN.md.
+
+- v272: versteckter Zugang reagiert auf die gesamte Versionszeile mittels Pointerup (fünf Taps innerhalb 6 s) statt nur die Versionsnummer; direkter Zugang im Hauptmenü via ?dev=1.
