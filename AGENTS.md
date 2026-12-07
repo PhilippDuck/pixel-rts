@@ -344,3 +344,5 @@ Visuelle Feinheiten wie Shader, Pixel-Look und Klang lassen sich nur im echten B
 - v268 Rush-Symbol: feineres 32×32-Pixelraster mit klarer weißer Silhouette, getrennten Bewegungslinien, längerem Rohr sowie Kettenkontur und drei Laufrollen. Verwendung auf Karten und Boostern bleibt erhalten.
 
 - v269 Balance: Infanterie 140 statt 180 LP pro Trupp, Panzer 220 statt 190 LP. Anzahl pro Karte, Schaden und Kontermultiplikatoren unverändert. Beim Laden alter Spielstände werden LP auf das aktuelle Maximum begrenzt.
+
+- v270 Schützenpanzer: gewöhnliche Rush-Karte mit zwei Fahrzeugen, 150 LP, Tempo 1,9, Reichweite 6, Schaden 8 / 0,4 s, spezialisiert gegen Infanterie (2,8×) und Panzerjäger (2,5×), schwach gegen Panzer (0,4×); eigenes Kettenmodell, Projektile und Ton, Transportplatzbedarf 2. Schnellboote nutzen ihr MG auch gegen Flugziele (Reichweite 5, Jagdbomber 0,6×), verfolgen keine Flieger im Rush und bilden keine harte Flugverbotszone.

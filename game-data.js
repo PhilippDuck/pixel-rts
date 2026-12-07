@@ -1,6 +1,6 @@
 // Spielregeln und statische Daten
-export const VERSION = '269';
-export const SIGHT = { tank: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, supplypost: 6, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
+export const VERSION = '270';
+export const SIGHT = { tank: 7, ifv: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, supplypost: 6, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
 
 export const AI_LEVELS = {
   easy: { name: 'Leicht', refund: 0.75, income: 0.8, firstWave: 240, waveGap: 110, waveMin: 3, think: 5, sight: false, counter: 0.2, capture: 0.5, defense: 0.5, retreat: 0, tactics: 0.2, naval: 0.25, scout: 0.4, explore: 0.1, arty: 0, react: 0 },
@@ -19,6 +19,7 @@ export const colorNames = { blue: 'Blau', red: 'Rot', green: 'Grün', gold: 'Gol
 export const TYPES = {
   soldier: { name: 'Infanterie', info: 'Trupp aus 3 Soldaten; stark gegen Flak-Panzer, schwach gegen Panzer', cost: 90, bt: 10, dom: 'ground', hp: 140, speed: 1.0, range: 5, dmg: 15, cd: 0.8, hits: ['ground'], r: 0.42, top: 0.5, icon: ['###', '###', '###'] },
   tank: { name: 'Panzer', veh: true, info: 'stark gegen Infanterie, schwach gegen Flugzeuge', cost: 120, bt: 14, dom: 'ground', hp: 220, speed: 1.6, range: 7, dmg: 40, cd: 2.8, hits: ['ground', 'sea'], r: 0.55, top: 0.6, icon: [' ### ', '#####', '#####', '#####'] },
+  ifv: { name: 'Schützenpanzer', veh: true, rush: true, info: 'Schnellfeuerkanone: stark gegen Infanterie und Panzerjäger, gut gegen leichte Fahrzeuge, schwach gegen Kampfpanzer; kein Truppentransport', cost: 110, bt: 12, dom: 'ground', hp: 150, speed: 1.9, range: 6, dmg: 8, cd: 0.4, hits: ['ground'], r: 0.53, top: 0.6, icon: [' ####', '#####', '#####', '#####'] },
   aa: { name: 'Flak-Panzer', veh: true, info: 'stark gegen Flugzeuge, schwach gegen Infanterie; Reichweite am Boden 8, gegen Flugzeuge 12; Dauerfeuer, nach 30 s (bei 1×) 5 s Nachladen', cost: 100, bt: 12, dom: 'ground', hp: 120, speed: 1.5, range: 8, rangeAir: 12, sightAir: 12, dmg: 4.2, cd: 0.3, mag: { fire: 15, reload: 2.5 }, hits: ['air', 'ground'], r: 0.55, top: 0.6, icon: ['# # #', ' ### ', '#####', '#####'] },
   arty: { name: 'Artillerie', veh: true, arty: true, info: 'extrem langsam, sehr große Reichweite, sehr hoher Flächenschaden, kaum Leben; feuert nicht auf nahe Ziele. Bombardierungsziel auf erkundeter Karte markieren – Splitter treffen auch eigene Truppen', cost: 260, bt: 24, dom: 'ground', hp: 80, speed: 0.5, range: 24, minRange: 7, dmg: 300, cd: 9, hits: ['ground', 'sea'], r: 0.6, top: 0.7, icon: ['  #  ', ' ####', '#####', '#####'] },
   // nur im Rush (Karten), nicht im Kommando-Baumenü
@@ -35,7 +36,7 @@ export const TYPES = {
   carrier: { name: 'Flugzeugträger', info: 'baut und startet Flugzeuge (keine Bomber), selbst wehrlos', cost: 300, bt: 35, dom: 'sea', hp: 500, speed: 0.85, range: 0, dmg: 0, cd: 1, hits: [], r: 2.8, top: 1.1, icon: ['#########', '#########', '#########'] },
   transport: { name: 'Transportschiff', info: 'bringt Truppen und Fahrzeuge übers Wasser: 6 Plätze (Trupp 1, Fahrzeug 2), selbst wehrlos', cost: 140, bt: 16, dom: 'sea', hp: 260, speed: 1.5, range: 0, dmg: 0, cd: 1, hits: [], r: 1.2, top: 0.7, icon: ['  ###  ', '#######', ' ##### '] },
   sub: { name: 'U-Boot', info: 'getaucht fast unsichtbar (Gegner sehen es nur auf 2–3 Felder; Flugzeuge, Schnellboote und Sonarbojen decken es auf), Torpedos: stehende Schiffe sinken fast sicher, große Schiffe (Kreuzer, Träger) brauchen zwei Treffer, fahrende Ziele werden oft verfehlt. 4 Torpedos, Nachschub an der Werft; zerbrechlich. Verrät sich beim Schuss. Tauchfahrt: nicht angreifbar außer durch Seeminen, kann aber nicht schießen und ist langsamer. Gegenspieler: Jets, Schnellboote, Sonarbojen und Seeminen', cost: 280, bt: 24, dom: 'sea', hp: 160, speed: 1.0, range: 10, dmg: 120, cd: 7, hits: ['sea'], r: 0.9, top: 0.35, icon: ['  #  ', ' ### ', '#####'] },
-  speedboat: { name: 'Schnellboot', info: 'billig und sehr schnell, schwaches MG: Späher, nimmt Bohrinseln und im Rush Küstenbohrtürme ein, gut gegen Infanterie und Transporter, chancenlos gegen Zerstörer', cost: 70, bt: 8, dom: 'sea', hp: 90, speed: 2.6, range: 6, dmg: 8, cd: 0.5, hits: ['ground', 'sea'], r: 0.75, top: 0.5, icon: ['  #  ', '#####', ' ### '] },
+  speedboat: { name: 'Schnellboot', info: 'billig und sehr schnell, schwaches MG mit leichter Flugabwehr (Reichweite 5): Späher, nimmt Bohrinseln und im Rush Küstenbohrtürme ein, gut gegen Infanterie und Transporter, chancenlos gegen Zerstörer', cost: 70, bt: 8, dom: 'sea', hp: 90, speed: 2.6, range: 6, rangeAir: 5, dmg: 8, cd: 0.5, hits: ['ground', 'sea', 'air'], r: 0.75, top: 0.5, icon: ['  #  ', '#####', ' ### '] },
   cruiser: { name: 'Kreuzer', info: 'schwere Schiffsgeschütze (Reichweite 15, Splitterschaden) plus Artilleriegeschütz mit sehr großer Reichweite: Bombardierungsziel auf erkundeter Karte markieren, feuert nicht auf nahe Ziele, Splitter treffen auch eigene Einheiten. Langsam und teuer, ohne Flugabwehr', cost: 320, bt: 30, dom: 'sea', hp: 420, speed: 0.95, range: 15, dmg: 55, cd: 3.4, shell: { range: 27, minRange: 9, dmg: 240, cd: 9 }, hits: ['ground', 'sea'], r: 1.9, top: 1.0, icon: ['  ###  ', '#######', '#######', ' ##### '] },
   salvage: { name: 'Bergungsschiff', pion: true, info: 'unbewaffnet: räumt Schiffswracks in Küstennähe (Öl zurück), legt Seeminen und räumt gegnerische, repariert Schiffe und Gebäude in der Nähe', cost: 150, bt: 16, dom: 'sea', hp: 220, speed: 1.2, range: 0, dmg: 0, cd: 1, hits: [], r: 1.3, top: 0.9, icon: ['  ##   ', '#######', ' ##### '] },
   // Aufklärungsdrohne: unbewaffnet, fliegt sehr hoch (alt), Flak erreicht sie nur auf kurze Entfernung und trifft selten (high, siehe HIGH_* in game.js)
@@ -62,23 +63,24 @@ export const UPGRADE = { bunker: ['cannon', 'flak'] };
 // Unterhalt in Öl pro Sekunde (fertige, aktive Einheiten und Gebäude)
 // Nachschub: sup = Vorrat, move = Verbrauch pro Sekunde Fahrt, shot = Verbrauch pro Schuss; leer = langsam und seltenes Feuer
 // Grund-Trefferchance je Schütze; Zu-/Abschläge (Entfernung, Bewegung, Größe, Höhe, Deckung) in game.js (hitChance)
-export const ACC = { arty: 0.6, hq: 0.75, hqflak: 0.72, tank: 0.75, cannon: 0.75, destroyer: 0.7, soldier: 0.85, bunker: 0.85, plane: 0.85, fighter: 0.6, bomber: 0.5, aa: 0.72, flak: 0.7, dflak: 0.7, speedboat: 0.75, cruiser: 0.65, sub: 0.9, sam: 0.6, atinf: 0.7, mrls: 0.6, lcraft: 0.75, coastgun: 0.7, heli: 0.7, engtank: 0.8 };
+export const ACC = { ifv: 0.8, arty: 0.6, hq: 0.75, hqflak: 0.72, tank: 0.75, cannon: 0.75, destroyer: 0.7, soldier: 0.85, bunker: 0.85, plane: 0.85, fighter: 0.6, bomber: 0.5, aa: 0.72, flak: 0.7, dflak: 0.7, speedboat: 0.75, cruiser: 0.65, sub: 0.9, sam: 0.6, atinf: 0.7, mrls: 0.6, lcraft: 0.75, coastgun: 0.7, heli: 0.7, engtank: 0.8 };
 export const SUPPLY = { arty: { sup: 60, move: 0.4, shot: 4 }, tank: { sup: 100, move: 0.6, shot: 5 }, aa: { sup: 100, move: 0.6, shot: 2 }, destroyer: { sup: 300, move: 1, shot: 3 }, speedboat: { sup: 200, move: 1, shot: 0.5 }, cruiser: { sup: 300, move: 1, shot: 4 }, sub: { sup: 300, move: 0.5, shot: 75 }, salvage: { sup: 300, move: 1, shot: 0 }, carrier: { sup: 300, move: 1, shot: 0 }, transport: { sup: 300, move: 1, shot: 0 } };
 export const UPKEEP = { pioneer: 0.2, arty: 0.5, soldier: 0.1, tank: 0.3, aa: 0.3, plane: 0.5, fighter: 0.5, bomber: 0.9, drone: 0.6, transport: 0.3, destroyer: 0.6, speedboat: 0.25, sub: 0.7, cruiser: 0.9, salvage: 0.3, carrier: 1.0, hq: 0, outpost: 0.2, factory: 0.4, airfield: 0.4, yard: 0.5, bunker: 0.15, cannon: 0.3, flak: 0.3 };
 // Reihenfolge beim Ölmangel: kleinere Stufe wird zuerst stillgelegt; nicht aufgeführte Typen (Infanterie, HQ, Außenposten) nie
 export const STARVE = { pioneer: 3, arty: 3, yard: 0, airfield: 0, factory: 0, carrier: 1, destroyer: 1, speedboat: 1, sub: 1, cruiser: 1, salvage: 1, transport: 1, plane: 2, fighter: 2, bomber: 2, drone: 2, tank: 3, aa: 3, cannon: 4, flak: 4, bunker: 4 };
 
-export const CARGO = 6, SLOT = { soldier: 1, tank: 2, aa: 2, arty: 2, pioneer: 2 };
+export const CARGO = 6, SLOT = { soldier: 1, tank: 2, ifv: 2, aa: 2, arty: 2, pioneer: 2 };
 
 export const ZONE = 10, REACH = 16;
 
 export const DMG_SCALE = 0.4;
 
 export const MULT = {
-  soldier: { atinf: 1.2, sam: 1.6, mrls: 1.4, medtruck: 1.4, aa: 1.7, soldier: 1, tank: 0.35, destroyer: 0.4, carrier: 0.4, hq: 0.6, factory: 0.6, yard: 0.6, airfield: 0.6, bunker: 0.3, flak: 1.0, outpost: 0.6 },
-  tank: { lcraft: 1.2, coastgun: 1.2, atinf: 1.8, sam: 1.5, mrls: 1.5, medtruck: 1.5, soldier: 2.4, aa: 1.5, tank: 1, destroyer: 0.8, carrier: 0.8, transport: 0.9, hq: 1.5, factory: 1.5, yard: 1.5, airfield: 1.5, bunker: 1.2, flak: 1.5, outpost: 1.5 },
-  aa: { heli: 2.2, atinf: 0.5, sam: 0.5, mrls: 0.5, medtruck: 0.5, plane: 2.0, fighter: 1.7, bomber: 1.4, drone: 1.0, soldier: 0.4, tank: 0.4, aa: 0.5, destroyer: 0.3, carrier: 0.3, hq: 0.3, factory: 0.3, yard: 0.3, airfield: 0.3, bunker: 0.2, flak: 0.3, outpost: 0.3 },
-  plane: { atinf: 0.6, sam: 1.4, mrls: 2.2, medtruck: 2.2, tank: 2.4, aa: 0.6, destroyer: 2.0, carrier: 1.8, transport: 1.8, soldier: 0.6, hq: 1.2, factory: 1.2, yard: 1.2, airfield: 1.2, bunker: 1.3, flak: 0.5, outpost: 1.2 },
+  soldier: { ifv: 0.6, atinf: 1.2, sam: 1.6, mrls: 1.4, medtruck: 1.4, aa: 1.7, soldier: 1, tank: 0.35, destroyer: 0.4, carrier: 0.4, hq: 0.6, factory: 0.6, yard: 0.6, airfield: 0.6, bunker: 0.3, flak: 1.0, outpost: 0.6 },
+  tank: { ifv: 1.6, lcraft: 1.2, coastgun: 1.2, atinf: 1.8, sam: 1.5, mrls: 1.5, medtruck: 1.5, soldier: 2.4, aa: 1.5, tank: 1, destroyer: 0.8, carrier: 0.8, transport: 0.9, hq: 1.5, factory: 1.5, yard: 1.5, airfield: 1.5, bunker: 1.2, flak: 1.5, outpost: 1.5 },
+  ifv: { soldier: 2.8, atinf: 2.5, aa: 1.4, sam: 1.4, medtruck: 1.4, mrls: 1.4, pioneer: 1.4, ifv: 1, engtank: 0.6, tank: 0.4, hq: 0.5, factory: 0.5, yard: 0.5, airfield: 0.5, bunker: 0.5, cannon: 0.5, flak: 0.5, outpost: 0.5, supplypost: 0.5, coastgun: 0.5 },
+  aa: { ifv: 0.4, heli: 2.2, atinf: 0.5, sam: 0.5, mrls: 0.5, medtruck: 0.5, plane: 2.0, fighter: 1.7, bomber: 1.4, drone: 1.0, soldier: 0.4, tank: 0.4, aa: 0.5, destroyer: 0.3, carrier: 0.3, hq: 0.3, factory: 0.3, yard: 0.3, airfield: 0.3, bunker: 0.2, flak: 0.3, outpost: 0.3 },
+  plane: { ifv: 2.2, atinf: 0.6, sam: 1.4, mrls: 2.2, medtruck: 2.2, tank: 2.4, aa: 0.6, destroyer: 2.0, carrier: 1.8, transport: 1.8, soldier: 0.6, hq: 1.2, factory: 1.2, yard: 1.2, airfield: 1.2, bunker: 1.3, flak: 0.5, outpost: 1.2 },
   destroyer: { lcraft: 1.6, plane: 1.1, fighter: 0.9, bomber: 0.8, drone: 0.6, tank: 1.1, soldier: 1.1, aa: 1.1, destroyer: 1, carrier: 1, hq: 1, factory: 1, yard: 1, airfield: 1 },
   bunker: { soldier: 1.8, aa: 1.2, tank: 0.45, destroyer: 0.4, carrier: 0.4 },
   cannon: { tank: 1.8, soldier: 0.7, aa: 1.4, destroyer: 1.2, carrier: 1.2, transport: 1.4 },
@@ -89,13 +91,13 @@ export const MULT = {
   dflak: { plane: 2.0, fighter: 1.7, bomber: 1.4, drone: 1.0 },
   fighter: { heli: 2.6, bomber: 3.6, plane: 2.2, drone: 2.4, fighter: 1.6, soldier: 0.3, tank: 0.4, aa: 0.35, arty: 0.6, pioneer: 0.5, destroyer: 0.35, carrier: 0.3, transport: 0.5, speedboat: 0.6, sub: 0.4, cruiser: 0.3, salvage: 0.5, hq: 0.25, factory: 0.25, yard: 0.25, airfield: 0.25, outpost: 0.25, bunker: 0.25, cannon: 0.25, flak: 0.25 },
   sam: { heli: 1.8, bomber: 3.0, plane: 2.0, fighter: 1.6, drone: 2.2 },
-  atinf: { tank: 3.2, aa: 2.6, sam: 2.4, arty: 2.2, mrls: 2.2, medtruck: 2.2, pioneer: 2.0, soldier: 0.4, atinf: 0.5, destroyer: 1.0, speedboat: 1.2, transport: 1.2, bunker: 1.3, cannon: 1.1, flak: 1.4, hq: 1.0, factory: 1.0, yard: 1.0, airfield: 1.0, outpost: 1.0 },
+  atinf: { ifv: 3.0, tank: 3.2, aa: 2.6, sam: 2.4, arty: 2.2, mrls: 2.2, medtruck: 2.2, pioneer: 2.0, soldier: 0.4, atinf: 0.5, destroyer: 1.0, speedboat: 1.2, transport: 1.2, bunker: 1.3, cannon: 1.1, flak: 1.4, hq: 1.0, factory: 1.0, yard: 1.0, airfield: 1.0, outpost: 1.0 },
   mrls: { soldier: 2.0, atinf: 2.0, aa: 1.3, sam: 1.3, tank: 0.8, arty: 1.3, mrls: 1.3, medtruck: 1.3, bunker: 1.4, flak: 1.4, cannon: 1.2, destroyer: 0.7, speedboat: 1.2, transport: 1.0, hq: 1.0, yard: 1.2, airfield: 1.2, outpost: 1.2 },
   lcraft: { soldier: 1.6, atinf: 1.6, speedboat: 1, lcraft: 1, transport: 1.4, tank: 0.4, destroyer: 0.4, cruiser: 0.3 },
   coastgun: { speedboat: 2.0, lcraft: 2.0, transport: 2.0, destroyer: 1.8, sub: 1.4, cruiser: 1.6, carrier: 1.6 },
-  heli: { tank: 2.4, aa: 0.8, sam: 2.4, mrls: 2.2, arty: 2.2, medtruck: 2.2, soldier: 0.7, atinf: 0.7, destroyer: 1.6, speedboat: 1.6, lcraft: 1.6, transport: 1.6, cruiser: 1.2, bunker: 1.0, cannon: 0.8, coastgun: 1.0, flak: 0.5 },
+  heli: { ifv: 2.2, tank: 2.4, aa: 0.8, sam: 2.4, mrls: 2.2, arty: 2.2, medtruck: 2.2, soldier: 0.7, atinf: 0.7, destroyer: 1.6, speedboat: 1.6, lcraft: 1.6, transport: 1.6, cruiser: 1.2, bunker: 1.0, cannon: 0.8, coastgun: 1.0, flak: 0.5 },
   bomber: { hq: 1.3, factory: 2.0, yard: 2.0, airfield: 2.0, outpost: 2.0, bunker: 1.6, cannon: 1.6, flak: 1.4, tank: 1.5, aa: 1.3, arty: 1.6, pioneer: 1.2, soldier: 0.6, destroyer: 1.6, cruiser: 1.4, carrier: 1.8, transport: 1.8, salvage: 1.5, speedboat: 0.6, sub: 1.2 },
-  speedboat: { lcraft: 1.2, soldier: 1.8, transport: 1.5, tank: 0.5, aa: 0.6, destroyer: 0.4, carrier: 0.4, speedboat: 1, cruiser: 0.3, hq: 0.4, factory: 0.4, yard: 0.4, airfield: 0.4, bunker: 0.3, flak: 0.4, outpost: 0.5 },
+  speedboat: { plane: 0.6, fighter: 0.4, bomber: 0.35, drone: 0.35, heli: 0.6, lcraft: 1.2, soldier: 1.8, transport: 1.5, tank: 0.5, aa: 0.6, destroyer: 0.4, carrier: 0.4, speedboat: 1, cruiser: 0.3, hq: 0.4, factory: 0.4, yard: 0.4, airfield: 0.4, bunker: 0.3, flak: 0.4, outpost: 0.5 },
   cruiser: { soldier: 1.5, tank: 1.2, aa: 1.3, destroyer: 1.1, carrier: 1.1, transport: 1.2, speedboat: 1.4, cruiser: 1, hq: 1.2, factory: 1.3, yard: 1.3, airfield: 1.3, bunker: 1.2, cannon: 1.1, flak: 1.3, outpost: 1.3 }
 };
 
@@ -104,6 +106,7 @@ export const MAP_NAMES = { continents: 'Kontinente', islands: 'Inseln', pangaea:
 // Projektile je Einheit: kind = Form, count = Geschosse pro Schuss (nur Optik, Schaden bleibt ein Treffer), stagger = Abstand in s,
 // speed = Flugtempo, arc = Bogenhöhe, trail = Spur (streak/smoke), impact = Einschlag (dust/spark/air/blast)
 export const SHOT = {
+  ifv: { size: 0.065, len: 0.34, color: '#ffa94d', speed: 36, arc: 0, count: 2, stagger: 0.09, spread: 0.12, flash: 0.24, trail: 'streak', impact: 'spark', boom: 0.16 },
   tank: { size: 0.16, len: 0.38, color: '#ffd28a', speed: 21, arc: 0, count: 1, flash: 0.55, trail: 'streak', impact: 'dust', boom: 0.34 },
   soldier: { size: 0.05, len: 0.3, color: '#fff7b0', speed: 34, arc: 0, count: 3, stagger: 0.07, spread: 0.18, flash: 0.16, impact: 'spark', boom: 0.12 },
   aa: { size: 0.07, len: 0.36, color: '#ffa94d', speed: 30, arc: 0, count: 2, stagger: 0.1, spread: 0.22, flash: 0.28, trail: 'streak', impact: 'air', boom: 0.22 },
@@ -156,6 +159,7 @@ export const CARDS = {
   drone: { rarity: 'rare', name: 'Drohne', units: [['drone', 1]], info: 'deckt die Front auf, unbewaffnet' },
   cannon: { rarity: 'rare', name: 'Kanonen-Stellung', build: 'cannon', info: 'schwere Stellung gegen Panzer' },
   sam: { rarity: 'epic', name: 'Raketen-Flak', units: [['sam', 1]], info: 'Lenkraketen gegen Flugzeuge auf große Entfernung' },
+  ifv: { rarity: 'common', name: 'Schützenpanzer', units: [['ifv', 2]], info: 'Schnellfeuer gegen Infanterie und leichte Fahrzeuge' },
   atinf: { rarity: 'common', name: 'Panzerjäger', units: [['atinf', 2]], info: 'Panzerfäuste: stark gegen Panzer, schwach gegen Infanterie' },
   mrls: { rarity: 'epic', name: 'Raketenwerfer', units: [['mrls', 1]], info: 'Raketensalve auf eine Fläche, lange Nachladezeit' },
   medtruck: { rarity: 'rare', name: 'Sanitätswagen', units: [['medtruck', 1]], info: 'heilt Bodentruppen im Umkreis von 6 Feldern (5 LP/s Spielzeit), unbewaffnet' },
@@ -170,7 +174,7 @@ export const CARDS = {
   airbridge: { rarity: 'legendary', name: 'Luftbrücke', op: 'airbridge', aim: 'point', drop: ['tank', 'aa', 'soldier'], slow: 1.6, info: 'Panzer, Flak und Infanterie; längere Wartezeit', desc: 'Einsatz: Ein Panzer, ein Flak-Panzer und ein Infanterietrupp landen gemeinsam auf erkundetem Land. Die nächste Hand braucht 60 % länger (vor Aufholbonus). Bei fehlendem Platz wird die Armee geheilt.' },
   heal: { rarity: 'legendary', name: 'Feldlazarett', heal: true, info: 'heilt alle eigenen mobilen Einheiten' , desc: 'Sofort: Alle eigenen mobilen Einheiten werden vollständig geheilt. Gebäude bleiben unverändert.' },
   // Schiffe (kommen an der eigenen Werft ins Wasser; nur in der Hand, wenn es eine Werft gibt)
-  boats: { rarity: 'common', name: 'Schnellboote', units: [['speedboat', 2]], info: 'schnell, erobern Bohrinseln und erreichbare Küstenbohrtürme' },
+  boats: { rarity: 'common', name: 'Schnellboote', units: [['speedboat', 2]], info: 'erobern Bohrinseln und Küstenbohrtürme; leichte Flugabwehr' },
   destroyer: { rarity: 'rare', name: 'Zerstörer', units: [['destroyer', 1]], info: 'Kanone und Flugabwehr' },
   sub: { rarity: 'rare', name: 'U-Boot', units: [['sub', 1]], info: 'versenkt Schiffe, taucht von selbst ab' },
   cruiser: { rarity: 'epic', name: 'Kreuzer', units: [['cruiser', 1]], info: 'rückt zur Front vor und beschießt Gegner mit Kanone und Fernartillerie' },
@@ -196,6 +200,6 @@ export const CARDS = {
   morale: { rarity: 'rare', name: 'Moral', op: 'morale', icon: 'hq', info: '+40 Siegpunkte' , desc: 'Einsatz: Du bekommst sofort 40 Siegpunkte.' },
 };
 export const CARD_START = ['inf', 'tank', 'aa', 'jabo', 'boats', 'gather', 'assault', 'aim']; // Startdeck: Schere-Stein-Papier, Schnellboote für die Bohrinseln, Sammeln/Großangriff/Präzision
-export const CARD_UNLOCKS = ['atinf', 'napalm', 'sam', 'lcraft', 'medtruck', 'coastgun', 'bombrun', 'heli', 'engtank', 'airdrop', 'tankdrop', 'airassault', 'aadrop', 'airbridge', 'mrls', 'jet', 'rush', 'destroyer', 'arty', 'hold', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'carrier', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'supplypost', 'morale', 'heal'];
+export const CARD_UNLOCKS = ['atinf', 'ifv', 'napalm', 'sam', 'lcraft', 'medtruck', 'coastgun', 'bombrun', 'heli', 'engtank', 'airdrop', 'tankdrop', 'airassault', 'aadrop', 'airbridge', 'mrls', 'jet', 'rush', 'destroyer', 'arty', 'hold', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'carrier', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'supplypost', 'morale', 'heal'];
 export const BUFF_TIME = 10; // Spielzeit-Sekunden der Kurzzeit-Befehle
 export const STANCES = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Großangriff', hold: 'Halten', retreat: 'Rückzug' };

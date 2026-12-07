@@ -583,6 +583,21 @@ function bow(w, h, len) { const g = new THREE.ConeGeometry(0.5, len, 4); g.rotat
 const MODELS = {
   tank(t) { const g = new THREE.Group(); part(g, B(0.62, 0.26, 1.0), TEAM[t].dark, 0, 0.18); for (const s of [-1, 1]) part(g, B(0.16, 0.2, 1.06), '#2d2f33', s * 0.33, 0.1);
     const tur = new THREE.Group(); tur.position.y = 0.31; g.add(tur); part(tur, B(0.42, 0.18, 0.46), TEAM[t].main, 0, 0.09); part(tur, barrel(0.6), '#3a3d42', 0, 0.1, 0.15); return { g, tur }; },
+  ifv(t) { const g = new THREE.Group();
+    part(g, B(0.65, 0.29, 1.16), TEAM[t].dark, 0, 0.2);
+    for (const side of [-1, 1]) {
+      part(g, B(0.16, 0.21, 1.2), '#2d2f33', side * 0.35, 0.12);
+      part(g, B(0.12, 0.13, 1.04), TEAM[t].main, side * 0.37, 0.27);
+      for (const z of [-0.4, -0.2, 0, 0.2, 0.4]) part(g, B(0.035, 0.12, 0.13), '#555b60', side * 0.435, 0.11, z);
+    }
+    const nose = part(g, B(0.58, 0.15, 0.36), TEAM[t].main, 0, 0.31, 0.44); nose.rotation.x = 0.22;
+    part(g, B(0.32, 0.035, 0.44), TEAM[t].main, 0, 0.36, -0.32);
+    part(g, B(0.32, 0.18, 0.035), '#454b50', 0, 0.22, -0.59);
+    const tur = new THREE.Group(); tur.position.set(0, 0.35, 0.12); g.add(tur);
+    part(tur, B(0.33, 0.17, 0.34), TEAM[t].main, 0, 0.08);
+    part(tur, B(0.10, 0.10, 0.12), '#3a3d42', 0, 0.1, 0.17);
+    part(tur, barrel(0.47, 0.026), '#3a3d42', 0, 0.1, 0.20);
+    return { g, tur }; },
   soldier(t) { const g = new THREE.Group(), members = [];
     for (const [x, z] of [[0, 0.2], [-0.2, -0.13], [0.2, -0.13]]) { const s = new THREE.Group(); s.position.set(x, 0, z); g.add(s); members.push(s);
       part(s, new THREE.CylinderGeometry(0.08, 0.09, 0.24, 6), TEAM[t].main, 0, 0.12); part(s, new THREE.SphereGeometry(0.075, 6, 4), '#f0c8a0', 0, 0.31); part(s, B(0.035, 0.035, 0.26), '#2d2f33', 0.09, 0.18, 0.06); }
@@ -632,7 +647,7 @@ const MODELS = {
     const tur2 = new THREE.Group(); tur2.position.set(0, 0.27, -0.95); g.add(tur2); part(tur2, B(0.22, 0.08, 0.22), '#6d7782', 0, 0.04); part(tur2, B(0.14, 0.1, 0.14), TEAM[t].main, 0, 0.13); for (const x of [-0.045, 0.045]) part(tur2, barrel(0.3, 0.02), '#3a3d42', x, 0.14, 0.05); return { g, tur, tur2 }; },
   sub(t) { const g = new THREE.Group(); part(g, B(0.5, 0.26, 2.0), '#59636e', 0, 0.02); part(g, bow(0.5, 0.26, 0.6), '#59636e', 0, 0.02, 1.25); part(g, B(0.3, 0.02, 1.3), TEAM[t].main, 0, 0.16, -0.1); part(g, B(0.24, 0.26, 0.4), '#6c7783', 0, 0.28, 0.1); part(g, B(0.04, 0.2, 0.04), '#2d2f33', 0, 0.46, 0.18); return { g }; },
   speedboat(t) { const g = new THREE.Group(); part(g, B(0.5, 0.2, 1.4), '#8c97a3', 0, 0.08); part(g, bow(0.5, 0.2, 0.55), '#8c97a3', 0, 0.08, 0.95); part(g, B(0.36, 0.02, 0.9), TEAM[t].main, 0, 0.19, -0.1); part(g, B(0.28, 0.2, 0.32), '#b9c2cc', 0, 0.3, -0.35); part(g, B(0.3, 0.04, 0.12), '#9fd3ff', 0, 0.34, -0.2);
-    const tur = new THREE.Group(); tur.position.set(0, 0.19, 0.3); g.add(tur); part(tur, B(0.14, 0.1, 0.14), '#6d7782', 0, 0.05); part(tur, barrel(0.26, 0.022), '#3a3d42', 0, 0.07, 0.05); return { g, tur }; },
+    const tur = new THREE.Group(); tur.position.set(0, 0.19, 0.3); g.add(tur); part(tur, B(0.14, 0.1, 0.14), '#6d7782', 0, 0.05); tur.userData.gun = part(tur, barrel(0.26, 0.022), '#3a3d42', 0, 0.07, 0.05); return { g, tur }; },
   cruiser(t) { const g = new THREE.Group(); part(g, B(1.0, 0.4, 4.0), '#8c97a3', 0, 0.12); part(g, bow(1.0, 0.4, 1.1), '#8c97a3', 0, 0.12, 2.5); part(g, B(0.6, 0.02, 2.6), TEAM[t].main, 0, 0.33, -0.2);
     part(g, B(0.6, 0.4, 0.9), '#b9c2cc', 0, 0.55, -0.35); part(g, B(0.46, 0.3, 0.5), '#a7b0ba', 0, 0.9, -0.3); part(g, B(0.3, 0.1, 0.34), '#9fd3ff', 0, 0.98, -0.1); part(g, B(0.2, 0.5, 0.2), '#7d8791', 0, 0.6, -1.15);
     const tur = new THREE.Group(); tur.position.set(0, 0.33, 1.2); g.add(tur); part(tur, B(0.46, 0.18, 0.5), '#6d7782', 0, 0.09); for (const x of [-0.1, 0.1]) part(tur, barrel(0.8, 0.045), '#3a3d42', x, 0.11, 0.15);
@@ -993,6 +1008,7 @@ const defenseDamage = u => (buff(u.team, 'armor') ? 0.6 : 1) * (holdingRush(u) &
 function rushPursuitAllowed(u, target) {
   if (!cardMode) return true;
   const t = cards.state()?.teams[u.team], st = t?.stance;
+  if (u.type === 'speedboat' && target.def.dom === 'air') return false; // leichte Flak feuert im Vorbeifahren, verfolgt keine Flugzeuge
   if (u.type === 'cruiser') return false; // Feuerziel nie mit dem taktischen Seeweg verwechseln
   if (u.type === 'speedboat' && u.captureRig && u.captureRig.owner !== u.team && (st === 'advance' || st === 'assault')) return false; // schießt weiter, verlässt aber nicht seinen Eroberungsauftrag
   if (st !== 'hold' && st !== 'gather') return true;
@@ -1202,6 +1218,7 @@ function updateUnits(dt, time) {
       }
       u.auxTgt = best; if (best && u.cd2 <= 0) fire(u, best, d.aux); }
     if (u.tur2) { const t2 = u.auxTgt && u.auxTgt.alive ? u.auxTgt : null, want = t2 ? Math.atan2(t2.pos.x - u.pos.x, t2.pos.z - u.pos.z) - u.heading : u.tur2.rotation.y + dt * 0.4; u.tur2.rotation.y += angDiff(u.tur2.rotation.y, want) * Math.min(1, dt * 8); }
+    if (u.type === 'speedboat' && u.tur?.userData.gun) { const gun = u.tur.userData.gun, pitch = tgt?.def.dom === 'air' ? -Math.atan2(tgt.pos.y - u.pos.y, Math.max(.1, hd(u, tgt))) : 0; gun.rotation.x += (pitch - gun.rotation.x) * Math.min(1, dt * 8); }
     if (u.tur) { const ap = d.arty ? u.artyAim : tgt && tgt.pos, want = ap ? Math.atan2(ap.x - u.pos.x, ap.z - u.pos.z) - u.heading : 0; u.tur.rotation.y += angDiff(u.tur.rotation.y, want) * Math.min(1, dt * 6); }
     if (updateAircraft(u, dt, foes, ownHq, enemyHq, demo)) continue;
     if (!d.speed) continue;
@@ -1674,7 +1691,7 @@ const rushAirThreats = (u, foes) => {
       const dps = weapon.dmg / Math.max(.45,(ACC[type] ?? .8)-.12) * (MULT[type]?.[u.type] ?? 1) * DMG_SCALE * acc / Math.max(.1,weapon.cd * (buff(f.team,'rapid') ? .6 : 1));
       threats.push({ x: f.pos.x, z: f.pos.z, r: effective + 2.5, fireRange: effective, dps });
     };
-    if (f.def.hits?.includes('air')) add(f.def.rangeAir ?? f.def.range, f.type, f.def);
+    if (f.type !== 'speedboat' && f.def.hits?.includes('air')) add(f.def.rangeAir ?? f.def.range, f.type, f.def);
     if (f.def.aux?.hits?.includes('air')) add(f.def.aux.range, f.def.aux.key, f.def.aux);
   }
   return threats;
@@ -2258,8 +2275,8 @@ function updateFx(dt, realDt) {
 const strikes = [], airRuns = [], airMeshes = new WeakMap();
 // Ziel-Einsätze entlang einer Linie (Rush): Napalm (brennender Streifen), Luftschlag (Bombenreihe), Nebelwand (Nebel, beide Seiten treffen schlechter)
 let zones = []; const LINE_MAX = 12;
-const NAPALM_M = { soldier: 2.0, atinf: 2.0, pioneer: 1.2, aa: 0.5, sam: 0.5, tank: 0.3, arty: 0.6, mrls: 0.6, medtruck: 0.6, bunker: 0.3, cannon: 0.2, flak: 0.3, coastgun: 0.2 };
-const BOMB_M = { tank: 1.5, aa: 1.5, sam: 1.5, arty: 1.5, mrls: 1.5, medtruck: 1.5, pioneer: 1.5, bunker: 1.4, cannon: 1.4, flak: 1.4, coastgun: 1.4, soldier: 0.55, atinf: 0.55 };
+const NAPALM_M = { ifv: 0.4, soldier: 2.0, atinf: 2.0, pioneer: 1.2, aa: 0.5, sam: 0.5, tank: 0.3, arty: 0.6, mrls: 0.6, medtruck: 0.6, bunker: 0.3, cannon: 0.2, flak: 0.3, coastgun: 0.2 };
+const BOMB_M = { ifv: 1.5, tank: 1.5, aa: 1.5, sam: 1.5, arty: 1.5, mrls: 1.5, medtruck: 1.5, pioneer: 1.5, bunker: 1.4, cannon: 1.4, flak: 1.4, coastgun: 1.4, soldier: 0.55, atinf: 0.55 };
 const segDist = (x, z, a, b) => { const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l2)); return Math.hypot(x - a.x - t * dx, z - a.z - t * dz); };
 const inSmoke = u => zones.some(z => z.kind === 'smoke' && simTime < z.end && segDist(u.pos.x, u.pos.z, z.a, z.b) < 1.8);
 function strikeEnd(a, b) {
@@ -4226,6 +4243,8 @@ function sfxShot(u) {
       crack(sp, 0.45 * v); noiseBurst(sp, 0.6 * v, 'lowpass', 3200, 180, 0.55); thump(sp, 0.85 * v, 88, 30, 0.4); noiseBurst(sp, 0.14 * v, 'lowpass', 420, 70, 1.3, 0.05); break;
     case 'soldier': if (!canPlay('soldier', 0.05)) return; // Gewehre des Trupps, leicht versetzt
       for (const dl of [0, 0.07 + Math.random() * 0.05, 0.17 + Math.random() * 0.08]) { crack(sp, 0.2 * v, dl); noiseBurst(sp, 0.16 * v, 'bandpass', 2000, 650, 0.09, dl, 1.2); thump(sp, 0.12 * v, 180, 70, 0.05, 'sine', dl); } break;
+    case 'ifv': if (!canPlay('ifv', 0.08)) return;
+      for (const dl of [0, 0.09]) { crack(sp, 0.18 * v, dl); thump(sp, 0.30 * v, 190, 80, 0.08, 'sine', dl); } break;
     case 'aa': case 'flak': case 'hqflak': case 'dflak': if (!canPlay(u.type, 0.08)) return; // Maschinenkanone: Pom-Pom-Pom
       for (let i = 0; i < 4; i++) { const dl = i * 0.12 + j(); crack(sp, 0.15 * v, dl); thump(sp, 0.42 * v, 170, 55, 0.12, 'sine', dl); noiseBurst(sp, 0.26 * v, 'lowpass', 2200, 260, 0.16, dl); } break;
     case 'bunker': if (!canPlay('bunker', 0.08)) return; // MG-Feuerstoß
@@ -4335,7 +4354,7 @@ function updateAudio() {
     return;
   }
   const t = audio.ctx.currentTime, run = audio.on && !params.paused && !eco.over && !menuOpen && !(demo && (!$('settingsBox').hidden || !$('gallery').hidden));
-  for (const [kind, test] of [['tank', u => u.type === 'tank' && u.moving], ['plane', u => (u.type === 'plane' || u.type === 'fighter' || u.type === 'bomber') && u.state !== 'parked' && u.state !== 'cargo'], ['ship', u => u.def.dom === 'sea' && u.moving], ['pion', u => u.def.pion && u.moving]]) {
+  for (const [kind, test] of [['tank', u => (u.type === 'tank' || u.type === 'ifv') && u.moving], ['plane', u => (u.type === 'plane' || u.type === 'fighter' || u.type === 'bomber') && u.state !== 'parked' && u.state !== 'cargo'], ['ship', u => u.def.dom === 'sea' && u.moving], ['pion', u => u.def.pion && u.moving]]) {
     let w = 0, px = 0;
     if (run) for (const u of units) { if (!u.shown || !test(u)) continue; const sp = spatial(u.pos); if (!sp) continue; w += sp.vol; px += sp.pan * sp.vol; }
     const L = audio.loops[kind], vol = w ? Math.min(1, Math.sqrt(w) * 0.3) * (kind === 'plane' ? 0.14 : kind === 'ship' ? 0.6 : kind === 'pion' ? 0.5 : 0.7) : 0;

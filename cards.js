@@ -232,7 +232,7 @@ export function createCardMode(api) {
   function autoLine(team, kind) {
     const hq = hqOf(team), foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)); if (!hq || !foe) return null;
     if (CARDS[kind]?.drop) { const o = objective(team), p = api.autoDropTarget(team, kind, o); return p ? { a: p, b: p } : null; }
-    let c = cluster(team, kind === 'napalm' ? { soldier: 1.6, atinf: 1.6 } : kind === 'bombrun' ? { tank: 1.5, aa: 1.3, sam: 1.3, mrls: 1.3, arty: 1.3, bunker: 1.3, cannon: 1.3, flak: 1.3 } : null);
+    let c = cluster(team, kind === 'napalm' ? { soldier: 1.6, atinf: 1.6 } : kind === 'bombrun' ? { tank: 1.5, ifv: 1.3, aa: 1.3, sam: 1.3, mrls: 1.3, arty: 1.3, bunker: 1.3, cannon: 1.3, flak: 1.3 } : null);
     if (kind === 'smoke') { const f = army(team).filter(u => u.def.dom === 'ground' && api.now() - (u.hitAt ?? -99) < 4); if (f.length) c = { x: f.reduce((a, u) => a + u.pos.x, 0) / f.length, z: f.reduce((a, u) => a + u.pos.z, 0) / f.length }; }
     if (!c) return null; const dx = foe.pos.x - hq.pos.x, dz = foe.pos.z - hq.pos.z, n = Math.hypot(dx, dz) || 1, px = -dz / n * 4, pz = dx / n * 4;
     return { a: { x: c.x - px, z: c.z - pz }, b: { x: c.x + px, z: c.z + pz } };
@@ -341,7 +341,7 @@ export function createCardMode(api) {
       case 'regen': return army(team).reduce((a, u) => a + (u.def.hp - u.hp), 0) * 0.8;
       case 'barrage': { const c = cluster(team); return c ? c.v * 0.6 : 0; }
       case 'napalm': { const c = cluster(team, { soldier: 1.6, atinf: 1.6 }); return c ? c.v * 0.6 : 0; }
-      case 'bombrun': { const c = cluster(team, { tank: 1.5, aa: 1.3, sam: 1.3, mrls: 1.3, arty: 1.3, bunker: 1.3, cannon: 1.3, flak: 1.3 }); return c ? c.v * 0.7 : 0; }
+      case 'bombrun': { const c = cluster(team, { tank: 1.5, ifv: 1.3, aa: 1.3, sam: 1.3, mrls: 1.3, arty: 1.3, bunker: 1.3, cannon: 1.3, flak: 1.3 }); return c ? c.v * 0.7 : 0; }
       case 'smoke': return fighting(team) * 0.4;
       case 'jam': return 180;
       case 'morale': return t.pts < Math.max(...Object.entries(S.teams).filter(([o]) => !api.allied(o, team)).map(([, o]) => o.pts)) ? 260 : 100;
@@ -518,7 +518,7 @@ export function createCardMode(api) {
       const dx = ax / an + hx / hn, dz = az / an + hz / hn, n = Math.hypot(dx, dz) || 1; u.fleeT = api.now(); return { x: u.pos.x + dx / n * 14, z: u.pos.z + dz / n * 14 }; }
     let tgt = null, td = 1e9; for (const m of foes) { if (m.building && m.type !== 'flak') continue; const d = Math.hypot(m.x - u.pos.x, m.z - u.pos.z); if (d < td) { td = d; tgt = m; } }
     const p = tgt ? { x: tgt.x, z: tgt.z } : { x: obj.x, z: obj.z };
-    const threats = foes.filter(m => TYPES[m.type] && TYPES[m.type].hits && TYPES[m.type].hits.includes('air') && TYPES[m.type].range);
+    const threats = foes.filter(m => m.type !== 'speedboat' && TYPES[m.type] && TYPES[m.type].hits && TYPES[m.type].hits.includes('air') && TYPES[m.type].range);
     for (let it = 0; it < 4; it++) for (const m of threats) { const safe = (TYPES[m.type].rangeAir ?? TYPES[m.type].range) * 0.7 + 3, dx = p.x - m.x, dz = p.z - m.z, d = Math.hypot(dx, dz);
       if (d < safe) { const ax = d > 0.1 ? dx / d : u.pos.x - m.x, az = d > 0.1 ? dz / d : u.pos.z - m.z, n = Math.hypot(ax, az) || 1; p.x = m.x + ax / n * safe; p.z = m.z + az / n * safe; } }
     return p;
