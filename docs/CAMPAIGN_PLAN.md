@@ -33,6 +33,7 @@ Stand: v275. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 ### Paket 2B: Wüste, danach Winter und Wald [Wüste, Winter und Wald umgesetzt; Stadtgebiet offen]
 - Wüste in v273: ab Stufe 5 jede vierte Rush-Stufe; ältere Spielstände ohne Biome bleiben Grasland; Revanche nutzt das gespeicherte Profil. 16 Wüstenkarten und neun unveränderte Referenzkarten automatisiert getestet. Sichtprüfung im Browser und vollständige Spiel-/Hafenprüfung offen.
 - Wüste: weniger Vegetation, Sandpalette, sanfte Höhen und offene Sicht; Wasser bleibt optional je Topologie.
+- v279: Wüste ohne Waldflächen; seltene, rein dekorative Kakteen, Felsbrocken, tote Bäume und Uferpalmen.
 - v277: Landschaftsrotation zum Testen bereits ab Stufe 2 (Wüste, Winter, Wald, Grasland).
 - v275: Winter und Wald in Kartenlabor und 3D-Vorschau integriert. Rush ab Stufe 5 rotiert Wüste, Winter, Wald, Grasland; Revanche und bestehende Speicherstände behalten das Profil. 32 neue Referenzkonfigurationen geprüft, Browser-Abnahme offen.
 - Winter: Schnee-/Fels-/Nadelbaumpalette; Engpässe zunächst durch bewährte Gebirgsprofile, nicht durch ungetestete Mobilitätsmodifikatoren.

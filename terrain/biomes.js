@@ -1,3 +1,5 @@
+import { hash } from '../math.js';
+
 // Klima und Material sind unabhängig von der Kartentopologie und Missionsregeln.
 const palette = (p) => Object.freeze({...p, crowns:Object.freeze(p.crowns), ground:Object.freeze(p.ground), rock:Object.freeze(p.rock), water:Object.freeze(p.water), strata:Object.freeze(p.strata)});
 export const BIOMES = Object.freeze({
@@ -5,7 +7,7 @@ export const BIOMES = Object.freeze({
     shore:'#ead59c', ground:['#6aae44','#7cc04f'], high:'#8c8378', peak:'#eef2f5', rock:['#776d64','#857a70'], water:['#78c8ef','#58b0e3','#3b8fd1'],
     crowns:['#3f8f3a','#4ea343','#2f7a3a'], trunk:'#6b4a2f', strata:['#2f78b8','#a08a62','#7a5f45'], vegetationScale:1
   })}),
-  desert: Object.freeze({name:'Wüste', parameters:Object.freeze({waterBias:0,forestDensity:.4,reliefScale:.75,mountainScale:.85}), palette:palette({
+  desert: Object.freeze({name:'Wüste', parameters:Object.freeze({waterBias:0,forestDensity:0,reliefScale:.75,mountainScale:.85}), palette:palette({
     shore:'#f1d9a0', ground:['#d5af70','#e5c58a'], high:'#b78a5c', peak:'#a47853', rock:['#9b704d','#b18860'], water:['#77c6d7','#539dbf','#397fa9'],
     crowns:['#74834b','#8c9450','#697639'], trunk:'#8d6745', strata:['#347da3','#c09862','#a97b4e'], vegetationScale:.65
   })}),
@@ -27,6 +29,30 @@ export function terrainColor(p, h, depth, wall, variation, forest = false) {
   if(forest)return p.crowns[0];
   return h<=.5?p.shore:h<3?p.ground[variation?1:0]:h<3.75?p.high:p.peak;
 }
-// Erste dosierte Biome-Abwechslung: Stufen 1–4 wie bisher, dann rotieren Wüste, Winter, Wald und Grasland.
+// Biome-Abwechslung: ab Stufe 2 rotieren Wüste, Winter, Wald und Grasland.
 // Die spätere Kampagne ersetzt diese Auswahl durch den gespeicherten MissionDescriptor.
 export const rushBiome = stage => stage >= 2 ? ['desert','winter','forest','grassland'][(stage-2)%4] : 'grassland';
+
+// Seltene Wüstendekoration: nur optisch, keine Walddeckung, keine Wegsperren.
+// Seed und Kachel bestimmen die Auswahl; keine Änderung an den Geländerasterdaten.
+export function desertDecorations({N,HALF,X0,X1,Z0,Z1,TH,WALL,BLOCK,mapInfo}, seed) {
+  if (mapInfo.biome !== 'desert') return [];
+  const out = [], sites = [...mapInfo.sites.blue,...mapInfo.sites.red], wells = mapInfo.oilSpots || [];
+  for(let j=Z0;j<Z1;j++) for(let i=X0;i<X1;i++) {
+    const k=j*N+i, h=TH[k], x=i-HALF+.5, z=j-HALF+.5;
+    if(h<=0 || WALL[k] || BLOCK[k]) continue;
+    const r=hash(k,seed+913);
+    if(r>=.035) continue;
+    if(sites.some(([a,b])=>Math.hypot(x-a,z-b)<8) || wells.some(([a,b])=>Math.hypot(x-a,z-b)<3)) continue;
+    let coastal=false;
+    for(let dj=-2;dj<=2;dj++) for(let di=-2;di<=2;di++){
+      if(Math.abs(di)+Math.abs(dj)>2 || i+di<X0 || i+di>=X1 || j+dj<Z0 || j+dj>=Z1) continue;
+      const nh=TH[(j+dj)*N+i+di]; if(nh<=0 && nh>-99) coastal=true;
+    }
+    const kind = coastal && r<.007 ? 'palm' : r<.017 ? 'rock' : r<.031 ? 'cactus' : 'dead';
+    if(kind!=='rock' && h>=3) continue;
+    if(out.some(p=>Math.hypot(x-p.x,z-p.z)<(kind==='palm'&&p.kind==='palm'?7:2))) continue;
+    out.push({kind,x,z,scale:.75+hash(k,seed+917)*.4,yaw:hash(k,seed+919)*Math.PI*2});
+  }
+  return out;
+}

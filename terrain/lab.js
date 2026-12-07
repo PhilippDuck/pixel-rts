@@ -12,6 +12,7 @@ export function setupTerrainLab(root, onPreview = null) {
   const read = () => labConfig(Object.fromEntries(new FormData(form)));
   const write = config => {
     for (const [key, value] of Object.entries(config)) if (form.elements.namedItem(key)) form.elements.namedItem(key).value = value;
+    const forestSlider = form.elements.namedItem('forestDensity'); if(forestSlider) forestSlider.disabled = config.biome === 'desert';
     for (const slider of form.querySelectorAll('input[type=range]')) slider.nextElementSibling.value = slider.value;
   };
   const mark = (x,z,color,kind,r) => {

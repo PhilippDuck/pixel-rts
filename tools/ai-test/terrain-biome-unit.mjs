@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { generateTerrain } from '../../terrain/generator.js';
-import { biomeId, biomeProfile, terrainColor, rushBiome } from '../../terrain/biomes.js';
+import { biomeId, biomeProfile, terrainColor, rushBiome, desertDecorations } from '../../terrain/biomes.js';
 import { labConfig, terrainParameters } from '../../terrain/config.js';
 assert.equal(biomeId(undefined),'grassland');
 assert.equal(biomeId('unknown'),'grassland');
 assert.equal(biomeId('toString'),'grassland');
 assert.deepEqual(terrainParameters({biome:'desert'}),biomeProfile('desert').parameters);
-assert.equal(labConfig({biome:'desert',forestDensity:.9}).forestDensity,.9);
+assert.equal(labConfig({biome:'desert',forestDensity:.9}).forestDensity,0);
 assert.deepEqual(Array.from({length:10},(_,i)=>rushBiome(i+1)),['grassland','desert','winter','forest','grassland','desert','winter','forest','grassland','desert']);
 const forest=r=>r.FOREST.reduce((a,b)=>a+b,0);
-let totalGrass=0,totalDesert=0;
+let totalGrass=0,totalDesert=0;const kinds=new Set();
 for(const size of [48,84,144,192]) for(const seed of [17,2026,78901]) {
   const opts={size,format:2.2,type:'front',seed,sea:1,split:0};
   const grass=generateTerrain(opts,2), desert=generateTerrain({...opts,biome:'desert'},2);
@@ -24,8 +24,20 @@ for(const size of [48,84,144,192]) for(const seed of [17,2026,78901]) {
     assert(desert.TH[k]>0&&!desert.WALL[k]);
   }
   totalGrass+=forest(grass);totalDesert+=forest(desert);
+  const props=desertDecorations(desert,seed);
+  assert.deepEqual(props,desertDecorations(restored,seed));
+  assert(props.length<land*.04);
+  assert.equal(desertDecorations(grass,seed).length,0);
+  for(const p of props){
+    kinds.add(p.kind);
+    assert([...desert.mapInfo.sites.blue,...desert.mapInfo.sites.red].every(([x,z])=>Math.hypot(x-p.x,z-p.z)>=8));
+    assert(desert.mapInfo.oilSpots.every(([x,z])=>Math.hypot(x-p.x,z-p.z)>=3));
+    const i=Math.floor(p.x+desert.HALF),j=Math.floor(p.z+desert.HALF),k=j*desert.N+i;
+    assert(desert.TH[k]>0&&!desert.WALL[k]&&!desert.FOREST[k]);
+    if(p.kind==='palm') assert(Array.from({length:5},(_,n)=>n-2).some(dj=>Array.from({length:5},(_,n)=>n-2).some(di=>Math.abs(di)+Math.abs(dj)<=2 && i+di>=desert.X0 && i+di<desert.X1 && j+dj>=desert.Z0 && j+dj<desert.Z1 && desert.TH[(j+dj)*desert.N+i+di]<=0)));
+  }
 }
-assert(totalDesert<totalGrass*.5);
+assert.equal(totalDesert,0);assert.deepEqual([...kinds].sort(),["cactus","dead","palm","rock"]);
 for(const type of ['continents','islands','mountains','pangaea']) {
   const r=generateTerrain({size:84,format:1,type,seed:17,biome:'desert'},2);
   assert.equal(r.mapInfo.biome,'desert');

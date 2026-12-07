@@ -366,3 +366,7 @@ Visuelle Feinheiten wie Shader, Pixel-Look und Klang lassen sich nur im echten B
 - v277: Zum frühen Testen rotiert Rush bereits ab Stufe 2 zwischen Wüste, Winter, Wald und Grasland. Bestehende Partien und Revanchen behalten ihr Profil.
 
 - v278: 3D-Kartenlabor-Kopf bricht bei Platzmangel um; Parameter-Button behält seine intrinsische Textbreite und mindestens 44 px Höhe.
+
+- v279: Wüste ohne Waldflächen (auch im Labor). Deterministisch verstreute Kakteen, Felsen, tote Bäume und seltene Uferpalmen sind rein optische, instanzierte Modelle; keine Walddeckung oder Wegsperren. Startplätze und Bohrtürme bleiben frei.
+
+- v280: Rush-Befehl „Erkunden“ nutzt einen einmaligen airRun mit Drohnenmodell, ohne Einheit, Tank, Hangar oder Armeeplatz. Start/Ende außerhalb beider Kartenränder, Tempo 8 bis 15, Sicht mindestens halbe Kartentiefe + 3. Teamaufklärung läuft über teamEyes; Gelände bleibt erkundet, aktuelle Sicht endet nach dem Überflug. Laufende Flüge werden als rushAir gespeichert; alte scoutCard-Drohnen beim Laden umgewandelt. Normale Drohnen unverändert.

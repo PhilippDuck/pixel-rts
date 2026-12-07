@@ -222,11 +222,10 @@ export function createCardMode(api) {
     if (!n) { for (const u of api.units()) if (u.alive && u.team === team && !u.def.building) { if (u.hp < u.def.hp) u.healing = now + 2.4; u.hp = u.def.hp; } t.healFx = now + 3; return { id, heal: true }; }
     return { id, n };
   }
-  // Erkunden: eine Aufklärungsdrohne fliegt 25 s über die Front bis vor das gegnerische HQ und verschwindet dann
+  // Erkunden ist ein einmaliger Kartenüberflug, keine dauerhaft ausgebildete Drohne.
   function scoutFlight(team, now) {
-    const hq = hqOf(team), foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)); if (!hq || !foe) return null;
-    const u = api.spawn('drone', team, hq.pos.x, hq.pos.z); u.state = 'fly'; u.pos.y = 8; u.fuel = 40; u.scoutCard = now + 25;
-    const k = 0.8; u.anchor.set(hq.pos.x + (foe.pos.x - hq.pos.x) * k, 0, hq.pos.z + (foe.pos.z - hq.pos.z) * k); u.anchorUnit = null; return u;
+    const hq = hqOf(team), foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team));
+    return hq && foe ? api.scoutFlight?.(team, now, hq.pos, foe.pos) : null;
   }
   // Linie für Ziel-Einsätze (KI, oder wenn der Spieler nicht zielt): quer zur Front durch die größte Feindgruppe, Nebel vor die eigenen kämpfenden Truppen
   function autoLine(team, kind) {

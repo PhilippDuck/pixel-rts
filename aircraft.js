@@ -108,3 +108,16 @@ export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, re
     return false;
   };
 }
+
+// Einmaliger Aufklärungsüberflug im Rush: entlang der langen Kartenachse.
+// Der Sichtradius deckt auch bei großen Karten beide Seiten der Flugschneise ab.
+export function scoutRun(team, now, hq, foe, width, depth) {
+  const dx = foe.x >= hq.x ? 1 : -1;
+  const entry = width / 2 + 5, speed = Math.max(8, width / 12);
+  const a = {x:0,z:0}, pass = now + entry / speed;
+  return {team,kind:'scout',a,b:a,dx,dz:0,speed,start:now,pass,end:pass+entry/speed,entry,sight:Math.ceil(depth/2)+3};
+}
+export function airRunPosition(run,time) {
+  const d = Math.max(-run.entry, (Math.min(time,run.end)-run.pass)*run.speed);
+  return {x:run.a.x+run.dx*d,z:run.a.z+run.dz*d};
+}

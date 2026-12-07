@@ -1,11 +1,11 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { store } from './storage.js';
-import { biomeId, biomeProfile, terrainColor, rushBiome } from './terrain/biomes.js';
+import { biomeId, biomeProfile, terrainColor, rushBiome, desertDecorations } from './terrain/biomes.js';
 import { generateTerrain, VOID } from './terrain/generator.js';
 import { setupTerrainLab, createDevTapCounter } from './terrain/lab.js';
 import { CARDS, RUSH_ACTIVE_LIMITS, CARD_START, CARD_UNLOCKS, STANCES, PION, VERSION, FOREST_VEHICLE_SPEED, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
 import { hash, vnoise, fbm, smooth, seeded, N4 } from './math.js';
-import { createAircraftSystem } from './aircraft.js';
+import { createAircraftSystem, scoutRun, airRunPosition } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
 import { createController } from './ai.js';
 import { openPack } from './booster.js';
@@ -129,7 +129,49 @@ const tileGeo = new THREE.PlaneGeometry(1, 1); tileGeo.rotateX(-Math.PI / 2);
 const trunkG = new THREE.CylinderGeometry(0.07, 0.1, 0.4, 5); trunkG.translate(0, 0.2, 0);
 const crownG = new THREE.ConeGeometry(0.42, 0.9, 6); crownG.translate(0, 0.8, 0);
 const sparkGeo = new THREE.PlaneGeometry(0.38, 0.1); sparkGeo.rotateX(-Math.PI / 2);
-const SHARED = new Set([colGeo, tileGeo, trunkG, crownG, sparkGeo]);
+const decorBox = new THREE.BoxGeometry(1,1,1), decorRock = new THREE.IcosahedronGeometry(0.5,0);
+const SHARED = new Set([colGeo, tileGeo, trunkG, crownG, sparkGeo, decorBox, decorRock]);
+// Wenige gemeinsame Instanz-Meshes halten die Wüstendekoration auch mobil günstig.
+function buildDesertDecor() {
+  const spots = desertDecorations({N,HALF,X0,X1,Z0,Z1,TH,WALL,BLOCK,mapInfo},mapOpts.seed);
+  const batches = new Map(), rotation = new THREE.Euler();
+  for(const {kind,x,z,scale:s,yaw:a} of spots) {
+    const y=surfAt(x,z), cs=Math.cos(a), sn=Math.sin(a);
+    const add=(color,dx,dy,dz,w,h,d,rz=0,turn=0,geo=decorBox)=>{
+      const key=color+(geo===decorRock?'rock':'box');
+      if(!batches.has(key)) batches.set(key,{color,geo,matrices:[]});
+      const t=a+turn;
+      m4.compose(vv.set(x+s*(dx*cs+dz*sn),y+s*dy,z+s*(-dx*sn+dz*cs)),qq.setFromEuler(rotation.set(0,t,rz,'YXZ')),ss.set(w*s,h*s,d*s));
+      batches.get(key).matrices.push(m4.clone());
+    };
+    if(kind==='rock') {
+      add('#91795f',0,.18,0,.75,.45,.63,.15,0,decorRock);
+      add('#b19a78',.28,.1,.18,.35,.24,.31,-.1,.5,decorRock);
+    } else if(kind==='cactus') {
+      add('#587c47',0,.46,0,.16,.92,.17);
+      add('#668c50',-.15,.41,0,.23,.12,.13);
+      add('#668c50',-.25,.53,0,.12,.35,.13);
+      add('#587c47',.15,.3,0,.23,.12,.13);
+      add('#587c47',.25,.43,0,.12,.36,.13);
+    } else if(kind==='dead') {
+      add('#806045',0,.42,0,.13,.84,.13,.1);
+      add('#947455',-.17,.57,0,.09,.42,.09,.75);
+      add('#806045',.17,.69,0,.08,.38,.08,-.65);
+    } else {
+      add('#93764e',0,.66,0,.15,1.32,.15);
+      for(let n=0;n<5;n++) {
+        const t=n*Math.PI*2/5, dx=Math.cos(t), dz=-Math.sin(t);
+        add(n%2?'#718745':'#597638',dx*.25,1.34,dz*.25,.57,.075,.19,-.24,t);
+        add('#597638',dx*.51,1.24,dz*.51,.24,.06,.13,-.55,t);
+      }
+    }
+  }
+  for(const {color,geo,matrices} of batches.values()){
+    const mesh=new THREE.InstancedMesh(geo,toon(color,{flatShading:true}),matrices.length);
+    matrices.forEach((m,i)=>mesh.setMatrixAt(i,m)); mesh.instanceMatrix.needsUpdate=true;
+    mesh.castShadow=mesh.receiveShadow=true; worldGroup.add(mesh);
+  }
+}
 const worldGroup = new THREE.Group(); scene.add(worldGroup);
 let deepTiles = [], sparks = null;
 const sparkLife = Array.from({ length: 60 }, () => ({ x: 0, z: 0, t: rnd() * 3 }));
@@ -198,6 +240,7 @@ function buildWorld() {
   treeSpots.forEach(([x, h, z], i) => { const s = (0.8 + hash(i, 5) * 0.45) * palette.vegetationScale; m4.compose(vv.set(x, h, z), qq.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, hash(i, 9) * 6), ss.set(s, s, s)); trunks.setMatrixAt(i, m4); crowns.setMatrixAt(i, m4); crowns.setColorAt(i, c.set(palette.crowns[i % 3])); });
   if (!treeSpots.length) trunks.count = crowns.count = 0; else crowns.instanceColor.needsUpdate = true;
   for (const im of [trunks, crowns]) { im.castShadow = im.receiveShadow = true; worldGroup.add(im); }
+  if(mapInfo.biome === 'desert') buildDesertDecor();
   deepTiles = []; for (let k = 0; k < N * N; k++) if (TH[k] < 0 && TH[k] !== VOID && WD[k] >= 3) deepTiles.push(k);
   sparks = new THREE.InstancedMesh(sparkGeo, new THREE.MeshBasicMaterial({ color: '#cfeeff' }), 60); worldGroup.add(sparks); sparks.visible = graphics().sparks;
   const e = Math.max(HX, HZ) * 1.3; Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e }); sun.shadow.camera.updateProjectionMatrix();
@@ -399,7 +442,9 @@ function clearGame() {
 }
 // Karte erzeugen: Gelände, Bohrtürme (an allen möglichen Standorten + umkämpfte) – noch keine Basen
 function generateWorld(startCount = 0, previewOnly = false, fixed = null) {
-  clearGame(); generateMap(startCount, previewOnly); buildWorld();
+  clearGame(); generateMap(startCount, previewOnly);
+  if(fixed && mapInfo.biome === 'desert') mapInfo.oilSpots = fixed.filter(d=>!d.water).map(d=>[d.x,d.z,d.site??-1]);
+  buildWorld();
   const R = seeded(mapOpts.seed + 7), sites = [...mapInfo.sites.blue, ...mapInfo.sites.red];
   for (const [sx, sz] of sites) for (let d = -2; d <= 2; d++) for (let e = -2; e <= 2; e++) occupied.add(tileAt(sx + d, sz + e));
   let spots = mapInfo.oilSpots;
@@ -1918,6 +1963,10 @@ function updateFx(dt, realDt) {
 // ---------- Kartenmodus (Steuerung und Oberfläche; Regeln in cards.js) ----------
 // Sperrfeuer: n Einschläge über einige Sekunden Spielzeit verteilt (läuft mit der Simulation, steht in der Pause), Schaden an Gegnern im Umkreis r (nicht an Flugzeugen)
 const strikes = [], airRuns = [], airMeshes = new WeakMap();
+function startScoutFlight(team, now, hq, foe) {
+  const run = scoutRun(team, now, hq, foe, W, D);
+  airRuns.push(run); return run;
+}
 // Ziel-Einsätze entlang einer Linie (Rush): Napalm (brennender Streifen), Luftschlag (Bombenreihe), Nebelwand (Nebel, beide Seiten treffen schlechter)
 let zones = []; const LINE_MAX = 12;
 const NAPALM_M = { ifv: 0.4, soldier: 2.0, atinf: 2.0, pioneer: 1.2, aa: 0.5, sam: 0.5, tank: 0.3, arty: 0.6, mrls: 0.6, medtruck: 0.6, bunker: 0.3, cannon: 0.2, flak: 0.3, coastgun: 0.2 };
@@ -2056,11 +2105,11 @@ function renderAirStrikes(time) {
   for (const run of airRuns) {
     let g = airMeshes.get(run);
     if (!g) {
-      g = MODELS.bomber(run.team).g; g.scale.setScalar(dropPayload(run.kind) ? 1.6 : 1.35);
+      g = (run.kind === 'scout' ? MODELS.drone(run.team) : MODELS.bomber(run.team)).g; g.scale.setScalar(run.kind === 'scout' ? 1.5 : dropPayload(run.kind) ? 1.6 : 1.35);
       g.rotation.y = Math.atan2(run.dx, run.dz); scene.add(g); airMeshes.set(run, g);
     }
-    const d = Math.max(-run.entry, (time - run.pass) * run.speed);
-    g.position.set(run.a.x + run.dx * d, AIR_STRIKE_ALT, run.a.z + run.dz * d);
+    const p = airRunPosition(run,time);
+    g.position.set(p.x, run.kind === 'scout' ? TYPES.drone.alt : AIR_STRIKE_ALT, p.z);
     g.visible = allied(run.team, ME) || visibleAt(g.position);
   }
   for (const st of strikes) {
@@ -2164,7 +2213,7 @@ const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), used: (
   rigReachable: (d,u) => { const {comp}=seaRegions(2), id=comp[tileAt(u.pos.x,u.pos.z)]; return id>=0 && rigWaters(d,2).has(id); },
   artilleryTargetSafe, seaSpot: rushSeaSpot, launchSpot: rushLaunchSpot, deepWater: (x, z, ship) => { const { comp } = seaRegions(ship.type === 'carrier' ? 3 : 2), id = comp[tileAt(ship.pos.x, ship.pos.z)], k = tileAt(x, z); return id != null && id >= 0 && k >= 0 && comp[k] === id; },
   findPathInRange: (u, x, z, radius, cost = null) => findPath(u, x, z, u.pos.x, u.pos.z, cost, radius), attackRange: effRange,
-  now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), engineer: (u, obj) => engineerStep(u, obj), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, pendingDrops, autoDropTarget, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
+  now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), engineer: (u, obj) => engineerStep(u, obj), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, pendingDrops, autoDropTarget, scoutFlight: startScoutFlight, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
   visibleFoes: team => [...(memories[players[team]?.side]?.visible || [])].filter(u => u.alive && !rushProtected(u) && !allied(team, u.team) && !stowed(u)),
   seenFoes: team => { const mem = memories[players[team]?.side]; return mem ? [...mem.seen.values()].filter(m => !rushProtected(m) && !allied(m.team, team) && TYPES[m.type].dom !== 'air' && simTime - (m.t ?? simTime) < 20) : []; }, remove: u => kill(u, true), returnToBase, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
   seenTypes: team => { const mem = memories[players[team]?.side], c = {}; if (mem) for (const m of mem.seen.values()) if (!allied(m.team, team) && !TYPES[m.type].building) c[m.type] = (c[m.type] || 0) + 1; return c; },
@@ -2542,7 +2591,7 @@ $('bGalClose').addEventListener('click',()=>{$('gallery').hidden=true;deckDraft=
 const realSec = gs => Math.ceil(gs / (GAME_SPEED * params.speed));
 function cardTimers(ct) {
   const out = Object.entries(ct.buffs).filter(([, t]) => t > simTime).map(([k, t]) => `<span>${BUFF_NAMES[k]} ${realSec(t - simTime)} s</span>`);
-  const sc = units.find(u => u.alive && u.team === ME && u.scoutCard > simTime); if (sc) out.push(`<span>Erkunden ${realSec(sc.scoutCard - simTime)} s</span>`);
+  const sc = airRuns.filter(r => r.kind === 'scout' && r.team === ME && r.end > simTime).sort((a,b)=>b.end-a.end)[0]; if (sc) out.push(`<span>Erkunden ${realSec(sc.end - simTime)} s</span>`);
   return out.join('');
 }
 const BUFF_SYM = { acc: 'target', range: 'binoc', speed: 'bolt', armor: 'shield', rapid: 'ammo' }, SYM_IMG = {};
@@ -2937,6 +2986,7 @@ function updatePortrait(dt) {
 const IC = 6;
 function teamEyes(side) {
   const eyes = units.filter(u => players[u.team].side === side && u.alive && !stowed(u)).map(u => ({ pos: u.pos, range: SIGHT[u.type] || 6, airRange: u.def.sightAir }));
+  for (const run of airRuns) if (run.kind === 'scout' && players[run.team]?.side === side && simTime < run.end) eyes.push({pos:airRunPosition(run,simTime),range:run.sight});
   for (const d of derricks) if (d.owner && players[d.owner].side === side) eyes.push({ pos: d.pos, range: 5 });
   return eyes;
 }
@@ -3567,7 +3617,7 @@ function drawStrikeGuide(kind, a, b = a, invalid = false) {
 }
 function drawRushAirAim() {
   if (!cardMode || mode !== 'game' || menuOpen || eco.over) return;
-  for (const run of airRuns) if (run.team === ME && simTime < run.pass) drawStrikeGuide(run.kind, run.a, run.b);
+  for (const run of airRuns) if (run.kind !== 'scout' && run.team === ME && simTime < run.pass) drawStrikeGuide(run.kind, run.a, run.b);
   if (!rushAim || !AIR_AIM_COLOR[rushAim.kind]) return;
   const touch = pts.size === 1 && down && !down.mouse && (!down.moved || rushAim.a) ? pts.values().next().value : null;
   const p = touch ? groundHit(touch.x, touch.y) : rushAim.keyboard ? groundHit(kb.x, kb.y)
@@ -4333,6 +4383,13 @@ async function continueGame() {
     const oldAimId = oldAim && Object.keys(CARDS).find(id => oldAim.kind === 'build' ? CARDS[id].build === oldAim.build : CARDS[id].op === oldAim.kind);
     cards.load(s.rush, oldAimId ? { [ME]: oldAimId } : {});
     airRuns.push(...(s.rushAir?.runs || [])); strikes.push(...(s.rushAir?.strikes || [])); zones.push(...(s.rushAir?.zones || []));
+    // Alte Erkundungsdrohnen in laufenden Spielständen durch einen neuen Überflug ersetzen.
+    for (const u of list) if (u.alive && u.scoutCard) {
+      u.alive=false; scene.remove(u.g);
+      const hq=units.find(b=>b.alive&&b.type==='hq'&&b.team===u.team), foe=units.find(b=>b.alive&&b.type==='hq'&&!allied(b.team,u.team));
+      if(hq&&foe) startScoutFlight(u.team,simTime,hq.pos,foe.pos);
+    }
+    updateFog(true);
     if (s.rushAir?.aim) { rushAim = { ...s.rushAir.aim, wasPaused: true }; kbReset(); aimRender(); kbShow(); }
     $('endReward').hidden = true; camUserT = performance.now(); renderRushScore(cards.state()); renderCards(true); toast(`${s.mapName} · Spielstand geladen`);
   }

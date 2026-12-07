@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '278';
+export const VERSION = '280';
 // Rush: Fahrzeugtempo im Wald relativ zum freien Gelände.
 export const FOREST_VEHICLE_SPEED = 0.05;
 export const SIGHT = { tank: 7, ifv: 7, soldier: 6, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, supplypost: 6, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
@@ -186,7 +186,7 @@ export const CARDS = {
   assault: { rarity: 'common', name: 'Großangriff', stance: 'assault', icon: 'tank', info: 'alle zusammen auf gegnerische Türme und das HQ' , desc: 'Haltung: Alle ziehen gemeinsam los, wer vorauseilt, wartet auf die Nachzügler. Ziel ist der nächste gegnerische Bohrturm (freie werden übersprungen), danach das gegnerische HQ. Am besten nach „Sammeln“.' },
   hold: { rarity: 'common', name: 'Halten', stance: 'hold', icon: 'bunker', info: 'breite Verteidigungsfront; schneller eingraben' , desc: 'Haltung: Truppen sichern ihre Front, Nachzügler verteilen sich auf freie Verteidigungsplätze. Keine Gegnerverfolgung am Boden oder auf See. Bodentruppen graben sich nach 2 statt 5 Spielsekunden ein: 30 % weniger Schaden, Gegner treffen 25 statt 15 Prozentpunkte seltener. Unterstützung bleibt hinten; Flak weicht weiterhin Kontern aus.' },
   retreat: { rarity: 'common', name: 'Rückzug', stance: 'retreat', icon: 'hq', info: 'zurück zur Basis und dort heilen' , desc: 'Haltung: Alle ziehen zur Basis zurück, ohne unterwegs zu kämpfen, und heilen dort. Flugzeuge landen, Schiffe fahren zur Werft. Rettet eine angeschlagene Armee, kostet aber die vorderen Türme.' },
-  scout: { rarity: 'common', name: 'Erkunden', op: 'scout', icon: 'drone', info: 'Aufklärungsflug über die Front (25 s)' , desc: 'Einsatz: Eine Aufklärungsdrohne fliegt 25 s lang über die Front bis vor das gegnerische HQ. Danach weißt du, was der Gegner hat, und kannst den passenden Konter wählen.' },
+  scout: { rarity: 'common', name: 'Erkunden', op: 'scout', icon: 'drone', info: 'Schneller Aufklärungsüberflug über die gesamte Karte' , desc: 'Einsatz: Eine Drohne fliegt von außerhalb der eigenen Kartenseite bis hinter die gegnerische Grenze und deckt mit großem Sichtradius die Karte auf. Kein Treibstoff, keine Landung; danach verschwindet sie.' },
   // Kurzzeit-Befehle: wirken 10 s Spielzeit (bei 1× = 20 s) auf alle eigenen Einheiten
   aim: { rarity: 'common', name: 'Präzision', buff: 'acc', icon: 'arty', info: '20 s: alle treffen deutlich besser' , desc: 'Kurzzeit-Befehl, 20 s (bei 1×): Alle eigenen Einheiten treffen deutlich besser (+25 Prozentpunkte). Die Restzeit steht oben.' },
   reach: { rarity: 'common', name: 'Weitsicht', buff: 'range', icon: 'cannon', info: '20 s: +30 % Reichweite' , desc: 'Kurzzeit-Befehl, 20 s: Alle eigenen Einheiten schießen 30 % weiter und treffen Gegner, bevor diese zurückschießen können.' },
