@@ -23,11 +23,15 @@ export const BIOMES = Object.freeze({
 export const biomeId = id => Object.hasOwn(BIOMES,id) ? id : 'grassland';
 export const biomeProfile = id => BIOMES[biomeId(id)];
 // Farbwahl ist für 3D-Welt und Labor identisch. Waldfläche wird in 3D separat durch Modelle dargestellt.
-export function terrainColor(p, h, depth, wall, variation, forest = false) {
+export function terrainColor(p, h, depth, wall, variation, forest = false, rockBlend = 0) {
   if(h<=0)return p.water[depth===1?0:depth===2?1:2];
   if(wall)return p.rock[variation?1:0];
   if(forest)return p.crowns[0];
-  return h<=.5?p.shore:h<3?p.ground[variation?1:0]:h<3.75?p.high:p.peak;
+  const base=h<=.5?p.shore:h<3?p.ground[variation?1:0]:h<3.75?p.high:p.peak;
+  if(!rockBlend)return base;
+  const a=parseInt(base.slice(1),16),b=parseInt(p.rock[variation?1:0].slice(1),16);
+  return '#'+[16,8,0].map(s=>Math.round(((a>>s)&255)*(1-rockBlend)+((b>>s)&255)*rockBlend).toString(16).padStart(2,'0')).join('');
+
 }
 // Biome-Abwechslung: ab Stufe 2 rotieren Wüste, Winter, Wald und Grasland.
 // Die spätere Kampagne ersetzt diese Auswahl durch den gespeicherten MissionDescriptor.
@@ -55,4 +59,21 @@ export function desertDecorations({N,HALF,X0,X1,Z0,Z1,TH,WALL,BLOCK,mapInfo}, se
     out.push({kind,x,z,scale:.75+hash(k,seed+917)*.4,yaw:hash(k,seed+919)*Math.PI*2});
   }
   return out;
+}
+
+// Farbliche Vorberge im Grasland: felsiges Material läuft über vier Landkacheln aus.
+export function rockTransition({N,TH,WALL,mapInfo}) {
+  if(biomeId(mapInfo.biome)!=='grassland')return null;
+  const dist=new Uint8Array(N*N).fill(255),q=[],blend=new Float32Array(N*N);
+  for(let k=0;k<WALL.length;k++)if(WALL[k]&&TH[k]>0){dist[k]=0;q.push(k);}
+  for(let at=0;at<q.length;at++){
+    const k=q[at],d=dist[k],i=k%N,j=(k/N)|0;
+    if(d>=4)continue;
+    for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const x=i+di,z=j+dj,n=z*N+x;
+      if(x<0||x>=N||z<0||z>=N||TH[n]<=0||dist[n]!==255)continue;
+      dist[n]=d+1;q.push(n);
+      blend[n]=Math.max(0,[0,.88,.61,.34,.13][d+1]+(hash(x,z)-.5)*.10);
+    }
+  }return blend;
 }

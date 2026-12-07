@@ -1,5 +1,5 @@
 import { generateTerrain } from './generator.js';
-import { biomeProfile, terrainColor } from './biomes.js';
+import { biomeProfile, terrainColor, rockTransition } from './biomes.js';
 import { hash, vnoise } from '../math.js';
 import { labConfig } from './config.js';
 
@@ -27,11 +27,12 @@ export function setupTerrainLab(root, onPreview = null) {
     const pixels = ctx.createImageData(r.W,r.D), data = pixels.data;
     let wet=0, forest=0, walls=0, dry=0;
     const profile=biomeProfile(r.mapInfo.biome),palette=profile.palette;
+    const rockBlend=rockTransition(r);
     const legend=root.querySelector('[data-lab-forest]');if(legend)legend.style.background=palette.crowns[0];
     for(let j=r.Z0;j<r.Z1;j++) for(let i=r.X0;i<r.X1;i++) {
       const k=j*r.N+i,h=r.TH[k];
       if(h<=0)wet++;else {dry++;if(r.WALL[k])walls++;else if(r.FOREST[k])forest++;}
-      const color = terrainColor(palette,h,r.WD[k],r.WALL[k],r.WALL[k]?hash(i,j)>.5:vnoise(i*.3,j*.3)>.5,r.FOREST[k]);
+      const color = terrainColor(palette,h,r.WD[k],r.WALL[k],r.WALL[k]?hash(i,j)>.5:vnoise(i*.3,j*.3)>.5,r.FOREST[k],rockBlend?.[k]||0);
       const rgb = parseInt(color.slice(1),16);
       const p=((j-r.Z0)*r.W+(i-r.X0))*4; data.set([rgb>>16,(rgb>>8)&255,rgb&255,255],p);
     }

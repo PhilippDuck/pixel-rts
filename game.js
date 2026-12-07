@@ -1,6 +1,6 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { store } from './storage.js';
-import { biomeId, biomeProfile, terrainColor, rushBiome, desertDecorations } from './terrain/biomes.js';
+import { biomeId, biomeProfile, terrainColor, rushBiome, desertDecorations, rockTransition } from './terrain/biomes.js';
 import { generateTerrain, VOID } from './terrain/generator.js';
 import { setupTerrainLab, createDevTapCounter } from './terrain/lab.js';
 import { CARDS, RUSH_ACTIVE_LIMITS, CARD_START, CARD_UNLOCKS, STANCES, PION, VERSION, FOREST_VEHICLE_SPEED, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
@@ -177,6 +177,7 @@ let deepTiles = [], sparks = null;
 const sparkLife = Array.from({ length: 60 }, () => ({ x: 0, z: 0, t: rnd() * 3 }));
 function buildWorld() {
   const palette = biomeProfile(mapInfo.biome).palette;
+  const rockBlend = rockTransition({N,TH,WALL,mapInfo});
   graphicsDirty = shadowDirty = true;
   worldGroup.traverse(o => { if (o.isMesh) { if (!SHARED.has(o.geometry)) o.geometry.dispose(); o.material.dispose(); if (o.isInstancedMesh) o.dispose(); } });
   worldGroup.clear();
@@ -202,7 +203,7 @@ function buildWorld() {
         c.set(terrainColor(palette,h,WD[k],true,hash(i,j)>.5)); c.offsetHSL(0, 0, (hash(i, j + 99) - 0.5) * 0.04); land.setColorAt(li++, c);
         continue;
       }
-      c.set(terrainColor(palette,h,WD[k],false,vnoise(i*.3,j*.3)>.5));
+      c.set(terrainColor(palette,h,WD[k],false,vnoise(i*.3,j*.3)>.5,false,rockBlend?.[k]||0));
       c.offsetHSL(0, 0, (hash(i, j + 99) - 0.5) * 0.04);
       // Oberfläche als zwei Dreiecke mit den Eckhöhen
       const [c00, c10, c11, c01] = cornerH(i, j), x0 = x - 0.5, x1 = x + 0.5, z0 = z - 0.5, z1 = z + 0.5;
@@ -2567,8 +2568,7 @@ function renderGallery() {
   }).join('')||'<div class="galEmpty">Keine Karten für diese Auswahl.</div>';
   grid.scrollTop=scroll;
 }
-$('tGallery').addEventListener('click',openCollection);
-$('tDeck').addEventListener('click',()=>openDeck());
+$('tDeck').addEventListener('click',()=>openCollection());
 $('galView').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b&&b.dataset.view!==galView)switchGallery(b.dataset.view);});
 $('deckMode').addEventListener('click',e=>{
   const b=e.target.closest('[data-mode]');if(!b||!deckDraft||b.dataset.mode===deckDraft.mode)return;
@@ -2824,12 +2824,12 @@ function rushKey(e) {
 $('aimAuto').addEventListener('click', () => { aimAuto(); uiSfx('ready'); });
 $('aimCancel').addEventListener('click', aimCancel);
 $('sTut').addEventListener('click', () => { career.tutDone = false; saveCareer(); toast('Die Einführung startet bei der nächsten Rush-Partie'); });
-// Rush-Fortschritt zurücksetzen: zweimal tippen (Sicherheitsabfrage im Knopf), danach Stufe 1, Startstapel, Einführung, kein Rush-Spielstand
+// Spiel zurücksetzen: zweimal tippen (Sicherheitsabfrage im Knopf), danach Stufe 1, Startstapel, Einführung, kein Rush-Spielstand
 let resetArm = -1e9;
 $('sReset').addEventListener('click', () => {
-  const b = $('sReset'); if (performance.now() - resetArm > 4000) { resetArm = performance.now(); b.textContent = 'Wirklich? Stufe, Stapel und Sammlung gehen verloren – nochmal tippen'; b.classList.add('danger'); setTimeout(() => { if (performance.now() - resetArm >= 4000) { b.textContent = 'Rush-Fortschritt zurücksetzen'; b.classList.remove('danger'); } }, 4100); return; }
+  const b = $('sReset'); if (performance.now() - resetArm > 4000) { resetArm = performance.now(); b.textContent = 'Wirklich? Stufe, Stapel und Sammlung gehen verloren – nochmal tippen'; b.classList.add('danger'); setTimeout(() => { if (performance.now() - resetArm >= 4000) { b.textContent = 'Spiel zurücksetzen'; b.classList.remove('danger'); } }, 4100); return; }
   resetArm = -1e9; delete career.deckDraft; Object.assign(career, { wins: 0, games: 0, deck: startDeck(), ai: startDeck(), offer: null, recentCards: [], deckSettings: { mode: 'simple', priorities: {}, counts: {} }, tutDone: false, pity: {}, aiPity: {}, rewardQueue: [] }); saveCareer();
-  store.get('save').then(sv => { if (sv && sv.rush) { store.del('save'); $('tContinue').hidden = true; } }); b.textContent = 'Rush-Fortschritt zurücksetzen'; b.classList.remove('danger'); renderRushTitle(); toast('Rush zurückgesetzt – die nächste Partie startet mit der Einführung');
+  store.get('save').then(sv => { if (sv && sv.rush) { store.del('save'); setContinueAvailable(false); } }); b.textContent = 'Spiel zurücksetzen'; b.classList.remove('danger'); renderRushTitle(); toast('Spiel zurückgesetzt – die nächste Partie startet mit der Einführung');
 });
 addEventListener('resize', () => { if (tut && tut.i >= 0) tutPlace(); });
 function cardPlayed(team, r) { if (team === ME && r) { rushHist = [...rushHist, r.id].slice(-3); renderCardHist(); } if (team !== ME || !r) return; if (r.stash) { uiSfx('queue'); renderStash(); renderCards(true); return; } cardEffect(r); }
@@ -4412,14 +4412,21 @@ function startDemo() {
   setZoom(innerWidth < 700 ? 11 : 13, true); target.set(0, 0, 0); demoFocus.set(0, 0, 0); yaw = yawTarget = Math.PI / 4;
   $('titleScr').hidden = false; $('mainBox').hidden = false; $('settingsBox').hidden = true;
   $('hud').hidden = true; $('top').hidden = true; $('menu').hidden = true; $('end').hidden = true;
-  store.get('save').then(sv => { $('tContinue').hidden = !sv?.rush; if (sv?.rush) { $('tSaveInfo').textContent = sv.mapName || ''; $('tContIco').src = symbol(sv.rush ? 'rushTank' : 'base'); } }); // Symbol zeigt den Modus der gespeicherten Partie
+  store.get('save').then(sv => setContinueAvailable(!!sv?.rush, sv?.mapName)); // Fortsetzen hat Vorrang vor einer neuen Partie
   renderRushTitle();
 }
-// Titel: Rush zeigt die nächste Stufe, die Sammlung den Stand (gehört sichtbar zum Rush)
+// Im Hauptmenü ist genau eine Spielaktion hervorgehoben.
+function setContinueAvailable(available, mapName = '') {
+  $('tContinue').hidden = !available;
+  $('tCards').classList.toggle('primary', !available);
+  $('tSaveInfo').textContent = available ? mapName || '' : '';
+}
+$('titleBrandIcon').src = symbol('rushTank');
+// Titel: Rush zeigt die nächste Stufe, die Sammlung den Stand
 // Titel: Symbole in den Modus-Knöpfen, Info-Knöpfe (Tippen zeigt das Infofenster, Maus: Überfahren)
-for (const [id, sym] of [['tNew', 'base'], ['tCards', 'rushTank'], ['tDeck','cards'], ['tGallery','cards']]) $(id).insertAdjacentHTML('afterbegin', `<img class="tico" src="${symbol(sym)}" alt="">`);
+for (const [id, sym] of [['tNew', 'base'], ['tDeck','cards']]) $(id).insertAdjacentHTML('afterbegin', `<img class="tico" src="${symbol(sym)}" alt="">`);
 for (const b of document.querySelectorAll('.tinfo')) b.addEventListener('click', e => { e.stopPropagation(); tipAt(b); });
-function renderRushTitle() { const all = Object.keys(CARDS).length; $('tRushInfo').textContent = `Stufe ${career.wins + 1} · ${all - lockedCards().length} / ${all} Karten${career.offer ? ' · Belohnung wartet' : ''}`; $('tGallery').classList.toggle('badge', !!career.offer); $('tCollectionInfo').textContent = `${all - lockedCards().length} / ${all} entdeckt${career.offer ? ' · Booster wartet' : ''}`; $('tDeckInfo').textContent = `${activeDeckSize()} / ${deckStats({},deckStage()).max} aktive Karten · ${career.deckSettings.mode==='manual'?'Manuell':Object.values(career.deckSettings.priorities||{}).some(p=>p!=='normal')?'Personalisiert':'Automatisch'}${career.deckDraft?' · Entwurf offen':''}`; }
+function renderRushTitle() { const all = Object.keys(CARDS).length; $('tRushInfo').textContent = `Stufe ${career.wins + 1} · ${all - lockedCards().length} / ${all} Karten${career.offer ? ' · Belohnung wartet' : ''}`; $('tDeckInfo').textContent = `${activeDeckSize()} / ${deckStats({},deckStage()).max} aktive Karten · ${career.deckSettings.mode==='manual'?'Manuell':Object.values(career.deckSettings.priorities||{}).some(p=>p!=='normal')?'Personalisiert':'Automatisch'}${career.deckDraft?' · Entwurf offen':''}${career.offer?' · Booster wartet':''}`; }
 // Kamera im Titel folgt dem Gefecht: Schwerpunkt der Einheiten, die gerade schießen
 const demoFocus = new THREE.Vector3();
 function demoCam(dt) {

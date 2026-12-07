@@ -130,16 +130,15 @@
 <div id="titleScr" hidden>
   <button id="tMute" class="sq" aria-pressed="true" aria-label="Ton an/aus"></button>
   <div class="tbox" id="mainBox">
-    <h1 class="logo">Pixelfront</h1>
+    <h1 class="logo titleBrand"><img id="titleBrandIcon" alt="">Pixelfront</h1>
     <p class="sub">Kurze Gefechte auf schwebenden Inseln</p>
     <small class="version">Spielversion <span data-version></span></small>
-    <button id="tContinue" class="primary tmode" hidden><img class="tico" id="tContIco" alt=""><span class="tlbl">Weiterspielen<small id="tSaveInfo"></small></span></button>
+    <button id="tContinue" class="primary tmode" hidden><span class="tlbl">Weiterspielen<small id="tSaveInfo"></small></span></button>
     <div class="trow" hidden><button id="tNew" class="tmode"><span class="tlbl">Kommando<small>Basis, Öl und Truppen selbst steuern</small></span></button><button class="tinfo" aria-label="Info zu Kommando" data-tip="Kommando: das volle Strategiespiel
 Du steuerst alles selbst: Pioniere bauen die Basis, Bohrtürme liefern Öl, Fabrik, Werft und Flugplatz bauen Truppen, und jede Einheit kannst du einzeln befehligen. Mehrere Karten, Gegnerzahl und Schwierigkeit einstellbar. Am besten mit etwas Zeit, gern am PC oder Tablet.">i</button></div>
     <div class="trow"><button id="tCards" class="primary tmode"><span class="tlbl">Spiel starten<small id="tRushInfo">nur Karten wählen, Einheiten kämpfen selbst</small></span></button><button class="tinfo" aria-label="Info zu Rush" data-tip="Rush: schnelle Partien fürs Smartphone
 Du baust und steuerst nichts selbst: Alle paar Sekunden wählst du eine von drei Karten – Truppen, Befehle oder Sondereinsätze –, und deine Armee kämpft automatisch um die Bohrtürme. Wer mehr Türme hält, gewinnt. Eine Partie dauert nur wenige Minuten, mit einer Hand spielbar. Nach Siegen schaltest du neue Karten frei, die Stufen werden größer und schwerer.">i</button></div>
-    <button id="tDeck" class="tmode"><span class="tlbl">Mein Deck<small id="tDeckInfo"></small></span></button>
-    <button id="tGallery" class="tmode"><span class="tlbl">Kartensammlung<small id="tCollectionInfo"></small></span></button>
+    <button id="tDeck" class="tmode"><span class="tlbl">Meine Karten<small id="tDeckInfo"></small></span></button>
     <button id="tSettings">Einstellungen</button>
   </div>
   <div class="tbox" id="settingsBox" hidden>
@@ -149,8 +148,8 @@ Du baust und steuerst nichts selbst: Alle paar Sekunden wählst du eine von drei
     <label class="pxs">Pixel-Look <input id="sPixel" type="range" min="0" max="4" step="1" aria-label="Pixel-Stärke"><span></span></label>
     <button id="sAuto" aria-pressed="false">Auto-Pause</button>
     <button id="sRushAuto" aria-pressed="true">Rush: Auto-Pause bei Kartenwahl</button>
-    <button id="sTut">Rush-Einführung wiederholen</button>
-    <button id="sReset">Rush-Fortschritt zurücksetzen</button>
+    <button id="sTut">Einführung wiederholen</button>
+    <button id="sReset">Spiel zurücksetzen</button>
     <small class="version">Spielversion <span data-version></span></small>
     <button id="sBack">Zurück</button>
   </div>
