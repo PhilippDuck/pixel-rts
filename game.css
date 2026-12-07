@@ -656,3 +656,20 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
 
 /* Auf sehr kurzen Viewports darf auch der Kopfbereich mit den Karten scrollen. */
 @media(max-height:520px){#gallery .galSheet{overflow-y:auto}#galGrid,#galGrid.deckEditing{flex:0 0 auto;min-height:max-content;overflow:visible}}
+
+/* Verstecktes Kartenlabor: eigene scrollbar begrenzte Oberfläche, auch im Handy-Portrait. */
+#terrainLab{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#0c1325e8;padding:12px;overflow:auto}
+#terrainLab[hidden]{display:none}
+.labSheet{width:min(920px,100%);max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;padding:16px;box-sizing:border-box;background:#19263b;border:2px solid #61718a;border-radius:8px;display:grid;gap:14px;color:#e6edf9}
+.labHeader{display:flex;align-items:center;justify-content:space-between;gap:12px}.labHeader b{font-size:22px}.labHeader small{display:block;margin-top:3px;color:#a9bad3}
+.labLayout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
+.labPreview{min-width:0;display:grid;gap:8px}.labPreview canvas{position:static;display:block;width:100%;height:auto;max-height:380px;object-fit:contain;image-rendering:pixelated;background:#13233a;border:1px solid #5a6d89}
+.labPreview p{font-size:13px;margin:0;line-height:1.4}.labPreview small{color:#bac9df;line-height:1.4}
+.labLegend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px}.labLegend span{display:flex;align-items:center;gap:5px}.labLegend i{width:10px;height:10px;display:inline-block;border:1px solid #bac9df}
+.labForm{min-width:0;display:grid;gap:9px}.labForm label,.labJson{display:grid;gap:4px;font-size:13px;min-width:0}
+.labPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.labSheet button,.labSheet input:not([type=range]),.labSheet select{min-height:44px;min-width:0;max-width:100%;font-size:16px;box-sizing:border-box}
+.labSheet input:not([type=range]),.labSheet select,.labSheet textarea{width:100%;padding:6px;color:#e6edf9;background:#111d30;border:1px solid #61718a;border-radius:4px;font:inherit;font-size:16px}
+.labRange{display:flex;align-items:center;gap:8px;min-height:44px}.labRange input{flex:1;min-width:0}.labRange output{min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
+.labJson textarea{resize:vertical;box-sizing:border-box;font-family:monospace;font-size:16px}
+@media(max-width:640px){.labLayout{grid-template-columns:1fr}.labSheet{padding:10px;gap:12px}.labPreview canvas{max-height:240px}.labHeader b{font-size:19px}}

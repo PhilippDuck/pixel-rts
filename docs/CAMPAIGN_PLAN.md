@@ -1,0 +1,73 @@
+# Pixelfront Rush – Umsetzungsplan für Coding-Agenten
+
+Stand: v271. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
+
+## Arbeitsregeln
+
+- Vor jeder Aufgabe AGENTS.md und diesen Plan lesen; den jeweiligen Abschnitt ausdrücklich als erledigt, teilweise oder offen markieren.
+- Kleine, überprüfbare Commits. Nicht parallel dieselben Kernbereiche von game.js bearbeiten. Keine ungefragten Balance- oder Grafikänderungen.
+- Keine neue Laufzeitabhängigkeit, kein Bundler. Deutsch in der UI; Touch-Ziele ab 44 px. Alle neuen Laufzeitmodule in sw.js und ggf. tools/ai-test/build.sh aufnehmen.
+- Spielversion und Service-Worker-Cache zusammen erhöhen; alten Spielstand ohne neue Felder mit Defaults laden.
+- Karten per Seed und expliziter Konfiguration reproduzierbar halten. Keine ungespeicherte Zufallsentscheidung während einer Revanche.
+- Tests vor Merge: gezielte Node-Tests, Referenzkarten, Browser auf 390×780 und Desktop, PWA-Offline-Update; Ergebnisse und bekannte Fehler dokumentieren.
+
+## Phase 1 – Kartengrundlage und Labor [implementiert in v271, Browser-Abnahme offen]
+
+- Reine Funktion `generateTerrain(opts, startCount, previewOnly)` in terrain/generator.js. Rückgabe: Dimensionen N/W/D/HALF/X0… sowie TH (Höhe), WD (Wassertiefe), WALL, FOREST, initial leere BLOCK/WRECK/BRIDGE/BY/BH/TRAP und mapInfo (Starts, Land-Bohrtürme).
+- game.js verwaltet weiterhin die laufende Partie, Bauplätze, Brücken, Wasser-Bohrtürme, Geometrie und Nebenwirkungen.
+- terrain/config.js enthält Standardwerte und Validierung für das Labor. Wasser-/Wald-/Relief-/Gebirgsregler ändern nur isolierte Testdaten.
+- Kartenlabor: Hauptmenü, F9 oder fünf schnelle Tippaktionen auf Versionsnummer. Eindeutige 2D-Rastervorschau, Messwerte und JSON-Import/Export. Kein Zugriff auf Karriere oder gespeicherte Partie.
+- Abnahme: `node tools/ai-test/terrain-unit.mjs` (neun bitgenaue Referenzen aus v270 + Regler/Extremfälle). Reine Daten ohne Three.js testbar. `node tools/ai-test/terrain-lab-unit.mjs` prüft die Labor-Bedienlogik. Der reale Browser-Smoke-Test ist noch offen: Chromium konnte in der Entwicklungsumgebung nicht starten.
+- Einschränkung: Labor zeigt den Generator vor Missionsaufbau; künstliche Brücken und Wasser-Bohrtürme werden erst in game.js hinzugefügt. Noch kein spielbarer Labormodus.
+
+## Phase 2 – Biome und vollständige Weltvorschau [offen]
+
+### Paket 2A: Biome-Vertrag (Grundlage für weitere Agenten)
+- Neues terrain/biomes.js mit IDs grassland, desert, winter, forest, später urban.
+- Biome (Klima/Material/Vegetation) strikt getrennt von Kartentopologie (front, islands, mountains etc.). Grasland als kompatibler Default.
+- Biome liefert Generatorparameter und Farb-/Vegetationspalette, keine Missionslogik. Echte Kartenparameter und Palette in Labor und Renderer gemeinsam nutzen; keine zweite künstliche Kartengenerierung.
+- Konfiguration normalisieren, eindeutig speichern, Laborauswahl + Tests ergänzen.
+- Abnahme: Default-Referenzen unverändert, pro Biome gleiche Seeds reproduzierbar, Vorschau und Spiel verwenden dasselbe Profil.
+
+### Paket 2B: Wüste, danach Winter und Wald
+- Wüste: weniger Vegetation, Sandpalette, sanfte Höhen und offene Sicht; Wasser bleibt optional je Topologie.
+- Winter: Schnee-/Fels-/Nadelbaumpalette; Engpässe zunächst durch bewährte Gebirgsprofile, nicht durch ungetestete Mobilitätsmodifikatoren.
+- Wald: mehr Deckung, immer erreichbare Startplätze und sinnvolle Fahrzeugwege.
+- Tests: mehrere Seeds, Größe 48/84/144/192, Land-/Wasserziele erreichbar, keine ungültigen Startfelder; Revanche und Speicherkompatibilität.
+- Erst danach Stadtgebiet: eigene Gebäude-/Straßen-/Deckungsdaten, passierbare Straßen, Weg-/Sichtregeln und Performance messen.
+
+### Paket 2C: Weltaufbau extrahieren
+- Bohrturmplanung inklusive Wasser, Rush-Brücken und Startzuordnung aus game.js als reine, geordnete Datenerzeugung auslagern. Keine Renderer-Objekte im Plan.
+- Labor zeigt die vollständige Welt inkl. Seeziele, Brücken und Erreichbarkeit; optional isolierter Testkampf mit eigenem Spielzustand und ohne Karrierebelohnung.
+- Abnahme: gleicher Seed/Config → gleiche Welt und Startpositionen; Spielstände und Revanche behalten ihre bisherige Welt.
+
+## Phase 3 – Missionssystem [offen]
+
+- Ordner missions/; zuerst die aktuelle Eroberung als `conquest` ohne Regeländerung auslagern. Interface definieren: id, setup(config, world), tick(dt, state), outcome, serialize/restore, objectiveLabel; reine Daten / klar definierte Engine-API.
+- Bestehende Bohrturmpunkte, Karte ziehen, Sieg-/Niederlage, Statistik und Booster müssen gleich funktionieren. Keine direkte DOM-Manipulation in Missionslogik.
+- Anschließend einzeln: defense (Wellen und Zeitlimit), breakthrough (Zielzone halten), siege (befestigtes Ziel), convoy (Begleiten), naval (maritime Kontrolle).
+- Pro Mission: Zielvorschau, sichtbarer Fortschritt, Sieg/Niederlage, KI-Zielwahl, Save/Load, Revanche, faire Karte und Testfälle für Grenzwerte.
+- Agenten dürfen erst nach stabilem Missionsvertrag unabhängige Missionen parallel implementieren. Nicht ohne abgestimmten Integrations-PR game.js ändern.
+
+## Phase 4 – Kampagnengenerator und Missionsvorschau [offen]
+
+- campaign/generator.js / progression.js: aus Stufe und persistiertem Seed einen MissionDescriptor {version, stage, seed, terrain, mission, opponent} erzeugen.
+- Stufe 1–4 vertraute Eroberung; ab späteren Stufen neue Missionsarten dosiert freischalten. Terrain und Modus unabhängig kombinieren, aber inkompatible Kombinationen ausschließen.
+- Vor dem Start kompakte Vorschau (Biome, Aufgabe, Land-/Wasseranteil, Gegnerhinweise) und Deckbearbeitung; Vorschau darf den Seed nicht neu würfeln.
+- Alte Karriere fortsetzen, Besitz und Booster erhalten. Niederlage erzeugt keine neue Mission; nächste Stufe erst nach Sieg. Revanche gleiche Mission und Welt.
+- Abnahme: deterministische Tests für Stufe 1–50, Speichern/Laden der Vorschau, Vorhersagbarkeit und faire Startdecks.
+
+## Phase 5 – Boss-Stufen [offen]
+
+- Alle zehn Stufen besondere, erkennbare Mission mit spezialisiertem Gegnerdeck, klaren Regeln und besonderen Belohnungen.
+- Beispiel: Stufe 10 Gebirgsfestung (Belagerung), Stufe 20 maritime Blockade. Nicht schlicht immer mehr HP oder versteckte KI-Vorteile.
+- Abnahme: mindestens zwei realistische Konterstrategien, erreichbare Missionsziele und korrekte Belohnungen.
+
+## Phase 6 – Langzeitmotivation [offen]
+
+- Deck-Voreinstellungen, Herausforderungssystem, Schlachtarchiv und Überschusskartentausch; keine ungefragte Migration bestehender Decks.
+- Veteranenstatus erst nach Telemetrie/Balanceprüfung, um Schneeballeffekte zu vermeiden.
+
+## Übergabe an den nächsten Agenten
+
+Nächste konkrete Aufgabe: **Paket 2A und Wüste als erster enger vertikaler Slice**. Keine neuen Missionen gleichzeitig. Anschließend Tests, Foto/Screenshot der Vorschau und Spielkarte, klare Übergabe mit geänderten Dateien sowie offenen Risiken. Bei aktiver paralleler Arbeit: je Paket eigener Branch, gemeinsamer Vertrag zuerst, Integration nacheinander.

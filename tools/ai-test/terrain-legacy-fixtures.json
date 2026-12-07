@@ -1,0 +1,107 @@
+[
+  {
+    "opts": {
+      "size": 48,
+      "format": 1,
+      "type": "pangaea",
+      "seed": 4242
+    },
+    "count": 0,
+    "preview": false,
+    "expected": "2b724b9c320664327c1ef66eba161d968cc6d6df77c765bc663ed2290ef62752"
+  },
+  {
+    "opts": {
+      "size": 72,
+      "format": 1,
+      "type": "continents",
+      "seed": 17
+    },
+    "count": 2,
+    "preview": false,
+    "expected": "656840efd029038ab35898b8fb9f88514cc4a564e26e87d29f386df39d3a87cb"
+  },
+  {
+    "opts": {
+      "size": 72,
+      "format": 1,
+      "type": "continents",
+      "seed": 17
+    },
+    "count": 2,
+    "preview": true,
+    "expected": "028b3ad8a6f535f1f6d9831f1a5a19a834974b2fabdd6773756db8050ddd3ec3"
+  },
+  {
+    "opts": {
+      "size": 84,
+      "format": 2.2,
+      "type": "front",
+      "seed": 2026,
+      "sea": 1,
+      "split": 0
+    },
+    "count": 2,
+    "preview": false,
+    "expected": "37011b5fab7b3bb5d791ca4f2b49ac0ab2e3d469bf45dc963235648d320e2f36"
+  },
+  {
+    "opts": {
+      "size": 96,
+      "format": 2.2,
+      "type": "front",
+      "seed": 99,
+      "sea": -1,
+      "split": 1
+    },
+    "count": 2,
+    "preview": false,
+    "expected": "ee257e2bbf3fac0c10a1f818887ae0dabbd8000c3d46f7b9641ebf7fb73bdcda"
+  },
+  {
+    "opts": {
+      "size": 96,
+      "format": 2.2,
+      "type": "front",
+      "seed": 12,
+      "sea": 1,
+      "split": -1
+    },
+    "count": 2,
+    "preview": false,
+    "expected": "26afe7dc07d9285f88c2ef95d13310a9b027373570335b7c1032abdbbd05807e"
+  },
+  {
+    "opts": {
+      "size": 72,
+      "format": 1,
+      "type": "islands",
+      "seed": 17
+    },
+    "count": 2,
+    "preview": false,
+    "expected": "dff70fb66b997e4e526482d09aa5dc6097fee31f26f8efa9b5935d2e3726d7c2"
+  },
+  {
+    "opts": {
+      "size": 96,
+      "format": 1.5,
+      "type": "mountains",
+      "seed": 81
+    },
+    "count": 4,
+    "preview": false,
+    "expected": "222d565948895cd7446b4df481e307de6840e8e1cabeab239654f0a8ccaa8e6c"
+  },
+  {
+    "opts": {
+      "size": 96,
+      "format": 1.5,
+      "type": "random",
+      "seed": 23
+    },
+    "count": 4,
+    "preview": true,
+    "expected": "346abc64cc5711f9b27c16b67cede2c42fc19e8a31720b427e132f339a1554a6"
+  }
+]

@@ -25,6 +25,9 @@ Pixelfront (bis v137 „Pixel-RTS“) ist ein Echtzeitstrategiespiel im 3D-Pixel
 | `cards.js` | Kartenmodus „Frontlinie“ (`createCardMode`): Hände, Kartenwahl der KI, Siegpunkte, Frontlogik der Einheiten |
 | `ai.js` | KI-Controller `createController` (Strategie, Basisbau, Operationen, Aufklärung, Artillerie-Abwehr, KI-Spielstand) |
 | `game-data.js` | Statische Einheitendaten, Teams, KI-Profile und Balancewerte |
+| `terrain/generator.js` | Reiner deterministischer Kartengenerator (Rohdaten), unabhängig von DOM und Three.js; Standardwerte sind kompatibel zu v270 |
+| `terrain/config.js`, `terrain/lab.js` | Parameter und isoliertes Kartenlabor (im Hauptmenü F9 oder fünfmal auf Versionsnummer tippen) |
+| `docs/CAMPAIGN_PLAN.md` | Verbindlicher Fahrplan für weitere Agenten: Biome, Missionssystem, Kampagne, Boss-Stufen |
 | `math.js` | Seeded Zufall, Rauschen, Heap und allgemeine Rechenhilfen |
 | `aircraft.js` | Flugzustände und Flugzeug-Zielwahl |
 | `pathfinding.js` | A*-Wegfindung und Gruppen-Zielkacheln |
@@ -346,3 +349,5 @@ Visuelle Feinheiten wie Shader, Pixel-Look und Klang lassen sich nur im echten B
 - v269 Balance: Infanterie 140 statt 180 LP pro Trupp, Panzer 220 statt 190 LP. Anzahl pro Karte, Schaden und Kontermultiplikatoren unverändert. Beim Laden alter Spielstände werden LP auf das aktuelle Maximum begrenzt.
 
 - v270 Schützenpanzer: gewöhnliche Rush-Karte mit zwei Fahrzeugen, 150 LP, Tempo 1,9, Reichweite 6, Schaden 8 / 0,4 s, spezialisiert gegen Infanterie (2,8×) und Panzerjäger (2,5×), schwach gegen Panzer (0,4×); eigenes Kettenmodell, Projektile und Ton, Transportplatzbedarf 2. Schnellboote nutzen ihr MG auch gegen Flugziele (Reichweite 5, Jagdbomber 0,6×), verfolgen keine Flieger im Rush und bilden keine harte Flugverbotszone.
+
+- v271 Karten-Refactoring: `generateTerrain(opts, startCount, previewOnly)` liefert Dimensionen, unabhängige Rasterarrays und mapInfo; game.js übernimmt die Daten und baut Darstellung und Laufzeitobjekte. Kartenlabor im Hauptmenü per F9 oder fünfmal Versionsnummer innerhalb 2,5 s; nur Rohdaten, keine Karriere-/Save-Änderung. Neun v270-Referenzen bitgenau (terrain-unit.mjs). Weitere Arbeit nach docs/CAMPAIGN_PLAN.md.
