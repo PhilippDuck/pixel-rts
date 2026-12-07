@@ -342,3 +342,5 @@ Visuelle Feinheiten wie Shader, Pixel-Look und Klang lassen sich nur im echten B
 - v267 Rush-Symbol: weißer Panzer mit Bewegungslinien als echtes 16×16-Pixelbild; dasselbe Symbol im Hauptmenü, beim Fortsetzen, auf Boostern und Kartenrückseiten. Eilmarsch behält den Blitz.
 
 - v268 Rush-Symbol: feineres 32×32-Pixelraster mit klarer weißer Silhouette, getrennten Bewegungslinien, längerem Rohr sowie Kettenkontur und drei Laufrollen. Verwendung auf Karten und Boostern bleibt erhalten.
+
+- v269 Balance: Infanterie 140 statt 180 LP pro Trupp, Panzer 220 statt 190 LP. Anzahl pro Karte, Schaden und Kontermultiplikatoren unverändert. Beim Laden alter Spielstände werden LP auf das aktuelle Maximum begrenzt.
