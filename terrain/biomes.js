@@ -29,4 +29,4 @@ export function terrainColor(p, h, depth, wall, variation, forest = false) {
 }
 // Erste dosierte Biome-Abwechslung: Stufen 1–4 wie bisher, dann rotieren Wüste, Winter, Wald und Grasland.
 // Die spätere Kampagne ersetzt diese Auswahl durch den gespeicherten MissionDescriptor.
-export const rushBiome = stage => stage >= 5 ? ['desert','winter','forest','grassland'][(stage-5)%4] : 'grassland';
+export const rushBiome = stage => stage >= 2 ? ['desert','winter','forest','grassland'][(stage-2)%4] : 'grassland';
