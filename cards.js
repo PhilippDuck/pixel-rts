@@ -50,6 +50,40 @@ export function flakPosition(u, ground, foes, objective, stance, compAt) {
   return { goal: { x: pos.x + dx / len * 6, z: pos.z + dz / len * 6 }, threat, cover: false };
 }
 
+// Heckenschützen suchen eine sichere Stellung hinter der Front, nicht den Eroberungspunkt.
+export function sniperPositions(u, ground, foes, obj, stance, api, hq) {
+  const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z), pos=u.pos, comp=api.compAt(pos.x,pos.z);
+  if(comp<0||!obj)return [];
+  const same=p=>api.compAt(p.x,p.z)===comp;
+  const targets=foes.filter(f=>f.alive&&u.def.targetTypes.includes(f.type)&&same(f.pos)).sort((a,b)=>dist(a.pos,pos)-dist(b.pos,pos));
+  const threats=foes.filter(f=>f.alive&&f.def.dom==='ground'&&api.canHit(f,u)&&same(f.pos)&&dist(f.pos,pos)<Math.max(6,f.def.veh?f.def.range+2:6))
+    .sort((a,b)=>dist(a.pos,pos)-dist(b.pos,pos));
+  const target=targets[0], danger=threats[0];
+  const cover=p=>api.coverAt?.(p.x,p.z)||0;
+  const clear=p=>!target||(api.shotClear?.(u,target,null,p)??true);
+  const leaders=ground.filter(g=>g!==u&&g.alive&&!g.board&&!g.retreat&&g.def.range>0&&!g.def.arty&&!['sniper','aa','sam','medtruck','engtank'].includes(g.type)&&same(g.pos));
+  const lead=leaders.sort((a,b)=>dist(a.pos,obj)-dist(b.pos,obj))[0];
+  const away=(from,toward,amount)=>{const dx=from.x-toward.x,dz=from.z-toward.z,n=Math.hypot(dx,dz)||1;return {x:from.x+dx/n*amount,z:from.z+dz/n*amount};};
+  const firing=target&&dist(pos,target.pos)<=u.def.range&&dist(pos,target.pos)>=7&&clear(pos);
+  if(!danger&&firing&&cover(pos))return [pos];
+  let anchor;
+  if(danger)anchor=away(pos,danger.pos,5);
+  else if(firing)anchor=pos;
+  else if(stance==='hold'||stance==='gather')anchor=obj;
+  else if(lead)anchor=away(lead.pos,obj,5);
+  else {const home=hq?.pos||pos;anchor=away(obj,home,-Math.min(9,dist(obj,home)));} // ohne Begleitung neun Felder vor dem Einsatzziel stoppen
+  const candidates=[pos];
+  for(let dz=-4;dz<=4;dz++)for(let dx=-4;dx<=4;dx++)if(dx*dx+dz*dz<=16)candidates.push({x:Math.floor(anchor.x+dx)+.5,z:Math.floor(anchor.z+dz)+.5});
+  const score=p=>{
+    let value=dist(p,anchor)+.12*dist(p,pos)-cover(p)*3.5;
+    if(danger)value+=Math.max(0,dist(pos,danger.pos)+2-dist(p,danger.pos))*12;
+    if(target&&!danger){const d=dist(p,target.pos);value+=Math.max(0,7-d)*8+Math.max(0,d-u.def.range)*3+(clear(p)?0:8);}
+    if(lead&&!danger&&stance!=='hold'&&stance!=='gather')value+=Math.max(0,dist(lead.pos,obj)+2-dist(p,obj))*6;
+    return value;
+  };
+  return candidates.filter(p=>same(p)&&(!danger||dist(p,danger.pos)>=dist(pos,danger.pos)-.1)).map(p=>({p,s:score(p)})).sort((a,b)=>a.s-b.s).map(c=>c.p);
+}
+
 export function createCardMode(api) {
   let S = null;
   const T = team => S.teams[team];
@@ -197,6 +231,13 @@ export function createCardMode(api) {
     }
     return false;
   }
+  // Nur über die geschützte Labor-Oberfläche aufgerufen; ändert keine Sammlung.
+  function labGrant(team,id) {
+    const t=T(team);
+    if(!t||!CARDS[id]||CARDS[id].stance||t.pendingAim||t.stash?.length||reserved(t,id))return false;
+    if(tutorialStash(team,id))return true;
+    (t.stash||=[]).push(id);return true;
+  }
   function applyCard(team, id, now) {
     const t = T(team), card = CARDS[id], hq = hqOf(team); let n = 0; const full = slotsFree(team) <= 0;
     if (api.human(team) && !card.stance) rating(team).used++;
@@ -231,7 +272,7 @@ export function createCardMode(api) {
   function autoLine(team, kind) {
     const hq = hqOf(team), foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)); if (!hq || !foe) return null;
     if (CARDS[kind]?.drop) { const o = objective(team), p = api.autoDropTarget(team, kind, o); return p ? { a: p, b: p } : null; }
-    let c = cluster(team, kind === 'napalm' ? { soldier: 1.6, atinf: 1.6 } : kind === 'bombrun' ? { tank: 1.5, ifv: 1.3, aa: 1.3, sam: 1.3, mrls: 1.3, arty: 1.3, bunker: 1.3, cannon: 1.3, flak: 1.3 } : null);
+    let c = cluster(team, kind === 'napalm' ? { soldier: 1.6, atinf: 1.6, sniper: 1.6 } : kind === 'bombrun' ? { tank: 1.5, ifv: 1.3, aa: 1.3, sam: 1.3, mrls: 1.3, arty: 1.3, bunker: 1.3, cannon: 1.3, flak: 1.3 } : null);
     if (kind === 'smoke') { const f = army(team).filter(u => u.def.dom === 'ground' && api.now() - (u.hitAt ?? -99) < 4); if (f.length) c = { x: f.reduce((a, u) => a + u.pos.x, 0) / f.length, z: f.reduce((a, u) => a + u.pos.z, 0) / f.length }; }
     if (!c) return null; const dx = foe.pos.x - hq.pos.x, dz = foe.pos.z - hq.pos.z, n = Math.hypot(dx, dz) || 1, px = -dz / n * 4, pz = dx / n * 4;
     return { a: { x: c.x - px, z: c.z - pz }, b: { x: c.x + px, z: c.z + pz } };
@@ -298,7 +339,7 @@ export function createCardMode(api) {
       } else if (card.build) sc = TYPES[card.build].cost * (0.7 + (seen.plane || 0) * (card.build === 'flak' ? 0.15 : 0) + (seen.tank || 0) * (card.build === 'cannon' ? 0.1 : 0));
       if (card.units) for (const [type, cnt] of card.units) {
         const d = TYPES[type]; let adv = 0;
-        for (const [e, c] of Object.entries(seen)) { const de = TYPES[e]; const atk = d.hits.includes(de.dom) ? (MULT[type]?.[e] ?? 1) : 0, def = de.hits.includes(d.dom) ? (MULT[e]?.[type] ?? 1) : 0; adv += c * (atk - 0.6 * def); }
+        for (const [e, c] of Object.entries(seen)) { const de = TYPES[e]; const atk = d.hits.includes(de.dom) && (!d.targetTypes||d.targetTypes.includes(e)) ? (MULT[type]?.[e] ?? 1) : 0, def = de.hits.includes(d.dom) && (!de.targetTypes||de.targetTypes.includes(type)) ? (MULT[e]?.[type] ?? 1) : 0; adv += c * (atk - 0.6 * def); }
         sc += d.cost * cnt * (1 + 0.5 * (tot ? adv / tot : 0));
         if (d.dom === 'sea') { // Bonus nur für Wasser-Inseln, die noch kein eigenes Schiff übernehmen kann (Schiffe unterwegs zählen mit)
           const rigs = api.derricks().filter(r => r.water), free = rigs.filter(r => r.owner !== team).length, mine = army(team).filter(u => u.def.dom === 'sea' && (type === 'speedboat' ? u.type === 'speedboat' : u.def.hits.includes('ground') || u.def.hits.includes('sea'))).length;
@@ -322,7 +363,7 @@ export function createCardMode(api) {
     if (card.drop) {
       if (slotsFree(team) < card.drop.length) return 0;
       const air = Object.entries(seen).reduce((sum, [k, n]) => sum + (TYPES[k].dom === 'air' && TYPES[k].hits.includes('ground') ? n : 0), 0);
-      const inf = (seen.soldier || 0) + (seen.atinf || 0);
+      const inf = (seen.soldier || 0) + (seen.atinf || 0) + (seen.sniper || 0);
       const armor = Object.entries(seen).reduce((sum, [k, n]) => sum + (TYPES[k].veh ? n : 0), 0);
       const hq = hqOf(team), obj = objective(team), distance = hq && obj ? api.dist(hq.pos, obj) : 0;
       const logistics = Math.min(100, distance) + (S.islands ? 100 : 0) + Math.max(0, -lead) * 20;
@@ -339,7 +380,7 @@ export function createCardMode(api) {
       case 'speed': return t.stance === 'assault' || t.stance === 'retreat' ? 200 : 60;
       case 'regen': return army(team).reduce((a, u) => a + (u.def.hp - u.hp), 0) * 0.8;
       case 'barrage': { const c = cluster(team); return c ? c.v * 0.6 : 0; }
-      case 'napalm': { const c = cluster(team, { soldier: 1.6, atinf: 1.6 }); return c ? c.v * 0.6 : 0; }
+      case 'napalm': { const c = cluster(team, { soldier: 1.6, atinf: 1.6, sniper: 1.6 }); return c ? c.v * 0.6 : 0; }
       case 'bombrun': { const c = cluster(team, { tank: 1.5, ifv: 1.3, aa: 1.3, sam: 1.3, mrls: 1.3, arty: 1.3, bunker: 1.3, cannon: 1.3, flak: 1.3 }); return c ? c.v * 0.7 : 0; }
       case 'smoke': return fighting(team) * 0.4;
       case 'jam': return 180;
@@ -599,6 +640,20 @@ export function createCardMode(api) {
     }
     return stuck;
   }
+  function sniperMove(u,ground,visible,obj,stance,hq) {
+    if(u.board)return;
+    u.attack=null;u.repath=0;
+    const candidates=sniperPositions(u,ground,visible,obj,stance,api,hq);
+    const end=u.path?.at(-1);
+    for(const p of candidates.slice(0,6)){
+      if(api.dist(u.pos,p)<.8){u.path=null;return;}
+      if(end&&Math.hypot(end.x-p.x,end.y-p.z)<.8)return;
+      const path=api.findPathInRange(u,p.x,p.z,.8);
+      const last=path?.at(-1);
+      if(last&&Math.hypot(last.x-p.x,last.y-p.z)<.9){u.path=path;return;}
+    }
+    u.path=null;
+  }
   function supportMove(u, ground, visible, obj, stance) {
     const plan = flakPosition(u, ground, visible, obj, stance, api.compAt);
     if (!plan) {
@@ -789,7 +844,7 @@ export function createCardMode(api) {
     const foesSeen = api.seenFoes(team), airAt = (() => { let best = null, bs = 0; for (const d of api.derricks()) { const n = foesSeen.filter(m => !m.building && Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 7).length; if (!n) continue; const sc = n * (d.owner === team || d.claim === team ? 2 : 1) - Math.hypot(d.pos.x - obj.x, d.pos.z - obj.z) / 40; if (sc > bs) { bs = sc; best = d.pos; } } return best || obj; })();
     // Besatzung: je nicht eigenem Turm bleiben die (höchstens 2) nächsten eigenen Bodeneinheiten im Eroberungskreis stehen
     const holders = new Set(); if (st === 'advance') for (const d of api.derricks()) { if (d.water || d.owner === team) continue;
-      army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !u.def.arty && u.type !== 'medtruck' && u.type !== 'engtank' && !api.stowed(u) && api.dist(u.pos, d.pos) < ZONE_IN).sort((a, b) => api.dist(a.pos, d.pos) - api.dist(b.pos, d.pos)).slice(0, 2).forEach(u => holders.add(u)); }
+      army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !u.def.arty && u.type !== 'medtruck' && u.type !== 'engtank' && u.type !== 'sniper' && !api.stowed(u) && api.dist(u.pos, d.pos) < ZONE_IN).sort((a, b) => api.dist(a.pos, d.pos) - api.dist(b.pos, d.pos)).slice(0, 2).forEach(u => holders.add(u)); }
     const foeHq = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team));
     const go = [], toObj = u => Math.hypot(u.pos.x - obj.x, u.pos.z - obj.z);
     // Großangriff im Verband: wer weit vor dem Durchschnitt ist, wartet
@@ -812,6 +867,7 @@ export function createCardMode(api) {
       if (u.type === 'engtank' && S.islands && st !== 'retreat' && st !== 'hold' && api.engineer(u, obj)) continue; // baut eine Brücke zur Zielinsel
       if (!u.def.speed) continue;
       u.wave = st !== 'retreat'; // im Rückzug keine neuen Ziele unterwegs
+      if(u.type==='sniper'&&st!=='retreat'){sniperMove(u,ground,visible,obj,st,hq);continue;}
       if (defensiveFlak(u, st) && !u.board && supportMove(u, ground, visible, obj, st)) { if (st === 'hold') { u.holdGoal = null; u.holdSet = true; } continue; }
       if (u.type === 'medtruck' && st !== 'retreat') { medicMove(u, ground, visible, obj, hq); continue; }
       if (st === 'hold') { if (!u.board && hq) holdFormation(u, obj, hq, ground, foeHq); continue; }
@@ -824,8 +880,10 @@ export function createCardMode(api) {
       if (st === 'assault' && toObj(u) < mid - 6) { if (u.path && u.path.length) u.path = null; continue; }
       if (obj.rig || obj.hq) {
         const radius = obj.hq && api.canHit(u, obj.hq) ? api.attackRange(u, obj.hq) * 0.9 : MARCH_RADIUS;
-        if (toObj(u) >= radius && idle(u, radius)) u.path = api.findPathInRange(u, obj.x, obj.z, radius);
-        else if (obj.hq && toObj(u) < radius) u.path = null;
+        const target=obj.hq && api.canHit(u,obj.hq) ? obj.hq : null;
+        const clear=!target || (api.shotClear?.(u,target) ?? true);
+        if ((toObj(u) >= radius || !clear) && idle(u, radius)) u.path = api.findPathInRange(u, obj.x, obj.z, radius, null, target);
+        else if (obj.hq && toObj(u) < radius && clear) u.path = null;
         continue;
       }
       if (toObj(u) > 2.5 && idle(u)) go.push(u);
@@ -924,5 +982,5 @@ export function createCardMode(api) {
     }
     S.reservesCards = true;
   }
-  return { healAll, noteDelivery, endForecast, canDeployCard, completeAim, cancelAim, tutorialStash, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
+  return { healAll, noteDelivery, endForecast, canDeployCard, completeAim, cancelAim, tutorialStash, labGrant, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
 }

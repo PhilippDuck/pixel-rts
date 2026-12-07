@@ -1,6 +1,8 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { store } from './storage.js';
 import { biomeId, biomeProfile, terrainColor, rushBiome, desertDecorations, rockTransition } from './terrain/biomes.js';
+import { planOilSpots, planBridgeTiles, planFrontBridges, assignStarts } from './terrain/world-plan.js';
+import { traceBarrier, makeBarrierHeights } from './terrain/occlusion.js';
 import { generateTerrain, VOID } from './terrain/generator.js';
 import { setupTerrainLab, createDevTapCounter } from './terrain/lab.js';
 import { CARDS, RUSH_ACTIVE_LIMITS, CARD_START, CARD_UNLOCKS, STANCES, PION, VERSION, FOREST_VEHICLE_SPEED, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
@@ -9,18 +11,19 @@ import { createAircraftSystem, scoutRun, airRunPosition } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
 import { createController } from './ai.js';
 import { openPack } from './booster.js';
+import { packFor, starBonus } from './booster-rewards.js';
 import { deckCardCap, deckStats, resolveDeck, playableDeck } from './deck.js';
 import { GRAPHICS, defaultGraphics, isGraphicsProfile, createFramePacer, advanceSimulation, trackRushIndicators, rushIndicatorState } from './graphics.js';
 import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP, waitRate, RUSH_ZONE, CARD_CAP, defensiveFlak } from './cards.js';
 
 const $ = id => document.getElementById(id);
-const terrainLab = setupTerrainLab($('terrainLab'), openLab3d);
+const terrainLab = setupTerrainLab($('terrainLab'), openLab3d, openLabBattle);
 // Öl-Symbol: Tropfen statt des Wortes in Zahlenangaben; oilHtml macht aus Klartext (Toast, Tooltip) HTML mit Tropfen
 // Öltropfen als Pixelgrafik (7×9 Raster) passend zum Pixel-Kommandopult
 const OIL = '<svg class="oil" viewBox="0 0 7 9" width="9" height="12" shape-rendering="crispEdges" aria-hidden="true"><path d="M3 0h1v2H3zM2 2h3v2H2zM1 4h5v1H1zM0 5h7v2H0zM1 7h5v1H1zM2 8h3v1H2z" fill="currentColor"/><path d="M1 5h1v2H1z" fill="#fff6c8"/></svg>';
 const CROSS = '<svg class="hpx" viewBox="0 0 5 5" width="10" height="10" shape-rendering="crispEdges" aria-hidden="true"><path d="M2 0h1v2h2v1H3v2H2V3H0V2h2z" fill="currentColor"/></svg>'; // Lebens-Symbol
 const oilHtml = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/Öl(?![a-zäöüß])/g, OIL).replace(/\bLP\b|Leben(?![a-zäöüß])/g, CROSS).replace(/\n/g, '<br>');
-let demo = false, mode = 'title';
+let demo = false, mode = 'title', labBattleState = null;
 // Lokaler Spieler: sein Team steuert diese Oberfläche, Sicht und Meldungen. Menschen-Plätze tragen im Roster human: true (bis zu 6 im Mehrspieler).
 let ME = 'blue';
 let cardMode = false; // Kartenmodus „Frontlinie“ (cards.js): nur Kartenwahl, alle Einheiten automatisch
@@ -58,7 +61,7 @@ const rnd = Math.random;
 let urban = null;
 let BLOCK = new Uint8Array(1), FOREST = new Uint8Array(1), WRECK = new Uint8Array(1), BRIDGE = new Uint8Array(1), BY = new Float32Array(1), BH = new Float32Array(1), TRAP = new Uint8Array(1);
 let N = 72, HALF = 36, W = 72, D = 72, HX = 36, HZ = 36, X0 = 0, X1 = 72, Z0 = 0, Z1 = 72, TH = new Float32Array(1), WD = new Uint8Array(1), WALL = new Uint8Array(1);
-const mapOpts = { biome: 'grassland', landforms: false, landformStyle: 2, size: 72, format: 1, type: 'continents', ai: 'normal', seed: (Math.random() * 1e6) | 0 };
+const mapOpts = { biome: 'grassland', landforms: false, landformStyle: 2, urbanStyle: 2, size: 72, format: 1, type: 'continents', ai: 'normal', seed: (Math.random() * 1e6) | 0 };
 let mapInfo = { blue: [-22, 0], red: [22, 0], sites: { blue: [], red: [] }, type: 'continents', groundLink: true, allLinked: true };
 const inMap = (i, j) => i >= X0 && j >= Z0 && i < X1 && j < Z1;
 const tc = i => i - HALF + 0.5, ti = x => Math.floor(x + HALF);
@@ -174,30 +177,69 @@ function buildDesertDecor() {
     mesh.castShadow=mesh.receiveShadow=true; worldGroup.add(mesh);
   }
 }
+// Dreiecksprisma für Satteldächer; alle Häuser teilen dieselbe Geometrie.
+const roofGeo = new THREE.BufferGeometry();
+{
+  const a=[-.5,0,-.5],b=[0,1,-.5],c=[.5,0,-.5],d=[-.5,0,.5],e=[0,1,.5],f=[.5,0,.5];
+  roofGeo.setAttribute('position',new THREE.Float32BufferAttribute([a,b,c,d,f,e,a,d,e,a,e,b,b,e,f,b,f,c,a,c,f,a,f,d].flat(),3));
+  roofGeo.computeVertexNormals();SHARED.add(roofGeo);
+}
 // Häuser sind statisches Gelände, keine angreifbaren Produktionsgebäude.
+let barrierHeights = null;
+const houseGable = b => b.height < 3.3 && hash(tileAt(b.x,b.z),mapOpts.seed+43)<.55;
+const barrierHit = (a,b) => traceBarrier(barrierHeights,N,HALF,a,b);
+const raised = (p,h) => ({x:p.x,y:(p.y ?? surfAt(p.x,p.z))+h,z:p.z});
+function shotClear(u,t,w=null,pos=u.pos) {
+  if (!barrierHeights || (!w && u.def.arty)) return true;
+  const key=w?.key || u.type, sp=SHOT[key] || SHOT.tank;
+  const a=raised(pos,key==='sub'?.08:.35), b=raised(t.pos,.3);
+  const arc=sp.arc*Math.min(1,Math.hypot(a.x-b.x,a.z-b.z)/6);
+  if (!arc && !sp.bombDrop) return barrierHit(a,b)===null;
+  let prev=a;
+  for(let i=1;i<=12;i++){
+    const k=i/12, q={x:a.x+(b.x-a.x)*k,z:a.z+(b.z-a.z)*k,y:a.y+(b.y-a.y)*(sp.bombDrop?k**1.45:k)+Math.sin(k*Math.PI)*arc};
+    if(barrierHit(prev,q)!==null)return false;
+    prev=q;
+  }
+  return true;
+}
 function buildUrbanDecor() {
   if(!urban)return;
   const batches=new Map();
-  const box=(color,x,y,z,w,h,d)=>{
-    if(!batches.has(color))batches.set(color,[]);
+  const piece=(color,x,y,z,w,h,d,geo=decorBox)=>{
+    const key=color+(geo===roofGeo?'roof':geo===decorRock?'rock':'box');
+    if(!batches.has(key))batches.set(key,{color,geo,matrices:[]});
     m4.makeScale(w,h,d);m4.setPosition(x,y,z);
-    batches.get(color).push(m4.clone());
+    batches.get(key).matrices.push(m4.clone());
   };
+  const walls=['#b67759','#aab2b7','#d3b98c','#a55e49','#91aaa2','#c4aaa8'];
   for(const b of urban.buildings){
-    const y=surfAt(b.x,b.z), h=b.height, c=['#a39888','#8e9296','#b2a795'][b.tone];
+    const y=surfAt(b.x,b.z), h=b.height, c=walls[b.tone%walls.length];
     if(b.ruin){
-      box(c,b.x-b.w*.36,y+h*.38,b.z,.28,h*.76,b.d*.9);
-      box(c,b.x,y+h*.27,b.z+b.d*.36,b.w*.85,h*.54,.28);
-      box('#77736c',b.x+.37,y+.12,b.z-.3,.65,.24,.52);
+      piece(c,b.x-b.w*.36,y+h*.38,b.z,.28,h*.76,b.d*.9);
+      piece(c,b.x,y+h*.27,b.z+b.d*.36,b.w*.85,h*.54,.28);
+      piece('#77736c',b.x+.37,y+.12,b.z-.3,.65,.24,.52);
     }else{
-      box(c,b.x,y+h*.5,b.z,b.w*.9,h,b.d*.9);
-      box('#575a5e',b.x,y+h+.09,b.z,b.w*.96,.18,b.d*.96);
-      for(let row=.48;row<h-.15;row+=.65)for(const dx of [-.43,.43])
-        for(const side of [-1,1])box('#3b4651',b.x+dx,y+row,b.z+side*b.d*.454,.29,.24,.025);
+      piece(c,b.x,y+h*.5,b.z,b.w*.9,h,b.d*.9);
+      const gable=houseGable(b);
+      if(gable)piece(b.tone%2?'#62636b':'#985442',b.x,y+h,b.z,b.w*.99,.58,b.d*.99,roofGeo);
+      else piece('#575a5e',b.x,y+h+.09,b.z,b.w*.96,.18,b.d*.96);
+      for(let row=.42;row<h-.12;row+=.68)for(const dx of [-.43,.43])
+        for(const side of [-1,1])piece('#3b4651',b.x+dx,y+row,b.z+side*b.d*.454,.29,.24,.025);
+      // Ein paar Mörtelfugen und Ziegelbänder betonen die roten Backsteinhäuser.
+      if(b.tone===0||b.tone===3)for(let row=.69;row<h-.15;row+=.68)
+        for(const side of [-1,1])piece('#c18f73',b.x,y+row,b.z+side*b.d*.455,b.w*.89,.035,.025);
     }
   }
-  for(const [color,matrices] of batches){
-    const m=new THREE.InstancedMesh(decorBox,toon(color),matrices.length);
+  for(const t of urban.trees||[]){
+    const k=tileAt(t.x,t.z);if(k<0||TH[k]<=0||BLOCK[k])continue;
+    const y=surfAt(t.x,t.z),s=t.scale;
+    piece('#74573d',t.x,y+.28*s,t.z,.12*s,.56*s,.12*s);
+    piece('#547b3e',t.x,y+.88*s,t.z,.78*s,.92*s,.76*s,decorRock);
+    piece('#78a055',t.x+.13*s,y+1.13*s,t.z-.05*s,.48*s,.55*s,.5*s,decorRock);
+  }
+  for(const {color,geo,matrices} of batches.values()){
+    const m=new THREE.InstancedMesh(geo,toon(color,{flatShading:true,side:THREE.DoubleSide}),matrices.length);
     matrices.forEach((v,i)=>m.setMatrixAt(i,v));m.instanceMatrix.needsUpdate=true;
     m.castShadow=m.receiveShadow=true;worldGroup.add(m);
   }
@@ -206,6 +248,7 @@ const worldGroup = new THREE.Group(); scene.add(worldGroup);
 let deepTiles = [], sparks = null;
 const sparkLife = Array.from({ length: 60 }, () => ({ x: 0, z: 0, t: rnd() * 3 }));
 function buildWorld() {
+  barrierHeights=makeBarrierHeights(N,HALF,TH,WALL,urban,RELIEF,b=>surfAt(b.x,b.z)+(b.ruin?b.height*.76:b.height+(houseGable(b)?.58:.18)));
   const palette = biomeProfile(mapInfo.biome).palette;
   const rockBlend = rockTransition({N,TH,WALL,mapInfo});
   graphicsDirty = shadowDirty = true;
@@ -321,6 +364,16 @@ const MODELS = {
     for (const [x, z] of [[0, 0.2], [-0.2, -0.13], [0.2, -0.13]]) { const s = new THREE.Group(); s.position.set(x, 0, z); g.add(s); members.push(s);
       part(s, new THREE.CylinderGeometry(0.08, 0.09, 0.24, 6), TEAM[t].main, 0, 0.12); part(s, new THREE.SphereGeometry(0.075, 6, 4), '#f0c8a0', 0, 0.31); part(s, B(0.035, 0.035, 0.26), '#2d2f33', 0.09, 0.18, 0.06); }
     return { g, members }; },
+  sniper(t) { const g=new THREE.Group(),tur=new THREE.Group();g.add(tur);
+    part(tur,B(.15,.16,.19),'#526344',0,.19,-.025);
+    part(tur,B(.13,.14,.14),TEAM[t].main,0,.12,-.08);
+    part(tur,B(.12,.12,.13),'#d5b28f',0,.31,.015);
+    part(tur,B(.16,.075,.17),'#46583b',0,.37,.005);
+    part(tur,B(.06,.07,.15),'#394934',-.045,.07,-.1);
+    part(tur,B(.06,.07,.15),'#394934',.045,.07,-.1);
+    part(tur,B(.055,.055,.46),'#303331',.085,.23,.18);
+    part(tur,B(.05,.045,.12),'#202624',.085,.28,.16);
+    return {g,tur}; },
   pioneer(t) { const g = new THREE.Group(); part(g, B(0.5, 0.2, 0.86), TEAM[t].dark, 0, 0.2); part(g, B(0.44, 0.18, 0.36), TEAM[t].main, 0, 0.38, -0.05); part(g, B(0.4, 0.1, 0.03), '#9fd3ff', 0, 0.42, 0.14);
     for (const [x, z] of [[-0.27, 0.28], [0.27, 0.28], [-0.27, -0.28], [0.27, -0.28]]) part(g, B(0.1, 0.18, 0.2), '#2d2f33', x, 0.09, z);
     part(g, B(0.62, 0.16, 0.06), '#c9a227', 0, 0.12, 0.5); const tur = new THREE.Group(); tur.position.set(0, 0.32, -0.3); g.add(tur); part(tur, B(0.1, 0.1, 0.1), '#c9a227', 0, 0.05); const arm = part(tur, B(0.06, 0.06, 0.5), '#c9a227', 0, 0.2, -0.12); arm.rotation.x = 0.6; return { g, tur }; },
@@ -443,8 +496,7 @@ const ringGeo = new THREE.RingGeometry(0.85, 1, 24); ringGeo.rotateX(-Math.PI / 
 const ringMat = new THREE.MeshBasicMaterial({ color: '#ffe14d', side: THREE.DoubleSide });
 function findTile(x0, z0, ok, maxR = 20, fallback = true) { const ci = ti(x0), cj = ti(z0); for (let r = 0; r < maxR; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue; const a = ci + di, b = cj + dj; if (inMap(a, b) && ok(b * N + a)) return [tc(a), tc(b)]; } return fallback ? [x0, z0] : null; }
 const flat3 = k => { const i = k % N, j = (k / N) | 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!inMap(i + di, j + dj) || TH[(j + dj) * N + i + di] !== TH[k] || TH[k] <= 0) return false; } return true; };
-const occupied = new Set();
-const freeLand = k => TH[k] > 0 && !WALL[k] && !occupied.has(k) && (occupied.add(k), true);
+const worldData=()=>({N,HALF,W,HX,HZ,X0,X1,Z0,Z1,TH,WD,WALL,FOREST,BRIDGE,mapInfo});
 function setBlock(x, z, r, v) { for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { const k = tileAt(x + di, z + dj); if (k >= 0) BLOCK[k] = Math.max(0, BLOCK[k] + v); } }
 const footprint = type => type === 'outpost' || type === 'supplypost' || type === 'bunker' || type === 'cannon' || type === 'flak' ? 0 : 1;
 function spawn(type, team, x, z, heading = team === 'blue' ? Math.PI / 2 : -Math.PI / 2) {
@@ -470,56 +522,14 @@ function clearGame() {
     scene.remove(d.g);
     d.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
   }
-  for (const d of derricks) if (d.zone) scene.remove(d.zone); units = []; shots = []; booms = []; decals = []; derricks = []; for (const p of puffs) scene.remove(p.m); puffs = []; for (const w of wrecks) { scene.remove(w.g); if (w.pool) { scene.remove(w.pool); w.pool.material.dispose(); } } wrecks = []; selected.clear(); occupied.clear();
+  for (const d of derricks) if (d.zone) scene.remove(d.zone); units = []; shots = []; booms = []; decals = []; derricks = []; for (const p of puffs) scene.remove(p.m); puffs = []; for (const w of wrecks) { scene.remove(w.g); if (w.pool) { scene.remove(w.pool); w.pool.material.dispose(); } } wrecks = []; selected.clear();
 }
 // Karte erzeugen: Gelände, Bohrtürme (an allen möglichen Standorten + umkämpfte) – noch keine Basen
 function generateWorld(startCount = 0, previewOnly = false, fixed = null) {
   clearGame(); generateMap(startCount, previewOnly);
   if(fixed && mapInfo.biome === 'desert') mapInfo.oilSpots = fixed.filter(d=>!d.water).map(d=>[d.x,d.z,d.site??-1]);
   buildWorld();
-  const R = seeded(mapOpts.seed + 7), sites = [...mapInfo.sites.blue, ...mapInfo.sites.red];
-  for (const [sx, sz] of sites) for (let d = -2; d <= 2; d++) for (let e = -2; e <= 2; e++) occupied.add(tileAt(sx + d, sz + e));
-  let spots = mapInfo.oilSpots;
-  if (!startCount) {
-    spots = sites.map(([sx, sz], idx) => { const p = findTile(sx - Math.sign(sx) * 5, sz + (R() < 0.5 ? -3 : 3), freeLand); return [p[0], p[1], idx]; });
-    const want = W >= 192 ? 10 : W >= 144 ? 6 : W >= 96 ? 3 : W >= 72 ? 2 : 1;
-    const coastal = k => { const i = k % N, j = (k / N) | 0; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) if (inMap(i + di, j + dj) && TH[(j + dj) * N + i + di] <= 0) return true; return false; };
-    for (let t = 0; t < 1500 && spots.length < sites.length + want; t++) {
-      const x = (R() - 0.5) * HX * 0.9, z = (R() - 0.5) * HZ * 1.6, k = tileAt(x, z);
-      if (k < 0 || TH[k] <= 0.4 || WALL[k] || FOREST[k] || occupied.has(k)) continue;
-      if (!mapInfo.allLinked && !coastal(k)) continue;
-      if (spots.some(([px, pz]) => Math.hypot(px - tc(k % N), pz - tc((k / N) | 0)) < 9) || sites.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 10)) continue;
-      occupied.add(k); spots.push([tc(k % N), tc((k / N) | 0), -1]);
-    }
-  }
-  let waterCount = W >= 192 ? 4 : W >= 144 ? 3 : W >= 96 ? 2 : 1; const waterSpots = [];
-  const P = startCount ? sites.length : 0;
-  if (P > 1 && (spots.length + waterCount) % P === 0) waterCount++; // Gesamtzahl nicht gleichmäßig aufteilbar
-  // Bohrinseln: bei echten Partien möglichst gleich weit von allen Starts (sonst zufällig)
-  const wcand = []; for (let t = 0; t < 600 && deepTiles.length; t++) { const k = deepTiles[Math.floor(R() * deepTiles.length)], x = tc(k % N), z = tc((k / N) | 0);
-    const ds = sites.map(([sx, sz]) => Math.hypot(x - sx, z - sz)), mean = ds.reduce((a, b) => a + b, 0) / ds.length; wcand.push([x, z, P > 1 ? (Math.max(...ds) - Math.min(...ds)) / mean : R()]); }
-  wcand.sort((a, b) => a[2] - b[2]);
-  for (const [x, z, sc] of wcand) { if (waterSpots.length >= waterCount) break; if (P > 1 && sc > 0.15) break; // lieber weniger Bohrinseln als ungerechte
-    if (sites.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 10) || spots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < Math.max(9, W / 10)) || waterSpots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < Math.max(12, W / 8))) continue;
-    waterSpots.push([x, z, -1, true]); }
-  // Kartenmodus-Karte (Meer auf einer Längsseite): Bohrinseln spiegelgleich zwischen den Basen erzwingen (Mitte, auf großen Karten zusätzlich ein Paar)
-  if (mapOpts.type === 'front' && P === 2) {
-    const sz = (mapOpts.sea || 1) * HZ * 0.55, want = W >= 120 ? [0, -W * 0.2, W * 0.2] : [0];
-    for (const tx of want) { if (waterSpots.some(([x]) => Math.abs(x - tx) < 8)) continue; let best = null, bd = 1e9;
-      for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) { const k = j * N + i; if (!(TH[k] < 0 && WD[k] >= 2 && WD[k] !== 255)) continue; const x = tc(i), z = tc(j), d = Math.abs(x - tx) * 3 + Math.abs(z - sz); if (d < bd) { bd = d; best = [x, z]; } }
-      if (best && !spots.some(([x, z]) => Math.hypot(x - best[0], z - best[1]) < 7)) waterSpots.push([best[0], best[1], -1, true]); }
-  }
-  const midWater = waterSpots.length;
-  // Keine fair gelegene Mitte auf dem Wasser (oft bei 3+ Spielern): jeder bekommt eine Bohrinsel in gleicher Entfernung
-  if (P > 2 && midWater < waterCount) {
-    const all = []; for (let t = 0; t < 1500 && deepTiles.length; t++) { const k = deepTiles[Math.floor(R() * deepTiles.length)], x = tc(k % N), z = tc((k / N) | 0); const ds = sites.map(([sx, sz]) => Math.hypot(x - sx, z - sz)); all.push([x, z, ds]); }
-    for (const r of [16, 20, 24, 28, 32]) { const got = [];
-      for (let i = 0; i < P; i++) { const c = all.find(([x, z, ds]) => Math.abs(ds[i] - r) <= 2.5 && ds.every((d, j) => j === i || d > ds[i] * 1.3) && !spots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < Math.max(9, W / 10)) && ![...waterSpots, ...got].some(([sx, sz]) => Math.hypot(x - sx, z - sz) < Math.max(12, W / 8))); if (!c) break; got.push([c[0], c[1], -1, true]); }
-      if (got.length === P) { waterSpots.push(...got); break; } }
-  }
-  if (P > 1 && (spots.length + waterSpots.length) % P === 0 && midWater && mapOpts.type !== 'front') waterSpots.splice(midWater - 1, 1); // Gesamtzahl nicht aufteilbar (Kartenmodus: Bohrinseln bleiben, Gleichstand kostet dort keine Punkte)
-  if (fixed) { spots = fixed.map(d => [d.x, d.z, d.site ?? -1, !!d.water]); waterSpots.length = 0; } // Spielstand: Bohrtürme genau dort, wo sie waren
-  spots.push(...waterSpots);
+  const spots=planOilSpots(worldData(),mapOpts,startCount,fixed);
   for (const [x, z, site, water = false] of spots) {
     const { g, arm, flag } = MODELS.derrick(water); g.position.set(x, surfAt(x, z), z); g.visible = !previewOnly; /* Vorschau zeigt keine Bohrtürme, nur ihre Anzahl */ scene.add(g);
     derricks.push({ pos: new THREE.Vector3(x, surfAt(x, z), z), owner: null, prog: 0, site, water, g, arm, flag }); if (!water) setBlock(x, z, 0, 1);
@@ -564,7 +574,7 @@ function syncCross(u) {
 const submerged = u => u.type === 'sub' && (u.diveK ?? 0) > 0.7;
 // Feste Produktionsgebäude im Rush bleiben für beide Seiten erhalten; andere Bauten sind angreifbar.
 const rushProtected = u => cardMode && (u.type === 'factory' || u.type === 'airfield' || u.type === 'yard');
-const canHit = (a, b) => !rushProtected(b) && a.def.hits.includes(b.def.dom) && !submerged(b);
+const canHit = (a, b) => !rushProtected(b) && a.def.hits.includes(b.def.dom) && (!a.def.targetTypes || a.def.targetTypes.includes(b.type)) && !submerged(b);
 const hd = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
 const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
@@ -671,7 +681,7 @@ function kill(u, quiet = false) {
   }
   else if (u.team === ME) autoPause(`${u.def.name} verloren`, 'lost');
 }
-function endGame(win) { if (eco.over || demo) return; eco.over = true; clearRushForecast(); sampleStats(); stats.win = win; $('endT').textContent = win ? 'Sieg!' : 'Niederlage'; $('end').classList.toggle('win', !!win); $('end').classList.toggle('lose', !win); renderEnd(); $('end').hidden = false; store.del('save'); if (cardMode) cardEnd(win); else { $('endReward').hidden = true; $('endRating').hidden = true; $('end').classList.remove('rush-reveal'); } }
+function endGame(win) { if (eco.over || demo) return; eco.over = true; clearRushForecast(); sampleStats(); stats.win = win; $('endT').textContent = win ? 'Sieg!' : 'Niederlage'; $('end').classList.toggle('win', !!win); $('end').classList.toggle('lose', !win); renderEnd(); $('end').hidden = false; if(labBattleState){$('endT').textContent=win?'Testsieg':'Testniederlage';$('endSub').textContent+=' · Ohne Belohnung';$('endReward').hidden=true;$('endRating').hidden=true;$('end').classList.remove('rush','rush-reveal');$('again').textContent='Test neu starten';$('endMenu').textContent='Zum Kartenlabor';return;} store.del('save'); if (cardMode) cardEnd(win); else { $('endReward').hidden = true; $('endRating').hidden = true; $('end').classList.remove('rush-reveal'); } }
 const shotGeos = {}, shotMats = {}, puffGeo = new THREE.IcosahedronGeometry(1, 0), puffMats = {};
 const shotGeo = t => shotGeos[t] ||= B(SHOT[t].size, SHOT[t].size, SHOT[t].len), shotMat = c => shotMats[c] ||= new THREE.MeshBasicMaterial({ color: c });
 const farZoom = () => params.icons && ZOOMS[zi] <= ICON_ZOOM && !demo;
@@ -730,6 +740,7 @@ function rushPursuitAllowed(u, target) {
   if (!cardMode) return true;
   const t = cards.state()?.teams[u.team], st = t?.stance;
   if (u.type === 'speedboat' && target.def.dom === 'air') return false; // leichte Flak feuert im Vorbeifahren, verfolgt keine Flugzeuge
+  if (u.type === 'sniper') return false; // Feuerziel und defensive Bewegung getrennt halten
   if (u.type === 'cruiser') return false; // Feuerziel nie mit dem taktischen Seeweg verwechseln
   if (u.type === 'speedboat' && u.captureRig && u.captureRig.owner !== u.team && (st === 'advance' || st === 'assault')) return false; // schießt weiter, verlässt aber nicht seinen Eroberungsauftrag
   if (st !== 'hold' && st !== 'gather') return true;
@@ -754,7 +765,7 @@ function hitChance(u, t, key = u.type, range = baseRangeAgainst(u, t)) {
 }
 // w = Zweitwaffe (z. B. Flak des Hauptquartiers) mit eigenem Schlüssel für Schuss, Trefferchance und Schadenstabelle
 function fire(u, t, w = null) {
-  if (rushProtected(t)) return;
+  if (rushProtected(t) || (!w && !canHit(u,t)) || !shotClear(u,t,w)) return;
   const key = w ? w.key : u.type, base = w ? w.dmg : u.def.dmg;
   if (allied(u.team, ME) || u.shown || demo) sfxShot(w ? { type: key, pos: u.pos } : u); u.firedAt = performance.now(); u.shotT = simTime;
   const torp = key === 'sub', sp = SHOT[key] || SHOT.tank, from = u.pos.clone().setY(u.pos.y + (torp ? 0.08 : 0.35)), dist = hd(u, t), vis = allied(u.team, ME) || visibleAt(from);
@@ -826,7 +837,7 @@ function counterTier(u, f, key = u.type) {
   return m > 1 ? 2 + m : m === 1 ? 1 : 0;
 }
 function selectFireTarget(u, foes) {
-  const d = u.def, ordered = u.attack, valid = f => f?.alive && !stowed(f) && canHit(u, f) && seenBy(u, f) && hd(u, f) >= (d.minRange || 0) && hd(u, f) <= effRange(u, f);
+  const d = u.def, ordered = u.attack, valid = f => f?.alive && !stowed(f) && canHit(u, f) && seenBy(u, f) && hd(u, f) >= (d.minRange || 0) && hd(u, f) <= effRange(u, f) && shotClear(u,f);
   let best = valid(ordered) ? ordered : null;
   // Im Kommando bleiben explizite Spielerangriffe bindend; Bomber behalten ihren Anflug.
   if ((best && !autoCtl(u.team)) || (d.bombs && ordered)) return best;
@@ -935,7 +946,7 @@ function updateUnits(dt, time) {
       let best = null, bs = Infinity, bt = -1;
       for (const f of foes) if (f.alive && !stowed(f) && d.aux.hits.includes(f.def.dom) && !submerged(f) && seenBy(u, f)) {
         const dd = hd(u, f), k = counterTier(u, f, d.aux.key), score = dd - 3 * ((MULT[d.aux.key]?.[f.type] ?? 1) - 1);
-        if (dd <= d.aux.range * (f.def.high ? HIGH_RANGE : 1) && (k > bt || (k === bt && score < bs))) { bt = k; bs = score; best = f; }
+        if (dd <= d.aux.range * (f.def.high ? HIGH_RANGE : 1) && shotClear(u,f,d.aux) && (k > bt || (k === bt && score < bs))) { bt = k; bs = score; best = f; }
       }
       u.auxTgt = best; if (best && u.cd2 <= 0) fire(u, best, d.aux); }
     if (u.tur2) { const t2 = u.auxTgt && u.auxTgt.alive ? u.auxTgt : null, want = t2 ? Math.atan2(t2.pos.x - u.pos.x, t2.pos.z - u.pos.z) - u.heading : u.tur2.rotation.y + dt * 0.4; u.tur2.rotation.y += angDiff(u.tur2.rotation.y, want) * Math.min(1, dt * 8); }
@@ -949,15 +960,15 @@ function updateUnits(dt, time) {
     }
     if (u.attack) {
       if (rushGround) {
-        if (hd(u, u.attack) <= effRange(u, u.attack)) u.path = null;
+        if (hd(u, u.attack) <= effRange(u, u.attack) && shotClear(u,u.attack)) u.path = null;
         else if (u.repath <= 0) {
-          const path = findPath(u, u.attack.pos.x, u.attack.pos.z, u.pos.x, u.pos.z, null, effRange(u, u.attack) * 0.9);
+          const path = findPath(u, u.attack.pos.x, u.attack.pos.z, u.pos.x, u.pos.z, null, effRange(u, u.attack) * 0.9, (x,z)=>shotClear(u,u.attack,null,{x,z,y:surfAt(x,z)}));
           if (path?.length) u.path = path;
           else u.attack = null;
           u.repath = 1.2;
         }
-      } else if (hd(u, u.attack) <= baseRangeAgainst(u, u.attack) * 0.85) u.path = null;
-      else if (u.repath <= 0) { u.path = findPath(u, u.attack.pos.x, u.attack.pos.z); u.repath = 1.2; }
+      } else if (hd(u, u.attack) <= baseRangeAgainst(u, u.attack) * 0.85 && shotClear(u,u.attack)) u.path = null;
+      else if (u.repath <= 0) { u.path = barrierHeights ? findPath(u, u.attack.pos.x, u.attack.pos.z,u.pos.x,u.pos.z,null,baseRangeAgainst(u,u.attack)*.85,(x,z)=>shotClear(u,u.attack,null,{x,z,y:surfAt(x,z)})) : findPath(u,u.attack.pos.x,u.attack.pos.z); u.repath = 1.2; }
     }
     u.moving = false;
     if (u.path && u.path.length) {
@@ -1006,6 +1017,14 @@ function updateUnits(dt, time) {
     if (s.delay > 0) { s.delay -= dt; if (s.delay > 0) continue; }
     if (!s.started) { s.started = true; if (s.vis && s.sp.flash) puff(tmp.copy(s.from).addScaledVector(s.dir, 0.5), '#fff2a0', s.sp.flash, 0.09); }
     s.t += dt / s.dur; const to = placeShot(s, Math.min(1, s.t));
+    // Render-Interpolation darf die letzte echte Simulationsposition nicht überschreiben.
+    const prev=s.travelPos || s.from, collision=barrierHit(prev,s.m.position);
+    if(collision!==null){
+      s.m.position.lerpVectors(prev,s.m.position,collision);
+      if(allied(s.team,ME)||visibleAt(s.m.position)){impactFx(s.sp,s.m.position,false);boom(s.m.position,s.sp.boom,false);sfxHit(s.m.position,true);}
+      scene.remove(s.m);s.done=true;continue;
+    }
+    if(s.travelPos)s.travelPos.copy(s.m.position);else s.travelPos=s.m.position.clone();
     s.m.visible = allied(s.team, ME) || visibleAt(s.m.position);
     if (s.m.visible && s.sp.trail && (s.trailT -= dt) <= 0) { s.trailT = s.sp.trail === 'smoke' ? 0.05 : 0.025; if (s.sp.trail === 'smoke') puff(s.m.position, '#8c8c90', 0.14, 0.6, 0.25, 0.9); else puff(s.m.position, '#ff9d3a', 0.05, 0.16); }
     if (s.t >= 1) { scene.remove(s.m); s.done = true;
@@ -1013,7 +1032,7 @@ function updateUnits(dt, time) {
       if (s.sp.bombDrop && (s.m.visible || visibleAt(to))) bomberImpact(to, onWater);
       // Sprenggranate: Splitter treffen alle Gegner im Umkreis des Einschlags (halber Schaden), auch bei Fehlschuss
       if (s.splash && !demo) { const ff = s.splash.ff; for (const v of units) if (v.alive && !rushProtected(v) && v !== (s.dmg ? s.target : null) && (ff || !v.def.building) && v.def.dom !== 'air' && v.state !== 'cargo' && !stowed(v) && !submerged(v) && (ff || !allied(v.team, s.team))) {
-        const dd = Math.hypot(v.pos.x - to.x, v.pos.z - to.z); if (dd >= s.splash.r + (ff && v.def.building ? v.def.r : 0)) continue;
+        const dd = Math.hypot(v.pos.x - to.x, v.pos.z - to.z); if (dd >= s.splash.r + (ff && v.def.building ? v.def.r : 0) || barrierHit(raised(to,.15),raised(v.pos,.3))!==null) continue;
         v.lastBy = s.team; v.hp -= defenseDamage(v) * s.splash.per * (MULT[s.splash.key]?.[v.type] ?? 1) * (ff ? Math.max(0.25, 1 - dd / s.splash.r * 0.75) : 0.5); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); }
         if (ff && s.m.visible) { boom(to, s.sp.boom, false); sfxHit(to, true); }
         if (ff) for (const [cid, c] of Object.entries(controllers)) if (!allied(cid, s.team)) c.noteShell(to.x, to.z, s.dir.x, s.dir.z);
@@ -1160,7 +1179,7 @@ function modsOf(u) {
   if (SUPPLY[u.type] && u.sup <= 0) m.push({ k: 'dry', good: false, name: 'Ohne Nachschub', text: `${u.def.dom === 'sea' ? '30' : '40'} % Tempo, lädt 2,5× langsamer nach; auffüllen an ${u.def.dom === 'sea' ? 'Werft oder eigener Bohrinsel' : 'HQ, Außenposten oder Fabrik'}` });
   return m;
 }
-const inCover = u => (u.type === 'soldier' || u.type === 'atinf') && (FOREST[tileAt(u.pos.x, u.pos.z)] === 1 || (typeof urban !== 'undefined' && urban?.cover[tileAt(u.pos.x,u.pos.z)] === 1));
+const inCover = u => (['soldier','atinf','sniper'].includes(u.type)) && (FOREST[tileAt(u.pos.x, u.pos.z)] === 1 || (typeof urban !== 'undefined' && urban?.cover[tileAt(u.pos.x,u.pos.z)] === 1));
 const seenBy = (u, f) => demo ? !(inCover(f) && hd(u, f) > COVER_SIGHT)
   : allied(u.team, ME) ? f.visNow : memories[players[u.team].side].visible.has(f);
 
@@ -1631,17 +1650,7 @@ function planCanal(a, b, w = 1) {
 }
 // ---- Brücken: Höhe wächst mit der Länge; Schiffe passen dort durch, wo der Bogen hoch genug ist ----
 function bridgePeak(L) { return Math.min(2.2, 0.5 + 0.3 * L); }
-function planBridge(a, b) {
-  const ai = a % N, aj = (a / N) | 0, bi = b % N, bj = (b / N) | 0;
-  if (ai !== bi && aj !== bj) return { err: 'Brücken nur gerade (waagrecht oder senkrecht)' };
-  const di = Math.sign(bi - ai), dj = Math.sign(bj - aj), water = []; let i = ai + di, j = aj + dj;
-  if (TH[a] <= 0 || WALL[a]) return { err: 'Start muss am Ufer liegen' };
-  while (inMap(i, j) && TH[j * N + i] <= 0) { const k = j * N + i; if (BRIDGE[k]) return { err: 'Dort steht schon eine Brücke' }; water.push(k); i += di; j += dj; }
-  if (!inMap(i, j) || WALL[j * N + i]) return { err: 'Kein Ufer gegenüber' };
-  const end = j * N + i; if (!water.length) return { err: 'Kein Wasser dazwischen' };
-  if (water.length > PION.bridgeMax) return { err: `Zu weit (höchstens ${PION.bridgeMax} Felder Wasser)` };
-  return { a, b: end, water, dir: [di, dj] };
-}
+function planBridge(a,b) { return planBridgeTiles(worldData(),a,b,PION.bridgeMax); }
 // Bogen über die ganze Strecke: s = 0 Mitte Startufer … L+1 Mitte Zielufer; Scheitel über dem Wasser = bridgePeak(L)
 function bridgeCurve(plan) {
   const L = plan.water.length, yA = TH[plan.a] * RELIEF, yB = TH[plan.b] * RELIEF, bump = Math.max(0.15, bridgePeak(L) - (yA + yB) / 2);
@@ -2001,8 +2010,8 @@ function startScoutFlight(team, now, hq, foe) {
 }
 // Ziel-Einsätze entlang einer Linie (Rush): Napalm (brennender Streifen), Luftschlag (Bombenreihe), Nebelwand (Nebel, beide Seiten treffen schlechter)
 let zones = []; const LINE_MAX = 12;
-const NAPALM_M = { ifv: 0.4, soldier: 2.0, atinf: 2.0, pioneer: 1.2, aa: 0.5, sam: 0.5, tank: 0.3, arty: 0.6, mrls: 0.6, medtruck: 0.6, bunker: 0.3, cannon: 0.2, flak: 0.3, coastgun: 0.2 };
-const BOMB_M = { ifv: 1.5, tank: 1.5, aa: 1.5, sam: 1.5, arty: 1.5, mrls: 1.5, medtruck: 1.5, pioneer: 1.5, bunker: 1.4, cannon: 1.4, flak: 1.4, coastgun: 1.4, soldier: 0.55, atinf: 0.55 };
+const NAPALM_M = { sniper: 2.0, ifv: 0.4, soldier: 2.0, atinf: 2.0, pioneer: 1.2, aa: 0.5, sam: 0.5, tank: 0.3, arty: 0.6, mrls: 0.6, medtruck: 0.6, bunker: 0.3, cannon: 0.2, flak: 0.3, coastgun: 0.2 };
+const BOMB_M = { sniper: 0.55, ifv: 1.5, tank: 1.5, aa: 1.5, sam: 1.5, arty: 1.5, mrls: 1.5, medtruck: 1.5, pioneer: 1.5, bunker: 1.4, cannon: 1.4, flak: 1.4, coastgun: 1.4, soldier: 0.55, atinf: 0.55 };
 const segDist = (x, z, a, b) => { const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l2)); return Math.hypot(x - a.x - t * dx, z - a.z - t * dz); };
 const inSmoke = u => zones.some(z => z.kind === 'smoke' && simTime < z.end && segDist(u.pos.x, u.pos.z, z.a, z.b) < 1.8);
 function strikeEnd(a, b) {
@@ -2236,7 +2245,7 @@ function updateStrikes() {
     if (st.kind === 'smoke' || st.kind === 'napalm') { if (st.a) strikeZone(st.team, st.kind, st.a, st.b); continue; }
     const sc = st.exact ? 0.4 : st.r, px = st.x + (rnd() - 0.5) * sc, pz = st.z + (rnd() - 0.5) * sc, p = new THREE.Vector3(px, surfAt(px, pz), pz);
     if (visibleAt(p)) { boom(p, 1.1, false); sfxBoom(p, 1); }
-    for (const v of units) if (v.alive && !rushProtected(v) && !allied(v.team, st.team) && v.def.dom !== 'air' && !stowed(v)) { const d = Math.hypot(v.pos.x - px, v.pos.z - pz); if (d < st.r) { v.lastBy = st.team; v.hp -= st.dmg * (st.mult ? st.mult[v.type] ?? 1 : 1) * (1 - d / st.r * 0.6) * defenseDamage(v); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
+    for (const v of units) if (v.alive && !rushProtected(v) && !allied(v.team, st.team) && v.def.dom !== 'air' && !stowed(v)) { const d = Math.hypot(v.pos.x - px, v.pos.z - pz); if (d < st.r && barrierHit(raised(p,.3),raised(v.pos,.3))===null) { v.lastBy = st.team; v.hp -= st.dmg * (st.mult ? st.mult[v.type] ?? 1 : 1) * (1 - d / st.r * 0.6) * defenseDamage(v); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
   }
 }
 const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f && !p.def.hover).length; // Hubschrauber stehen neben dem Hangar und belegen keinen Platz
@@ -2244,7 +2253,7 @@ const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), used: (
   rnd: () => rnd(), human, placeBuilding, supplyBuild: cardSupplyBuild, groundSpot: (x, z, type, radius, comp) => freeSpot(x, z, type, radius, false, k => compOf(k) === comp), hasYard: team => units.some(b => b.alive && b.team === team && b.type === 'yard'),
   rigReachable: (d,u) => { const {comp}=seaRegions(2), id=comp[tileAt(u.pos.x,u.pos.z)]; return id>=0 && rigWaters(d,2).has(id); },
   artilleryTargetSafe, seaSpot: rushSeaSpot, launchSpot: rushLaunchSpot, deepWater: (x, z, ship) => { const { comp } = seaRegions(ship.type === 'carrier' ? 3 : 2), id = comp[tileAt(ship.pos.x, ship.pos.z)], k = tileAt(x, z); return id != null && id >= 0 && k >= 0 && comp[k] === id; },
-  findPathInRange: (u, x, z, radius, cost = null) => findPath(u, x, z, u.pos.x, u.pos.z, cost, radius), attackRange: effRange,
+  findPathInRange: (u, x, z, radius, cost = null, target = null) => findPath(u, x, z, u.pos.x, u.pos.z, cost, radius, target && barrierHeights ? (x,z)=>shotClear(u,target,null,{x,z,y:surfAt(x,z)}) : null), attackRange: effRange, shotClear, coverAt:(x,z)=>{const k=tileAt(x,z);return k<0?0:FOREST[k]===1?2:urban?.cover[k]?1:0;},
   now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), engineer: (u, obj) => engineerStep(u, obj), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, pendingDrops, autoDropTarget, scoutFlight: startScoutFlight, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
   visibleFoes: team => [...(memories[players[team]?.side]?.visible || [])].filter(u => u.alive && !rushProtected(u) && !allied(team, u.team) && !stowed(u)),
   seenFoes: team => { const mem = memories[players[team]?.side]; return mem ? [...mem.seen.values()].filter(m => !rushProtected(m) && !allied(m.team, team) && TYPES[m.type].dom !== 'air' && simTime - (m.t ?? simTime) < 20) : []; }, remove: u => kill(u, true), returnToBase, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
@@ -2262,10 +2271,9 @@ career.pity ??= {}; career.aiPity ??= {}; career.rewardQueue ??= [];
 career.deckSettings ??= { mode: 'simple', priorities: {}, counts: {} };
 career.recentCards ??= []; // Karten aus dem zuletzt übernommenen Booster
 const RARITIES = { common: 'Gewöhnlich', rare: 'Selten', epic: 'Episch', legendary: 'Legendär' };
-const rarityRank = id => Object.keys(RARITIES).indexOf(CARDS[id].rarity);
 const cardCap = deckCardCap;
 const expand = deck => Object.entries(deck).flatMap(([id, n]) => CARDS[id] ? Array(n).fill(id) : []);
-const saveCareer = () => { try { localStorage.setItem(CAREER_KEY, JSON.stringify(career)); } catch {} };
+const saveCareer = () => { if(labBattleState)return; try { localStorage.setItem(CAREER_KEY, JSON.stringify(career)); } catch {} };
 const playerDeck = () => playableDeck(career.deck, career.deckSettings, career.wins + 1);
 const activeDeckSize = () => playerDeck().filter(id => !CARDS[id].stance).length;
 const aiDeck = () => expand(career.ai); // eigener Stapel der KI: wächst bei jedem Sieg des Spielers nach denselben Regeln (1 neue Karte, 1 Verstärkung)
@@ -2281,16 +2289,13 @@ const rushDifficulty = wins => ({
 function cardSplit() { const v = career.wins < 3 ? [0] : career.wins < 6 ? [0, 0, 1, 2] : [0, 1, 2, -1, -1]; return v[Math.floor(Math.random() * v.length)]; } // -1 = Inseln ohne Brücke (Transportschiffe)
 // Brücken über den Meeresarm bei x ≈ 0: Reihen, in denen Land – Wasser (≤ Brückenlänge) – Land quer liegt; bei zwei Brücken möglichst weit auseinander
 function cardBridges(n) {
-  const cand = []; for (let j = Z0 + 2; j < Z1 - 2; j++) { let i = ti(-10); while (i < ti(10) && TH[j * N + i] <= 0) i++; for (; i < ti(10); i++) { const k = j * N + i; if (TH[k] > 0 && !WALL[k] && TH[k + 1] <= 0) { const pl = planBridge(k, k + 1); if (!pl.err && pl.water.length <= PION.bridgeMax && tc((pl.b % N)) > 0 && tc(i) < 0) { cand.push({ j, pl }); break; } } } }
-  if (!cand.length) return;
-  const mid = cand[Math.floor(cand.length / 2)], pick = n === 1 || cand.length < 8 ? [mid] : [cand[Math.floor(cand.length * 0.2)], cand[Math.floor(cand.length * 0.8)]];
-  for (const { pl } of pick) { const b = makeBridge(null, pl); for (let t = 0; t < pl.water.length; t++) finishBridgeTile(b, t); b.hp = 1e9; } // im Rush unzerstörbar
+  const pick=planFrontBridges(worldData(),n,PION.bridgeMax);
+  for (const pl of pick) { const b = makeBridge(null, pl); for (let t = 0; t < pl.water.length; t++) finishBridgeTile(b, t); b.hp = 1e9; } // im Rush unzerstörbar
 }
 function cardLinked() { const [a, b] = previewSlots.map(i => sites()[i]); if (!a || !b) return false; const u = { type: 'tank', def: TYPES.tank, pos: new THREE.Vector3(a[0], 0, a[1]) }, p = findPath(u, b[0], b[1], a[0], a[1]); const e = p && p[p.length - 1]; return !!e && Math.hypot(e.x - b[0], e.y - b[1]) < 4; }
 const cardMapSize = () => Math.min(180, 84 + 6 * Math.floor(career.wins / 4));
 const lockedCards = () => CARD_UNLOCKS.filter(id => !career.deck[id]);
 // Rush-Wertung: Punkte und Dauer sind relativ zur Karte, Kontrolle aus dem zeitlichen Verlauf.
-const starBonus = stars => ({ 1: [0, 0], 1.5: [.1, .1], 2: [.2, .25], 2.5: [.35, .5], 3: [.5, 1] }[stars] || [0, 0]);
 const bonusText = stars => { const [e, l] = starBonus(stars); return `+${Math.round(e * 100)} % Chance auf episch · +${Math.round(l * 100)} % auf legendär`; };
 const ratingClamp = n => Math.max(0, Math.min(100, n));
 function rushRating(win) {
@@ -2378,52 +2383,14 @@ function cardEnd(win) {
   $('end').classList.add('rush'); $('endSub').textContent = `Dauer ${fmtT(simTime)}`;
   $('again').innerHTML = `${win ? 'Nächste Stufe' : 'Nochmal'}<small style="display:block;font-size:12px;opacity:.8">Stufe ${career.wins + 1}</small>`; $('again').classList.add('primary'); $('endShare').classList.remove('primary');
 }
-// Booster-Gewichte gelten pro Ziehung: zuerst Seltenheit, dann gleichverteilt eine verfügbare Karte.
-function rewardPick(pool, wins, minRank = 0, stars = 1) {
-  const progress = Math.min(1, Math.max(0, (wins - 1) / 19)), weights = [55 - 15 * progress, 30, 12 + 10 * progress, 3 + 5 * progress];
-  const [epic, legendary] = starBonus(stars);
-  const extraE = weights[2] * epic, extraL = weights[3] * legendary;
-  weights[0] -= extraE + extraL; weights[2] += extraE; weights[3] += extraL;
-  const groups = weights.map((w, rank) => pool.filter(id => rarityRank(id) === rank && rank >= minRank));
-  let roll = Math.random() * weights.reduce((n, w, rank) => n + (groups[rank].length ? w : 0), 0);
-  for (let rank = 0; rank < groups.length; rank++) {
-    if (!groups[rank].length) continue;
-    roll -= weights[rank];
-    if (roll < 0) return groups[rank][Math.floor(Math.random() * groups[rank].length)];
-  }
-  return null;
-}
 function aiBooster() { const o = packFor(career.ai, career.aiPity, career.wins); if (!o) return; for (const p of o.pack) career.ai[p.id] = p.kind === 'new' ? 1 : Math.min(cardCap(p.id), (career.ai[p.id] || 0) + 1); }
-// 1 neue Karte und bis zu 3 bekannte Karten, ohne doppelte IDs pro Booster.
-const PACK_SIZE = 4;
-function packFor(deck, pity, wins, stars = 1) {
-  const fresh = CARD_UNLOCKS.filter(id => !deck[id]), known = Object.keys(deck).filter(id => CARDS[id] && !CARDS[id].stance && deck[id] < cardCap(id));
-  const pack = [];
-  const add = (pool, kind, rank = 0) => {
-    const id = rewardPick(pool, wins, rank, stars);
-    if (!id) return false;
-    pool.splice(pool.indexOf(id), 1); pack.push({ id, kind }); return true;
-  };
-  // Garantien zuerst reservieren, ohne den garantierten neuen Platz zu verlieren.
-  const due = (pity.legendary || 0) >= 14 ? 3 : (pity.epic || 0) >= 4 ? 2 : 0;
-  if (due) {
-    const reserved = add(fresh, 'new', due) || add(known, 'more', due);
-    if (!reserved && due === 3 && (pity.epic || 0) >= 4) add(fresh, 'new', 2) || add(known, 'more', 2);
-  }
-  if (!pack.some(p => p.kind === 'new')) add(fresh, 'new');
-  while (pack.length < PACK_SIZE && add(known, 'more')) {}
-  if (!pack.length) return null;
-  pity.epic = pack.some(p => rarityRank(p.id) >= 2) ? 0 : (pity.epic || 0) + 1;
-  pity.legendary = pack.some(p => rarityRank(p.id) === 3) ? 0 : (pity.legendary || 0) + 1;
-  return { pack, stars };
-}
 // alte Belohnung (Wahl aus „fresh“/„known“) in einen Booster umwandeln
 function packOffer() { const o = career.offer; if (!o) return null; if (Array.isArray(o)) { career.offer = null; return null; } if (!o.pack) { const pack = [...(o.known || []).filter(id => (career.deck[id] || 0) < cardCap(id)).map(id => ({ id, kind: 'more' })), ...(o.fresh ? [{ id: o.fresh[0], kind: 'new' }] : [])]; career.offer = pack.length ? { pack } : null; saveCareer(); } return career.offer; }
 let lastPack = null; // zuletzt geöffneter Booster (für die Anzeige im Endfenster)
 const packLabel = p => p.kind === 'new' ? 'neu' : `×${career.deck[p.id] || 0} → ×${(career.deck[p.id] || 0) + 1}`;
 function rewardHtml(showReceived = true) {
   const o = packOffer();
-  const button = o ? `<button class="packBtn" data-reward="open"><span class="pbIco"><img src="${symbol('rushTank')}" alt=""></span><span><b>Booster öffnen</b><small>${o.pack.length} Karten${o.pack.some(p => p.kind === 'new') ? ' · eine davon neu' : ''}${career.rewardQueue.length ? ' · ' + career.rewardQueue.length + ' weitere Booster warten' : ''}</small>${(o.stars || 1) > 1 ? '<small class="rewardBonus">' + bonusText(o.stars) + '</small>' : ''}</span></button>` : '';
+  const button = o ? `<button class="packBtn" data-reward="open"><span class="pbIco"><img src="${symbol('rushTank')}" alt=""></span><span><b>Booster öffnen</b><small>${o.pack.length} Karten${o.pack.some(p => p.kind === 'new') ? ' · ' + o.pack.filter(p=>p.kind==='new').length + ' davon neu' : ''}${career.rewardQueue.length ? ' · ' + career.rewardQueue.length + ' weitere Booster warten' : ''}</small>${(o.stars || 1) > 1 ? '<small class="rewardBonus">' + bonusText(o.stars) + '</small>' : ''}</span></button>` : '';
   const received = showReceived && lastPack ? `<b class="rt">Neu in deiner Sammlung:</b><div class="rgrid rgot">${lastPack.map(p => cardTile(p.id, '', false, p.label, true)).join('')}</div>` : '';
   return button + received;
 }
@@ -2637,29 +2604,33 @@ function buffFx(g, us) { // welche Befehls-Symbole gerade über dieser Gruppe st
 }
 const BUFF_NAMES = { acc: 'Präzision', range: 'Weitsicht', speed: 'Eilmarsch', armor: 'Panzerung', rapid: 'Schnellfeuer', smoke: 'Nebel', regen: 'Sanitäter' };
 let camUserT = 0; // letzte Kamerabewegung durch den Spieler (Frontkamera pausiert 8 s)
-function startCards(seed) {
+function startCards(seed, test = null) {
   rushHist = []; tut = null;
   cardMode = true; demo = false; mode = 'game'; document.body.classList.add('cardmode');
-  Object.assign(mapOpts, { size: seed != null ? mapOpts.size : cardMapSize(), format: 2.2, type: 'front', landforms: seed == null ? true : !!mapOpts.landforms, landformStyle: seed == null ? 2 : mapOpts.landformStyle, biome: seed != null ? biomeId(mapOpts.biome) : rushBiome(career.wins + 1), sea: seed != null ? mapOpts.sea : Math.random() < 0.5 ? 1 : -1, split: seed != null ? mapOpts.split : cardSplit(), seed: seed ?? (Math.random() * 1e6) | 0 }); // Revanche: gleiche Karte und Größe
+  if(test){const {startCount,...opts}=test.config;Object.assign(mapOpts,opts);}
+  else Object.assign(mapOpts, { size: seed != null ? mapOpts.size : cardMapSize(), format: 2.2, type: 'front', landforms: seed == null ? true : !!mapOpts.landforms, landformStyle: seed == null ? 2 : mapOpts.landformStyle, urbanStyle: seed == null ? 2 : mapOpts.urbanStyle, biome: seed != null ? biomeId(mapOpts.biome) : rushBiome(career.wins + 1), sea: seed != null ? mapOpts.sea : Math.random() < 0.5 ? 1 : -1, split: seed != null ? mapOpts.split : cardSplit(), seed: seed ?? (Math.random() * 1e6) | 0 }); // Revanche: gleiche Karte und Größe
   lobby = [{ id: 'blue', side: 1, human: true }, { id: 'red', side: 2, level: 'normal' }];
   for (let tries = 0; ; tries++) { // Karte mit Brücken: beide Basen müssen für Fahrzeuge verbunden sein, sonst neuer Seed (höchstens 6 Versuche, dann ohne Meeresarm)
-    generateWorld(2); if (mapOpts.split > 0) cardBridges(mapOpts.split); previewSlots = chooseStarts(lobby) || [];
+    generateWorld(2); if (mapOpts.type==='front' && mapOpts.split > 0) cardBridges(mapOpts.split); previewSlots = chooseStarts(lobby) || [];
+    if(test)break; // Exakter Labor-Seed, auch wenn eine geplante Brücke nicht möglich ist.
     if (!(mapOpts.split > 0) || cardLinked()) break;
     if (tries >= 5) { mapOpts.split = 0; } else mapOpts.seed = (mapOpts.seed + 7919) % 1e6;
   }
+  const isl = test ? !cardLinked() : mapOpts.split < 0; // vor HQ-Bau die Landverbindung prüfen
   startGame(); showGameUi();
   for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && cardBuildSpot(team, 'airfield', hq); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; }
     const y = hq && cardYardSpot(team, hq); if (y) { const b = placeBuilding(team, 'yard', y[0], y[1]); b.built = 1; } }
-  const difficulty = rushDifficulty(career.wins);
-  const isl = mapOpts.split < 0; // Inseln: Fähren (ohne Werft legen sie an der nächsten Küste ab)
-  cards.start(['blue', 'red'], { blue: playerDeck(), red: aiDeck() }, { red: difficulty.skill }, { islands: isl, scale: mapOpts.size / 84, difficulty, stage: career.wins + 1 });
+  const stage=test?test.battle.stage:career.wins+1;
+  const difficulty = rushDifficulty(stage-1);
+  cards.start(['blue', 'red'], { blue: test ? test.decks.blue : playerDeck(), red: test ? test.decks.red : aiDeck() }, { red: difficulty.skill }, { islands: isl, scale: mapOpts.size / 84, difficulty, stage });
   if (isl) for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'); for (let k = 0; k < 2; k++) cards.spawnShip(team, hq); } $('endReward').hidden = true;
   const me = units.find(u => u.team === ME && u.type === 'hq'), foe = units.find(u => u.team !== ME && u.type === 'hq');
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 4, 10), true); // deutlich näher als die ganze Kartenbreite (Front im Blick, Rest per Wischen)
   camUserT = 0; renderRushScore(cards.state()); renderCards(true);
-  toast(`Stufe ${career.wins + 1} · ${biomeProfile(mapInfo.biome).name}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}\n${cards.startPts()} Siegpunkte je Seite${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
-  if (!career.tutDone) tutStart();
+  toast(`Stufe ${stage} · ${biomeProfile(mapInfo.biome).name}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}\n${cards.startPts()} Siegpunkte je Seite${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
+  if (!test && !career.tutDone) tutStart();
+  if(test) { $('labBattleTools').hidden=false; $('bMain').textContent='Test verlassen'; $('labBattleStatus').textContent=isl?'Keine Landverbindung: Transporter aktiv.':'Test läuft – keine Karrierebelohnung.'; }
 }
 // Rush: Küstenstellung am eigenen Ufer, möglichst nah an der nächsten nicht eigenen Bohrinsel (sonst am Ufer vor dem HQ)
 function coastBuild(team, type, near = null) {
@@ -3018,7 +2989,7 @@ function updatePortrait(dt) {
 const IC = 6;
 function teamEyes(side) {
   const eyes = units.filter(u => players[u.team].side === side && u.alive && !stowed(u)).map(u => ({ pos: u.pos, range: SIGHT[u.type] || 6, airRange: u.def.sightAir }));
-  for (const run of airRuns) if (run.kind === 'scout' && players[run.team]?.side === side && simTime < run.end) eyes.push({pos:airRunPosition(run,simTime),range:run.sight});
+  for (const run of airRuns) if (run.kind === 'scout' && players[run.team]?.side === side && simTime < run.end) eyes.push({pos:{...airRunPosition(run,simTime),y:TYPES.drone.alt},range:run.sight});
   for (const d of derricks) if (d.owner && players[d.owner].side === side) eyes.push({ pos: d.pos, range: 5 });
   return eyes;
 }
@@ -3032,7 +3003,7 @@ function stealthLimit(f, side) {
 function senseTeam(side, memory, eyes = teamEyes(side)) {
   const width = memory.RC;
   memory.visible.clear();
-  const sees = (p, limit = Infinity, air = false) => memory.omni || eyes.some(e => Math.hypot(e.pos.x - p.x, e.pos.z - p.z) <= Math.min(air ? (e.airRange ?? e.range) : e.range, limit));
+  const sees = (p, limit = Infinity, air = false) => memory.omni || eyes.some(e => Math.hypot(e.pos.x - p.x, e.pos.z - p.z) <= Math.min(air ? (e.airRange ?? e.range) : e.range, limit) && barrierHit(raised(e.pos,.7),raised(p,.5))===null);
   if (memory.omni) memory.exploredAt.fill(simTime);
   else for (const e of eyes) {
     const cx = Math.floor((e.pos.x + HALF) / IC), cz = Math.floor((e.pos.z + HALF) / IC), r = Math.ceil(e.range / IC);
@@ -3041,9 +3012,9 @@ function senseTeam(side, memory, eyes = teamEyes(side)) {
   }
   for (const f of units) if (players[f.team].side !== side && f.alive && !stowed(f) && (buoyed(f, side) || sees(f.pos, inCover(f) ? COVER_SIGHT : stealthLimit(f, side), f.def.dom === 'air'))) {
     if (f.type === 'sub') f.seenT = simTime; // für die Augen-Anzeige: irgendein Gegner sieht das U-Boot
-    memory.visible.add(f); memory.seen.set(f, { x: f.pos.x, z: f.pos.z, type: f.type, team: f.team, t: simTime, building: !!f.def.building });
+    memory.visible.add(f); memory.seen.set(f, { x: f.pos.x, z: f.pos.z, y: f.pos.y, type: f.type, team: f.team, t: simTime, building: !!f.def.building });
   }
-  for (const [f, m] of memory.seen) if (!memory.visible.has(f) && sees(m, (['soldier','atinf'].includes(m.type) && (FOREST[tileAt(m.x,m.z)] || urban?.cover[tileAt(m.x,m.z)])) ? COVER_SIGHT : Infinity, TYPES[m.type]?.dom === 'air')) memory.seen.delete(f);
+  for (const [f, m] of memory.seen) if (!memory.visible.has(f) && sees(m, (['soldier','atinf','sniper'].includes(m.type) && (FOREST[tileAt(m.x,m.z)] || urban?.cover[tileAt(m.x,m.z)])) ? COVER_SIGHT : Infinity, TYPES[m.type]?.dom === 'air')) memory.seen.delete(f);
   for (const d of derricks) if (sees(d.pos)) memory.towers.set(d, d.owner);
 }
 function setupMatch(roster) {
@@ -3976,6 +3947,7 @@ function sfxShot(u) {
   switch (u.type) {
     case 'tank': case 'cannon': case 'hq': case 'arty': if (!canPlay(u.type, u.type === 'arty' ? 0.3 : 0.06)) return; // Kanone: Knall, Druckwelle, tiefer Wumms, Nachgrollen
       crack(sp, 0.45 * v); noiseBurst(sp, 0.6 * v, 'lowpass', 3200, 180, 0.55); thump(sp, 0.85 * v, 88, 30, 0.4); noiseBurst(sp, 0.14 * v, 'lowpass', 420, 70, 1.3, 0.05); break;
+    case 'sniper': if (!canPlay('sniper',.1)) return; crack(sp,.55*v);noiseBurst(sp,.25*v,'bandpass',2400,700,.12);break;
     case 'soldier': if (!canPlay('soldier', 0.05)) return; // Gewehre des Trupps, leicht versetzt
       for (const dl of [0, 0.07 + Math.random() * 0.05, 0.17 + Math.random() * 0.08]) { crack(sp, 0.2 * v, dl); noiseBurst(sp, 0.16 * v, 'bandpass', 2000, 650, 0.09, dl, 1.2); thump(sp, 0.12 * v, 180, 70, 0.05, 'sine', dl); } break;
     case 'ifv': if (!canPlay('ifv', 0.08)) return;
@@ -4217,28 +4189,13 @@ $('bMode').addEventListener('click', () => setMode(params.mode === 'pan' ? 'sele
 $('bSpeed').addEventListener('click', e => { params.speed = params.speed === 1 ? 2 : params.speed === 2 ? 0.5 : 1; e.currentTarget.textContent = params.speed === 0.5 ? '½×' : params.speed + '×'; });
 $('tSound').addEventListener('click', () => { audio.on = !audio.on; if (audio.on) unlockAudio(); else audioSleep(); saveSettings(); });
 $('tAuto').addEventListener('click', () => { if (cardMode) params.rushAuto = !params.rushAuto; else params.autoPause = !params.autoPause; saveSettings(); });
-$('again').addEventListener('click', () => cardMode ? startCards() : openMenu());
+$('again').addEventListener('click', () => labBattleState ? restartLabBattle() : cardMode ? startCards() : openMenu());
 $('tCards').addEventListener('click', () => { $('titleScr').hidden = true; startCards(); });
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); makeTargets(); if (menuOpen) fitPreview(); });
 
 // ---------- Kartenmenü mit Live-Vorschau ----------
 let menuOpen = false, previewSlots = [], lab3dState = null;
-function chooseStarts(roster) {
-  const points = sites(); let best = null, bestScore = -Infinity;
-  function assign(slots, picked, score) {
-    if (!slots.length) { if (score > bestScore) { best = picked; bestScore = score; } return; }
-    for (const i of slots) {
-      let gain = 0;
-      picked.forEach((j,k) => {
-        const d = Math.hypot(points[i][0]-points[j][0],points[i][1]-points[j][1]);
-        gain += roster[k].side === roster[picked.length].side ? -d : Math.log(d)*15;
-      });
-      assign(slots.filter(j => j !== i), [...picked,i], score + gain);
-    }
-  }
-  if (points.length === roster.length) assign(points.map((_,i) => i), [], 0);
-  return best;
-}
+function chooseStarts(roster) { return assignStarts(sites(),roster); }
 function renderRoster() {
   const max = playerLimit();
   previewSlots = chooseStarts(lobby) || [];
@@ -4290,6 +4247,32 @@ function fitPreview() {
 }
 // Labor-Vorschau ersetzt nur das Titel-Demogefecht, niemals eine laufende Partie.
 // Der alte Kommando-Kameramodus, Renderer und die vollständige Weltgenerierung bleiben gemeinsam.
+// Testkämpfe verwenden den normalen Spielkern, aber einen ausschließlich flüchtigen Zustand.
+function openLabBattle(config,battle) {
+  if(mode!=='title'||lab3dState||labBattleState||config.startCount!==2)return;
+  const all=[...CARD_START,...CARD_UNLOCKS], deck=battle.deck==='all'?all:battle.deck==='starter'?CARD_START:playerDeck();
+  const red=battle.deck==='all'?all:battle.deck==='starter'?CARD_START:aiDeck();
+  labBattleState={opts:{...mapOpts},slots:[...previewSlots],lobby:lobby.map(p=>({...p})),config:{...config},battle:{...battle},devView,decks:{blue:[...deck],red:[...red]}};
+  terrainLab.close();devView=0;revealAll=false;
+  $('labCard').replaceChildren(...all.filter(id=>!CARDS[id].stance).map(id=>new Option(CARDS[id].name,id)));
+  restartLabBattle();
+}
+function restartLabBattle(){
+  if(!labBattleState)return;
+  $('opts').hidden=true;$('bOpts').setAttribute('aria-expanded','false');
+  try{stopCards();startCards(labBattleState.config.seed,labBattleState);}
+  catch(err){console.error('Testkampf',err);leaveLabBattle();$('terrainLab').querySelector('[data-lab-status]').textContent='Testkampf konnte nicht gestartet werden.';}
+}
+function leaveLabBattle(){if(!labBattleState)return;startDemo();terrainLab.open();}
+$('labGrant').addEventListener('click',()=>{
+  if(!labBattleState||eco.over)return;
+  const id=$('labCard').value;
+  const ok=cards.labGrant(ME,id);
+  $('labBattleStatus').textContent=ok?'Karte liegt im Vorrat.':'Vorrat belegt oder ein Zielauftrag ist noch aktiv.';
+  if(ok)renderCards(true);
+});
+$('labReveal').addEventListener('click',()=>{if(labBattleState){devView=devView===1?0:1;revealAll=devView===1;updateFog(true);$('labBattleStatus').textContent=revealAll?'Karte aufgedeckt (nur Anzeige).':'Normale Sicht.';}});
+$('labRestart').addEventListener('click',restartLabBattle);
 function openLab3d(config) {
   if (mode !== 'title' || lab3dState) return;
   const {startCount,...opts} = config;
@@ -4326,7 +4309,7 @@ $('lab3dZoomIn').addEventListener('click',()=>setZoom(zi+1));
 $('lab3dRotate').addEventListener('click',()=>{rotate(1);markGraphicsDirty();});
 $('lab3dFit').addEventListener('click',fitPreview);
 addEventListener('keydown',e=>{if(lab3dState&&(e.key==='Escape'||e.key==='F9')){e.preventDefault();closeLab3d(true);}});
-function openMenu(fresh = true) { stopCards(); if (fresh) { mapOpts.seed = (Math.random() * 1e6) | 0; mapOpts.biome = 'grassland'; mapOpts.landforms = true; mapOpts.landformStyle = 2; } demo = false; mode = 'map'; $('titleScr').hidden = true; menuOpen = true; $('menu').hidden = false; $('hud').hidden = true; $('top').hidden = true; $('end').hidden = true; clearSel(); preview(); }
+function openMenu(fresh = true) { stopCards(); if (fresh) { mapOpts.seed = (Math.random() * 1e6) | 0; mapOpts.biome = 'grassland'; mapOpts.landforms = true; mapOpts.landformStyle = 2; mapOpts.urbanStyle = 2; } demo = false; mode = 'map'; $('titleScr').hidden = true; menuOpen = true; $('menu').hidden = false; $('hud').hidden = true; $('top').hidden = true; $('end').hidden = true; clearSel(); preview(); }
 function closeMenu() { generateWorld(Math.min(lobby.length, playerLimit())); menuOpen = false; mode = 'game'; startGame(); saveGame(); if (clouds) clouds.visible = fogClouds.visible = true; $('menu').hidden = true; $('hud').hidden = false; $('top').hidden = false; setZoom(Z_DEFAULT); target.set(mapInfo.blue[0] + 4, 0, mapInfo.blue[1]); toast(`${MAP_NAMES[mapInfo.type]} · ${W}×${D} · ${lobby.length} Teilnehmer`); }
 for (const b of document.querySelectorAll('#mSize button')) b.addEventListener('click', () => { mapOpts.size = +b.dataset.v; const over = lobby.length - playerLimit(); if (over > 0) { lobby.splice(playerLimit()); toast(`${over} Teilnehmer entfernt – diese Karte hat nur ${playerLimit()} Startplätze`); } preview(); });
 for (const b of document.querySelectorAll('#mType button')) b.addEventListener('click', () => { mapOpts.type = b.dataset.v; preview(); });
@@ -4362,10 +4345,10 @@ function snapshot() {
     cam: { x: target.x, z: target.z, zi, yaw: yawTarget }
   };
 }
-function saveGame() { if (mode !== 'game' || demo || eco.over) return; store.put('save', snapshot()); } // ein Spielstand: die zuletzt gespielte Partie (Kommando oder Rush)
+function saveGame() { if (labBattleState || mode !== 'game' || demo || eco.over) return; store.put('save', snapshot()); } // ein Spielstand: die zuletzt gespielte Partie (Kommando oder Rush)
 async function continueGame() {
   const s = await store.get('save'); if (!s) return;
-  stopCards(); demo = false; mode = 'game'; if (s.rush) { cardMode = true; document.body.classList.add('cardmode'); } Object.assign(mapOpts, s.opts, { biome: biomeId(s.opts.biome), landforms: !!s.opts.landforms, landformStyle: s.opts.landformStyle ?? 1 }); generateWorld(s.startCount, false, s.derricks?.[0]?.x !== undefined ? s.derricks : null);
+  stopCards(); demo = false; mode = 'game'; if (s.rush) { cardMode = true; document.body.classList.add('cardmode'); } Object.assign(mapOpts, s.opts, { biome: biomeId(s.opts.biome), landforms: !!s.opts.landforms, landformStyle: s.opts.landformStyle ?? 1, urbanStyle: s.opts.urbanStyle ?? 1 }); generateWorld(s.startCount, false, s.derricks?.[0]?.x !== undefined ? s.derricks : null);
   if (s.terrain && s.terrain.length || s.flat && s.flat.length) { for (const [k, h] of s.terrain || []) { TH[k] = h; terrainEdits.set(k, h); } terrainFlat.push(...(s.flat || [])); buildVH(); buildWorld(); }
   if (s.pion) { const P = s.pion; for (const e of P.canal) { const [k, d] = Array.isArray(e) ? e : [e, 2]; WD[k] = Math.max(WD[k] === 255 ? 0 : WD[k], d); if (TH[k] > 0) TH[k] = -0.5; FOREST[k] = 0; canalTiles.push([k, d]); } for (const k of P.cut) { FOREST[k] = 0; forestCut.push(k); } if (P.cut.length || P.canal.length) { buildVH(); buildWorld(); }
     for (const d of P.bridges) { const b = makeBridge(d.team, { a: d.a, b: d.b, water: d.tiles, dir: d.dir }); Object.assign(b, { id: d.id, ys: d.ys, ya: d.ya, yb: d.yb, hp: d.hp }); bridgeSeq = Math.max(bridgeSeq, d.id); for (let n = 0; n < d.built; n++) finishBridgeTile(b, n); }
@@ -4429,6 +4412,13 @@ async function continueGame() {
 // ---------- Bildschirme: Titel mit Demo-Gefecht, Kartenmenü, Spiel ----------
 function showGameUi() { $('titleScr').hidden = true; $('menu').hidden = true; $('hud').hidden = false; $('top').hidden = false; $('end').hidden = true; if (clouds) clouds.visible = fogClouds.visible = true; }
 function startDemo() {
+  if(labBattleState){
+    const old=labBattleState;labBattleState=null;
+    for(const key of Object.keys(mapOpts))if(!(key in old.opts))delete mapOpts[key];
+    Object.assign(mapOpts,old.opts);lobby=old.lobby;previewSlots=old.slots;devView=old.devView;revealAll=devView===1;
+    $('labBattleTools').hidden=true;$('bMain').textContent='Hauptmenü';$('endMenu').textContent='Hauptmenü';
+    $('opts').hidden=true;$('bOpts').setAttribute('aria-expanded','false');
+  }
   stopCards();
   keys.clear(); setPaused(false);
   demo = true; mode = 'title'; menuOpen = false; placing = null; refreshPlaceTiles(); clearSel();
@@ -4483,7 +4473,7 @@ for (const el of document.querySelectorAll('.version')) {
 }
 function syncMatchOptions() {
   const stage = $('optsRushStage'); stage.hidden = !cardMode;
-  if (cardMode) stage.textContent = ` · Stufe ${cards.state()?.stage ?? career.wins + 1}`;
+  if (cardMode) stage.textContent = ` · ${labBattleState?'Teststufe':'Stufe'} ${cards.state()?.stage ?? career.wins + 1}`;
   $('tAuto').setAttribute('aria-pressed', cardMode ? params.rushAuto : params.autoPause);
 }
 function syncSettings() { for (const id of ['sGraphics', 'tGraphics']) $(id).value = params.graphics; document.querySelectorAll('[data-version]').forEach(el => { el.textContent = VERSION; }); for (const id of ['sSound', 'tSound', 'tMute']) $(id).setAttribute('aria-pressed', audio.on);
@@ -4524,8 +4514,8 @@ for (const id of ['sPixel', 'tPixel']) { $(id).addEventListener('input', e => se
 $('sAuto').addEventListener('click', () => { params.autoPause = !params.autoPause; saveSettings(); });
 $('sRushAuto').addEventListener('click', () => { params.rushAuto = !params.rushAuto; saveSettings(); });
 $('mBack').addEventListener('click', startDemo);
-$('bMain').addEventListener('click', () => { $('opts').hidden = true; $('bOpts').setAttribute('aria-expanded', 'false'); saveGame(); startDemo(); });
-$('endMenu').addEventListener('click', startDemo);
+$('bMain').addEventListener('click', () => { $('opts').hidden = true; $('bOpts').setAttribute('aria-expanded', 'false'); if(labBattleState)return leaveLabBattle(); saveGame(); startDemo(); });
+$('endMenu').addEventListener('click', () => labBattleState ? leaveLabBattle() : startDemo());
 // ---------- Ende-Board: Punkte, Tabelle, Verlaufsgraph, Teilen und Nachspielen ----------
 let endGraphKey = 'army';
 const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -4536,7 +4526,7 @@ function teamLabel(id) {
   return `${colorNames[id]} · ${p?.level ? AI_LEVELS[p.level].name : ''}${ch ? ' · ' + ch : ''}`;
 }
 function replayUrl() {
-  const q = new URLSearchParams({ seed: mapOpts.seed, type: mapOpts.type, biome: biomeId(mapOpts.biome), landforms: mapOpts.landforms ? '1' : '0', landformStyle: mapOpts.landformStyle, size: mapOpts.size, format: mapOpts.format, p: Object.values(players).map(p => `${p.id}:${p.side}:${p.level || ''}`).join(',') });
+  const q = new URLSearchParams({ seed: mapOpts.seed, type: mapOpts.type, biome: biomeId(mapOpts.biome), landforms: mapOpts.landforms ? '1' : '0', landformStyle: mapOpts.landformStyle, urbanStyle: mapOpts.urbanStyle, size: mapOpts.size, format: mapOpts.format, p: Object.values(players).map(p => `${p.id}:${p.side}:${p.level || ''}`).join(',') });
   return location.origin + location.pathname + '?' + q;
 }
 const endRows = () => Object.keys(players).sort((a, b) => scoreOf(b) - scoreOf(a));
@@ -4588,11 +4578,11 @@ $('endShare').addEventListener('click', async () => {
 });
 $('endReveal').addEventListener('click', () => { revealAll = true; $('end').hidden = true; $('endBack').hidden = false; updateFog(true); toast('Ganze Karte aufgedeckt'); });
 $('endBack').addEventListener('click', () => { $('endBack').hidden = true; $('end').hidden = false; });
-$('endReplay').addEventListener('click', () => { if (cardMode) return startCards(mapOpts.seed); $('end').hidden = true; const ps = Object.values(players); lobby = ps.map(({ site, ...p }) => p); if (ps.every(p => p.site >= 0)) previewSlots = ps.map(p => p.site); else previewSlots = chooseStarts(lobby) || previewSlots; closeMenu(); }); // gleiche Startplätze, auch nach geladenem Spielstand
+$('endReplay').addEventListener('click', () => { if(labBattleState)return restartLabBattle(); if (cardMode) return startCards(mapOpts.seed); $('end').hidden = true; const ps = Object.values(players); lobby = ps.map(({ site, ...p }) => p); if (ps.every(p => p.site >= 0)) previewSlots = ps.map(p => p.site); else previewSlots = chooseStarts(lobby) || previewSlots; closeMenu(); }); // gleiche Startplätze, auch nach geladenem Spielstand
 // Nachspiel-Link: ?seed=…&type=…&size=…&format=…&p=blue:1:,red:2:normal öffnet die Kartenwahl mit diesen Einstellungen
 function readReplayLink() {
   const q = new URLSearchParams(location.search); if (!q.has('seed')) return false;
-  Object.assign(mapOpts, { seed: +q.get('seed') | 0, type: q.get('type') || mapOpts.type, biome: biomeId(q.get('biome')), landforms: q.get('landforms') === '1', landformStyle: q.get('landformStyle') === '2' ? 2 : 1, size: +q.get('size') || mapOpts.size, format: +q.get('format') || mapOpts.format });
+  Object.assign(mapOpts, { seed: +q.get('seed') | 0, type: q.get('type') || mapOpts.type, biome: biomeId(q.get('biome')), landforms: q.get('landforms') === '1', landformStyle: q.get('landformStyle') === '2' ? 2 : 1, urbanStyle: q.get('urbanStyle') === '2' ? 2 : 1, size: +q.get('size') || mapOpts.size, format: +q.get('format') || mapOpts.format });
   const ps = (q.get('p') || '').split(',').map(s => s.split(':')).filter(([id]) => TEAM[id]).map(([id, side, level]) => ({ id, side: +side || 1, ...(level && AI_LEVELS[level] ? { level } : { human: true }) }));
   if (ps.some(p => p.human) && ps.length >= 2) lobby = ps;
   history.replaceState(null, '', location.pathname); openMenu(false); toast('Karte aus Link geladen – Start drücken'); return true;

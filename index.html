@@ -45,6 +45,14 @@
       <label class="pxs graphicsSetting">Grafikprofil <select id="tGraphics" aria-label="Grafikprofil"><option value="save">Akku sparen · 30 FPS</option><option value="balanced">Ausgewogen · 45 FPS</option><option value="quality">Qualität · 60 FPS</option></select></label>
       <label class="pxs">Pixel <input id="tPixel" type="range" min="0" max="4" step="1" aria-label="Pixel-Stärke"><span></span></label>
       <button id="bMap">Neue Karte</button>
+      <div id="labBattleTools" hidden>
+        <b>Testkampf · ohne Speicherung</b>
+        <label>Testkarte <select id="labCard" aria-label="Testkarte"></select></label>
+        <button id="labGrant">Karte in Vorrat legen</button>
+        <button id="labReveal">Sicht wechseln</button>
+        <button id="labRestart">Test neu starten</button>
+        <small id="labBattleStatus" role="status"></small>
+      </div>
       <button id="bMain">Hauptmenü</button>
       <small class="version">Spielversion <span data-version></span><span id="optsRushStage" hidden></span></small>
     </div>
@@ -171,11 +179,13 @@ Du baust und steuerst nichts selbst: Alle paar Sekunden wählst du eine von drei
     <header class="labHeader"><div><b id="terrainLabTitle">Kartenlabor</b><small>Entwicklermodus · unabhängige Vorschau</small></div><button type="button" data-lab-close aria-label="Kartenlabor schließen">Schließen</button></header>
     <div class="labLayout">
       <section class="labPreview"><canvas width="84" height="36" aria-label="Generierte Karte mit Gelände, Starts und Bohrtürmen"></canvas>
-        <div class="labLegend"><span><i style="background:#78b7ff"></i> Blaue Starts</span><span><i style="background:#ff7570"></i> Rote Starts</span><span><i style="background:#ffe05b"></i> Land-Bohrtürme</span><span><i data-lab-forest style="background:#286338"></i> Vegetation</span></div>
-        <p data-lab-status role="status"></p><button type="button" data-lab-3d class="primary">3D-Karte ansehen</button><small>Generator-Rohdaten, vor Brücken, Wasser-Bohrtürmen und Missionsaufbau. Keine Änderung am Spielstand.</small>
+        <div class="labLegend"><span><i style="background:#78b7ff"></i> Blaue Starts</span><span><i style="background:#ff7570"></i> Rote Starts</span><span><i style="background:#ffe05b"></i> Land-Bohrtürme</span><span><i style="background:#8ce5ef"></i> Wasser-Bohrtürme</span><span><i style="background:#c39969"></i> Brücken</span><span><i data-lab-forest style="background:#286338"></i> Vegetation</span></div>
+        <p data-lab-status role="status"></p><button type="button" data-lab-3d class="primary">3D-Karte ansehen</button><small>Gelände inklusive geplanter Bohrtürme und Brücken.</small>
+        <div class="labBattleConfig"><b>Testkampf – Eroberung</b><label>Teststufe <input type="number" data-lab-stage min="1" max="50" value="5"></label><label>Deck <select data-lab-deck><option value="all">Alle Karten</option><option value="starter">Startdeck</option><option value="current">Eigenes Deck</option></select></label><button type="button" data-lab-battle class="primary">Testkampf starten</button><small>Nur zwei Startplätze. Spielstand, Sammlung und Belohnungen bleiben unverändert.</small></div>
       </section>
       <form class="labForm">
         <input type="hidden" name="landformStyle" value="2">
+        <input type="hidden" name="urbanStyle" value="2">
         <label>Landschaft<select name="biome"><option value="grassland">Grasland</option><option value="desert">Wüste</option><option value="winter">Winterlandschaft</option><option value="forest">Waldgebiet</option><option value="urban">Stadtgebiet</option></select></label>
         <label>Kartentyp<select name="type"><option value="front">Frontküste</option><option value="continents">Kontinente</option><option value="islands">Inselgruppen</option><option value="pangaea">Pangäa</option><option value="mountains">Gebirge</option><option value="random">Zufall</option></select></label>
         <div class="labPair"><label>Größe<select name="size"><option>48</option><option>54</option><option>60</option><option>66</option><option>72</option><option>78</option><option>84</option><option>90</option><option>96</option><option>102</option><option>108</option><option>114</option><option>120</option><option>126</option><option>132</option><option>138</option><option>144</option><option>150</option><option>156</option><option>162</option><option>168</option><option>174</option><option>180</option><option>186</option><option>192</option></select></label><label>Format<select name="format"><option value="1">1:1</option><option value="1.5">1,5:1</option><option value="2">2:1</option><option value="2.2">2,2:1</option></select></label></div>

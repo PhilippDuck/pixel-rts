@@ -25,13 +25,13 @@ assert.deepEqual(cards.useStash('blue',0,3),{id:'scout',order:true});
 assert.equal(runs.length,1);assert.equal(cards.army('blue').length,0);
 const source=readFileSync(new URL('../../game.js',import.meta.url),'utf8');
 const eyeCode=source.slice(source.indexOf('function teamEyes('),source.indexOf('// U-Boote sind getaucht'));
-const getEyes=new Function('SIGHT','airRunPosition','airRuns',`
+const getEyes=new Function('SIGHT','airRunPosition','airRuns','TYPES',`
 const units=[], derricks=[], players={blue:{side:1},red:{side:2}},simTime=5;
 ${eyeCode}
 return [teamEyes(1),teamEyes(2)];
 `);
-const [own,enemy]=getEyes(SIGHT,airRunPosition,runs);
-assert.equal(own.length,1);assert.equal(own[0].range,runs[0].sight);assert.equal(enemy.length,0);
+const [own,enemy]=getEyes(SIGHT,airRunPosition,runs,TYPES);
+assert.equal(own.length,1);assert.equal(own[0].pos.y,TYPES.drone.alt);assert.equal(own[0].range,runs[0].sight);assert.equal(enemy.length,0);
 assert.match(source,/if \(simTime < airRuns\[i\]\.end\) continue;\s*removeAirMesh\(airRuns\[i\]\); airRuns\.splice\(i, 1\)/);
 assert.match(source,/runs: \[\.\.\.airRuns\]/);
 console.log('Erkunden: Kartenaktion, beide Richtungen, vollständige Geländeabdeckung, Teamsicht, Flugende und speicherbare Route geprüft.');

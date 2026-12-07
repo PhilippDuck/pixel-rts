@@ -1,10 +1,12 @@
 import { generateTerrain } from './generator.js';
 import { biomeProfile, terrainColor, rockTransition } from './biomes.js';
 import { hash, vnoise } from '../math.js';
-import { labConfig } from './config.js';
+import { planOilSpots, planFrontBridges } from './world-plan.js';
+import { PION } from '../game-data.js';
+import { labConfig, labBattleConfig } from './config.js';
 
 // Eigenständiges Kartenlabor: arbeitet nur mit neuen Arrays und berührt weder Partie noch Karriere.
-export function setupTerrainLab(root, onPreview = null) {
+export function setupTerrainLab(root, onPreview = null, onBattle = null) {
   const form = root.querySelector('form'), canvas = root.querySelector('canvas');
   const status = root.querySelector('[data-lab-status]'), output = root.querySelector('textarea');
   const ctx = canvas.getContext('2d');
@@ -22,7 +24,7 @@ export function setupTerrainLab(root, onPreview = null) {
     if (kind === 'start') ctx.fillRect(px-1.4,py-1.4,2.8,2.8);
     else { ctx.beginPath(); ctx.arc(px,py,1.25,0,Math.PI*2); ctx.fill(); }
   };
-  function draw(r) {
+  function draw(r,config) {
     canvas.width = r.W; canvas.height = r.D;
     const pixels = ctx.createImageData(r.W,r.D), data = pixels.data;
     let wet=0, forest=0, walls=0, dry=0;
@@ -37,19 +39,23 @@ export function setupTerrainLab(root, onPreview = null) {
       const p=((j-r.Z0)*r.W+(i-r.X0))*4; data.set([rgb>>16,(rgb>>8)&255,rgb&255,255],p);
     }
     ctx.putImageData(pixels,0,0);
+    for(const t of r.urban?.trees||[]){ctx.fillStyle='#547b3e';ctx.fillRect(t.x+r.HALF-r.X0-.5,t.z+r.HALF-r.Z0-.5,1,1);}
     const all=[...r.mapInfo.sites.blue,...r.mapInfo.sites.red];
     all.forEach(([x,z],i)=>mark(x,z,i<r.mapInfo.sites.blue.length?'#78b7ff':'#ff7570','start',r));
-    for(const [x,z] of r.mapInfo.oilSpots)mark(x,z,'#ffe05b','oil',r);
+    const oil=planOilSpots(r,config,config.startCount);
+    const bridges=config.type==='front'&&config.split>0?planFrontBridges(r,config.split,PION.bridgeMax):[];
+    for(const p of bridges)for(const k of p.water){ctx.fillStyle='#c39969';ctx.fillRect(k%r.N-r.X0,Math.floor(k/r.N)-r.Z0,1,1);}
+    for(const [x,z,,water] of oil)mark(x,z,water?'#8ce5ef':'#ffe05b','oil',r);
     const pct=(a,b)=>Math.round(a/Math.max(1,b)*100);
     const forms=(r.mapInfo.landforms||[]).map(f=>({canyon:'Canyon',rocks:'Felsfeld',mountains:'Gebirgszug'}[f.kind])).join(', ');
-    status.textContent = `${profile.name} · ${r.W} × ${r.D} · ${wet? pct(wet,wet+dry):0} % Wasser · ${pct(forest,dry)} % Wald auf Land · ${pct(walls,dry)} % Fels · ${all.length} Starts · ${r.mapInfo.oilSpots.length} Land-Bohrtürme · ${r.mapInfo.allLinked?'Landverbindung':'Teils getrennt'}${forms?' · '+forms:''}${r.urban?' · '+r.urban.buildings.length+' Gebäude':''}`;
+    status.textContent = `${profile.name} · ${r.W} × ${r.D} · ${wet? pct(wet,wet+dry):0} % Wasser · ${pct(forest,dry)} % Wald auf Land · ${pct(walls,dry)} % Fels · ${all.length} Starts · ${oil.filter(p=>!p[3]).length} Land- / ${oil.filter(p=>p[3]).length} Wasser-Bohrtürme · ${bridges.length} Brücken · ${r.mapInfo.allLinked?'Landverbindung':'Teils getrennt'}${forms?' · '+forms:''}${r.urban?' · '+r.urban.buildings.length+' Gebäude · '+r.urban.trees.length+' Bäume':''}`;
   }
   function generate() {
     const config=read(); write(config);
     try {
       const {startCount,...opts}=config;
       const terrain=generateTerrain(opts,startCount);
-      draw(terrain); lastConfig=config; output.value=JSON.stringify(config,null,2);
+      draw(terrain,config); lastConfig=config; output.value=JSON.stringify(config,null,2);
       return config;
     } catch(err) { status.textContent='Erzeugung fehlgeschlagen: '+err.message; }
   }
@@ -67,6 +73,12 @@ export function setupTerrainLab(root, onPreview = null) {
   });
   root.querySelector('[data-lab-import]').addEventListener('click',()=>{try{write(labConfig(JSON.parse(output.value)));generate();}catch{status.textContent='Ungültiges Konfigurations-JSON.';}});
   root.querySelector('[data-lab-3d]')?.addEventListener('click',()=>{const config=generate();if(config&&onPreview)onPreview({...config});});
+  root.querySelector('[data-lab-battle]')?.addEventListener('click',()=>{
+    const config=generate();if(!config||!onBattle)return;
+    if(config.startCount!==2){status.textContent='Testkampf unterstützt derzeit genau zwei Startplätze.';return;}
+    const battle=labBattleConfig({stage:root.querySelector('[data-lab-stage]')?.value,deck:root.querySelector('[data-lab-deck]')?.value});
+    onBattle({...config},battle);
+  });
   function close(){root.hidden=true;lastFocus?.focus();}
   root.querySelector('[data-lab-close]').addEventListener('click',close);
   root.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'||e.key==='F9'){e.preventDefault();close();}else if(e.key==='Tab'){const focusable=[...root.querySelectorAll('button,select,input,textarea')].filter(el=>!el.disabled);const first=focusable[0],last=focusable.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});

@@ -14,8 +14,8 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
     const { TH, BRIDGE, BH } = getMap(), h = k => BRIDGE && BRIDGE[k] ? BH[k] : TH[k];
     return tileOk(u, b) && (u.def.dom !== 'ground' || Math.abs(h(a) - h(b)) <= 0.5);
   }
-  function findPath(u, gx, gz, sx = u.pos.x, sz = u.pos.z, cost = null, radius = 0) {
-    const { N, FOREST, ROAD, COVER, CRUSH } = getMap(), roadVehicle = !!ROAD && u.def.dom === 'ground' && u.def.veh, crush = CRUSH && u.def.dom === 'ground' && u.def.veh, infantryCover = CRUSH && (u.type === 'soldier' || u.type === 'atinf'); // Rush: Fahrzeuge meiden langsame Waldwege, Infanterie nutzt ihn als leichte Deckung
+  function findPath(u, gx, gz, sx = u.pos.x, sz = u.pos.z, cost = null, radius = 0, accept = null) {
+    const { N, FOREST, ROAD, COVER, CRUSH } = getMap(), roadVehicle = !!ROAD && u.def.dom === 'ground' && u.def.veh, crush = CRUSH && u.def.dom === 'ground' && u.def.veh, infantryCover = CRUSH && (['soldier','atinf','sniper'].includes(u.type)); // Rush: Fahrzeuge meiden langsame Waldwege, Infanterie nutzt ihn als leichte Deckung
     const start = tileAt(sx, sz), goal = tileAt(gx, gz);
     if (start < 0 || goal < 0) return null;
     const g = new Float32Array(N * N).fill(Infinity), from = new Int32Array(N * N).fill(-1), closed = new Uint8Array(N * N);
@@ -38,7 +38,7 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
       if (priority >= bestGoalCost) break;
       if (closed[k]) continue;
       closed[k] = 1;
-      if (radius ? distance(k) < radius && tileOk(u, k) : k === goal) {
+      if (radius ? distance(k) < radius && tileOk(u, k) && (!accept || accept(tc(k%N),tc((k/N)|0))) : k === goal) {
         if (!radius || !infantryCover) { best = k; break; }
         const score = g[k] + (coverAt(k) ? 0 : 3);
         if (score < bestGoalCost) { best = k; bestGoalCost = score; }
@@ -66,7 +66,7 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
     }
     if (best < 0) return null;
     const path = [];
-    if (radius && best === start && Math.hypot(sx - gx, sz - gz) >= radius) path.push(new Vector2(tc(start % N), tc((start / N) | 0)));
+    if (radius && best === start && (Math.hypot(sx - gx, sz - gz) >= radius || (accept && !accept(sx,sz)))) path.push(new Vector2(tc(start % N), tc((start / N) | 0)));
     for (let k = best; k !== start && k >= 0; k = from[k]) path.push(new Vector2(tc(k % N), tc((k / N) | 0)));
     return path.reverse();
   }
@@ -74,7 +74,7 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
     const { N, FOREST, COVER, CRUSH } = getMap(), ci = ti(x), cj = ti(z), taken = new Set(), seaTaken = [], out = new Map();
     for (const u of list) {
       // Infanterie bezieht bevorzugt eine nahe Waldposition, ohne das Einsatzziel zu verlassen.
-      if (CRUSH && (u.type === 'soldier' || u.type === 'atinf')) {
+      if (CRUSH && (['soldier','atinf','sniper'].includes(u.type))) {
         let best = null, bd = 3;
         for (let dz=-2; dz<=2; dz++) for (let dx=-2; dx<=2; dx++) {
           const a=ci+dx,b=cj+dz,k=b*N+a,d=Math.hypot(dx,dz);

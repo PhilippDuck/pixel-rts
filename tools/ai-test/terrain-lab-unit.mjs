@@ -8,17 +8,18 @@ const form={elements:{...controls,namedItem:n=>controls[n]},querySelectorAll:()=
 const status={textContent:''},textarea={value:''};
 const ctx={createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){},fillRect(){},beginPath(){},arc(){},fill(){}};
 const canvas={getContext:()=>ctx},buttons={};
-for(const name of ['close','random','reset','copy','import','3d'])buttons['[data-lab-'+name+']']={addEventListener:(e,fn)=>listeners[name]=fn,focus(){}};
+for(const name of ['close','random','reset','copy','import','3d','battle'])buttons['[data-lab-'+name+']']={addEventListener:(e,fn)=>listeners[name]=fn,focus(){}};
 const root={hidden:true,querySelector:q=>({form,canvas,textarea,'[data-lab-status]':status,...buttons})[q],addEventListener:(name,fn)=>listeners[name]=fn};
 let focused=false;
 globalThis.document={activeElement:{focus(){focused=true}}};
 globalThis.FormData=class{*[Symbol.iterator](){for(const [k,v] of Object.entries(controls))yield[k,v.value]}};
-let previewConfig;const lab=setupTerrainLab(root,c=>{previewConfig=c});
+let previewConfig,battleConfig;const lab=setupTerrainLab(root,c=>{previewConfig=c},(c,b)=>{battleConfig={c,b}});
 lab.open();
 assert.equal(root.hidden,false);assert.equal(canvas.width,84);assert.match(status.textContent,/84 × 36/);
 assert.equal(JSON.parse(textarea.value).type,'front');
 controls.biome.value='desert';listeners.input({target:controls.biome});assert.equal(Number(controls.forestDensity.value),0);assert(controls.forestDensity.disabled);listeners.submit({preventDefault(){}});assert.match(status.textContent,/Wüste/);assert.equal(JSON.parse(textarea.value).biome,'desert');
 controls.seed.value='789';listeners['3d']();assert.equal(previewConfig.seed,789);assert.equal(previewConfig.biome,'desert');
+listeners.battle();assert.equal(battleConfig.c.seed,789);assert.equal(battleConfig.b.deck,'all');
 for(const [id,label,density] of [['winter','Winterlandschaft',.85],['forest','Waldgebiet',1.65],['urban','Stadtgebiet',0]]){controls.biome.value=id;listeners.input({target:controls.biome});assert.equal(Number(controls.forestDensity.value),density);assert.equal(controls.forestDensity.disabled,id==='urban');listeners.submit({preventDefault(){}});assert.match(status.textContent,new RegExp(label));assert.equal(JSON.parse(textarea.value).biome,id);}
 controls.type.value='mountains';controls.forestDensity.value='0';
 listeners.submit({preventDefault(){}});

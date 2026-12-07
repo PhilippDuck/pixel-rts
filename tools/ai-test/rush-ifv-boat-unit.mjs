@@ -27,6 +27,7 @@ const check=new Function('TYPES','MULT',`
 const cardMode=true, cards={state:()=>({teams:{blue:{stance:'advance'}}})};
 const hd=(a,b)=>Math.hypot(a.pos.x-b.pos.x,a.pos.z-b.pos.z);
 const stowed=()=>false, seenBy=()=>true, canHit=(a,b)=>a.def.hits.includes(b.def.dom), autoCtl=()=>true;
+const shotClear=(u,f)=>!f.blocked;
 const HIGH_RANGE=.7,buff=()=>false,heightEdge=()=>0;
 ${grab('const baseRangeAgainst =','// Im Baubereich')}
 ${grab('function rushPursuitAllowed(', '// Trefferchance:')}

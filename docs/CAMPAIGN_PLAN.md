@@ -1,6 +1,6 @@
 # Pixelfront Rush – Umsetzungsplan für Coding-Agenten
 
-Stand: v284. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
+Stand: v290. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
 
 ## Arbeitsregeln
 
@@ -20,7 +20,7 @@ Stand: v284. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 - Abnahme: `node tools/ai-test/terrain-unit.mjs` (neun bitgenaue Referenzen aus v270 + Regler/Extremfälle). Reine Daten ohne Three.js testbar. `node tools/ai-test/terrain-lab-unit.mjs` prüft die Labor-Bedienlogik. Der reale Browser-Smoke-Test ist noch offen: Chromium konnte in der Entwicklungsumgebung nicht starten.
 - Einschränkung: Labor zeigt den Generator vor Missionsaufbau; künstliche Brücken und Wasser-Bohrtürme werden erst in game.js hinzugefügt. Noch kein spielbarer Labormodus. Seit v274 zusätzlich echte 3D-Weltvorschau über den Kommando-Kameramodus mit Land-/Wasserbohrtürmen und vorgesehenen Rush-Brücken, ohne Spielstart oder Speicherung.
 
-## Phase 2 – Biome und vollständige Weltvorschau [teilweise umgesetzt in v275]
+## Phase 2 – Biome und vollständige Weltvorschau [implementiert, Browser-Abnahme offen]
 
 ### Paket 2A: Biome-Vertrag [umgesetzt]
 - v273: Profile grassland und desert, gemeinsame Farbwahl, deterministische Parameter und Labor-Auswahl. Weitere IDs erst bei Umsetzung ergänzen.
@@ -41,12 +41,14 @@ Stand: v284. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 - Winter: Schnee-/Fels-/Nadelbaumpalette; Engpässe zunächst durch bewährte Gebirgsprofile, nicht durch ungetestete Mobilitätsmodifikatoren.
 - Wald: mehr Deckung, immer erreichbare Startplätze und sinnvolle Fahrzeugwege.
 - Tests: mehrere Seeds, Größe 48/84/144/192, Land-/Wasserziele erreichbar, keine ungültigen Startfelder; Revanche und Speicherkompatibilität.
+- v286 Stadtgestaltung: dichtere Häuserblöcke, höhere Gebäude, Satteldächer, Fassadenvarianten und Einzelbäume; alte Grundrisse bleiben kompatibel.
+- v287: Felsen und Häuser blockieren direkte Sicht und Schüsse, Artillerie/Luftangriffe höhenabhängig; freie Feuerpositionen über A*.
 - v284 Stadtgebiet: deterministische Gebäude-/Straßen-/Deckungsdaten, passierbare Straßen, statische Gebäudehindernisse, Wegfindung und Sicht-/Deckungsregeln. Visuelle Abnahme und Performance im echten Browser offen.
 
-### Paket 2C: Weltaufbau extrahieren [3D-Vorschau implementiert, Extraktion offen]
+### Paket 2C: Weltaufbau extrahieren [implementiert in v288, Browser-Abnahme offen]
 - v274: Labor nutzt die bestehende Weltgenerierung und Kamera; 2D-Rohdatenansicht bleibt erhalten. Startpositionen markiert, keine Simulations- oder Speicheraktionen. Integrationstests ohne WebGL bestanden; visuelle Abnahme offen.
-- Bohrturmplanung inklusive Wasser, Rush-Brücken und Startzuordnung aus game.js als reine, geordnete Datenerzeugung auslagern. Keine Renderer-Objekte im Plan.
-- Labor zeigt die vollständige Welt inkl. Seeziele, Brücken und Erreichbarkeit; optional isolierter Testkampf mit eigenem Spielzustand und ohne Karrierebelohnung.
+- v288: Bohrturmplanung inklusive Wasser, Brückenauswahl und Startzuordnung als reine Funktionen in terrain/world-plan.js. Keine Renderer-Objekte im Plan; 40 Weltpläne getestet.
+- Labor zeigt Land-/Wasserziele und geplante Brücken bereits im 2D-Raster, dazu die 3D-Welt. Isolierte Eroberung mit zwei Starts, exaktem Seed, Stufe 1–50, Startdeck/eigenem Deck/allen Karten, gezieltem Kartenvorrat, Sichtwechsel und Neustart. Keine Speicherung/Belohnung; bei fehlender Landverbindung Transporter.
 - Abnahme: gleicher Seed/Config → gleiche Welt und Startpositionen; Spielstände und Revanche behalten ihre bisherige Welt.
 
 ## Phase 3 – Missionssystem [offen]
@@ -78,4 +80,4 @@ Stand: v284. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 
 ## Übergabe an den nächsten Agenten
 
-Nächste konkrete Aufgabe: **Weltaufbau extrahieren (Paket 2C)**. Keine neuen Missionen gleichzeitig. Anschließend Tests, Foto/Screenshot der Vorschau und Spielkarte, klare Übergabe mit geänderten Dateien sowie offenen Risiken. Bei aktiver paralleler Arbeit: je Paket eigener Branch, gemeinsamer Vertrag zuerst, Integration nacheinander.
+Nächste konkrete Aufgabe: **Phase 3 – Missionsvertrag und Eroberung ohne Regeländerung extrahieren**. Danach die Verteidigungsmission im Testlabor auswählbar machen. Browser-Abnahme der bisherigen Arbeit weiterhin offen (Chromium startet in der Entwicklungsumgebung nicht). Bei aktiver paralleler Arbeit: je Paket eigener Branch, gemeinsamer Vertrag zuerst, Integration nacheinander.

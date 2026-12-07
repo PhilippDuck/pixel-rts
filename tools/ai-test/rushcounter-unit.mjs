@@ -9,6 +9,7 @@ const targetTests = new Function('TYPES','MULT','SIGHT', `
 let auto=true;
 const hd=(a,b)=>Math.hypot(a.pos.x-b.pos.x,a.pos.z-b.pos.z);
 const stowed=f=>f.state==='cargo'||f.state==='parked', canHit=(u,f)=>u.def.hits.includes(f.def.dom), seenBy=(u,f)=>!f.hidden, autoCtl=()=>auto;
+const shotClear=(u,f)=>!f.blocked;
 const HIGH_RANGE=0.7,buff=()=>false,heightEdge=()=>0;
 ${grab('const baseRangeAgainst =','// Im Baubereich')}
 ${grab('function counterTier(', '// Rush: beschleunigter Nachschub')}
@@ -20,7 +21,7 @@ aa.attack=tank;eq(selectFireTarget(aa,[tank]),tank,'Boden vorher');
 eq(selectFireTarget(aa,[tank,plane]),plane,'Luftziel verdrängt aktives Bodenziel');
 plane.pos.x=12.01;eq(selectFireTarget(aa,[tank,plane]),tank,'Außer Reichweite');
 plane.pos.x=11;plane.hidden=true;eq(selectFireTarget(aa,[tank,plane]),tank,'Kein Schuss auf unsichtbaren Feind');
-plane.hidden=false;eq(selectFireTarget(aa,[tank,drone]),drone,'Drohne ebenfalls Luftziel');
+plane.hidden=false;plane.blocked=true;eq(selectFireTarget(aa,[tank,plane]),tank,'Blockierte Schusslinie');plane.blocked=false;eq(selectFireTarget(aa,[tank,drone]),drone,'Drohne ebenfalls Luftziel');
 eq(effRange(aa,tank),8,'Bodenreichweite');
 eq(effRange(aa,plane),12,'Luftreichweite');if(Math.abs(effRange(aa,drone)-8.4)>1e-8)throw Error('Hochflug');
 auto=false;eq(selectFireTarget(aa,[tank,plane]),tank,'Manueller Angriff bleibt bindend');
@@ -70,6 +71,7 @@ console.log('Rush-Frontlogik: Flak wechselt Bewegungspfad und Angriff deaktivier
 
 // Echte Luftaufklärung: Luftfahrzeuge weiter sehen, Boden- und Geländesicht nicht vergrößern.
 const sightTest=new Function('TYPES','SIGHT',`
+const barrierHit=()=>null, raised=p=>p, airRuns=[], urban=null;
 const N=60, HALF=30, IC=6, simTime=10, derricks=[], stowed=()=>false, players={blue:{side:1},red:{side:2}};
 const buoyed=()=>false, stealthLimit=()=>Infinity, inCover=()=>false, FOREST=[], tileAt=()=>0, COVER_SIGHT=3;
 const make=(type,team,x)=>({type,team,def:TYPES[type],alive:true,pos:{x,z:0}});
