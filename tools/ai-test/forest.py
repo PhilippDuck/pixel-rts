@@ -1,4 +1,4 @@
-# Rush: Panzer walzen sich durch Wald (halbes Tempo, Wald verschwindet), Bohrinseln zählen halb. Vorher: bash build.sh
+# Rush: Panzer durchqueren Wald langsam, ohne ihn zu roden. Vorher: bash build.sh
 import asyncio, subprocess, time
 from playwright.async_api import async_playwright
 JS = r"""(cfg) => { try { const R={};
@@ -7,7 +7,7 @@ JS = r"""(cfg) => { try { const R={};
  if(fk<0) return 'kein Wald'; const i=fk%N,j=(fk/N)|0; R.befahrbar=tileOk(tank,fk);
  const st=findTile(tc(i),tc(j),k=>tileOk(tank,k)&&!FOREST[k],12,false); const t=spawn('tank','blue',st[0],st[1]); t.built=1; t.wave=false;
  t.path=findPath(t,tc(i),tc(j)); R.wegDurchWald=(t.path||[]).filter(p=>FOREST[tileAt(p.x,p.y)]).length;
- cards.tick=()=>{}; const before=[...FOREST].filter(v=>v===1).length; for(let n=0;n<300&&t.path&&t.path.length;n++) simStep(0.1); R.angekommen=Math.round(Math.hypot(t.pos.x-tc(i),t.pos.z-tc(j))*10)/10; R.gerodet=before-[...FOREST].filter(v=>v===1).length;
+ cards.tick=()=>{}; const before=[...FOREST].filter(v=>v===1).length; for(let n=0;n<3000&&t.path&&t.path.length;n++) simStep(0.1); R.angekommen=Math.round(Math.hypot(t.pos.x-tc(i),t.pos.z-tc(j))*10)/10; R.gerodet=before-[...FOREST].filter(v=>v===1).length; if(R.gerodet!==0) throw new Error("Wald wurde gerodet");
  return JSON.stringify(R); } catch(e){ return 'ERR '+e.stack; } }"""
 async def main():
     srv = subprocess.Popen(['python3','-m','http.server','8749'], cwd='/tmp/pixel-rts-test', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)

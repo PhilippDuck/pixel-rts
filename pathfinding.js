@@ -1,4 +1,5 @@
 import { makeHeap } from './math.js';
+import { FOREST_VEHICLE_SPEED } from './game-data.js';
 
 // A*-Wegfindung für Boden-, See- und Lufteinheiten.
 export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnits, Vector2 }) {
@@ -14,7 +15,7 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
     return tileOk(u, b) && (u.def.dom !== 'ground' || Math.abs(h(a) - h(b)) <= 0.5);
   }
   function findPath(u, gx, gz, sx = u.pos.x, sz = u.pos.z, cost = null, radius = 0) {
-    const { N, FOREST, CRUSH } = getMap(), crush = CRUSH && u.def.veh, infantryCover = CRUSH && (u.type === 'soldier' || u.type === 'atinf'); // Rush: Fahrzeuge brechen langsam durch den Wald, Infanterie nutzt ihn als leichte Deckung
+    const { N, FOREST, CRUSH } = getMap(), crush = CRUSH && u.def.dom === 'ground' && u.def.veh, infantryCover = CRUSH && (u.type === 'soldier' || u.type === 'atinf'); // Rush: Fahrzeuge meiden langsame Waldwege, Infanterie nutzt ihn als leichte Deckung
     const start = tileAt(sx, sz), goal = tileAt(gx, gz);
     if (start < 0 || goal < 0) return null;
     const g = new Float32Array(N * N).fill(Infinity), from = new Int32Array(N * N).fill(-1), closed = new Uint8Array(N * N);
@@ -50,7 +51,10 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
         const next = b * N + a;
         if (closed[next] || !stepOk(u, k, next)) continue;
         if (di && dj && (!stepOk(u, k, j * N + a) || !stepOk(u, k, b * N + i))) continue;
-        const nextCost = g[k] + (di && dj ? 1.414 : 1) + (next !== goal && busy.has(next) ? 3 : 0) + (typeof cost === "function" ? cost(tc(a), tc(b)) : cost ? cost[next] : 0) + (crush && FOREST[next] === 1 ? 4 : 0) + (infantryCover && FOREST[next] !== 1 ? 0.8 : 0);
+        // Fahrzeit über die beiden halben Kacheln, einschließlich diagonaler Wege.
+        const length = di && dj ? 1.414 : 1;
+        const forestPortion = crush ? (Number(FOREST[k] === 1) + Number(FOREST[next] === 1)) / 2 : 0;
+        const nextCost = g[k] + length * (1 + forestPortion * (1 / FOREST_VEHICLE_SPEED - 1)) + (next !== goal && busy.has(next) ? 3 : 0) + (typeof cost === "function" ? cost(tc(a), tc(b)) : cost ? cost[next] : 0) + (infantryCover && FOREST[next] !== 1 ? 0.8 : 0);
         if (nextCost < g[next]) {
           g[next] = nextCost; from[next] = k;
           const h = heuristic(next);

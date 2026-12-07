@@ -360,3 +360,5 @@ Visuelle Feinheiten wie Shader, Pixel-Look und Klang lassen sich nur im echten B
 - v274: Kartenlabor mit „3D-Karte ansehen“; nutzt die bestehende Kommando-Vorschau-Kamera, generateWorld (inkl. Wasser-Bohrtürmen) und cardBridges. Nur vom Titel aus, Modus map statt game, Simulation gestoppt, keine Speicherung. Optionen werden beim Verlassen komplett wiederhergestellt; 2D-Labor behält seine Konfiguration.
 
 - v275: Winterlandschaft (Schnee, kühle Fels-/Wasserfarben, Nadelbaumfarben, erhöhtes Relief) und Waldgebiet (dichte Vegetation, dunkler Boden, größere Bäume). Rush ab Stufe 5 rotiert Wüste, Winter, Wald, Grasland. Vorhandene Partien behalten Biome. Keine Änderung an Kampf-/Mobilitätsregeln. 32 neue Geländefälle und Legacy-Referenzen erfolgreich getestet.
+
+- v276 Rush-Wald: Bodenfahrzeuge fahren mit 5 % ihres sonstigen Tempos, ohne Wald zu roden. A* gewichtet Waldabschnitte nach Fahrzeit (20-fach), die Feststeckerkennung berücksichtigt das reduzierte Tempo inklusive Nachschub/Unterhalt. Infanterie, Flugzeuge und Kommando-Regeln unverändert.

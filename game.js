@@ -3,7 +3,7 @@ import { store } from './storage.js';
 import { biomeId, biomeProfile, terrainColor, rushBiome } from './terrain/biomes.js';
 import { generateTerrain, VOID } from './terrain/generator.js';
 import { setupTerrainLab, createDevTapCounter } from './terrain/lab.js';
-import { CARDS, RUSH_ACTIVE_LIMITS, CARD_START, CARD_UNLOCKS, STANCES, PION, VERSION, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
+import { CARDS, RUSH_ACTIVE_LIMITS, CARD_START, CARD_UNLOCKS, STANCES, PION, VERSION, FOREST_VEHICLE_SPEED, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
 import { hash, vnoise, fbm, smooth, seeded, N4 } from './math.js';
 import { createAircraftSystem } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
@@ -887,20 +887,21 @@ function updateUnits(dt, time) {
       if (d.dom === 'ground' && (u.blkT = (u.blkT || 0) - dt) <= 0) { u.blkT = 0.5; const nk = tileAt(u.path[0].x, u.path[0].y); if (nk >= 0 && !tileOk(u, nk) && nk !== tileAt(u.pos.x, u.pos.z)) { const g = u.path[u.path.length - 1]; u.path = findPath(u, g.x, g.y); if (!u.path || !u.path.length) u.path = [new THREE.Vector2(u.pos.x, u.pos.z)]; } }
       const wp = u.path[0], dx = wp.x - u.pos.x, dz = wp.y - u.pos.z, dist = Math.hypot(dx, dz);
       if (dist < (u.path.length === 1 ? 0.15 : 0.45)) u.path.shift();
-      else { const ck = tileAt(u.pos.x, u.pos.z), crush = cardMode && d.veh && ck >= 0 && FOREST[ck] === 1; // Rush: Fahrzeuge walzen sich langsam eine Schneise durch den Wald
+      else { const ck = tileAt(u.pos.x, u.pos.z), inForest = cardMode && d.dom === 'ground' && d.veh && ck >= 0 && FOREST[ck] === 1; // Rush: Wald bremst Fahrzeuge dauerhaft, ohne Deckung zu zerstören
         u.marchK = rushGround ? rushMarchFactor(u, foes, ownHq, tgt) : 1;
-        const sp = SUPPLY[u.type], dry = sp && u.sup <= 0, step = Math.min(dist, d.speed * dt * Math.max(u.marchK, buff(u.team, 'speed') ? 1.5 : 1) * (u.starved ? 0.3 : 1) * (u.dive ? SUB_DIVE_SPEED : 1) * (dry ? (d.dom === 'sea' ? 0.3 : 0.4) : 1) * (crush ? 0.5 : 1)); if (sp && !demo) u.sup = Math.max(0, u.sup - sp.move * dt); u.pos.x += dx / dist * step; u.pos.z += dz / dist * step; u.moving = true;
-        if (crush) { u.crushT = (u.crushT || 0) + dt; if (u.crushT > 0.5) { cutForest(ck); u.crushT = 0; } } else u.crushT = 0;
+        const sp = SUPPLY[u.type], dry = sp && u.sup <= 0, step = Math.min(dist, d.speed * dt * Math.max(u.marchK, buff(u.team, 'speed') ? 1.5 : 1) * (u.starved ? 0.3 : 1) * (u.dive ? SUB_DIVE_SPEED : 1) * (dry ? (d.dom === 'sea' ? 0.3 : 0.4) : 1) * (inForest ? FOREST_VEHICLE_SPEED : 1)); if (sp && !demo) u.sup = Math.max(0, u.sup - sp.move * dt); u.pos.x += dx / dist * step; u.pos.z += dz / dist * step; u.moving = true;
+        if (inForest) u.stuckForest = true; // Auch beim Verlassen des Waldes langsamen Fortschritt berücksichtigen.
         u.heading += angDiff(u.heading, Math.atan2(dx, dz)) * Math.min(1, dt * (d.dom === 'sea' ? 2.5 : 9)); }
       // Feststecken: kaum Fortschritt -> neu planen, nahe am Ziel -> als angekommen werten
       if (dt > 0 && (u.stuckT = (u.stuckT || 0) + dt) > 1.2) {
         const moved = Math.hypot(u.pos.x - (u.lastX ?? u.pos.x + 1), u.pos.z - (u.lastZ ?? u.pos.z));
-        if (moved < 0.3 * d.speed && u.path && u.path.length) {
+        const stuckFactor = u.stuckForest ? FOREST_VEHICLE_SPEED * (u.starved ? 0.3 : 1) * (SUPPLY[u.type] && u.sup <= 0 ? 0.4 : 1) : 1;
+        if (moved < 0.3 * d.speed * stuckFactor && u.path && u.path.length) {
           const goal = u.path[u.path.length - 1]; u.stuck = (u.stuck || 0) + 1;
           if (u.stuck > 3 || Math.hypot(goal.x - u.pos.x, goal.y - u.pos.z) < 1.8) { u.path = null; u.stuck = 0; }
           else u.path = findPath(u, goal.x, goal.y);
         } else u.stuck = 0;
-        u.stuckT = 0; u.lastX = u.pos.x; u.lastZ = u.pos.z;
+        u.stuckT = 0; u.stuckForest = false; u.lastX = u.pos.x; u.lastZ = u.pos.z;
       }
     }
     if (u.autoUnload && !(u.path && u.path.length)) { u.autoUnload = false; const n = unload(u), left = cargoOf(u).length; u.unloadedAt = simTime; if (u.team === ME) toast(n ? `${n} Einheiten entladen` + (left ? `, ${left} noch an Bord` : '') : 'Keine Küste in der Nähe – näher ans Ufer fahren', n ? null : 'error'); }
