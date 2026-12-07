@@ -382,7 +382,7 @@ button.danger{background:#5a1f1f!important;border-color:#e8453c!important;font-s
 .pk-card.flipped .pk-in{transform:rotateY(180deg)}
 .pk-back,.pk-front{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .pk-back{display:grid;place-items:center;background:repeating-linear-gradient(45deg,#1d3050 0 8px,#18283f 8px 16px);border:3px solid #8fc1ff;box-shadow:0 0 0 2px var(--edge),6px 6px 0 rgba(0,0,0,.45)}
-.pk-back img{width:46%;image-rendering:pixelated;opacity:.85}
+.pk-back img{width:46%;image-rendering:pixelated;opacity:1}
 .pk-front{transform:rotateY(180deg)}
 .pk-front .card{height:100%;display:flex;align-items:center;justify-content:center;padding:10px 6px;box-shadow:0 0 0 2px var(--edge),6px 6px 0 rgba(0,0,0,.45)}
 .pk-front .card img{width:56px;height:56px}.pk-front .card b{font-size:14px}

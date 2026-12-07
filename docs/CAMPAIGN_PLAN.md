@@ -1,6 +1,6 @@
 # Pixelfront Rush – Umsetzungsplan für Coding-Agenten
 
-Stand: v281. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
+Stand: v282. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
 
 ## Arbeitsregeln
 
@@ -33,6 +33,7 @@ Stand: v281. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 ### Paket 2B: Wüste, danach Winter und Wald [Wüste, Winter und Wald umgesetzt; Stadtgebiet offen]
 - Wüste in v273: ab Stufe 5 jede vierte Rush-Stufe; ältere Spielstände ohne Biome bleiben Grasland; Revanche nutzt das gespeicherte Profil. 16 Wüstenkarten und neun unveränderte Referenzkarten automatisiert getestet. Sichtprüfung im Browser und vollständige Spiel-/Hafenprüfung offen.
 - Wüste: weniger Vegetation, Sandpalette, sanfte Höhen und offene Sicht; Wasser bleibt optional je Topologie.
+- v282: natürlichere Felsformationen mit sanften Vorbergen und reduzierten relativen Felskanten, alte Karten reproduzierbar.
 - v281: zusätzliche Felsfelder, trockene Canyons und Gebirgszüge im Grasland; Landverbindungen werden geprüft, alte Karten behalten ihre Konfiguration.
 - v279: Wüste ohne Waldflächen; seltene, rein dekorative Kakteen, Felsbrocken, tote Bäume und Uferpalmen.
 - v277: Landschaftsrotation zum Testen bereits ab Stufe 2 (Wüste, Winter, Wald, Grasland).

@@ -1,7 +1,7 @@
 import { hash, seeded, N4 } from '../math.js';
 
 // Zusätzliche trockene Felsformationen, unabhängig von Küste und Kartengröße.
-export function addLandforms({N,HALF,X0,X1,Z0,Z1,TH,WALL}, sites, seed, biome) {
+export function addLandforms({N,HALF,X0,X1,Z0,Z1,TH,WALL}, sites, seed, biome, natural = true) {
   const R=seeded(seed*37+821), W=X1-X0,D=Z1-Z0;
   const inMap=(i,j)=>i>=X0&&i<X1&&j>=Z0&&j<Z1;
   const free=k=>TH[k]>0&&!WALL[k];
@@ -56,7 +56,49 @@ export function addLandforms({N,HALF,X0,X1,Z0,Z1,TH,WALL}, sites, seed, biome) {
       }
       if(bad||rock.length<(canyon?16:9)||(canyon&&(Math.min(...sides)<7||floor.length<6)))continue;
       const old=rock.map(k=>TH[k]), oldFloor=floor.map(k=>TH[k]);
-      for(const k of rock){WALL[k]=1;TH[k]=Math.max(TH[k],desert?3.5:3.8);}
+      const foothills=new Map(), bedSet=new Set(floor);
+      for(const k of rock){WALL[k]=1;if(!natural)TH[k]=Math.max(TH[k],desert?3.5:3.8);}
+      if(natural){
+        // Sanfter Anstieg über bis zu fünf Kacheln; im Canyon nur die Außenseiten anheben.
+        const dist=new Map(rock.map(k=>[k,0])), queue=rock.slice();
+        for(let at=0;at<queue.length;at++){
+          const k=queue[at],d=dist.get(k),i=k%N,j=(k/N)|0;
+          if(d>=5)continue;
+          for(const [di,dj] of N4){
+            const x=i+di,z=j+dj,n=z*N+x;
+            if(!inMap(x,z)||!free(n)||dist.has(n)||bedSet.has(n)||sites.some(([sx,sz])=>Math.hypot(x-HALF+.5-sx,z-HALF+.5-sz)<9))continue;
+            if(canyon){
+              const dx=x-cx,dz=z-cz,t=dx*cs+dz*sn,v=-dx*sn+dz*cs-Math.sin(t*.38)*1.2;
+              if(Math.abs(v)<2.9&&Math.abs(t)<half)continue;
+            }
+            dist.set(n,d+1);queue.push(n);
+          }
+        }
+        for(const [k,d] of dist)if(d>0&&d<5&&N4.every(([di,dj])=>{const i=k%N+di,j=((k/N)|0)+dj;return inMap(i,j)&&TH[j*N+i]>0;})){
+          foothills.set(k,TH[k]);TH[k]+=Math.min(1.5,(5-d)*.5);
+        }
+        // Erreichbare Nachbarkanten dürfen keine neue Steigung über 0,5 erhalten.
+        const original=k=>foothills.get(k)??TH[k];
+        for(let changed=true;changed;){
+          changed=false;
+          for(const [k,h] of foothills){
+            const i=k%N,j=(k/N)|0;
+            for(const [di,dj] of N4){
+              const x=i+di,z=j+dj,n=z*N+x;
+              if(!inMap(x,z)||!free(n)||Math.abs(h-original(n))>.5)continue;
+              const cap=Math.max(h,TH[n]+.5);
+              if(TH[k]>cap){TH[k]=cap;changed=true;}
+            }
+          }
+        }
+        // Felskern folgt den Vorbergen; keine feste, abrupt aufgesetzte Mindesthöhe.
+        const height=rock.map((k,i)=>{
+          const x=k%N,z=(k/N)|0;let edge=old[i];
+          for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++)if(inMap(x+di,z+dj)&&free(k+dj*N+di))edge=Math.max(edge,TH[k+dj*N+di]);
+          return edge+.55+hash(x,z)*.35;
+        });
+        rock.forEach((k,i)=>TH[k]=height[i]);
+      }
       // Canyonboden vorsichtig absenken, ohne zusätzliche unpassierbare Stufen.
       for(const k of floor){
         const i=k%N,j=(k/N)|0;
@@ -65,7 +107,7 @@ export function addLandforms({N,HALF,X0,X1,Z0,Z1,TH,WALL}, sites, seed, biome) {
         TH[k]=Math.min(TH[k],h);
       }
       const after=labels();
-      if(!preserves(after)){rock.forEach((k,i)=>{WALL[k]=0;TH[k]=old[i];});floor.forEach((k,i)=>TH[k]=oldFloor[i]);continue;}
+      if(!preserves(after)){rock.forEach((k,i)=>{WALL[k]=0;TH[k]=old[i];});floor.forEach((k,i)=>TH[k]=oldFloor[i]);for(const [k,h] of foothills)TH[k]=h;continue;}
       before=after;placed.push({kind:canyon?'canyon':desert?'rocks':'mountains',x:cx,z:cz,tiles:rock.length});break;
     }
   }

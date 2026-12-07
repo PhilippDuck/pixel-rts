@@ -27,3 +27,23 @@ for(const biome of ['grassland','desert'])for(const size of [84,120,180])for(con
 }
 assert.deepEqual([...kinds].sort(),['canyon','mountains','rocks']);
 console.log(cases+' Karten: Canyons, Felsfelder, Gebirge, Reproduzierbarkeit, Küsten und Startwege geprüft.');
+
+// Neue Felswände sind wesentlich niedriger an den Übergängen und besitzen Vorhänge.
+const cliffMean=r=>{
+  let sum=0,n=0;
+  for(let j=r.Z0;j<r.Z1;j++)for(let i=r.X0;i<r.X1;i++){
+    const k=j*r.N+i;if(!r.WALL[k])continue;
+    for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const x=i+dx,z=j+dz,q=z*r.N+x;
+      if(x>=r.X0&&x<r.X1&&z>=r.Z0&&z<r.Z1&&r.TH[q]>0&&!r.WALL[q]){sum+=r.TH[k]-r.TH[q];n++;}
+    }
+  }return sum/Math.max(1,n);
+};
+for(const biome of ['grassland','desert'])for(const seed of [17,2026,78901,12345]){
+  const opts={size:84,format:2.2,type:'front',seed,sea:1,split:0,biome,landforms:true};
+  const old=generateTerrain({...opts,landformStyle:1},2),current=generateTerrain({...opts,landformStyle:2},2);
+  assert(cliffMean(current)<cliffMean(old)*.75,'Niedrigere Felskanten');
+  assert(current.TH.some((h,k)=>!current.WALL[k]&&!old.WALL[k]&&h>old.TH[k]),'Vorberge vorhanden');
+}
+assert.equal(labConfig().landformStyle,2);
+console.log('Acht Vergleichskarten: deutlich niedrigere Felskanten und zusätzliche Vorberge.');
