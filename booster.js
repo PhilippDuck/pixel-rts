@@ -94,6 +94,7 @@ export function openPack({ pack, tile, detail, packImg, sfx = () => {}, effects 
       const ready = () => {
         if (current !== index || phase !== 'turning') return;
         phase = 'view'; hint.textContent = 'Nach links oder rechts wischen';
+        if (!reduced) c.classList.add('pk-swipe-hint');
         btns.innerHTML = `<button class="pk-next primary">${index + 1 === items.length ? 'Zur Übersicht' : 'Nächste Karte'}</button>`;
         btns.querySelector('.pk-next').addEventListener('click', () => advance(1));
       };
@@ -107,13 +108,14 @@ export function openPack({ pack, tile, detail, packImg, sfx = () => {}, effects 
     const c = grid.firstElementChild;
     phase = 'leaving'; gesture = null; ignoreClickUntil = performance.now() + 350;
     btns.querySelector('.pk-next').disabled = true;
-    c.classList.remove('shine', 'pk-drag', 'pk-enter');
+    c.classList.remove('shine', 'pk-drag', 'pk-enter', 'pk-swipe-hint');
     if (!reduced) { c.style.transform = `translateX(${direction * Math.max(innerWidth, 540)}px) rotate(${direction * 15}deg)`; c.style.opacity = '0'; }
     later(reduced ? 0 : 260, () => { current++; showCurrent(); });
   }
   function resetDrag(c) { if (!c) return; c.classList.remove('pk-drag'); c.style.transform = ''; c.style.opacity = ''; }
   grid.addEventListener('pointerdown', e => {
     if (phase !== 'view' || !e.isPrimary || e.button !== 0 || !e.target.closest('.pk-card')) return;
+    grid.firstElementChild.classList.remove('pk-swipe-hint');
     gesture = { id: e.pointerId, x: e.clientX, y: e.clientY, dragging: false };
   });
   grid.addEventListener('pointermove', e => {

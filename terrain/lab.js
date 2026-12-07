@@ -12,7 +12,7 @@ export function setupTerrainLab(root, onPreview = null) {
   const read = () => labConfig(Object.fromEntries(new FormData(form)));
   const write = config => {
     for (const [key, value] of Object.entries(config)) if (form.elements.namedItem(key)) form.elements.namedItem(key).value = value;
-    const forestSlider = form.elements.namedItem('forestDensity'); if(forestSlider) forestSlider.disabled = config.biome === 'desert';
+    const forestSlider = form.elements.namedItem('forestDensity'); if(forestSlider) forestSlider.disabled = ['desert','urban'].includes(config.biome);
     for (const slider of form.querySelectorAll('input[type=range]')) slider.nextElementSibling.value = slider.value;
   };
   const mark = (x,z,color,kind,r) => {
@@ -32,7 +32,7 @@ export function setupTerrainLab(root, onPreview = null) {
     for(let j=r.Z0;j<r.Z1;j++) for(let i=r.X0;i<r.X1;i++) {
       const k=j*r.N+i,h=r.TH[k];
       if(h<=0)wet++;else {dry++;if(r.WALL[k])walls++;else if(r.FOREST[k])forest++;}
-      const color = terrainColor(palette,h,r.WD[k],r.WALL[k],r.WALL[k]?hash(i,j)>.5:vnoise(i*.3,j*.3)>.5,r.FOREST[k],rockBlend?.[k]||0);
+      const color = r.urban?.blocked[k] ? '#646169' : r.urban?.road[k] ? '#555b61' : terrainColor(palette,h,r.WD[k],r.WALL[k],r.WALL[k]?hash(i,j)>.5:vnoise(i*.3,j*.3)>.5,r.FOREST[k],rockBlend?.[k]||0);
       const rgb = parseInt(color.slice(1),16);
       const p=((j-r.Z0)*r.W+(i-r.X0))*4; data.set([rgb>>16,(rgb>>8)&255,rgb&255,255],p);
     }
@@ -42,7 +42,7 @@ export function setupTerrainLab(root, onPreview = null) {
     for(const [x,z] of r.mapInfo.oilSpots)mark(x,z,'#ffe05b','oil',r);
     const pct=(a,b)=>Math.round(a/Math.max(1,b)*100);
     const forms=(r.mapInfo.landforms||[]).map(f=>({canyon:'Canyon',rocks:'Felsfeld',mountains:'Gebirgszug'}[f.kind])).join(', ');
-    status.textContent = `${profile.name} · ${r.W} × ${r.D} · ${wet? pct(wet,wet+dry):0} % Wasser · ${pct(forest,dry)} % Wald auf Land · ${pct(walls,dry)} % Fels · ${all.length} Starts · ${r.mapInfo.oilSpots.length} Land-Bohrtürme · ${r.mapInfo.allLinked?'Landverbindung':'Teils getrennt'}${forms?' · '+forms:''}`;
+    status.textContent = `${profile.name} · ${r.W} × ${r.D} · ${wet? pct(wet,wet+dry):0} % Wasser · ${pct(forest,dry)} % Wald auf Land · ${pct(walls,dry)} % Fels · ${all.length} Starts · ${r.mapInfo.oilSpots.length} Land-Bohrtürme · ${r.mapInfo.allLinked?'Landverbindung':'Teils getrennt'}${forms?' · '+forms:''}${r.urban?' · '+r.urban.buildings.length+' Gebäude':''}`;
   }
   function generate() {
     const config=read(); write(config);

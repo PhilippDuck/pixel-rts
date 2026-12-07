@@ -7,7 +7,7 @@ export function terrainParameters(opts = {}) {
   const d = biomeProfile(opts.biome).parameters;
   return {
     waterBias: clamp(opts.waterBias ?? d.waterBias, -0.75, 0.75, d.waterBias),
-    forestDensity: biomeId(opts.biome) === 'desert' ? 0 : clamp(opts.forestDensity ?? d.forestDensity, 0, 2, d.forestDensity),
+    forestDensity: ['desert','urban'].includes(biomeId(opts.biome)) ? 0 : clamp(opts.forestDensity ?? d.forestDensity, 0, 2, d.forestDensity),
     reliefScale: clamp(opts.reliefScale ?? d.reliefScale, 0.5, 1.5, d.reliefScale),
     mountainScale: clamp(opts.mountainScale ?? d.mountainScale, 0.5, 1.5, d.mountainScale),
   };

@@ -21,7 +21,7 @@ const source=readFileSync(new URL('../../game.js',import.meta.url),'utf8');
 const start=source.indexOf('    if (u.path && u.path.length) {',source.indexOf('    u.moving = false;',source.indexOf('function updateUnits(')));
 const end=source.indexOf('    if (u.autoUnload',start);
 assert(start>=0 && end>start);
-const tick=new Function('u','dt','FOREST','FOREST_VEHICLE_SPEED','SUPPLY','tileAt','tileOk','findPath',`
+const tick=new Function('u','dt','FOREST','FOREST_VEHICLE_SPEED','SUPPLY','tileAt','tileOk','findPath','urban',`
 const d=u.def, cardMode=true, rushGround=false, demo=false, buff=()=>false, angDiff=(a,b)=>a-b;
 ${source.slice(start,end)}
 `);
@@ -37,3 +37,11 @@ tank.path=[{x:8,y:5}]; tank.sup=0; tank.starved=true; advance(tank,200);
 assert(tank.path.length && !tank.stuck,'Auch ausgehungertes Fahrzeug mit leerem Nachschub fährt weiter');
 assert(FOREST.every(v=>v===1),'Wald wird nicht automatisch gerodet');
 console.log('Wald: 5 % Fahrzeugtempo, Umwege, Infanterie, Nachschub und intakte Deckung geprüft.');
+
+FOREST.fill(0);
+const road=new Uint8Array(N*N).fill(1), vehicle=unit('tank'), infantry=unit('soldier');
+for(const u of [vehicle,infantry]){
+ u.path=[{x:8,y:5}]; tick(u,.05,FOREST,FOREST_VEHICLE_SPEED,SUPPLY,tileAt,tileOk,findPath,{road});
+ assert(Math.abs(u.pos.x-2-u.def.speed*.05*(u.def.veh?1.2:1))<1e-8);
+}
+console.log('Stadtstraße: 20 % Fahrzeugbonus und unverändertes Infanterietempo.');

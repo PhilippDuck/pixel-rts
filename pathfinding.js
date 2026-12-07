@@ -15,17 +15,18 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
     return tileOk(u, b) && (u.def.dom !== 'ground' || Math.abs(h(a) - h(b)) <= 0.5);
   }
   function findPath(u, gx, gz, sx = u.pos.x, sz = u.pos.z, cost = null, radius = 0) {
-    const { N, FOREST, CRUSH } = getMap(), crush = CRUSH && u.def.dom === 'ground' && u.def.veh, infantryCover = CRUSH && (u.type === 'soldier' || u.type === 'atinf'); // Rush: Fahrzeuge meiden langsame Waldwege, Infanterie nutzt ihn als leichte Deckung
+    const { N, FOREST, ROAD, COVER, CRUSH } = getMap(), roadVehicle = !!ROAD && u.def.dom === 'ground' && u.def.veh, crush = CRUSH && u.def.dom === 'ground' && u.def.veh, infantryCover = CRUSH && (u.type === 'soldier' || u.type === 'atinf'); // Rush: Fahrzeuge meiden langsame Waldwege, Infanterie nutzt ihn als leichte Deckung
     const start = tileAt(sx, sz), goal = tileAt(gx, gz);
     if (start < 0 || goal < 0) return null;
     const g = new Float32Array(N * N).fill(Infinity), from = new Int32Array(N * N).fill(-1), closed = new Uint8Array(N * N);
     const gi = goal % N, gj = (goal / N) | 0;
+    const coverAt = k => FOREST[k] === 1 || COVER?.[k] === 1;
     const distance = k => Math.hypot(tc(k % N) - gx, tc((k / N) | 0) - gz);
     // Beim Bereichsziel zählt der Weg bis an den Rand, nicht bis zur Mitte.
     const heuristic = k => {
-      if (radius) return Math.max(0, distance(k) - radius);
+      if (radius) return Math.max(0, distance(k) - radius) / (roadVehicle?1.2:1);
       const dx = Math.abs(k % N - gi), dz = Math.abs(((k / N) | 0) - gj);
-      return Math.max(dx, dz) + 0.414 * Math.min(dx, dz);
+      return (Math.max(dx, dz) + 0.414 * Math.min(dx, dz))/(roadVehicle?1.2:1);
     };
     const heap = makeHeap();
     const busy = new Set();
@@ -39,9 +40,9 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
       closed[k] = 1;
       if (radius ? distance(k) < radius && tileOk(u, k) : k === goal) {
         if (!radius || !infantryCover) { best = k; break; }
-        const score = g[k] + (FOREST[k] === 1 ? 0 : 3);
+        const score = g[k] + (coverAt(k) ? 0 : 3);
         if (score < bestGoalCost) { best = k; bestGoalCost = score; }
-        if (FOREST[k] === 1) break;
+        if (coverAt(k)) break;
       }
       const i = k % N, j = (k / N) | 0;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
@@ -54,7 +55,7 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
         // Fahrzeit über die beiden halben Kacheln, einschließlich diagonaler Wege.
         const length = di && dj ? 1.414 : 1;
         const forestPortion = crush ? (Number(FOREST[k] === 1) + Number(FOREST[next] === 1)) / 2 : 0;
-        const nextCost = g[k] + length * (1 + forestPortion * (1 / FOREST_VEHICLE_SPEED - 1)) + (next !== goal && busy.has(next) ? 3 : 0) + (typeof cost === "function" ? cost(tc(a), tc(b)) : cost ? cost[next] : 0) + (infantryCover && FOREST[next] !== 1 ? 0.8 : 0);
+        const nextCost = g[k] + length * (1 + forestPortion * (1 / FOREST_VEHICLE_SPEED - 1)) * (roadVehicle ? 1-(Number(!!ROAD[k])+Number(!!ROAD[next]))/12 : 1) + (next !== goal && busy.has(next) ? 3 : 0) + (typeof cost === "function" ? cost(tc(a), tc(b)) : cost ? cost[next] : 0) + (infantryCover && !coverAt(next) ? 0.8 : 0);
         if (nextCost < g[next]) {
           g[next] = nextCost; from[next] = k;
           const h = heuristic(next);
@@ -70,14 +71,14 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
     return path.reverse();
   }
   function goalTiles(list, x, z) {
-    const { N, FOREST, CRUSH } = getMap(), ci = ti(x), cj = ti(z), taken = new Set(), seaTaken = [], out = new Map();
+    const { N, FOREST, COVER, CRUSH } = getMap(), ci = ti(x), cj = ti(z), taken = new Set(), seaTaken = [], out = new Map();
     for (const u of list) {
       // Infanterie bezieht bevorzugt eine nahe Waldposition, ohne das Einsatzziel zu verlassen.
       if (CRUSH && (u.type === 'soldier' || u.type === 'atinf')) {
         let best = null, bd = 3;
         for (let dz=-2; dz<=2; dz++) for (let dx=-2; dx<=2; dx++) {
           const a=ci+dx,b=cj+dz,k=b*N+a,d=Math.hypot(dx,dz);
-          if (d>=bd || !inMap(a,b) || FOREST[k]!==1 || taken.has(k) || !tileOk(u,k)) continue;
+          if (d>=bd || !inMap(a,b) || (FOREST[k]!==1 && COVER?.[k]!==1) || taken.has(k) || !tileOk(u,k)) continue;
           best=[a,b,k]; bd=d;
         }
         if (best) { taken.add(best[2]); out.set(u,[tc(best[0]),tc(best[1])]); continue; }

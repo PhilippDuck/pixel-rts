@@ -8,21 +8,17 @@ Das Spiel läuft direkt im Browser und lässt sich als App installieren (PWA): a
 
 ## Spielprinzip
 
-- **Schere-Stein-Papier:** Panzer schlagen Infanterie, Infanterie schlägt Flak-Panzer, Flak schlägt Jagdbomber, Jagdbomber schlagen Panzer. Jets jagen Flugzeuge, Bomber zerstören Gebäude.
-- **Wirtschaft:** Bohrtürme erobern und halten, mit dem Öl Gebäude und Einheiten bezahlen.
-- **Gebäude:** HQ, Panzerfabrik, Flugplatz, Werft, Außenposten, Bunker und Flak-Stellung.
-- **Einheiten:** Infanterie, Panzer, Flak-Panzer, Jagdbomber, Jets, Bomber, Aufklärungsdrohnen, Zerstörer, U-Boote, Flugzeugträger und Transportschiffe für Landungen.
-- **Verteidigung:** Eingegrabene Einheiten, Höhenvorteil, Infanterie im Wald und Reparatur nahe der Basis.
-- Je nach Karte kannst du bis zu fünf KIs hinzufügen. Wähle für jede KI eine Schwierigkeit und ein Team, etwa für ein 2 gegen 2 oder ein 1 gegen 4.
-- Verbündete teilen ihre Sicht, erkundetes Gelände und Feindmeldungen. Ein blasses Symbol im Nebel markiert den letzten bekannten Standort. Jeder Teilnehmer verwaltet sein eigenes Öl.
-- Ein Team scheidet aus, wenn sein letztes Hauptquartier fällt. Das letzte Team mit einem Hauptquartier gewinnt.
-- **Karten:** Zufallsgenerator mit Kontinenten, Inseln, Pangäa und Gebirge in verschiedenen Größen und Formaten.
+- Wähle Truppen- und Befehlskarten, während deine Armee automatisch kämpft.
+- Erobere und halte Bohrtürme, um den Gegner unter Punktedruck zu setzen. Ein zerstörtes Hauptquartier entscheidet die Partie ebenfalls.
+- Gewinne Stufen, schalte Karten frei, öffne Booster und passe dein Deck an.
+- **Schere-Stein-Papier:** Panzer, Infanterie, Flugabwehr und Flugzeuge besitzen unterschiedliche Stärken.
+- **Landschaften:** Grasland, Wüste, Winter, Wald und Stadtgebiet. Felsen und Häuser sind unpassierbar, Wälder bremsen Fahrzeuge, und Straßen beschleunigen sie.
 
-**Rush:** Bodentruppen marschieren im sicheren eigenen Hinterland je nach Kartengröße mit 150–250 % Tempo. Bei Feindkontakt und beim Erobern gilt wieder das normale Tempo. Luft- und Seeeinheiten bleiben unverändert.
+**Marschtempo:** Bodentruppen marschieren im sicheren eigenen Hinterland je nach Kartengröße mit 150–250 % Tempo. Bei Feindkontakt und beim Erobern gilt wieder das normale Tempo. Luft- und Seeeinheiten bleiben unverändert.
 
-**Luftnachschub (Rush):** Mit Panzerabwurf, Luftsturmtrupp, Flak-Nachschub und Luftbrücke kannst du Verstärkung aus dem Vorrat direkt auf erkundetem Land absetzen, auch auf anderen Inseln. Die bestehende Luftlandung bleibt verfügbar.
+**Luftnachschub:** Mit Panzerabwurf, Luftsturmtrupp, Flak-Nachschub und Luftbrücke kannst du Verstärkung aus dem Vorrat direkt auf erkundetem Land absetzen, auch auf anderen Inseln. Die bestehende Luftlandung bleibt verfügbar.
 
-**Konter und Flugabwehr:** Automatische Angriffe priorisieren passende Konter. Flak-Panzer haben 8 Felder Boden- und 12 Felder Luftreichweite (hoch fliegende Ziele kürzer). Im Rush halten Flak-Panzer und Raketen-Flak außerhalb des Großangriffs Abstand zu gefährlichen Bodengegnern und suchen Deckung hinter Panzern.
+**Konter und Flugabwehr:** Automatische Angriffe priorisieren passende Konter. Flak-Panzer haben 8 Felder Boden- und 12 Felder Luftreichweite (hoch fliegende Ziele kürzer). Außerdem halten Flak-Panzer und Raketen-Flak außerhalb des Großangriffs Abstand zu gefährlichen Bodengegnern und suchen Deckung hinter Panzern.
 
 **Grafikprofile:** Unter Einstellungen oder im Spielmenü kannst du zwischen Akku sparen (30 FPS, niedrige Renderauflösung, keine dynamischen Schatten), Ausgewogen (45 FPS, reduzierte Schatten) und Qualität (60 FPS, volle Schatten) wählen. Auf Mobilgeräten startet Akku sparen. Ruhende Pausen werden nur bei Bedarf neu gezeichnet; die Spielsimulation bleibt in allen Profilen gleich.
 

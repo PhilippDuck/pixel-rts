@@ -7,7 +7,7 @@ assert.equal(biomeId('unknown'),'grassland');
 assert.equal(biomeId('toString'),'grassland');
 assert.deepEqual(terrainParameters({biome:'desert'}),biomeProfile('desert').parameters);
 assert.equal(labConfig({biome:'desert',forestDensity:.9}).forestDensity,0);
-assert.deepEqual(Array.from({length:10},(_,i)=>rushBiome(i+1)),['grassland','desert','winter','forest','grassland','desert','winter','forest','grassland','desert']);
+assert.deepEqual(Array.from({length:10},(_,i)=>rushBiome(i+1)),['grassland','desert','winter','forest','urban','grassland','desert','winter','forest','urban']);
 const forest=r=>r.FOREST.reduce((a,b)=>a+b,0);
 let totalGrass=0,totalDesert=0;const kinds=new Set();
 for(const size of [48,84,144,192]) for(const seed of [17,2026,78901]) {

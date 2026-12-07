@@ -55,6 +55,7 @@ const ov = $('ov'), ctx = ov.getContext('2d');
 // ---------- Rauschen ----------
 const rnd = Math.random;
 // ---------- Kartengenerator ----------
+let urban = null;
 let BLOCK = new Uint8Array(1), FOREST = new Uint8Array(1), WRECK = new Uint8Array(1), BRIDGE = new Uint8Array(1), BY = new Float32Array(1), BH = new Float32Array(1), TRAP = new Uint8Array(1);
 let N = 72, HALF = 36, W = 72, D = 72, HX = 36, HZ = 36, X0 = 0, X1 = 72, Z0 = 0, Z1 = 72, TH = new Float32Array(1), WD = new Uint8Array(1), WALL = new Uint8Array(1);
 const mapOpts = { biome: 'grassland', landforms: false, landformStyle: 2, size: 72, format: 1, type: 'continents', ai: 'normal', seed: (Math.random() * 1e6) | 0 };
@@ -89,10 +90,10 @@ const surfAt = (x, z) => {
   return u >= v ? c00 + u * (c10 - c00) + v * (c11 - c10) : c00 + u * (c11 - c01) + v * (c01 - c00);
 };
 const { tileOk, stepOk, findPath, goalTiles } = createPathfindingSystem({
-  getMap: () => ({ N, TH, WD, WALL, BLOCK, FOREST, WRECK, BRIDGE, BH, TRAP, CRUSH: cardMode }), inMap, tileAt, tc, ti,
+  getMap: () => ({ N, TH, WD, WALL, BLOCK, FOREST, WRECK, BRIDGE, BH, TRAP, ROAD: urban?.road, COVER: urban?.cover, CRUSH: cardMode }), inMap, tileAt, tc, ti,
   getUnits: () => units, Vector2: THREE.Vector2
 });
-const walkable = (a, b) => (TH[b] > 0 || BRIDGE[b]) && !WALL[b] && Math.abs((BRIDGE[a] ? BH[a] : TH[a]) - (BRIDGE[b] ? BH[b] : TH[b])) <= 0.5;
+const walkable = (a, b) => (TH[b] > 0 || BRIDGE[b]) && !WALL[b] && !urban?.blocked[b] && Math.abs((BRIDGE[a] ? BH[a] : TH[a]) - (BRIDGE[b] ? BH[b] : TH[b])) <= 0.5;
 function groundConnected(a, b, walk = walkable) {
   const seen = new Uint8Array(N * N), q = [a]; seen[a] = 1;
   for (let h = 0; h < q.length; h++) { const k = q[h]; if (k === b) return true; const i = k % N, j = (k / N) | 0;
@@ -106,6 +107,7 @@ function generateMap(startCount = 0, previewOnly = false) {
   const result = generateTerrain(mapOpts, startCount, previewOnly);
   terrainEdits.clear(); terrainFlat.length = 0; bridgeFlat.clear(); terrainDirty = false;
   ({ N, HALF, W, D, HX, HZ, X0, X1, Z0, Z1, TH, WD, WALL, BLOCK, FOREST, WRECK, BRIDGE, BY, BH, TRAP, mapInfo } = result);
+  urban = result.urban || null;
   buildVH();
 }
 
@@ -172,6 +174,34 @@ function buildDesertDecor() {
     mesh.castShadow=mesh.receiveShadow=true; worldGroup.add(mesh);
   }
 }
+// Häuser sind statisches Gelände, keine angreifbaren Produktionsgebäude.
+function buildUrbanDecor() {
+  if(!urban)return;
+  const batches=new Map();
+  const box=(color,x,y,z,w,h,d)=>{
+    if(!batches.has(color))batches.set(color,[]);
+    m4.makeScale(w,h,d);m4.setPosition(x,y,z);
+    batches.get(color).push(m4.clone());
+  };
+  for(const b of urban.buildings){
+    const y=surfAt(b.x,b.z), h=b.height, c=['#a39888','#8e9296','#b2a795'][b.tone];
+    if(b.ruin){
+      box(c,b.x-b.w*.36,y+h*.38,b.z,.28,h*.76,b.d*.9);
+      box(c,b.x,y+h*.27,b.z+b.d*.36,b.w*.85,h*.54,.28);
+      box('#77736c',b.x+.37,y+.12,b.z-.3,.65,.24,.52);
+    }else{
+      box(c,b.x,y+h*.5,b.z,b.w*.9,h,b.d*.9);
+      box('#575a5e',b.x,y+h+.09,b.z,b.w*.96,.18,b.d*.96);
+      for(let row=.48;row<h-.15;row+=.65)for(const dx of [-.43,.43])
+        for(const side of [-1,1])box('#3b4651',b.x+dx,y+row,b.z+side*b.d*.454,.29,.24,.025);
+    }
+  }
+  for(const [color,matrices] of batches){
+    const m=new THREE.InstancedMesh(decorBox,toon(color),matrices.length);
+    matrices.forEach((v,i)=>m.setMatrixAt(i,v));m.instanceMatrix.needsUpdate=true;
+    m.castShadow=m.receiveShadow=true;worldGroup.add(m);
+  }
+}
 const worldGroup = new THREE.Group(); scene.add(worldGroup);
 let deepTiles = [], sparks = null;
 const sparkLife = Array.from({ length: 60 }, () => ({ x: 0, z: 0, t: rnd() * 3 }));
@@ -203,7 +233,7 @@ function buildWorld() {
         c.set(terrainColor(palette,h,WD[k],true,hash(i,j)>.5)); c.offsetHSL(0, 0, (hash(i, j + 99) - 0.5) * 0.04); land.setColorAt(li++, c);
         continue;
       }
-      c.set(terrainColor(palette,h,WD[k],false,vnoise(i*.3,j*.3)>.5,false,rockBlend?.[k]||0));
+      c.set(urban?.road[k] ? (hash(i,j)>.5?'#555b61':'#5c6267') : terrainColor(palette,h,WD[k],false,vnoise(i*.3,j*.3)>.5,false,rockBlend?.[k]||0));
       c.offsetHSL(0, 0, (hash(i, j + 99) - 0.5) * 0.04);
       // Oberfläche als zwei Dreiecke mit den Eckhöhen
       const [c00, c10, c11, c01] = cornerH(i, j), x0 = x - 0.5, x1 = x + 0.5, z0 = z - 0.5, z1 = z + 0.5;
@@ -242,6 +272,7 @@ function buildWorld() {
   if (!treeSpots.length) trunks.count = crowns.count = 0; else crowns.instanceColor.needsUpdate = true;
   for (const im of [trunks, crowns]) { im.castShadow = im.receiveShadow = true; worldGroup.add(im); }
   if(mapInfo.biome === 'desert') buildDesertDecor();
+  if(urban) buildUrbanDecor();
   deepTiles = []; for (let k = 0; k < N * N; k++) if (TH[k] < 0 && TH[k] !== VOID && WD[k] >= 3) deepTiles.push(k);
   sparks = new THREE.InstancedMesh(sparkGeo, new THREE.MeshBasicMaterial({ color: '#cfeeff' }), 60); worldGroup.add(sparks); sparks.visible = graphics().sparks;
   const e = Math.max(HX, HZ) * 1.3; Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e }); sun.shadow.camera.updateProjectionMatrix();
@@ -402,7 +433,7 @@ function unload(t) {
 let units = [], shots = [], booms = [], decals = [], derricks = [], puffs = [], wrecks = [];
 const eco = { oil: 150, income: 1, over: false };
 let lastAutoPause = -99, toastT = 0;
-const RUSH_TOAST = /Bohrturm|Bohrinsel|Nachschubstützpunkt|^Rush ·|Zu wenige Punkte|^Gegner setzt|^Luftnachschub/; // Rush: nur Turm-Meldungen und direkte Rückmeldung, sonst keine Einblendungen
+const RUSH_TOAST = /Bohrturm|Bohrinsel|Nachschubstützpunkt|^Stufe |Zu wenige Punkte|^Gegner setzt|^Luftnachschub/; // Rush: nur Turm-Meldungen und direkte Rückmeldung, sonst keine Einblendungen
 function toast(msg, sfx) { if (demo || (cardMode && !RUSH_TOAST.test(msg))) return; if (sfx) uiSfx(sfx); const t = $('toast'); t.innerHTML = oilHtml(msg); t.hidden = false; toastT = 3; }
 let rushAutoHeld = false, rushAutoKey = null; // Rush-Autopause: Spiel hält an, solange eine Kartenwahl offen ist
 function setPaused(p, reason = 'Pause') { graphicsDirty = true; rushAutoHeld = false; params.paused = p; $('paused').hidden = !p; $('paused').textContent = p ? reason : 'Pause'; $('bPause').innerHTML = p ? '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="2" width="4" height="12" fill="currentColor"/><rect x="9" y="2" width="4" height="12" fill="currentColor"/></svg>'; $('bPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause'); }
@@ -933,9 +964,9 @@ function updateUnits(dt, time) {
       if (d.dom === 'ground' && (u.blkT = (u.blkT || 0) - dt) <= 0) { u.blkT = 0.5; const nk = tileAt(u.path[0].x, u.path[0].y); if (nk >= 0 && !tileOk(u, nk) && nk !== tileAt(u.pos.x, u.pos.z)) { const g = u.path[u.path.length - 1]; u.path = findPath(u, g.x, g.y); if (!u.path || !u.path.length) u.path = [new THREE.Vector2(u.pos.x, u.pos.z)]; } }
       const wp = u.path[0], dx = wp.x - u.pos.x, dz = wp.y - u.pos.z, dist = Math.hypot(dx, dz);
       if (dist < (u.path.length === 1 ? 0.15 : 0.45)) u.path.shift();
-      else { const ck = tileAt(u.pos.x, u.pos.z), inForest = cardMode && d.dom === 'ground' && d.veh && ck >= 0 && FOREST[ck] === 1; // Rush: Wald bremst Fahrzeuge dauerhaft, ohne Deckung zu zerstören
+      else { const ck = tileAt(u.pos.x, u.pos.z), roadSpeed = d.veh && typeof urban !== 'undefined' && urban?.road[ck] ? 1.2 : 1, inForest = cardMode && d.dom === 'ground' && d.veh && ck >= 0 && FOREST[ck] === 1; // Rush: Wald bremst Fahrzeuge dauerhaft, ohne Deckung zu zerstören
         u.marchK = rushGround ? rushMarchFactor(u, foes, ownHq, tgt) : 1;
-        const sp = SUPPLY[u.type], dry = sp && u.sup <= 0, step = Math.min(dist, d.speed * dt * Math.max(u.marchK, buff(u.team, 'speed') ? 1.5 : 1) * (u.starved ? 0.3 : 1) * (u.dive ? SUB_DIVE_SPEED : 1) * (dry ? (d.dom === 'sea' ? 0.3 : 0.4) : 1) * (inForest ? FOREST_VEHICLE_SPEED : 1)); if (sp && !demo) u.sup = Math.max(0, u.sup - sp.move * dt); u.pos.x += dx / dist * step; u.pos.z += dz / dist * step; u.moving = true;
+        const sp = SUPPLY[u.type], dry = sp && u.sup <= 0, step = Math.min(dist, d.speed * dt * Math.max(u.marchK, buff(u.team, 'speed') ? 1.5 : 1) * (u.starved ? 0.3 : 1) * (u.dive ? SUB_DIVE_SPEED : 1) * (dry ? (d.dom === 'sea' ? 0.3 : 0.4) : 1) * (inForest ? FOREST_VEHICLE_SPEED : 1) * roadSpeed); if (sp && !demo) u.sup = Math.max(0, u.sup - sp.move * dt); u.pos.x += dx / dist * step; u.pos.z += dz / dist * step; u.moving = true;
         if (inForest) u.stuckForest = true; // Auch beim Verlassen des Waldes langsamen Fortschritt berücksichtigen.
         u.heading += angDiff(u.heading, Math.atan2(dx, dz)) * Math.min(1, dt * (d.dom === 'sea' ? 2.5 : 9)); }
       // Feststecken: kaum Fortschritt -> neu planen, nahe am Ziel -> als angekommen werten
@@ -1116,7 +1147,7 @@ function modsOf(u) {
   }
   const r = reliefOf(u);
   if (r > 0) m.push({ k: 'high', good: true, name: 'Anhöhe', text: 'gegen tiefer stehende Gegner +25 % Reichweite, 10 % mehr Treffer und Schaden' });
-  if (inCover(u)) m.push({ k: 'wood', good: true, name: 'Wald', text: `Gegner treffen 25 % seltener, sichtbar erst aus ${COVER_SIGHT.toLocaleString('de-DE')} Feldern` });
+  if (inCover(u)) m.push({ k: 'wood', good: true, name: urban?.cover[tileAt(u.pos.x,u.pos.z)] ? 'Stadtdeckung' : 'Wald', text: `Gegner treffen 25 % seltener, sichtbar erst aus ${COVER_SIGHT.toLocaleString('de-DE')} Feldern` });
   if (entrenched(u)) m.push({ k: 'dug', good: true, name: 'Verschanzt', text: holdingRush(u) ? 'Halten: 30 % weniger Schaden, Gegner treffen 25 Prozentpunkte seltener (nach 2 s Stillstand)' : 'Gegner treffen 15 Prozentpunkte seltener (nach 5 s Stillstand)' });
   if (r < 0) m.push({ k: 'low', good: false, name: 'Senke', text: 'höher stehende Gegner: +25 % Reichweite, 10 % mehr Treffer und Schaden' });
   if (u.def.dom === 'ground' && u.def.speed && u.noDig && (u.stillT || 0) >= entrenchTime(u)) m.push({ k: 'nodig', good: false, name: 'Kein Eingraben', text: 'im Baubereich einer gegnerischen Basis nicht möglich' });
@@ -1129,7 +1160,7 @@ function modsOf(u) {
   if (SUPPLY[u.type] && u.sup <= 0) m.push({ k: 'dry', good: false, name: 'Ohne Nachschub', text: `${u.def.dom === 'sea' ? '30' : '40'} % Tempo, lädt 2,5× langsamer nach; auffüllen an ${u.def.dom === 'sea' ? 'Werft oder eigener Bohrinsel' : 'HQ, Außenposten oder Fabrik'}` });
   return m;
 }
-const inCover = u => (u.type === 'soldier' || u.type === 'atinf') && FOREST[tileAt(u.pos.x, u.pos.z)] === 1;
+const inCover = u => (u.type === 'soldier' || u.type === 'atinf') && (FOREST[tileAt(u.pos.x, u.pos.z)] === 1 || (typeof urban !== 'undefined' && urban?.cover[tileAt(u.pos.x,u.pos.z)] === 1));
 const seenBy = (u, f) => demo ? !(inCover(f) && hd(u, f) > COVER_SIGHT)
   : allied(u.team, ME) ? f.visNow : memories[players[u.team].side].visible.has(f);
 
@@ -1142,14 +1173,14 @@ const nearSea = (x, z) => { for (let dj = -3; dj <= 3; dj++) for (let di = -3; d
 let landComp = null, landVer = 0, landCompVer = -1;
 function compOf(k) {
   if (landCompVer !== landVer || !landComp || landComp.length !== N * N) { landCompVer = landVer; landComp = new Int32Array(N * N).fill(-1); let id = 0;
-    for (let s = 0; s < N * N; s++) { if (landComp[s] >= 0 || !(TH[s] > 0 || BRIDGE[s]) || WALL[s]) continue; const q = [s]; landComp[s] = id;
+    for (let s = 0; s < N * N; s++) { if (landComp[s] >= 0 || !(TH[s] > 0 || BRIDGE[s]) || WALL[s] || urban?.blocked[s]) continue; const q = [s]; landComp[s] = id;
       for (let h = 0; h < q.length; h++) { const c = q[h], i = c % N, j = (c / N) | 0; for (const [di, dj] of N4) { if (!inMap(i + di, j + dj)) continue; const n = c + dj * N + di; if (landComp[n] < 0 && walkable(c, n)) { landComp[n] = id; q.push(n); } } }
       id++; } }
   return k >= 0 ? landComp[k] : -1;
 }
 function canPlace(team, type, x, z, bases) {
   const k = tileAt(x, z); if (k < 0 || TH[k] <= 0 || WALL[k]) return 'Nur auf festem Boden';
-  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const n = tileAt(x + di, z + dj); if (n >= 0 && FOREST[n]) return 'Im Wald kann nicht gebaut werden'; }
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const n = tileAt(x + di, z + dj); if (n >= 0 && FOREST[n]) return 'Im Wald kann nicht gebaut werden'; if(n>=0&&urban?.blocked[n])return 'Hier steht ein Gebäude'; }
   for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const n = tileAt(x + di, z + dj); if (n < 0 || TH[n] <= 0 || WALL[n] || Math.abs(TH[n] - TH[k]) > 1) return 'Zu uneben oder zu nah am Wasser'; }
   const anchors = bases || units.filter(u => u.team === team && (u.type === 'hq' || (u.type === 'outpost' && u.built >= 1)));
   if (type === 'supplypost') {
@@ -2344,7 +2375,7 @@ function cardEnd(win) {
   saveCareer(); renderReward();
   if (win && result.stars > 1 && career.rewardQueue.length) $('endRating').querySelector('.ratingDetails').insertAdjacentHTML('beforeend', `<div class="ratingBonus"><b>Bonus für diesen Sieg</b><span>${bonusText(result.stars)}</span></div>`);
   // Rush-Ende: Leistungswertung, Belohnung und nächste Stufe
-  $('end').classList.add('rush'); $('endSub').textContent = `Rush · Dauer ${fmtT(simTime)}`;
+  $('end').classList.add('rush'); $('endSub').textContent = `Dauer ${fmtT(simTime)}`;
   $('again').innerHTML = `${win ? 'Nächste Stufe' : 'Nochmal'}<small style="display:block;font-size:12px;opacity:.8">Stufe ${career.wins + 1}</small>`; $('again').classList.add('primary'); $('endShare').classList.remove('primary');
 }
 // Booster-Gewichte gelten pro Ziehung: zuerst Seltenheit, dann gleichverteilt eine verfügbare Karte.
@@ -2627,7 +2658,7 @@ function startCards(seed) {
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 4, 10), true); // deutlich näher als die ganze Kartenbreite (Front im Blick, Rest per Wischen)
   camUserT = 0; renderRushScore(cards.state()); renderCards(true);
-  toast(`Rush · Stufe ${career.wins + 1} · ${biomeProfile(mapInfo.biome).name}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}\n${cards.startPts()} Siegpunkte je Seite${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
+  toast(`Stufe ${career.wins + 1} · ${biomeProfile(mapInfo.biome).name}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}\n${cards.startPts()} Siegpunkte je Seite${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
   if (!career.tutDone) tutStart();
 }
 // Rush: Küstenstellung am eigenen Ufer, möglichst nah an der nächsten nicht eigenen Bohrinsel (sonst am Ufer vor dem HQ)
@@ -2752,7 +2783,7 @@ function renderCardHist() {
 let tut = null;
 const PC = matchMedia('(hover: hover) and (pointer: fine)').matches; // Maus und Tastatur: Texte für den PC
 const TUT = [
-  { t: 'Willkommen bei Rush', p: 'Hier baust und steuerst du nichts selbst: Du wählst nur Karten, deine Armee kämpft von allein. Ziel: die <i>Bohrtürme</i> halten. Das Spiel ist pausiert, solange die Einführung erklärt.', at: null },
+  { t: 'Willkommen bei Pixelfront', p: 'Hier baust und steuerst du nichts selbst: Du wählst nur Karten, deine Armee kämpft von allein. Ziel: die <i>Bohrtürme</i> halten. Das Spiel ist pausiert, solange die Einführung erklärt.', at: null },
   { t: 'Punkte und Türme', p: 'Die Balken zeigen eure Punkte. Ein Pfeil zeigt, ob sie gerade steigen oder fallen. Wer weniger Türme hält, verliert laufend Punkte. Bei 0 ist die Partie verloren. Türme an Land und auf dem Wasser zählen gleich viel. Die Farbe zeigt den Besitzer. Grau heißt neutral.', at: '#rushScore' },
   { t: 'Karte wählen', p: 'Das ist deine Hand: immer zwei Einheiten und eine weitere Karte. <i>Tippe jetzt auf eine Karte</i> – die Truppen kommen sofort an deiner Basis heraus.', at: '#cardHand', wait: () => rushHist.length > 0 },
   { t: 'Der Balken', p: 'Nach jeder Wahl läuft der Balken, bis die nächste Hand kommt. Die nächsten Karten siehst du schon: <i>Antippen merkt eine vor</i> (gelber Rahmen), sie wird gespielt, sobald der Balken voll ist. Lässt du eine offene Hand liegen, sammelst du Punkte.', at: '.cardTrack' },
@@ -2823,7 +2854,7 @@ function rushKey(e) {
 }
 $('aimAuto').addEventListener('click', () => { aimAuto(); uiSfx('ready'); });
 $('aimCancel').addEventListener('click', aimCancel);
-$('sTut').addEventListener('click', () => { career.tutDone = false; saveCareer(); toast('Die Einführung startet bei der nächsten Rush-Partie'); });
+$('sTut').addEventListener('click', () => { career.tutDone = false; saveCareer(); toast('Die Einführung startet bei der nächsten Partie'); });
 // Spiel zurücksetzen: zweimal tippen (Sicherheitsabfrage im Knopf), danach Stufe 1, Startstapel, Einführung, kein Rush-Spielstand
 let resetArm = -1e9;
 $('sReset').addEventListener('click', () => {
@@ -3012,7 +3043,7 @@ function senseTeam(side, memory, eyes = teamEyes(side)) {
     if (f.type === 'sub') f.seenT = simTime; // für die Augen-Anzeige: irgendein Gegner sieht das U-Boot
     memory.visible.add(f); memory.seen.set(f, { x: f.pos.x, z: f.pos.z, type: f.type, team: f.team, t: simTime, building: !!f.def.building });
   }
-  for (const [f, m] of memory.seen) if (!memory.visible.has(f) && sees(m, m.type === 'soldier' && FOREST[tileAt(m.x,m.z)] ? COVER_SIGHT : Infinity, TYPES[m.type]?.dom === 'air')) memory.seen.delete(f);
+  for (const [f, m] of memory.seen) if (!memory.visible.has(f) && sees(m, (['soldier','atinf'].includes(m.type) && (FOREST[tileAt(m.x,m.z)] || urban?.cover[tileAt(m.x,m.z)])) ? COVER_SIGHT : Infinity, TYPES[m.type]?.dom === 'air')) memory.seen.delete(f);
   for (const d of derricks) if (sees(d.pos)) memory.towers.set(d, d.owner);
 }
 function setupMatch(roster) {
@@ -4311,7 +4342,7 @@ $('title').addEventListener('click', e => { const t = e.currentTarget; t.setAttr
 function snapshot() {
   const list = units.filter(u => u.alive), idx = new Map(list.map((u, i) => [u, i]));
   return {
-    v: 2, startCount: mapInfo.startCount, roster: Object.values(players), at: Date.now(), opts: { ...mapOpts }, mapName: cardMode ? `Rush · Stufe ${career.wins + 1} · ${biomeProfile(mapInfo.biome).name} · ${W}×${D}` : `${MAP_NAMES[mapInfo.type]} · ${W}×${D}`, rush: cardMode ? cards.save() : undefined, blue: mapInfo.blue, red: mapInfo.red, groundLink: mapInfo.groundLink,
+    v: 2, startCount: mapInfo.startCount, roster: Object.values(players), at: Date.now(), opts: { ...mapOpts }, mapName: cardMode ? `Stufe ${career.wins + 1} · ${biomeProfile(mapInfo.biome).name} · ${W}×${D}` : `${MAP_NAMES[mapInfo.type]} · ${W}×${D}`, rush: cardMode ? cards.save() : undefined, blue: mapInfo.blue, red: mapInfo.red, groundLink: mapInfo.groundLink,
     rushAir: cardMode ? { runs: [...airRuns], strikes: [...strikes], zones: [...zones], aim: rushAim } : undefined,
     eco: { oil: eco.oil, income: eco.income }, terrain: [...terrainEdits], flat: terrainFlat.slice(),
     pion: { canal: canalTiles.slice(), cut: forestCut.slice(), bridges: bridges.map(b => ({ id: b.id, team: b.team, a: b.a, b: b.b, tiles: b.tiles, dir: b.dir, ys: b.ys, ya: b.ya, yb: b.yb, built: b.built, hp: b.hp })),
@@ -4392,7 +4423,7 @@ async function continueGame() {
     }
     updateFog(true);
     if (s.rushAir?.aim) { rushAim = { ...s.rushAir.aim, wasPaused: true }; kbReset(); aimRender(); kbShow(); }
-    $('endReward').hidden = true; camUserT = performance.now(); renderRushScore(cards.state()); renderCards(true); toast(`${s.mapName} · Spielstand geladen`);
+    $('endReward').hidden = true; camUserT = performance.now(); renderRushScore(cards.state()); renderCards(true); toast(`${cleanMapName(s.mapName)} · Spielstand geladen`);
   }
 }
 // ---------- Bildschirme: Titel mit Demo-Gefecht, Kartenmenü, Spiel ----------
@@ -4416,10 +4447,11 @@ function startDemo() {
   renderRushTitle();
 }
 // Im Hauptmenü ist genau eine Spielaktion hervorgehoben.
+const cleanMapName = name => String(name || '').replace(/^Rush\s*·\s*/i, '');
 function setContinueAvailable(available, mapName = '') {
   $('tContinue').hidden = !available;
   $('tCards').classList.toggle('primary', !available);
-  $('tSaveInfo').textContent = available ? mapName || '' : '';
+  $('tSaveInfo').textContent = available ? cleanMapName(mapName) : '';
 }
 $('titleBrandIcon').src = symbol('rushTank');
 // Titel: Rush zeigt die nächste Stufe, die Sammlung den Stand
@@ -4451,7 +4483,7 @@ for (const el of document.querySelectorAll('.version')) {
 }
 function syncMatchOptions() {
   const stage = $('optsRushStage'); stage.hidden = !cardMode;
-  if (cardMode) stage.textContent = ` · Rush-Stufe ${cards.state()?.stage ?? career.wins + 1}`;
+  if (cardMode) stage.textContent = ` · Stufe ${cards.state()?.stage ?? career.wins + 1}`;
   $('tAuto').setAttribute('aria-pressed', cardMode ? params.rushAuto : params.autoPause);
 }
 function syncSettings() { for (const id of ['sGraphics', 'tGraphics']) $(id).value = params.graphics; document.querySelectorAll('[data-version]').forEach(el => { el.textContent = VERSION; }); for (const id of ['sSound', 'tSound', 'tMute']) $(id).setAttribute('aria-pressed', audio.on);

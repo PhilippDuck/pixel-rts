@@ -15,6 +15,10 @@ export const BIOMES = Object.freeze({
     shore:'#d8e5e9', ground:['#d5e4e9','#f0f5f7'], high:'#c0cad2', peak:'#fafcfe', rock:['#768391','#9eabb2'], water:['#8bc5d8','#639eb9','#3d7398'],
     crowns:['#497368','#6a8b83','#b9cbd0'], trunk:'#695a50', strata:['#477e9d','#a3a7a0','#7b8588'], vegetationScale:1.05
   })}),
+  urban: Object.freeze({name:'Stadtgebiet', parameters:Object.freeze({waterBias:-.12,forestDensity:0,reliefScale:.55,mountainScale:.75}), palette:palette({
+    shore:'#b1a9a1', ground:['#a5a298','#b5b0a4'], high:'#888783', peak:'#d4d0ca', rock:['#777572','#8d8a82'], water:['#83a9b9','#5d899f','#436c83'],
+    crowns:['#607648','#718655','#526842'], trunk:'#6b5945', strata:['#3d7189','#91867b','#746b62'], vegetationScale:.8
+  })}),
   forest: Object.freeze({name:'Waldgebiet', parameters:Object.freeze({waterBias:0,forestDensity:1.65,reliefScale:.95,mountainScale:1}), palette:palette({
     shore:'#c9b88b', ground:['#597c40','#72934f'], high:'#858579', peak:'#d9e0da', rock:['#696b60','#85867b'], water:['#71baca','#4d99b5','#356f97'],
     crowns:['#254c32','#3a6d3d','#2e5a35'], trunk:'#60452e', strata:['#326f9d','#8c7753','#6c533b'], vegetationScale:1.15
@@ -33,9 +37,9 @@ export function terrainColor(p, h, depth, wall, variation, forest = false, rockB
   return '#'+[16,8,0].map(s=>Math.round(((a>>s)&255)*(1-rockBlend)+((b>>s)&255)*rockBlend).toString(16).padStart(2,'0')).join('');
 
 }
-// Biome-Abwechslung: ab Stufe 2 rotieren Wüste, Winter, Wald und Grasland.
+// Biome-Abwechslung: ab Stufe 2 rotieren Wüste, Winter, Wald, Stadt und Grasland.
 // Die spätere Kampagne ersetzt diese Auswahl durch den gespeicherten MissionDescriptor.
-export const rushBiome = stage => stage >= 2 ? ['desert','winter','forest','grassland'][(stage-2)%4] : 'grassland';
+export const rushBiome = stage => stage >= 2 ? ['desert','winter','forest','urban','grassland'][(stage-2)%5] : 'grassland';
 
 // Seltene Wüstendekoration: nur optisch, keine Walddeckung, keine Wegsperren.
 // Seed und Kachel bestimmen die Auswahl; keine Änderung an den Geländerasterdaten.

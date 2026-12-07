@@ -376,3 +376,7 @@ Visuelle Feinheiten wie Shader, Pixel-Look und Klang lassen sich nur im echten B
 - v282: Rush-Logo als blau-orange gegenüberstehende Pixelwinkel (Menü, Booster, Kartenrücken). Natürliche Felsformationen (landformStyle 2): Vorberge mit sanften Stufen, niedrigere relative Felskanten, Canyon-Außenseiten erhöht, Durchgänge bleiben erreichbar. Alte Karten und Revanchen behalten landformStyle 1.
 
 - v283: Hauptmenü hebt bei gespeichertem Rush-Spiel nur Weiterspielen hervor, sonst Spiel starten. Frontlinien-Logo am Titel und in allen PWA-Icons, keine Modus-Icons an Start/Fortsetzen. Ein Menüpunkt Meine Karten öffnet Sammlung mit Deck-Reiter. Einführung/Spiel zurücksetzen umbenannt; Sicherheitsabfrage bleibt. Grasland-Felsübergänge über vier Kacheln farblich gemischt, ohne Geometrie- oder Wegänderungen.
+
+- v284: sichtbare Rush-Bezeichnung entfernt (Tutorial, Menü, Einstellungen, Spielstandstitel, Kartenbeschreibungen). Stadtgebiet als fünftes Biome: deterministische Straßen und Häuser/Ruinen, statische BLOCK-Felder, Erhalt vorhandener Landverbindungen, Deckung für Infanterie und 20 % Fahrzeugtempo auf Straßen. Rotation ab Stufe 2 Wüste/Winter/Wald/Stadt/Grasland.
+
+- v285: Booster-Karten deuten nach dem Aufdecken einmalig durch eine kleine seitliche Bewegung den Swipe an. Berührung oder Weiterblättern beendet den Hinweis sofort; Systempräferenz für reduzierte Bewegung wird respektiert.

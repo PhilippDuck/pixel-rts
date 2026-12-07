@@ -1,6 +1,6 @@
 # Pixelfront Rush – Umsetzungsplan für Coding-Agenten
 
-Stand: v282. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
+Stand: v284. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
 
 ## Arbeitsregeln
 
@@ -30,7 +30,7 @@ Stand: v282. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 - Konfiguration normalisieren, eindeutig speichern, Laborauswahl + Tests ergänzen.
 - Abnahme: Default-Referenzen unverändert, pro Biome gleiche Seeds reproduzierbar, Vorschau und Spiel verwenden dasselbe Profil.
 
-### Paket 2B: Wüste, danach Winter und Wald [Wüste, Winter und Wald umgesetzt; Stadtgebiet offen]
+### Paket 2B: Wüste, Winter, Wald und Stadt [implementiert, Browser-Abnahme offen]
 - Wüste in v273: ab Stufe 5 jede vierte Rush-Stufe; ältere Spielstände ohne Biome bleiben Grasland; Revanche nutzt das gespeicherte Profil. 16 Wüstenkarten und neun unveränderte Referenzkarten automatisiert getestet. Sichtprüfung im Browser und vollständige Spiel-/Hafenprüfung offen.
 - Wüste: weniger Vegetation, Sandpalette, sanfte Höhen und offene Sicht; Wasser bleibt optional je Topologie.
 - v282: natürlichere Felsformationen mit sanften Vorbergen und reduzierten relativen Felskanten, alte Karten reproduzierbar.
@@ -41,7 +41,7 @@ Stand: v282. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 - Winter: Schnee-/Fels-/Nadelbaumpalette; Engpässe zunächst durch bewährte Gebirgsprofile, nicht durch ungetestete Mobilitätsmodifikatoren.
 - Wald: mehr Deckung, immer erreichbare Startplätze und sinnvolle Fahrzeugwege.
 - Tests: mehrere Seeds, Größe 48/84/144/192, Land-/Wasserziele erreichbar, keine ungültigen Startfelder; Revanche und Speicherkompatibilität.
-- Erst danach Stadtgebiet: eigene Gebäude-/Straßen-/Deckungsdaten, passierbare Straßen, Weg-/Sichtregeln und Performance messen.
+- v284 Stadtgebiet: deterministische Gebäude-/Straßen-/Deckungsdaten, passierbare Straßen, statische Gebäudehindernisse, Wegfindung und Sicht-/Deckungsregeln. Visuelle Abnahme und Performance im echten Browser offen.
 
 ### Paket 2C: Weltaufbau extrahieren [3D-Vorschau implementiert, Extraktion offen]
 - v274: Labor nutzt die bestehende Weltgenerierung und Kamera; 2D-Rohdatenansicht bleibt erhalten. Startpositionen markiert, keine Simulations- oder Speicheraktionen. Integrationstests ohne WebGL bestanden; visuelle Abnahme offen.
@@ -78,4 +78,4 @@ Stand: v282. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 
 ## Übergabe an den nächsten Agenten
 
-Nächste konkrete Aufgabe: **Stadtgebiet vorbereiten: Straßen-/Gebäudedaten und Deckungslogik (Paket 2B), danach Weltaufbau extrahieren (2C)**. Keine neuen Missionen gleichzeitig. Anschließend Tests, Foto/Screenshot der Vorschau und Spielkarte, klare Übergabe mit geänderten Dateien sowie offenen Risiken. Bei aktiver paralleler Arbeit: je Paket eigener Branch, gemeinsamer Vertrag zuerst, Integration nacheinander.
+Nächste konkrete Aufgabe: **Weltaufbau extrahieren (Paket 2C)**. Keine neuen Missionen gleichzeitig. Anschließend Tests, Foto/Screenshot der Vorschau und Spielkarte, klare Übergabe mit geänderten Dateien sowie offenen Risiken. Bei aktiver paralleler Arbeit: je Paket eigener Branch, gemeinsamer Vertrag zuerst, Integration nacheinander.

@@ -19,7 +19,7 @@ assert.equal(root.hidden,false);assert.equal(canvas.width,84);assert.match(statu
 assert.equal(JSON.parse(textarea.value).type,'front');
 controls.biome.value='desert';listeners.input({target:controls.biome});assert.equal(Number(controls.forestDensity.value),0);assert(controls.forestDensity.disabled);listeners.submit({preventDefault(){}});assert.match(status.textContent,/Wüste/);assert.equal(JSON.parse(textarea.value).biome,'desert');
 controls.seed.value='789';listeners['3d']();assert.equal(previewConfig.seed,789);assert.equal(previewConfig.biome,'desert');
-for(const [id,label,density] of [['winter','Winterlandschaft',.85],['forest','Waldgebiet',1.65]]){controls.biome.value=id;listeners.input({target:controls.biome});assert.equal(Number(controls.forestDensity.value),density);assert(!controls.forestDensity.disabled);listeners.submit({preventDefault(){}});assert.match(status.textContent,new RegExp(label));assert.equal(JSON.parse(textarea.value).biome,id);}
+for(const [id,label,density] of [['winter','Winterlandschaft',.85],['forest','Waldgebiet',1.65],['urban','Stadtgebiet',0]]){controls.biome.value=id;listeners.input({target:controls.biome});assert.equal(Number(controls.forestDensity.value),density);assert.equal(controls.forestDensity.disabled,id==='urban');listeners.submit({preventDefault(){}});assert.match(status.textContent,new RegExp(label));assert.equal(JSON.parse(textarea.value).biome,id);}
 controls.type.value='mountains';controls.forestDensity.value='0';
 listeners.submit({preventDefault(){}});
 assert.equal(JSON.parse(textarea.value).type,'mountains');assert.match(status.textContent,/0 % Wald/);
