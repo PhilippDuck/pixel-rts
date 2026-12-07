@@ -370,3 +370,5 @@ Visuelle Feinheiten wie Shader, Pixel-Look und Klang lassen sich nur im echten B
 - v279: Wüste ohne Waldflächen (auch im Labor). Deterministisch verstreute Kakteen, Felsen, tote Bäume und seltene Uferpalmen sind rein optische, instanzierte Modelle; keine Walddeckung oder Wegsperren. Startplätze und Bohrtürme bleiben frei.
 
 - v280: Rush-Befehl „Erkunden“ nutzt einen einmaligen airRun mit Drohnenmodell, ohne Einheit, Tank, Hangar oder Armeeplatz. Start/Ende außerhalb beider Kartenränder, Tempo 8 bis 15, Sicht mindestens halbe Kartentiefe + 3. Teamaufklärung läuft über teamEyes; Gelände bleibt erkundet, aktuelle Sicht endet nach dem Überflug. Laufende Flüge werden als rushAir gespeichert; alte scoutCard-Drohnen beim Laden umgewandelt. Normale Drohnen unverändert.
+
+- v281: zusätzliche unpassierbare Felsfelder und trockene Canyons in der Wüste, Gebirgszüge im Grasland; deterministische Kandidaten werden nur angenommen, wenn vorhandene Landverbindungen erhalten bleiben. Neue Rush-Partien und Kartenlabor aktivieren landforms, alte Spielstände und Revanchen behalten ihr bisheriges Profil. Labor-Regler und Seed-Links speichern die Einstellung.

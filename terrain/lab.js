@@ -40,7 +40,8 @@ export function setupTerrainLab(root, onPreview = null) {
     all.forEach(([x,z],i)=>mark(x,z,i<r.mapInfo.sites.blue.length?'#78b7ff':'#ff7570','start',r));
     for(const [x,z] of r.mapInfo.oilSpots)mark(x,z,'#ffe05b','oil',r);
     const pct=(a,b)=>Math.round(a/Math.max(1,b)*100);
-    status.textContent = `${profile.name} · ${r.W} × ${r.D} · ${wet? pct(wet,wet+dry):0} % Wasser · ${pct(forest,dry)} % Wald auf Land · ${pct(walls,dry)} % Fels · ${all.length} Starts · ${r.mapInfo.oilSpots.length} Land-Bohrtürme · ${r.mapInfo.allLinked?'Landverbindung':'Teils getrennt'}`;
+    const forms=(r.mapInfo.landforms||[]).map(f=>({canyon:'Canyon',rocks:'Felsfeld',mountains:'Gebirgszug'}[f.kind])).join(', ');
+    status.textContent = `${profile.name} · ${r.W} × ${r.D} · ${wet? pct(wet,wet+dry):0} % Wasser · ${pct(forest,dry)} % Wald auf Land · ${pct(walls,dry)} % Fels · ${all.length} Starts · ${r.mapInfo.oilSpots.length} Land-Bohrtürme · ${r.mapInfo.allLinked?'Landverbindung':'Teils getrennt'}${forms?' · '+forms:''}`;
   }
   function generate() {
     const config=read(); write(config);

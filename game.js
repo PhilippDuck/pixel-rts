@@ -57,7 +57,7 @@ const rnd = Math.random;
 // ---------- Kartengenerator ----------
 let BLOCK = new Uint8Array(1), FOREST = new Uint8Array(1), WRECK = new Uint8Array(1), BRIDGE = new Uint8Array(1), BY = new Float32Array(1), BH = new Float32Array(1), TRAP = new Uint8Array(1);
 let N = 72, HALF = 36, W = 72, D = 72, HX = 36, HZ = 36, X0 = 0, X1 = 72, Z0 = 0, Z1 = 72, TH = new Float32Array(1), WD = new Uint8Array(1), WALL = new Uint8Array(1);
-const mapOpts = { biome: 'grassland', size: 72, format: 1, type: 'continents', ai: 'normal', seed: (Math.random() * 1e6) | 0 };
+const mapOpts = { biome: 'grassland', landforms: false, size: 72, format: 1, type: 'continents', ai: 'normal', seed: (Math.random() * 1e6) | 0 };
 let mapInfo = { blue: [-22, 0], red: [22, 0], sites: { blue: [], red: [] }, type: 'continents', groundLink: true, allLinked: true };
 const inMap = (i, j) => i >= X0 && j >= Z0 && i < X1 && j < Z1;
 const tc = i => i - HALF + 0.5, ti = x => Math.floor(x + HALF);
@@ -2608,7 +2608,7 @@ let camUserT = 0; // letzte Kamerabewegung durch den Spieler (Frontkamera pausie
 function startCards(seed) {
   rushHist = []; tut = null;
   cardMode = true; demo = false; mode = 'game'; document.body.classList.add('cardmode');
-  Object.assign(mapOpts, { size: seed != null ? mapOpts.size : cardMapSize(), format: 2.2, type: 'front', biome: seed != null ? biomeId(mapOpts.biome) : rushBiome(career.wins + 1), sea: seed != null ? mapOpts.sea : Math.random() < 0.5 ? 1 : -1, split: seed != null ? mapOpts.split : cardSplit(), seed: seed ?? (Math.random() * 1e6) | 0 }); // Revanche: gleiche Karte und Größe
+  Object.assign(mapOpts, { size: seed != null ? mapOpts.size : cardMapSize(), format: 2.2, type: 'front', landforms: seed == null ? true : !!mapOpts.landforms, biome: seed != null ? biomeId(mapOpts.biome) : rushBiome(career.wins + 1), sea: seed != null ? mapOpts.sea : Math.random() < 0.5 ? 1 : -1, split: seed != null ? mapOpts.split : cardSplit(), seed: seed ?? (Math.random() * 1e6) | 0 }); // Revanche: gleiche Karte und Größe
   lobby = [{ id: 'blue', side: 1, human: true }, { id: 'red', side: 2, level: 'normal' }];
   for (let tries = 0; ; tries++) { // Karte mit Brücken: beide Basen müssen für Fahrzeuge verbunden sein, sonst neuer Seed (höchstens 6 Versuche, dann ohne Meeresarm)
     generateWorld(2); if (mapOpts.split > 0) cardBridges(mapOpts.split); previewSlots = chooseStarts(lobby) || [];
@@ -4294,7 +4294,7 @@ $('lab3dZoomIn').addEventListener('click',()=>setZoom(zi+1));
 $('lab3dRotate').addEventListener('click',()=>{rotate(1);markGraphicsDirty();});
 $('lab3dFit').addEventListener('click',fitPreview);
 addEventListener('keydown',e=>{if(lab3dState&&(e.key==='Escape'||e.key==='F9')){e.preventDefault();closeLab3d(true);}});
-function openMenu(fresh = true) { stopCards(); if (fresh) { mapOpts.seed = (Math.random() * 1e6) | 0; mapOpts.biome = 'grassland'; } demo = false; mode = 'map'; $('titleScr').hidden = true; menuOpen = true; $('menu').hidden = false; $('hud').hidden = true; $('top').hidden = true; $('end').hidden = true; clearSel(); preview(); }
+function openMenu(fresh = true) { stopCards(); if (fresh) { mapOpts.seed = (Math.random() * 1e6) | 0; mapOpts.biome = 'grassland'; mapOpts.landforms = true; } demo = false; mode = 'map'; $('titleScr').hidden = true; menuOpen = true; $('menu').hidden = false; $('hud').hidden = true; $('top').hidden = true; $('end').hidden = true; clearSel(); preview(); }
 function closeMenu() { generateWorld(Math.min(lobby.length, playerLimit())); menuOpen = false; mode = 'game'; startGame(); saveGame(); if (clouds) clouds.visible = fogClouds.visible = true; $('menu').hidden = true; $('hud').hidden = false; $('top').hidden = false; setZoom(Z_DEFAULT); target.set(mapInfo.blue[0] + 4, 0, mapInfo.blue[1]); toast(`${MAP_NAMES[mapInfo.type]} · ${W}×${D} · ${lobby.length} Teilnehmer`); }
 for (const b of document.querySelectorAll('#mSize button')) b.addEventListener('click', () => { mapOpts.size = +b.dataset.v; const over = lobby.length - playerLimit(); if (over > 0) { lobby.splice(playerLimit()); toast(`${over} Teilnehmer entfernt – diese Karte hat nur ${playerLimit()} Startplätze`); } preview(); });
 for (const b of document.querySelectorAll('#mType button')) b.addEventListener('click', () => { mapOpts.type = b.dataset.v; preview(); });
@@ -4333,7 +4333,7 @@ function snapshot() {
 function saveGame() { if (mode !== 'game' || demo || eco.over) return; store.put('save', snapshot()); } // ein Spielstand: die zuletzt gespielte Partie (Kommando oder Rush)
 async function continueGame() {
   const s = await store.get('save'); if (!s) return;
-  stopCards(); demo = false; mode = 'game'; if (s.rush) { cardMode = true; document.body.classList.add('cardmode'); } Object.assign(mapOpts, s.opts, { biome: biomeId(s.opts.biome) }); generateWorld(s.startCount, false, s.derricks?.[0]?.x !== undefined ? s.derricks : null);
+  stopCards(); demo = false; mode = 'game'; if (s.rush) { cardMode = true; document.body.classList.add('cardmode'); } Object.assign(mapOpts, s.opts, { biome: biomeId(s.opts.biome), landforms: !!s.opts.landforms }); generateWorld(s.startCount, false, s.derricks?.[0]?.x !== undefined ? s.derricks : null);
   if (s.terrain && s.terrain.length || s.flat && s.flat.length) { for (const [k, h] of s.terrain || []) { TH[k] = h; terrainEdits.set(k, h); } terrainFlat.push(...(s.flat || [])); buildVH(); buildWorld(); }
   if (s.pion) { const P = s.pion; for (const e of P.canal) { const [k, d] = Array.isArray(e) ? e : [e, 2]; WD[k] = Math.max(WD[k] === 255 ? 0 : WD[k], d); if (TH[k] > 0) TH[k] = -0.5; FOREST[k] = 0; canalTiles.push([k, d]); } for (const k of P.cut) { FOREST[k] = 0; forestCut.push(k); } if (P.cut.length || P.canal.length) { buildVH(); buildWorld(); }
     for (const d of P.bridges) { const b = makeBridge(d.team, { a: d.a, b: d.b, water: d.tiles, dir: d.dir }); Object.assign(b, { id: d.id, ys: d.ys, ya: d.ya, yb: d.yb, hp: d.hp }); bridgeSeq = Math.max(bridgeSeq, d.id); for (let n = 0; n < d.built; n++) finishBridgeTile(b, n); }
@@ -4400,7 +4400,7 @@ function startDemo() {
   stopCards();
   keys.clear(); setPaused(false);
   demo = true; mode = 'title'; menuOpen = false; placing = null; refreshPlaceTiles(); clearSel();
-  const keep = { ...mapOpts }; Object.assign(mapOpts, { size: 48, format: 1, type: 'pangaea', biome: 'grassland', seed: 4242 + Math.floor(rnd() * 99) });
+  const keep = { ...mapOpts }; Object.assign(mapOpts, { size: 48, format: 1, type: 'pangaea', biome: 'grassland', landforms: false, seed: 4242 + Math.floor(rnd() * 99) });
   generateWorld(); Object.assign(mapOpts, keep);
   mapInfo.blue = mapInfo.sites.blue[1]; mapInfo.red = mapInfo.sites.red[1]; mapInfo.groundLink = true;
   Object.assign(eco, { over: false, oil: 0 });
@@ -4496,7 +4496,7 @@ function teamLabel(id) {
   return `${colorNames[id]} · ${p?.level ? AI_LEVELS[p.level].name : ''}${ch ? ' · ' + ch : ''}`;
 }
 function replayUrl() {
-  const q = new URLSearchParams({ seed: mapOpts.seed, type: mapOpts.type, biome: biomeId(mapOpts.biome), size: mapOpts.size, format: mapOpts.format, p: Object.values(players).map(p => `${p.id}:${p.side}:${p.level || ''}`).join(',') });
+  const q = new URLSearchParams({ seed: mapOpts.seed, type: mapOpts.type, biome: biomeId(mapOpts.biome), landforms: mapOpts.landforms ? '1' : '0', size: mapOpts.size, format: mapOpts.format, p: Object.values(players).map(p => `${p.id}:${p.side}:${p.level || ''}`).join(',') });
   return location.origin + location.pathname + '?' + q;
 }
 const endRows = () => Object.keys(players).sort((a, b) => scoreOf(b) - scoreOf(a));
@@ -4552,7 +4552,7 @@ $('endReplay').addEventListener('click', () => { if (cardMode) return startCards
 // Nachspiel-Link: ?seed=…&type=…&size=…&format=…&p=blue:1:,red:2:normal öffnet die Kartenwahl mit diesen Einstellungen
 function readReplayLink() {
   const q = new URLSearchParams(location.search); if (!q.has('seed')) return false;
-  Object.assign(mapOpts, { seed: +q.get('seed') | 0, type: q.get('type') || mapOpts.type, biome: biomeId(q.get('biome')), size: +q.get('size') || mapOpts.size, format: +q.get('format') || mapOpts.format });
+  Object.assign(mapOpts, { seed: +q.get('seed') | 0, type: q.get('type') || mapOpts.type, biome: biomeId(q.get('biome')), landforms: q.get('landforms') === '1', size: +q.get('size') || mapOpts.size, format: +q.get('format') || mapOpts.format });
   const ps = (q.get('p') || '').split(',').map(s => s.split(':')).filter(([id]) => TEAM[id]).map(([id, side, level]) => ({ id, side: +side || 1, ...(level && AI_LEVELS[level] ? { level } : { human: true }) }));
   if (ps.some(p => p.human) && ps.length >= 2) lobby = ps;
   history.replaceState(null, '', location.pathname); openMenu(false); toast('Karte aus Link geladen – Start drücken'); return true;

@@ -1,4 +1,5 @@
 import { biomeId } from './biomes.js';
+import { addLandforms } from './landforms.js';
 import { terrainParameters } from './config.js';
 import { hash, vnoise, fbm, smooth, seeded, makeHeap, N4 } from '../math.js';
 
@@ -305,6 +306,9 @@ function generateMap() {
   // Alle Standorte untereinander verbinden (außer bei Inseln)
   const c0 = tileAt(...all[0]); let allLinked = true;
   for (const p of all.slice(1)) { const k = tileAt(...p); if (!groundConnected(c0, k)) { if (type !== 'islands' && !(type === 'front' && mapOpts.split)) carveLink(c0, k, mapOpts.seed + k); else allLinked = false; } }
+  const biome = biomeId(mapOpts.biome);
+  const landforms = mapOpts.landforms && ['grassland','desert'].includes(biome) && type !== 'mountains' && startCount
+    ? addLandforms({N,HALF,X0,X1,Z0,Z1,TH,WALL},all,mapOpts.seed,biome) : [];
   const q = []; for (let k = 0; k < N * N; k++) if (TH[k] > 0) { WD[k] = 0; q.push(k); }
   for (let h = 0; h < q.length; h++) { const k = q[h], i = k % N, j = (k / N) | 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const x = i + di, y = j + dj; if (!inMap(x, y)) continue; const n = y * N + x; if (WD[n] === 255) { WD[n] = WD[k] + 1; q.push(n); } } }
   // Wälder: für Fahrzeuge unpassierbar, Infanterie kommt durch
@@ -383,8 +387,7 @@ function generateMap() {
     for (const k of q) { const i = k % N, j = (k / N) | 0; let edge = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!inMap(i + di, j + dj)) continue; const n = k + dj * N + di; if (!WALL[n] && TH[n] > 0) edge = Math.max(edge, TH[n]); }
       if (dep[k] > 1) { for (const [di, dj] of N4) { if (!inMap(i + di, j + dj)) continue; const n = k + dj * N + di; if (dep[n] && dep[n] < dep[k]) edge = Math.max(edge, TH[n]); } TH[k] = Math.max(TH[k], Math.min(6, edge + 0.3 + hash(i, j) * 0.4)); }
       else TH[k] = Math.max(TH[k], Math.max(edge, 2) + 0.75 + hash(i, j) * 0.5); } }
-  const biome = biomeId(mapOpts.biome);
-  const mapInfo = { ...(biome !== 'grassland' ? { biome } : {}), blue: all[0], red: sites.red[0] || all[0], sites, type, groundLink: allLinked, allLinked, startCount, oilSpots };
+  const mapInfo = { ...(biome !== 'grassland' ? { biome } : {}), ...(landforms.length ? {landforms} : {}), blue: all[0], red: sites.red[0] || all[0], sites, type, groundLink: allLinked, allLinked, startCount, oilSpots };
   return { N, HALF, W, D, HX, HZ, X0, X1, Z0, Z1, TH, WD, WALL, BLOCK, FOREST, WRECK, BRIDGE, BY, BH, TRAP, mapInfo };
 }
 

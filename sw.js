@@ -1,6 +1,6 @@
 // Pixelfront Service Worker: App-Dateien und Three.js offline verfügbar machen
-const CACHE = 'pixel-rts-v280';
-const CORE = ['./', './index.html', './game.css', './game.js', './game-data.js', './graphics.js', './math.js', './terrain/generator.js', './terrain/config.js', './terrain/biomes.js', './terrain/lab.js', './storage.js', './aircraft.js', './ai.js', './cards.js', './booster.js', './deck.js', './pathfinding.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png',
+const CACHE = 'pixel-rts-v281';
+const CORE = ['./', './index.html', './game.css', './game.js', './game-data.js', './graphics.js', './math.js', './terrain/generator.js', './terrain/landforms.js', './terrain/config.js', './terrain/biomes.js', './terrain/lab.js', './storage.js', './aircraft.js', './ai.js', './cards.js', './booster.js', './deck.js', './pathfinding.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png',
   'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); // 'reload': am Browser-Cache vorbei, sonst landen alte Dateien im neuen Cache
