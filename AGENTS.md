@@ -364,3 +364,5 @@ Visuelle Feinheiten wie Shader, Pixel-Look und Klang lassen sich nur im echten B
 - v276 Rush-Wald: Bodenfahrzeuge fahren mit 5 % ihres sonstigen Tempos, ohne Wald zu roden. A* gewichtet Waldabschnitte nach Fahrzeit (20-fach), die Feststeckerkennung berücksichtigt das reduzierte Tempo inklusive Nachschub/Unterhalt. Infanterie, Flugzeuge und Kommando-Regeln unverändert.
 
 - v277: Zum frühen Testen rotiert Rush bereits ab Stufe 2 zwischen Wüste, Winter, Wald und Grasland. Bestehende Partien und Revanchen behalten ihr Profil.
+
+- v278: 3D-Kartenlabor-Kopf bricht bei Platzmangel um; Parameter-Button behält seine intrinsische Textbreite und mindestens 44 px Höhe.

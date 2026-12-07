@@ -679,6 +679,9 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
 #lab3d{position:fixed;inset:auto 0 0;z-index:91;padding:8px 10px max(10px,env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:none}
 #lab3d[hidden]{display:none}
 .lab3dPanel{pointer-events:auto;width:min(600px,100%);box-sizing:border-box;background:rgba(16,28,48,.95);border:2px solid #61718a;border-radius:8px;padding:10px;display:grid;gap:8px;color:#e6edf9}
-.lab3dHead{display:flex;align-items:center;justify-content:space-between;gap:8px}.lab3dHead small{display:block;line-height:1.3}
+.lab3dHead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.lab3dHead>div{flex:1 1 150px;min-width:0;overflow-wrap:anywhere}
+.lab3dHead small{display:block;line-height:1.3}
+#lab3dBack{flex:0 0 auto;width:max-content;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .lab3dActions{display:flex;flex-wrap:wrap;gap:6px}.lab3dPanel button{min-height:44px;min-width:44px;padding:6px 10px}.lab3dPanel small{font-size:12px;color:#b4c4da}
 @media(min-aspect-ratio:1/1){#lab3d{inset:0 0 0 auto;width:min(340px,44vw);align-items:center;padding:10px max(10px,env(safe-area-inset-right)) 10px 0}}
