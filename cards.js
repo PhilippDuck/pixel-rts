@@ -83,6 +83,7 @@ export function sniperPositions(u, ground, foes, obj, stance, api, hq) {
   return candidates.filter(p=>same(p)&&(!danger||dist(p,danger.pos)>=dist(pos,danger.pos)-.1)).map(p=>({p,s:score(p)})).sort((a,b)=>a.s-b.s).map(c=>c.p);
 }
 
+export const RADIO_TEMPO = 0.18; // Funkturm: Wartezeit läuft 18 % schneller (≈ 15 % kürzer)
 export function createCardMode(api) {
   let S = null;
   const rules=()=>missionRules(S?.mission?.id);
@@ -839,8 +840,10 @@ export function createCardMode(api) {
   }
   function tick(dt, now) {
     if (!S || api.over()) return;
+    const radio = api.specialOwner?.('radio');
     for (const [team, t] of Object.entries(S.teams)) {
       if (api.human(team)) { const r = rating(team); r.minPts = Math.min(r.minPts, t.pts); }
+      if (radio && api.allied(radio, team) && (t.queued || !t.hand.length) && now < t.nextT) t.nextT -= RADIO_TEMPO * dt; // Funkturm: nächste Karte kommt schneller
       if (!t.hand.length && now >= t.nextT) deal(team, now);
       if (t.queued && now >= t.nextT) { t.queued = false; t.openT = now; t.banked = 0; if (t.pre != null) { const r = pick(team, t.pre, now, true); if (r) api.played?.(team, r); } }
       if (t.hand.length && !t.queued && now - t.openT > CARD_DECIDE && t.pts < waitCap()) { const g = Math.min(waitRate(t, now) * dt, waitCap() - t.pts); t.pts += g; t.banked = (t.banked || 0) + g; } // Abwarten bringt Punkte

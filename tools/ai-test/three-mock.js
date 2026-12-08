@@ -28,7 +28,8 @@ export const CylinderGeometry = mk();
 export const ConeGeometry = mk();
 export const InstancedMesh = mk();
 export const MeshBasicMaterial = mk();
-export const Mesh = mk();
+// Mesh: echte Position (Schüsse werden in der Simulation über m.position bewegt und gegen Barrieren geprüft), sonst Attrappe
+export const Mesh = function () { const m = mk(); m.position = new Proxy(new Vector3(), { get: (t, k) => k in t ? t[k] : mk() }); return m; };
 export const IcosahedronGeometry = mk();
 export const SphereGeometry = mk();
 export const RingGeometry = mk();

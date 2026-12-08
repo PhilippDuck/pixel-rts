@@ -107,7 +107,13 @@ Flugplatz und Werft im Rush: `cardBuildWide(team, type, hq, allowed)` sucht mit 
 
 ## Besondere Türme (seit v308)
 
-Bohrtürme können Sondereigenschaften haben (Feld am Turm-Objekt, im Spielstand unter `derricks[i]`). Bisher: `radar` (`pickRadar`/`makeRadar`, Sicht über `teamEyes`, Modell `MODELS.radar`). Neue Arten: Feld setzen, Modell, Wirkung, Eintrag in `SPECIAL` (rush-controls.js) für den einmaligen Hinweis (`career.specialSeen`), Overlay-Schriftzug, Balance mit einem Vergleich wie `radar-balance.py` prüfen. Grundsatz: keine aufsummierenden Vorteile (keine zusätzlichen Punkte oder schnelleren Karten), sondern taktische oder einmalige.
+Ein Bohrturm kann eine Sonderart haben: `d.special` = `'radar' | 'radio' | 'flak'` (im Spielstand `derricks[i].special`; alte Stände mit `radar: true` werden als Radar geladen; `d.radar` bleibt als Kurzform gesetzt). Auslosung bei neuen Partien in `rollSpecial` (`SPECIAL_NONE` 30 % ohne, sonst gleichverteilt, nie dieselbe Art wie `career.lastSpecial`), Ergebnis in `mapOpts.special` (Revanche behält sie), Platz über `pickSpecial(kind)` (fairer Land-Turm in der Mitte, sonst neuer Turm, sonst keiner), Umbau über `makeSpecial(d, kind)`.
+
+- **Radar** (`MODELS.radar`): Auge mit `RADAR_SIGHT` 18 und `clear` in `teamEyes`.
+- **Funkturm** (`MODELS.radio`): cards.js `tick` zieht beim Warten (`queued` oder leere Hand) `RADIO_TEMPO`·dt von `t.nextT` ab, für alle Teams verbündet mit `api.specialOwner('radio')`. Ausnahme vom Grundsatz unten, auf Wunsch des Besitzers; Wirkung bewusst klein.
+- **Flakturm** (`MODELS.flaktower`): `flakTowerTick` im Rush-Turmumlauf von `updateMission`; ein Hilfs-Schütze `d.gun` (kein Eintrag in `units`, `def: TYPES.flak`, Position auf Turmhöhe) feuert über `fire` auf den nächsten gegnerischen Flieger in `FLAK_TOWER.range`; Geschütz `arm` dreht mit. `rushAirThreats` meldet den Turm als Bedrohung, sobald das Team ihn mit gegnerischem Besitzer gesehen hat (`memories[side].towers`). Luftsicht des Besitzers am Turm `range + 1`.
+
+Neue Arten: Eintrag in `SPECIALS`, `SPECIAL_LABEL`, `SPECIAL_TOP`, Modell, Wirkung, Hinweistext in `SPECIAL` (rush-controls.js, einmalig über `career.specialSeen[kind]`), Prüfung in `tools/ai-test/specials.py`. Grundsatz: möglichst keine aufsummierenden Vorteile (zusätzliche Punkte), sondern taktische.
 
 ## Flughöhe über Gelände (seit v310)
 

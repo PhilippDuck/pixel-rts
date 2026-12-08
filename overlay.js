@@ -131,10 +131,10 @@ export function createOverlay(G, THREE) {
     if (G.box) { const x = Math.min(G.box.x0, G.box.x1), y = Math.min(G.box.y0, G.box.y1), w = Math.abs(G.box.x1 - G.box.x0), h = Math.abs(G.box.y1 - G.box.y0); G.ctx.fillStyle = 'rgba(255,225,77,.12)'; G.ctx.fillRect(x, y, w, h); G.ctx.strokeStyle = '#ffe14d'; G.ctx.lineWidth = 2; G.ctx.strokeRect(x, y, w, h); }
     for (const d of G.derricks) {
       if (!G.visTile[G.tileAt(d.pos.x, d.pos.z)]) continue;
-      const [x, y] = G.toScreen(G.tmp.copy(d.pos).setY(d.pos.y + (d.radar ? 3.3 : 2.1))); const bw = 12 * Math.max(k, 2), bh = Math.max(k, 2) * 1.5, x0 = Math.round(x - bw / 2), y0 = Math.round(y);
+      const [x, y] = G.toScreen(G.tmp.copy(d.pos).setY(d.pos.y + (G.SPECIAL_TOP[d.special] ?? 2.1))); const bw = 12 * Math.max(k, 2), bh = Math.max(k, 2) * 1.5, x0 = Math.round(x - bw / 2), y0 = Math.round(y);
       G.ctx.fillStyle = '#0d1626'; G.ctx.fillRect(x0 - 2, y0 - 2, bw + 4, bh + 4); G.ctx.fillStyle = '#3a4252'; G.ctx.fillRect(x0, y0, bw, bh);
       G.ctx.fillStyle = d.claim ? TEAM[d.claim].main : '#9aa1a8'; G.ctx.fillRect(x0, y0, Math.round(d.prog * bw), bh);
-      if (d.radar && !d.fight) { G.ctx.font = '600 11px "Silkscreen", "Pixelify Sans", sans-serif'; G.ctx.textAlign = 'center'; G.ctx.lineWidth = 3; G.ctx.strokeStyle = '#0d1626'; G.ctx.strokeText('Radar', x, y0 - 6); G.ctx.fillStyle = '#8fe0ff'; G.ctx.fillText('Radar', x, y0 - 6); }
+      if (d.special && !d.fight) { G.ctx.font = '600 11px "Silkscreen", "Pixelify Sans", sans-serif'; G.ctx.textAlign = 'center'; G.ctx.lineWidth = 3; G.ctx.strokeStyle = '#0d1626'; G.ctx.strokeText(G.SPECIAL_LABEL[d.special], x, y0 - 6); G.ctx.fillStyle = '#8fe0ff'; G.ctx.fillText(G.SPECIAL_LABEL[d.special], x, y0 - 6); }
       if (d.fight) { G.ctx.font = '600 12px "Silkscreen", "Pixelify Sans", sans-serif'; G.ctx.textAlign = 'center'; G.ctx.lineWidth = 3; G.ctx.strokeStyle = '#0d1626'; G.ctx.strokeText('umkämpft', x, y0 - 8); G.ctx.fillStyle = '#ff8a7a'; G.ctx.fillText('umkämpft', x, y0 - 8); G.ctx.textAlign = 'start'; }
 
     }

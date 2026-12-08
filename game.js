@@ -493,6 +493,22 @@ const MODELS = {
     part(arm, B(0.1, 0.24, 0.1), '#3a3d42', 0, 0.06); const dish = part(arm, B(1.3, 0.62, 0.07), '#eef2f6', 0, 0.36, 0.12); dish.rotation.x = -0.28;
     part(arm, B(1.36, 0.05, 0.1), '#9aa6b5', 0, 0.68, 0.04); part(arm, B(0.06, 0.06, 0.4), '#3a3d42', 0, 0.32, 0.36); part(arm, B(0.12, 0.12, 0.12), '#e8453c', 0, 0.32, 0.56);
     part(g, B(0.05, 0.55, 0.05), '#3a3d42', 0.62, 0.36, 0.62); const flag = part(g, B(0.38, 0.24, 0.03), '#9aa1a8', 0.82, 0.55, 0.62); return { g, arm, flag }; },
+  radio() { const g = new THREE.Group(), steel = '#b8c0c8'; part(g, B(1.5, 0.12, 1.5), '#6e675d', 0, 0.06); // Funkturm: schlanker Gittermast mit Abspannseilen, Richtfunkschüsseln, Funkhütte
+    const h = 2.7, a = Math.atan(0.1 / h); for (const sx of [-1, 1]) for (const sz of [-1, 1]) part(g, B(0.05, h, 0.05), steel, sx * 0.1, 0.12 + h / 2, sz * 0.1).rotation.set(-sz * a, 0, sx * a);
+    for (let i = 1; i <= 9; i++) { const y = 0.12 + h * i / 9, w = 0.26 - 0.08 * i / 9, c = i % 3 ? '#e8e8e8' : '#d0463a'; for (const sd of [-1, 1]) { part(g, B(w, 0.04, 0.03), c, 0, y, sd * w / 2); part(g, B(0.03, 0.04, w), c, sd * w / 2, y, 0); } } // Querrahmen, jeder dritte rot
+    for (const [x, z] of [[0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]]) { const hy = 1.9, L = Math.hypot(0.7, hy - 0.12), w = part(g, B(0.015, L, 0.015), '#2a2a2a', x / 2, (hy + 0.12) / 2, z / 2); w.rotation.set(z ? -Math.atan2(z, hy - 0.12) : 0, 0, x ? Math.atan2(x, hy - 0.12) : 0); part(g, B(0.08, 0.06, 0.08), '#4a453f', x, 0.15, z); }
+    for (const [y, r] of [[1.5, 0], [2.0, 2.1]]) { const dsh = part(g, new THREE.CylinderGeometry(0.15, 0.1, 0.06, 10).rotateX(Math.PI / 2), '#eef2f6', Math.sin(r) * 0.17, y, Math.cos(r) * 0.17); dsh.rotation.y = r; }
+    part(g, B(0.5, 0.36, 0.42), '#d9d3c5', 0.45, 0.3, -0.45); part(g, B(0.56, 0.05, 0.48), '#5d636b', 0.45, 0.5, -0.45); part(g, B(0.03, 0.03, 0.3), '#555', 0.24, 0.62, -0.45); // Funkhütte mit Kabelbrücke
+    const arm = new THREE.Group(); arm.position.set(0, 0.12 + h + 0.08, 0); g.add(arm); part(arm, B(0.03, 0.3, 0.03), '#888', 0, 0.1); part(arm, B(0.12, 0.12, 0.12), '#ff3b30', 0, 0.28); // blinkende Spitze
+    part(g, B(0.04, 0.5, 0.04), '#3a3d42', -0.55, 0.37, 0.55); const flag = part(g, B(0.38, 0.24, 0.03), '#9aa1a8', -0.35, 0.52, 0.55); return { g, arm, flag }; },
+  flaktower() { const g = new THREE.Group(), con = '#8d8a82'; part(g, B(1.5, 0.12, 1.5), '#6e675d', 0, 0.06); // Flakturm: Betonturm mit Eckkanzeln und Zwillingsflak oben
+    part(g, B(1.1, 1.0, 1.1), con, 0, 0.6); part(g, B(1.24, 0.1, 1.24), '#77746c', 0, 1.13);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { part(g, B(0.28, 0.22, 0.28), '#7d7a72', sx * 0.6, 1.25, sz * 0.6); part(g, B(0.29, 0.04, 0.29), '#4f6b3a', sx * 0.6, 1.37, sz * 0.6); } // Eckkanzeln
+    for (const y of [0.45, 0.8]) for (const s of [-1, 1]) { part(g, B(0.5, 0.06, 0.02), '#2a2a2a', 0, y, s * 0.56); part(g, B(0.02, 0.06, 0.5), '#2a2a2a', s * 0.56, y, 0); } // Sehschlitze
+    part(g, B(0.28, 0.4, 0.04), '#3a3d42', 0, 0.3, 0.56); // Tor
+    const arm = new THREE.Group(); arm.position.set(0, 1.2, 0); g.add(arm); part(arm, B(0.52, 0.14, 0.52), '#5b6b45', 0, 0.07); part(arm, B(0.34, 0.18, 0.3), '#4f5d3c', 0, 0.22, -0.04);
+    for (const s of [-1, 1]) { const b = part(arm, barrel(0.75, 0.035), '#2d2f33', s * 0.09, 0.3, 0.12); b.rotation.x = -0.8; }
+    part(g, B(0.04, 0.5, 0.04), '#3a3d42', 0.6, 1.62, -0.6); const flag = part(g, B(0.38, 0.24, 0.03), '#9aa1a8', 0.8, 1.77, -0.6); return { g, arm, flag }; },
   bunker(t) { const g = new THREE.Group(); part(g, B(1.3, 0.42, 1.3), '#8a8478', 0, 0.21); part(g, B(1.45, 0.1, 1.45), '#6f6a60', 0, 0.47);
     for (const [x, z] of [[-0.75, 0], [0.75, 0], [0, -0.75]]) part(g, B(x ? 0.2 : 1.5, 0.18, z ? 0.2 : 1.5), '#b8a77e', x, 0.09, z);
     const tur = new THREE.Group(); tur.position.y = 0.52; g.add(tur); part(tur, B(0.5, 0.16, 0.5), TEAM[t].dark, 0, 0.08); part(tur, barrel(0.5, 0.03), '#2d2f33', 0, 0.1, 0.12); part(tur, B(0.34, 0.1, 0.03), '#3a3d42', 0, 0.12, 0.26); return { g, tur }; },
@@ -597,16 +613,28 @@ function addDerrick(x,z,site,water=false,previewOnly=false){
   const d={pos:new THREE.Vector3(x,surfAt(x,z),z),owner:null,prog:0,site,water,g,arm,flag};
   derricks.push(d);if(!water)setBlock(x,z,0,1);return d;
 }
-// ---------- Radarturm (Rush): besonderer Bohrturm in der Mitte, zählt normal, sein Besitzer sieht weit ----------
+// ---------- Besondere Türme (Rush): ein ausgeloster Bohrturm in der Mitte, zählt normal und hat eine Fähigkeit ----------
+// Radar: sein Besitzer sieht weit. Funkturm: Karten kommen schneller. Flakturm: schießt selbst auf gegnerische Flieger.
 const RADAR_SIGHT = 18, RADAR_EYE = 2.6; // Sichtweite in Feldern (sieht auch hinter Häuser und Felsen), Augenhöhe über dem Boden
-function makeRadar(d) {
-  if (d.radar) return d;
-  scene.remove(d.g); d.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
-  const { g, arm, flag } = MODELS.radar(); g.position.copy(d.g.position); g.visible = d.g.visible; scene.add(g);
-  flag.material.color.set(d.owner ? TEAM[d.owner].main : '#9aa1a8'); return Object.assign(d, { g, arm, flag, radar: true });
+const FLAK_TOWER = { range: 8, top: 1.45 }; // Flakturm: Reichweite gegen Flieger, Höhe der Geschütze
+const SPECIALS = ['radar', 'radio', 'flak'], SPECIAL_NONE = 0.3; // 30 % der Partien ohne besonderen Turm
+const SPECIAL_LABEL = { radar: 'Radar', radio: 'Funk', flak: 'Flak' }, SPECIAL_TOP = { radar: 3.3, radio: 3.3, flak: 2.2 };
+// Neue Partie: Kein Turm oder einer der besonderen Türme, nie zweimal derselbe hintereinander
+function rollSpecial() {
+  if (Math.random() < SPECIAL_NONE) return null;
+  const pool = SPECIALS.filter(k => k !== career.lastSpecial), k = pool[Math.floor(Math.random() * pool.length)];
+  career.lastSpecial = k; return k;
 }
+function makeSpecial(d, kind) {
+  if (d.special === kind) return d;
+  scene.remove(d.g); d.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+  const { g, arm, flag } = MODELS[kind === 'flak' ? 'flaktower' : kind](); g.position.copy(d.g.position); g.visible = d.g.visible; scene.add(g);
+  flag.material.color.set(d.owner ? TEAM[d.owner].main : '#9aa1a8'); return Object.assign(d, { g, arm, flag, special: kind, radar: kind === 'radar' });
+}
+const makeRadar = d => makeSpecial(d, 'radar');
+const specialOwner = kind => derricks.find(d => d.special === kind)?.owner ?? null;
 // Land-Bohrturm, der von beiden Hauptquartieren gleich weit entfernt und der Mitte am nächsten ist (kein Startturm); sonst keiner
-function pickRadar() {
+function pickSpecial(kind) {
   const hqs = units.filter(u => u.type === 'hq'); if (hqs.length !== 2) return null;
   const [a, b] = hqs, mx = (a.pos.x + b.pos.x) / 2, mz = (a.pos.z + b.pos.z) / 2, span = Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
   let best = null, bestS = Infinity;
@@ -616,11 +644,22 @@ function pickRadar() {
     if (off > Math.max(4, span * 0.08)) continue; // nur faire Lage: kaum näher an einer Seite
     const sc = off * 2 + Math.hypot(d.pos.x - mx, d.pos.z - mz); if (sc < bestS) { bestS = sc; best = d; }
   }
-  if (best) return makeRadar(best);
-  // Kein passender Turm: neuen Radarturm auf freies Land möglichst genau in die Mitte setzen (nie unfair, sonst keiner)
+  if (best) return makeSpecial(best, kind);
+  // Kein passender Turm: neuen besonderen Turm auf freies Land möglichst genau in die Mitte setzen (nie unfair, sonst keiner)
   const tank = { type: 'tank', def: TYPES.tank }, fair = (x, z) => Math.abs(Math.hypot(x - a.pos.x, z - a.pos.z) - Math.hypot(x - b.pos.x, z - b.pos.z)) <= 3;
   const p = findTile(mx, mz, k => { const x = tc(k % N), z = tc((k / N) | 0); return TH[k] > 0 && !WALL[k] && !FOREST[k] && !BLOCK[k] && !urban?.blocked?.[k] && tileOk(tank, k) && fair(x, z) && !derricks.some(o => Math.hypot(o.pos.x - x, o.pos.z - z) < 7); }, Math.ceil(span * 0.3), false);
-  return p ? makeRadar(addDerrick(p[0], p[1], -1)) : null;
+  return p ? makeSpecial(addDerrick(p[0], p[1], -1), kind) : null;
+}
+const pickRadar = () => pickSpecial('radar');
+// Flakturm: feuert wie eine Flak-Stellung auf den nächsten gegnerischen Flieger in Reichweite (Schütze ist ein Hilfsobjekt, keine Einheit)
+function flakTowerTick(d, dt) {
+  if (!d.owner) { d.gun = null; return; }
+  const gun = d.gun?.team === d.owner ? d.gun : (d.gun = { team: d.owner, type: 'flak', def: TYPES.flak, pos: new THREE.Vector3(d.pos.x, d.pos.y + FLAK_TOWER.top, d.pos.z), alive: true, built: 1, cd: 0, shown: false, tower: d });
+  gun.shown = d.g.visible; gun.cd -= dt;
+  let best = null, bd = FLAK_TOWER.range;
+  for (const u of units) if (u.alive && u.def.dom === 'air' && !allied(u.team, d.owner) && !stowed(u) && ['fly', 'rtb', 'takeoff', 'final'].includes(u.state ?? 'fly') && !rushProtected(u)) { const dd = Math.hypot(u.pos.x - d.pos.x, u.pos.z - d.pos.z); if (dd < bd) { bd = dd; best = u; } }
+  if (best) d.arm.rotation.y += angDiff(d.arm.rotation.y, Math.atan2(best.pos.x - d.pos.x, best.pos.z - d.pos.z)) * Math.min(1, dt * 6);
+  if (best && gun.cd <= 0) fire(gun, best);
 }
 // Karte erzeugen: Gelände, Bohrtürme (an allen möglichen Standorten + umkämpfte) – noch keine Basen
 function generateWorld(startCount = 0, previewOnly = false, fixed = null) {
@@ -1547,6 +1586,8 @@ const rushAirThreats = (u, foes, rtb) => {
     if (f.type !== 'speedboat' && f.def.hits?.includes('air')) add(f.def.rangeAir ?? f.def.range, f.type, f.def);
     if (f.def.aux?.hits?.includes('air')) add(f.def.aux.range, f.def.aux.key, f.def.aux);
   }
+  // Flakturm: bekannt, sobald das Team ihn mit gegnerischem Besitzer gesehen hat (Gedächtnis der Türme)
+  const tw = memories[players[u.team]?.side]?.towers; for (const d of derricks) if (d.special === 'flak' && tw?.has(d)) { const ow = tw.get(d); if (ow && !allied(ow, u.team)) threats.push({ x: d.pos.x, z: d.pos.z, r: FLAK_TOWER.range + 2.5, fireRange: FLAK_TOWER.range, dps: TYPES.flak.dmg / Math.max(.45, (ACC.flak ?? .8) - .12) * (MULT.flak?.[u.type] ?? 1) * DMG_SCALE * (ACC.flak ?? .8) / TYPES.flak.cd }); }
   return threats;
 };
 const updateAircraft = createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell: (...a) => tell(...a), isAI: team => autoCtl(team), seenBy, canHit, stowed, surfAt, counterTier, rushAirThreats, pursuitAllowed: rushPursuitAllowed,jaboActive:u=>cardMode&&u.wave });
@@ -2421,7 +2462,7 @@ function updateStrikes() {
   }
 }
 const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f && !p.def.hover).length; // Hubschrauber stehen neben dem Hangar und belegen keinen Platz
-const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), used: (team, id) => { if (!allied(team, ME)) toast(`Gegner setzt ${CARDS[id].name} ein`); }, units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
+const cards = createCardMode({ specialOwner, played: (team, r) => cardPlayed(team, r), used: (team, id) => { if (!allied(team, ME)) toast(`Gegner setzt ${CARDS[id].name} ein`); }, units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
   rnd: () => rnd(), human, placeBuilding, supplyBuild: cardSupplyBuild, groundSpot: (x, z, type, radius, comp) => freeSpot(x, z, type, radius, false, k => compOf(k) === comp), hasYard: team => units.some(b => b.alive && b.team === team && b.type === 'yard'),
   rigReachable: (d,u) => { const {comp}=seaRegions(2), id=comp[tileAt(u.pos.x,u.pos.z)]; return id>=0 && rigWaters(d,2).has(id); },
   artilleryTargetSafe, seaSpot: rushSeaSpot, launchSpot: rushLaunchSpot, deepWater: (x, z, ship) => { const { comp } = seaRegions(ship.type === 'carrier' ? 3 : 2), id = comp[tileAt(ship.pos.x, ship.pos.z)], k = tileAt(x, z); return id != null && id >= 0 && k >= 0 && comp[k] === id; },
@@ -2853,7 +2894,7 @@ function startCards(seed, test = null) {
   rushHist = []; tut = null;
   cardMode = true; demo = false; mode = 'game'; document.body.classList.add('cardmode');
   if(test){const {startCount,...opts}=test.config;Object.assign(mapOpts,opts,{baseAccess:test.battle.mission!=='defense'&&opts.type==='front'});if(test.battle.mission==='defense')Object.assign(mapOpts,defenseMapOptions(opts));}
-  else Object.assign(mapOpts, { baseAccess:seed==null?true:!!mapOpts.baseAccess, size: seed != null ? mapOpts.size : cardMapSize(), format: 2.2, type: 'front', landforms: seed == null ? true : !!mapOpts.landforms, landformStyle: seed == null ? 2 : mapOpts.landformStyle, urbanStyle: seed == null ? 2 : mapOpts.urbanStyle, biome: seed != null ? biomeId(mapOpts.biome) : rushBiome(career.wins + 1), sea: seed != null ? mapOpts.sea : Math.random() < 0.5 ? 1 : -1, split: seed != null ? mapOpts.split : cardSplit(), seed: seed ?? (Math.random() * 1e6) | 0, radar: seed != null ? !!mapOpts.radar : Math.random() < 0.5 }); // Revanche: gleiche Karte und Größe (auch Radarturm ja/nein)
+  else Object.assign(mapOpts, { baseAccess:seed==null?true:!!mapOpts.baseAccess, size: seed != null ? mapOpts.size : cardMapSize(), format: 2.2, type: 'front', landforms: seed == null ? true : !!mapOpts.landforms, landformStyle: seed == null ? 2 : mapOpts.landformStyle, urbanStyle: seed == null ? 2 : mapOpts.urbanStyle, biome: seed != null ? biomeId(mapOpts.biome) : rushBiome(career.wins + 1), sea: seed != null ? mapOpts.sea : Math.random() < 0.5 ? 1 : -1, split: seed != null ? mapOpts.split : cardSplit(), seed: seed ?? (Math.random() * 1e6) | 0, special: seed != null ? (mapOpts.special ?? (mapOpts.radar ? 'radar' : null)) : rollSpecial(), radar: undefined }); // Revanche: gleiche Karte und Größe (auch Radarturm ja/nein)
   lobby = [{ id: 'blue', side: 1, human: true }, { id: 'red', side: 2, level: 'normal' }];
   for (let tries = 0; ; tries++) { // Karte mit Brücken: beide Basen müssen für Fahrzeuge verbunden sein, sonst neuer Seed (höchstens 6 Versuche, dann ohne Meeresarm)
     generateWorld(2); if (mapOpts.type==='front' && mapOpts.split > 0) cardBridges(mapOpts.split); previewSlots = chooseStarts(lobby) || [];
@@ -2869,7 +2910,7 @@ function startCards(seed, test = null) {
     for(const team of Object.keys(players)){const home=defenseHome(team),p=cardBuildSpot(team,'airfield',home,16,true,(x,z)=>defenseZone({x,z},team));if(!p)throw Error('Kein Platz für einen Flugplatz – bitte anderen Seed wählen.');const f=placeBuilding(team,'airfield',p[0],p[1]);f.built=1;}}
   if(!defending)for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && cardBuildWide(team, 'airfield', hq); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; }
     const y = test?.battle.mission==='defense'?null:hq && cardYardSpot(team, hq); if (y) { const b = placeBuilding(team, 'yard', y[0], y[1]); b.built = 1; } }
-  if (!defending && !test && mapOpts.radar) pickRadar(); // in etwa jeder zweiten Partie ein Radarturm in der Mitte
+  if (!defending && !test && mapOpts.special) pickSpecial(mapOpts.special); // in etwa 70 % der Partien ein besonderer Turm in der Mitte
   const stage=test?test.battle.stage:career.wins+1;
   const difficulty = rushDifficulty(stage-1);
   cards.start(['blue', 'red'], { blue: test ? test.decks.blue : playerDeck(), red: test ? test.decks.red : aiDeck() }, { red: difficulty.skill }, { islands: isl, scale: mapOpts.size / 84, difficulty, stage, mission:test?.battle.mission??'conquest',seed:mapOpts.seed });
@@ -3207,7 +3248,7 @@ function teamEyes(side) {
     return {pos:u.pos,range,airRange};
   });
   for (const run of airRuns) if (run.kind === 'scout' && players[run.team]?.side === side && simTime < run.end) eyes.push({pos:{...airRunPosition(run,simTime),y:TYPES.drone.alt},range:run.sight});
-  for (const d of derricks) if (d.owner && players[d.owner].side === side) eyes.push(d.radar ? { pos: { x: d.pos.x, y: d.pos.y + RADAR_EYE, z: d.pos.z }, range: RADAR_SIGHT, airRange: RADAR_SIGHT, clear: true } : { pos: d.pos, range: 5 });
+  for (const d of derricks) if (d.owner && players[d.owner].side === side) eyes.push(d.radar ? { pos: { x: d.pos.x, y: d.pos.y + RADAR_EYE, z: d.pos.z }, range: RADAR_SIGHT, airRange: RADAR_SIGHT, clear: true } : d.special === 'flak' ? { pos: d.pos, range: 5, airRange: FLAK_TOWER.range + 1 } : { pos: d.pos, range: 5 });
   return eyes;
 }
 // Luftkontakte (auch Kartenrand) benötigen keine erkundete Bodenkachel.
@@ -3327,12 +3368,12 @@ function medHeal(dt) {
   }
 }
 function updateMission(dt, time) {
-  if (demo) { demoTick(dt); for (const d of derricks) if (d.owner) d.arm.rotation.z = Math.sin(time * 2 + d.pos.x) * 0.25; return; }
+  if (demo) { demoTick(dt); for (const d of derricks) if (d.owner && !d.special) d.arm.rotation.z = Math.sin(time * 2 + d.pos.x) * 0.25; return; }
   if (eco.over) return;
   if (!dt || mode !== 'game') return;
   const counts = {};
   for (const d of derricks) {
-    if (cardMode) { rushCapture(d, dt); if (d.owner) counts[d.owner] = (counts[d.owner] || 0) + 1; if (d.radar) d.arm.rotation.y = d.owner ? time * 1.6 : 0; else d.arm.rotation.z = d.owner ? Math.sin(time * 2 + d.pos.x) * 0.25 : 0; continue; }
+    if (cardMode) { rushCapture(d, dt); if (d.owner) counts[d.owner] = (counts[d.owner] || 0) + 1; if (d.radar) d.arm.rotation.y = d.owner ? time * 1.6 : 0; else if (d.special === 'radio') d.arm.visible = !d.owner || time % 1.2 < 0.6; else if (d.special === 'flak') flakTowerTick(d, dt); else d.arm.rotation.z = d.owner ? Math.sin(time * 2 + d.pos.x) * 0.25 : 0; continue; }
     const nearby = units.filter(u => u.alive && !u.def.building && !stowed(u) && (d.water ? u.def.dom === 'sea' : u.def.dom !== 'air' && !['carrier','transport'].includes(u.type)) && hd(u, d) < (d.water ? 4.5 : u.def.dom === 'sea' ? 3.6 : 2.6));
     const present = nearby[0]?.team, before = d.owner;
     const fighting = nearby.some(u => simTime - (u.shotT ?? -99) < 4 || simTime - (u.hitAt ?? -99) < 4); // im Gefecht wird nicht erobert
@@ -3487,6 +3528,7 @@ const { drawAiDebug, drawOverlay } = createOverlay({
   get ctx() { return ctx; },
   get defenseState() { return defenseState; },
   get demo() { return demo; },
+  SPECIAL_LABEL, SPECIAL_TOP,
   get derricks() { return derricks; },
   get devTeams() { return devTeams; },
   get devView() { return devView; },
@@ -4174,7 +4216,7 @@ function snapshot() {
     stats, simTime, sighted: [...sightedGroups], explored: explored.slice(),
     units: list.map(u => ({ type: u.type, team: u.team, x: u.pos.x, y: u.pos.y, z: u.pos.z, hp: u.hp, heading: u.heading, built: u.built, fuel: u.fuel, ammo: u.ammo, sup: u.sup, ...(cardMode ? { shotT: u.shotT, hitAt: u.hitAt, stillT: u.stillT, holdSet: u.holdSet, holdGoal: u.holdGoal } : {}), ...(u.supplyDerrick ? { supplyDerrick: derricks.indexOf(u.supplyDerrick) } : {}), off: !!u.off, starved: !!u.starved, upTo: u.upTo || null, upT: u.upT || 0, queue: [...u.queue], prodT: u.prodT, rally: u.rally ? [u.rally.x, u.rally.y, u.rally.z] : null,
       patrol: u.patrol ? u.patrol.map(p => [p.x, p.z]) : undefined, patI: u.patI, dive: u.dive || undefined, diveK: u.diveK || undefined, wave: u.wave, retreat: u.retreat, scoutWps: u.scoutWps, autoUnload: u.autoUnload, scoutCard: u.scoutCard, ferry: u.ferry, dropComp: u.dropComp, loadT: u.loadT, ferryT: u.ferryT, board: idx.get(u.board), group: u.group, seen: u.seen, anchor: [u.anchor.x, u.anchor.z], state: u.state, homeIdx: u.home && u.home.alive ? idx.get(u.home) ?? -1 : -1, wps: u.wps ? u.wps.map(p => [p.x, p.z]) : null, anchorIdx: u.anchorUnit && u.anchorUnit.alive ? idx.get(u.anchorUnit) ?? -1 : -1, carrierIdx: u.state === 'cargo' && u.carrier && u.carrier.alive ? idx.get(u.carrier) ?? -1 : -1, uid: u.uid, scouting: !!u.scouting, resupply: !!u.resupply, capt: u.capt ? derricks.indexOf(u.capt) : -1, bomb: u.bomb ? { x: u.bomb.x, z: u.bomb.z, unit: u.bomb.unit, until: u.bomb.until, ref: u.bomb.ref ? idx.get(u.bomb.ref) ?? -1 : -1 } : null, bombSince: u.bombSince, jobs: u.jobs && u.jobs.length ? u.jobs.map(j => ({ ...j, bad: undefined, b: j.b ? j.b.id : undefined })) : null, path: u.path ? u.path.map(p => [p.x, p.y]) : null })),
-    derricks: derricks.map(d => ({ owner: d.owner, claim: d.claim, prog: d.prog, x: d.pos.x, z: d.pos.z, site: d.site, water: d.water, radar: d.radar || undefined })),
+    derricks: derricks.map(d => ({ owner: d.owner, claim: d.claim, prog: d.prog, x: d.pos.x, z: d.pos.z, site: d.site, water: d.water, special: d.special || undefined })),
     memories: Object.fromEntries(Object.entries(memories).map(([side,m]) => [side, {
       seen: [...m.seen].map(([f,v]) => [idx.get(f) ?? -1, v]), exploredAt: Array.from(m.exploredAt),
       towers: [...m.towers].map(([d, owner]) => [derricks.indexOf(d), owner])
@@ -4219,7 +4261,7 @@ async function continueGame() {
     for (const [i,owner] of data.towers || []) if (derricks[i]) m.towers.set(derricks[i], owner);
   }
   s.derricks.forEach((d, i) => {
-    const tower = derricks[i]; if (!tower) return; if (d.radar) makeRadar(tower); // alte Spielstände ohne Feld: kein Radarturm
+    const tower = derricks[i]; if (!tower) return; const kind = d.special || (d.radar ? 'radar' : null); if (kind) makeSpecial(tower, kind); // alte Spielstände: radar:true bzw. kein Feld
     tower.owner = d.owner; tower.prog = Math.abs(d.prog); tower.claim = d.claim ?? d.owner ?? (s.v === 1 && d.prog ? (d.prog > 0 ? 'blue' : 'red') : null);
     if (s.v === 1 && d.redKnown) memories[2].towers.set(tower,d.redKnown);
     tower.flag.material.color.set(d.owner ? TEAM[d.owner].main : '#9aa1a8');

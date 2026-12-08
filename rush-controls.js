@@ -42,16 +42,18 @@ export function createRushControls(G) {
   }
   function tutEnd(done) { if (!G.tut) return; G.tut = null; G.$('tutBox').hidden = true; G.$('tutHole').hidden = true; if (done !== false) { G.career.tutDone = true; G.saveCareer(); } if (G.cardMode && done) G.setPaused(false); }
   G.$('tutOk').addEventListener('click', () => { if (!G.tut) { if (special) specialClose(); return; } const st = TUT[G.tut.i]; if (st.last) return tutEnd(true); G.setPaused(false); tutShow(G.tut.i + 1); });
-  // Besondere Türme: einmaliger Hinweis, sobald der Spieler zum ersten Mal einen sieht (z. B. den Radarturm)
+  // Besondere Türme: einmaliger Hinweis, sobald der Spieler zum ersten Mal einen sieht (Radar-, Funk- oder Flakturm)
   let special = null;
   const SPECIAL = {
     radar: { t: 'Besonderer Turm: Radar', p: 'Manche Partien haben <i>besondere Türme</i>. Dieser hier ist ein <i>Radarturm</i>: Er zählt wie ein normaler Bohrturm, aber wer ihn hält, sieht im weiten Umkreis alles – auch hinter Häusern und Felsen. So erkennst du gegnerische Flak und Truppen, bevor du hineinläufst.' },
+    radio: { t: 'Besonderer Turm: Funkturm', p: 'Manche Partien haben <i>besondere Türme</i>. Dieser hier ist ein <i>Funkturm</i>: Er zählt wie ein normaler Bohrturm, aber solange du ihn hältst, kommt deine <i>nächste Karte schneller</i> – etwa 15 % kürzere Wartezeit. Die blinkende Spitze zeigt, dass er besetzt ist.' },
+    flak: { t: 'Besonderer Turm: Flakturm', p: 'Manche Partien haben <i>besondere Türme</i>. Dieser hier ist ein <i>Flakturm</i>: Er zählt wie ein normaler Bohrturm, aber wer ihn hält, bekommt eine <i>feste Flak</i> obendrauf. Sie schießt auf gegnerische Flugzeuge und Hubschrauber in der Nähe. Feindliche Flieger umfliegen ihn, sobald sie ihn kennen.' },
   };
   function specialTick() {
     if (special || G.tut || !G.cardMode || G.defenseState() || G.eco.over || G.rushAim) return;
     const side = G.players[G.ME]?.side, mem = G.memories[side]; if (!mem) return;
     for (const d of G.derricks) {
-      const kind = d.radar ? 'radar' : null; if (!kind || G.career.specialSeen?.[kind]) continue;
+      const kind = d.special || null; if (!kind || G.career.specialSeen?.[kind]) continue;
       if (!mem.towers.has(d)) continue; // erst, wenn der Turm wirklich gesehen wurde
       special = kind; G.setPaused(true); G.jumpTo(d.pos.x, d.pos.z); G.camUserT = performance.now(); G.marker(d.pos, '#8fe0ff');
       const st = SPECIAL[kind], h = G.$('tutHole'); G.$('tutT').textContent = st.t; G.$('tutP').innerHTML = st.p; G.$('tutN').textContent = ''; G.$('tutOk').hidden = false; G.$('tutOk').textContent = 'Verstanden'; G.$('tutSkip').hidden = true;
