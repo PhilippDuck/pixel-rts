@@ -12,7 +12,7 @@ export function setupDefense(opts={}){
     if(i>=3&&random()<.5)wave.push('ifv');
     return wave;
   });
-  return {id:'defense',version:1,seed,waves,wave:0,phase:'prepare',points:500,picks:DEFENSE_PICKS[0],extra:false,rerolls:0,draw:0,hand:[],selected:null,elapsed:0,completed:0};
+  return {id:'defense',version:1,seed,waves,wave:0,phase:'prepare',points:500,picks:DEFENSE_PICKS[0],extra:false,rerolls:0,draw:0,hand:[],selected:null,elapsed:0,completed:0,roster:[],nextDeployment:0};
 }
 export const isDeploymentCard=id=>!!(CARDS[id]?.units||CARDS[id]?.build)&&CARDS[id]?.build!=='supplypost';
 export function drawDefenseHand(s,deck,usable=()=>true){
@@ -81,6 +81,53 @@ export function lockDeployment(unit){
   if(unit.deployment||unit.type==='hq')return;
   unit.deployment={x:unit.pos.x,y:unit.pos.y,z:unit.pos.z,heading:unit.heading};
 }
+// Dauerhafter Aufstellungsplan unabhängig von den im Kampf entfernten Spielobjekten.
+export function registerDeployment(s,unit) {
+  if(!unit.defenseUnit||unit.type==='hq')return;
+  lockDeployment(unit);
+  if(unit.defenseId!=null)return;
+  unit.defenseId=++s.nextDeployment;
+  s.roster.push({id:unit.defenseId,type:unit.type,team:unit.team,anchor:{...unit.deployment}});
+}
+export function missingDeployments(s,units) {
+  const alive=new Set(units.filter(u=>u.alive).map(u=>u.defenseId));
+  return s.roster.filter(r=>!alive.has(r.id));
+}
+// Zwei Türme quer zur Angriffsachse, möglichst symmetrisch neben dem HQ.
+export function planDefenseTowers(home,enemy,candidates) {
+  const dx=enemy.x-home.x,dz=enemy.z-home.z,n=Math.hypot(dx,dz)||1,tx=-dz/n,tz=dx/n;
+  const want=7,valid=candidates.filter(p=>Math.hypot(p.x-home.x,p.z-home.z)>=4);
+  const best=[];
+  for(const side of [-1,1]){
+    const choices=valid.filter(p=>side*((p.x-home.x)*tx+(p.z-home.z)*tz)>=3)
+      .map(p=>({p,score:Math.hypot(p.x-home.x-tx*side*want,p.z-home.z-tz*side*want)+(p.forest?3:0)})).sort((a,b)=>a.score-b.score);
+    if(!choices.length)return null;
+    best.push(choices[0].p);
+  }
+  return best;
+}
+// Gemeinsamer Plan für Rastervorschau und echte Spielwelt. Erreichbarkeit über Land.
+export function defenseTowerMapPlan(map,home,enemy,connected=null){
+  const {N,HALF,TH,WALL,FOREST,BLOCK,BRIDGE,X0,X1,Z0,Z1}=map;
+  if(!connected){
+    const start=Math.floor(home.z+HALF)*N+Math.floor(home.x+HALF),seen=new Uint8Array(N*N),q=[start];seen[start]=1;
+    for(let i=0;i<q.length;i++){const k=q[i],x=k%N,z=Math.floor(k/N);
+      for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nx=x+dx,nz=z+dz,n=nz*N+nx;
+        if(nx<X0||nx>=X1||nz<Z0||nz>=Z1||seen[n]||TH[n]<=0||WALL[n]||map.urban?.blocked[n]||Math.abs(TH[n]-TH[k])>.5)continue;
+        seen[n]=1;q.push(n);
+      }
+    }
+    connected=k=>!!seen[k];
+  }
+  const candidates=[];
+  for(let j=Z0;j<Z1;j++)for(let i=X0;i<X1;i++){
+    const k=j*N+i,x=i-HALF+.5,z=j-HALF+.5,p={x,z,forest:!!FOREST[k]};
+    if(TH[k]<=0||WALL[k]||BLOCK[k]||BRIDGE[k]||Math.hypot(x-home.x,z-home.z)>20||!inDefenseZone(p,home,enemy)||!connected(k))continue;
+    candidates.push(p);
+  }
+  return planDefenseTowers(home,enemy,candidates);
+}
 export function resetDeployment(unit){
   if(!unit.alive||unit.type==='hq'||!unit.deployment)return false;
   unit.hp=unit.def.hp;if(unit.def.fuel)unit.fuel=unit.def.fuel;if(unit.def.bombs)unit.ammo=unit.def.bombs;
@@ -90,4 +137,4 @@ export function resetDeployment(unit){
 export const defense=Object.freeze({id:'defense',version:1,objectiveLabel:'Fünf Angriffswellen abwehren',setup:setupDefense,startPoints:()=>500,
   capture:conquest.capture,objective:conquest.objective,forecast:()=>null,outcome:()=>null,tick:()=>null,
   hqOutcome:(world,team,local)=>world.units.some(u=>u.alive&&u.type==='hq'&&world.allied(u.team,local))?null:{win:false},
-  serialize:s=>JSON.parse(JSON.stringify(s)),restore:s=>JSON.parse(JSON.stringify(s))});
+  serialize:s=>JSON.parse(JSON.stringify(s)),restore:s=>({...JSON.parse(JSON.stringify(s)),roster:s.roster??[],nextDeployment:s.nextDeployment??0})});

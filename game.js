@@ -14,7 +14,7 @@ import { openPack } from './booster.js';
 import { packFor, starBonus } from './booster-rewards.js';
 import { deckCardCap, deckStats, resolveDeck, playableDeck } from './deck.js';
 import { GRAPHICS, defaultGraphics, isGraphicsProfile, createFramePacer, advanceSimulation, trackRushIndicators, rushIndicatorState } from './graphics.js';
-import { drawDefenseHand, defenseRerollCost, rerollDefense, extraDefensePick, chooseDefenseCard, commitDefenseCard, skipDefensePick, launchDefense, tickDefense, inDefenseZone, defensePolygon, lockDeployment, resetDeployment, WAVE_TIME } from './missions/defense.js';
+import { drawDefenseHand, defenseRerollCost, rerollDefense, extraDefensePick, chooseDefenseCard, commitDefenseCard, skipDefensePick, launchDefense, tickDefense, inDefenseZone, defensePolygon, lockDeployment, registerDeployment, missingDeployments, defenseTowerMapPlan, resetDeployment, WAVE_TIME } from './missions/defense.js';
 import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP, waitRate, RUSH_ZONE, CARD_CAP, defensiveFlak } from './cards.js';
 
 const $ = id => document.getElementById(id);
@@ -525,16 +525,18 @@ function clearGame() {
   }
   for (const d of derricks) if (d.zone) scene.remove(d.zone); units = []; shots = []; booms = []; decals = []; derricks = []; for (const p of puffs) scene.remove(p.m); puffs = []; for (const w of wrecks) { scene.remove(w.g); if (w.pool) { scene.remove(w.pool); w.pool.material.dispose(); } } wrecks = []; selected.clear();
 }
+function addDerrick(x,z,site,water=false,previewOnly=false){
+  const {g,arm,flag}=MODELS.derrick(water);g.position.set(x,surfAt(x,z),z);g.visible=!previewOnly;scene.add(g);
+  const d={pos:new THREE.Vector3(x,surfAt(x,z),z),owner:null,prog:0,site,water,g,arm,flag};
+  derricks.push(d);if(!water)setBlock(x,z,0,1);return d;
+}
 // Karte erzeugen: Gelände, Bohrtürme (an allen möglichen Standorten + umkämpfte) – noch keine Basen
 function generateWorld(startCount = 0, previewOnly = false, fixed = null) {
   clearGame(); generateMap(startCount, previewOnly);
   if(fixed && mapInfo.biome === 'desert') mapInfo.oilSpots = fixed.filter(d=>!d.water).map(d=>[d.x,d.z,d.site??-1]);
   buildWorld();
   const spots=planOilSpots(worldData(),mapOpts,startCount,fixed);
-  for (const [x, z, site, water = false] of spots) {
-    const { g, arm, flag } = MODELS.derrick(water); g.position.set(x, surfAt(x, z), z); g.visible = !previewOnly; /* Vorschau zeigt keine Bohrtürme, nur ihre Anzahl */ scene.add(g);
-    derricks.push({ pos: new THREE.Vector3(x, surfAt(x, z), z), owner: null, prog: 0, site, water, g, arm, flag }); if (!water) setBlock(x, z, 0, 1);
-  }
+  for (const [x,z,site,water=false] of spots) addDerrick(x,z,site,water,previewOnly);
   Object.assign(eco, { over: false });
 }
 // Spielstart an den markierten Standorten mit Hauptquartier und Startkapital
@@ -2614,6 +2616,24 @@ function defenseHidden(u){return !!(defenseState()?.phase==='prepare'&&u.defense
 const defenseHq=team=>units.find(u=>u.alive&&u.type==='hq'&&u.team===team);
 const defenseEnemy=()=>Object.keys(players).find(t=>!allied(t,ME));
 const defenseDeck=()=>cards.team(ME).deck;
+function setupDefenseTowers(){
+  const h=defenseHq(ME),e=defenseHq(defenseEnemy());if(!h||!e)throw Error('Verteidigung: Startplätze fehlen.');
+  for(const d of derricks){
+    if(!d.water)setBlock(d.pos.x,d.pos.z,0,-1);
+    scene.remove(d.g);if(d.zone)scene.remove(d.zone);
+    d.g.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});
+  }
+  derricks=[];
+  const comp=compOf(tileAt(h.pos.x,h.pos.z));
+  const positions=defenseTowerMapPlan({...worldData(),BLOCK,urban},h.pos,e.pos,k=>compOf(k)===comp);
+  if(!positions)throw Error('Kein Platz für zwei Bohrtürme neben dem HQ – bitte anderen Seed wählen.');
+  for(const p of positions){
+    FOREST[tileAt(p.x,p.z)]=0;
+    const d=addDerrick(p.x,p.z,-1);d.owner=d.claim=ME;d.prog=1;d.flag.material.color.set(TEAM[ME].main);
+  }
+  mapInfo.oilSpots=positions.map(p=>[p.x,p.z,-1]);terrainDirty=true;
+  for(const m of Object.values(memories))m.towers.clear();
+}
 function defenseUsable(id){
   const c=CARDS[id];if(!c)return false;
   const list=units.filter(u=>u.alive&&u.team===ME&&!u.def.building);
@@ -2657,10 +2677,10 @@ function defensePlan(types,team,x,z,exact=false){
   }
   return out;
 }
-function defenseSpawn(type,team,x,z){
+function defenseSpawn(type,team,x,z,count=true){
   const u=spawn(type,team,x,z);u.defenseUnit=true;
   if(u.def.dom==='air')u.home=units.find(b=>b.alive&&b.team===team&&b.type==='airfield')||null;
-  const stat=stT(team);if(u.def.building)stat.bldN++;else stat.builtN++;stat.builtV+=u.def.cost;
+  if(count){const stat=stT(team);if(u.def.building)stat.bldN++;else stat.builtN++;stat.builtV+=u.def.cost;}
   return u;
 }
 function placeDefenseCard(x,z){
@@ -2688,12 +2708,17 @@ function defenseReinforcements(){
     const across=(random()-.5)*D*.65,depth=5+random()*Math.min(12,n*.25),x=(a.pos.x+b.pos.x)/2+dx/n*depth-dz/n*across,z=(a.pos.z+b.pos.z)/2+dz/n*depth+dx/n*across;
     const p=findTile(x,z,k=>defensePositionOk(type,team,tc(k%N),tc((k/N)|0)),Math.max(W,D),false);
     if(!p)continue;
-    const u=defenseSpawn(type,team,p[0],p[1]);u.defenseNewEnemy=true;u.shown=false;u.g.visible=false;lockDeployment(u);
+    const u=defenseSpawn(type,team,p[0],p[1]);u.defenseNewEnemy=true;u.shown=false;u.g.visible=false;registerDeployment(s,u);
   }
 }
 function resetDefenseUnits(){
   for(const shot of shots)scene.remove(shot.m);shots=[];clearAirStrikes();
   for(const w of wrecks){scene.remove(w.g);if(w.pool){scene.remove(w.pool);w.pool.material.dispose();}}wrecks=[];WRECK.fill(0);
+  const s=defenseState();
+  for(const r of missingDeployments(s,units)){
+    const u=defenseSpawn(r.type,r.team,r.anchor.x,r.anchor.z,false);
+    u.defenseId=r.id;u.deployment={...r.anchor};u.defenseNewEnemy=false;u.shown=true;
+  }
   for(const u of units)if(resetDeployment(u)){
     const p=u.deployment;u.pos.set(p.x,u.def.dom==='air'?(u.def.alt??8):u.def.dom==='sea'?0:surfAt(p.x,p.z),p.z);u.g.position.copy(u.pos);u.g.rotation.set(0,p.heading,0);u.anchor.set(p.x,0,p.z);u.anchorUnit=null;
     u.state=u.def.dom==='air'?'fly':null;if(SUPPLY[u.type])u.sup=SUPPLY[u.type].sup;u.ip0=u.ip1=null;updateMembers(u);
@@ -2712,13 +2737,13 @@ function initDefense(){
   for(const d of derricks)if(defenseZone(d.pos,ME)){d.owner=d.claim=ME;d.prog=1;}
   for(const u of units)lockDeployment(u);
   prepareDefense();
-  let seen=false;try{seen=localStorage.getItem('pixelrts-defense-intro')==='1';}catch{}
+  let seen=false;try{seen=localStorage.getItem('pixelrts-defense-intro-v2')==='1';}catch{}
   if(!seen){defenseIntroStep=0;showDefenseIntro();}
 }
 function startDefenseWave(){
   const s=defenseState();
   if(!s||!$('defenseIntro').hidden||defenseMoveId||!launchDefense(s))return false;
-  for(const u of units)if(u.alive){lockDeployment(u);u.defenseNewEnemy=false;u.wave=u.def.dom==='air'||u.team!==ME;}
+  for(const u of units)if(u.alive){lockDeployment(u);registerDeployment(s,u);u.defenseNewEnemy=false;u.wave=u.def.dom==='air'||u.team!==ME;}
   resetDefenseUnits();s.repathAt=0;simAcc=0;setPaused(false);updateFog(true);renderDefense(true);return true;
 }
 function defenseStep(dt){
@@ -2735,7 +2760,8 @@ function defenseStep(dt){
       }else if(u.team===team&&u.def.dom==='air'){u.anchor.set(hq.pos.x,0,hq.pos.z);if(u.state==='parked'&&u.fuel>=u.def.fuel*.95&&(!u.def.bombs||u.ammo>=u.def.bombs))startTakeoff(u);
       }else if(u.team===team&&u.def.dom==='ground'&&!u.attack?.alive){
         if(!u.path?.length||u.repath<=0){const desired=u.def.arty?Math.max(3,u.def.range-2):Math.max(2,u.def.range*.8);
-          u.path=findPathInRangeDefense(u,hq.pos.x,hq.pos.z,desired,hq);u.repath=3;}
+          const rig=!u.def.arty&&derricks.filter(d=>d.owner!==team).sort((a,b)=>hd(u,a)-hd(u,b))[0];
+          u.path=rig?findPathInRangeDefense(u,rig.pos.x,rig.pos.z,2.4):findPathInRangeDefense(u,hq.pos.x,hq.pos.z,desired,hq);u.repath=3;}
       }
     }
   }
@@ -2768,7 +2794,7 @@ function renderDefense(force=false){
   const s=defenseState();if(!s)return;
   const hq=defenseHq(ME),prep=s.phase==='prepare',done=s.phase==='done'||eco.over;
   $('defenseScore').hidden=false;$('defenseWave').textContent='Verteidigung · Welle '+(s.wave+1)+' / '+s.waves.length;
-  $('defensePoints').textContent=s.points+' P · HQ '+Math.round((hq?.hp||0)/(hq?.def.hp||1)*100)+' %';
+  $('defensePoints').textContent=s.points+' P · HQ '+Math.round((hq?.hp||0)/(hq?.def.hp||1)*100)+' % · Türme '+derricks.filter(d=>d.owner===ME).length+'/2';
   $('defenseStatus').textContent=prep?'Aufstellung · Spiel pausiert':done?'Mission beendet':'Angriff · '+units.filter(u=>u.alive&&u.defenseUnit&&u.team!==ME).length+' Gegner · '+Math.ceil(Math.max(0,WAVE_TIME-s.elapsed)/(GAME_SPEED*params.speed))+' s übrig';
   $('defensePanel').hidden=!prep||done;$('bPause').disabled=prep;
   $('labDefenseIntro').disabled=!prep;
@@ -2784,10 +2810,10 @@ const DEFENSE_INTRO=[
   ['Verteidigung','Überstehe fünf Angriffswellen. Dein HQ darf nicht zerstört werden; verlorene Bohrtürme bringen weniger Punkte.'],
   ['Karten auswählen','Pro Vorbereitung erhältst du drei Karten zur Auswahl. Wähle eine und tippe auf die blau markierte Kartenhälfte. Neuwürfeln kostet Punkte; nach den freien Auswahlen kannst du eine Zusatzkarte kaufen.'],
   ['Feste Aufstellung','Nur neue mobile Einheiten dürfen vor ihrem ersten Einsatz verschoben werden. Sobald du die Welle startest, bleiben alle Aufstellungsplätze für beide Seiten dauerhaft gebunden.'],
-  ['Wellen und Sicht','Die Karte ist offen. Neue Feinde werden erst beim Start sichtbar. Überlebende beider Seiten kehren nach der Welle an ihre Anker zurück und werden vollständig geheilt, außer dem HQ. Eine Welle endet bei Vernichtung aller Angreifer oder nach 150 Sekunden bei 1×.']
+  ['Wellen und Sicht','Die Karte ist offen. Neue Feinde werden erst beim Start sichtbar. Alle aufgestellten Einheiten beider Seiten kehren nach der Welle vollständig geheilt an ihre Anker zurück, auch zerstörte. Das HQ behält seine Schäden. Eine Welle endet bei Vernichtung aller Angreifer oder nach 150 Sekunden bei 1×.']
 ];
 function showDefenseIntro(){const [title,body]=DEFENSE_INTRO[defenseIntroStep];$('defenseIntroTitle').textContent=title;$('defenseIntroText').textContent=body;$('defenseIntroNext').textContent=defenseIntroStep===DEFENSE_INTRO.length-1?'Verstanden':'Weiter';$('defenseIntro').hidden=false;renderDefense(true);}
-function closeDefenseIntro(){$('defenseIntro').hidden=true;try{localStorage.setItem('pixelrts-defense-intro','1');}catch{}renderDefense(true);}
+function closeDefenseIntro(){$('defenseIntro').hidden=true;try{localStorage.setItem('pixelrts-defense-intro-v2','1');}catch{}renderDefense(true);}
 function resetDefenseUi(){$('labDefenseIntro').hidden=true;document.body.classList.remove('defensemode');$('defensePanel').hidden=$('defenseScore').hidden=$('defenseIntro').hidden=true;$('bPause').disabled=false;$('labGrant').disabled=false;defenseMoveId=null;defenseUiKey='';}
 $('defenseIntroNext').addEventListener('click',()=>{if(++defenseIntroStep>=DEFENSE_INTRO.length)closeDefenseIntro();else showDefenseIntro();});
 $('defenseIntroSkip').addEventListener('click',closeDefenseIntro);
@@ -2802,7 +2828,7 @@ $('defenseLaunch').addEventListener('click',()=>command({t:'defenseStart'}));
 function startCards(seed, test = null) {
   rushHist = []; tut = null;
   cardMode = true; demo = false; mode = 'game'; document.body.classList.add('cardmode');
-  if(test){const {startCount,...opts}=test.config;Object.assign(mapOpts,opts);}
+  if(test){const {startCount,...opts}=test.config;Object.assign(mapOpts,opts);if(test.battle.mission==='defense')mapOpts.format=1;}
   else Object.assign(mapOpts, { size: seed != null ? mapOpts.size : cardMapSize(), format: 2.2, type: 'front', landforms: seed == null ? true : !!mapOpts.landforms, landformStyle: seed == null ? 2 : mapOpts.landformStyle, urbanStyle: seed == null ? 2 : mapOpts.urbanStyle, biome: seed != null ? biomeId(mapOpts.biome) : rushBiome(career.wins + 1), sea: seed != null ? mapOpts.sea : Math.random() < 0.5 ? 1 : -1, split: seed != null ? mapOpts.split : cardSplit(), seed: seed ?? (Math.random() * 1e6) | 0 }); // Revanche: gleiche Karte und Größe
   lobby = [{ id: 'blue', side: 1, human: true }, { id: 'red', side: 2, level: 'normal' }];
   for (let tries = 0; ; tries++) { // Karte mit Brücken: beide Basen müssen für Fahrzeuge verbunden sein, sonst neuer Seed (höchstens 6 Versuche, dann ohne Meeresarm)
@@ -2814,6 +2840,7 @@ function startCards(seed, test = null) {
   const isl = test ? !cardLinked() : mapOpts.split < 0;
   if(test?.battle.mission==='defense'&&isl)throw Error('Verteidigung benötigt eine durchgehende Landverbindung. Wähle einen anderen Seed oder Brücken.'); // vor HQ-Bau die Landverbindung prüfen
   startGame(); showGameUi();
+  if(test?.battle.mission==='defense')setupDefenseTowers();
   for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && cardBuildSpot(team, 'airfield', hq); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; }
     const y = hq && cardYardSpot(team, hq); if (y) { const b = placeBuilding(team, 'yard', y[0], y[1]); b.built = 1; } }
   const stage=test?test.battle.stage:career.wins+1;
@@ -4477,7 +4504,7 @@ $('labReveal').addEventListener('click',()=>{if(labBattleState&&!defenseState())
 $('labRestart').addEventListener('click',restartLabBattle);
 function openLab3d(config) {
   if (mode !== 'title' || lab3dState) return;
-  const {startCount,...opts} = config;
+  const {startCount,testMission,...opts} = config;
   lab3dState = {opts:{...mapOpts}, slots:[...previewSlots], settings:!$('settingsBox').hidden};
   terrainLab.close(); stopCards(); demo = false; mode = 'map'; menuOpen = true;
   $('titleScr').hidden = true; $('menu').hidden = true; $('hud').hidden = true; $('top').hidden = true; $('end').hidden = true; $('lab3d').hidden = false;
@@ -4486,6 +4513,16 @@ function openLab3d(config) {
     post.uniforms.uFogOn.value = 0;
     generateWorld(startCount,false);
     if (opts.type === 'front' && opts.split > 0) cardBridges(opts.split);
+    if(testMission==='defense'&&startCount===2){
+      for(const d of derricks){if(!d.water)setBlock(d.pos.x,d.pos.z,0,-1);scene.remove(d.g);d.g.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});}
+      derricks=[];
+      const [a,b]=sites(),home={x:a[0],z:a[1]},enemy={x:b[0],z:b[1]},comp=compOf(tileAt(home.x,home.z));
+      const positions=defenseTowerMapPlan({...worldData(),BLOCK,urban},home,enemy,k=>compOf(k)===comp);
+      if(!positions)throw Error('Kein Platz für zwei Verteidigungstürme.');
+      for(const p of positions){FOREST[tileAt(p.x,p.z)]=0;addDerrick(p.x,p.z,-1);}
+      mapInfo.oilSpots=positions.map(p=>[p.x,p.z,-1]);buildWorld();
+    }
+
     if (clouds) clouds.visible = fogClouds.visible = false;
     yaw = yawTarget = Math.PI/4;
     $('lab3dInfo').textContent = `${biomeProfile(mapInfo.biome).name} · ${W}×${D} · Seed ${opts.seed} · ${derricks.filter(d=>!d.water).length} Land / ${derricks.filter(d=>d.water).length} Wasser · ${bridges.length} Brücken`;

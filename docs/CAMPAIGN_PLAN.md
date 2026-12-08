@@ -1,6 +1,6 @@
 # Pixelfront Rush – Umsetzungsplan für Coding-Agenten
 
-Stand: v292. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
+Stand: v293. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
 
 ## Arbeitsregeln
 
@@ -56,6 +56,7 @@ Stand: v292. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 - v291: Registry in missions/index.js, Eroberung in missions/conquest.js. Vertrag: id, version, setup, startPoints, tick(dt,state,world,now), outcome, capture, hqOutcome, objective, forecast, serialize/restore und objectiveLabel. Spielzustand enthält mission: {id,version}; alte Saves ohne Feld werden als conquest geladen. Keine Regeländerung. Karten, Belohnungen und Darstellung bleiben getrennt.
 - Bohrturmeroberung, Punktabfluss, Nachspielzeit, Zielwahl, HQ-Ausgang und Prognose ausgelagert; Karten- und Karriereverwaltung unverändert. Automatisierte Tests inkl. Legacy-Spielstand erfolgreich; Browser-Abnahme offen. Keine direkte DOM-Manipulation in Missionslogik.
 - v292 defense ausschließlich im Labor: fünf Wellen, 3/2/3/3/4 freie Auswahlen aus je drei Karten, +1 für 100 P, 500 Startpunkte, Neuwürfeln 15/30/60 P, +50 und +20 pro gehaltenem Turm nach einer Welle. Pausierte Aufstellungsphasen, dauerhafte Anker beider Seiten, Überlebende vollständig heilen (HQ ausgenommen), Gegnerverstärkungen erst beim Start sichtbar trotz offener Karte. Welle endet bei Vernichtung oder nach 75 Spielsekunden (=150 s bei 1×); bei Ablauf bleiben lebende Gegner erhalten. Deckauswahl: Einheiten und Stellungen, Befehle/Einsätze und Nachschubstützpunkt für erste Fassung ausgenommen. Karten mit begehbarer Landverbindung erforderlich, kein Eingriff in Karriere. Separates Tutorial.
+- v293: quadratische Verteidigungskarten; zwei Bohrtürme links/rechts neben dem eigenen HQ, als gegnerische Angriffsziele. Dauerhaftes Aufstellungsregister: auch zerstörte Einheiten und Stellungen erscheinen in Folgewellen wieder vollständig geheilt, für beide Seiten. Alte Feinde sind in der Aufstellungsphase sichtbar, ausschließlich neue Verstärkungen verdeckt. HQ-Schäden bleiben. 2D-/3D-Labor zeigen Verteidigungstürme.
 - Anschließend einzeln: breakthrough (Zielzone halten), siege (befestigtes Ziel), convoy (Begleiten), naval (maritime Kontrolle).
 - Pro Mission: Zielvorschau, sichtbarer Fortschritt, Sieg/Niederlage, KI-Zielwahl, Save/Load, Revanche, faire Karte und Testfälle für Grenzwerte.
 - Agenten dürfen erst nach stabilem Missionsvertrag unabhängige Missionen parallel implementieren. Nicht ohne abgestimmten Integrations-PR game.js ändern.

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {setupDefense,drawDefenseHand,chooseDefenseCard,commitDefenseCard,rerollDefense,extraDefensePick,skipDefensePick,launchDefense,tickDefense,inDefenseZone,defensePolygon,lockDeployment,resetDeployment,WAVE_TIME,DEFENSE_PICKS} from '../../missions/defense.js';
+import {setupDefense,drawDefenseHand,chooseDefenseCard,commitDefenseCard,rerollDefense,extraDefensePick,skipDefensePick,launchDefense,tickDefense,inDefenseZone,defensePolygon,lockDeployment,registerDeployment,missingDeployments,planDefenseTowers,defenseTowerMapPlan,resetDeployment,WAVE_TIME,DEFENSE_PICKS} from '../../missions/defense.js';
 import {missionRules,restoreMission} from '../../missions/index.js';
+import {generateTerrain} from '../../terrain/generator.js';
+import {labConfig} from '../../terrain/config.js';
 import {CARDS,CARD_START,CARD_UNLOCKS,TYPES} from '../../game-data.js';
 const deck=[...CARD_START,...CARD_UNLOCKS];
 const s=setupDefense({seed:77,stage:10});assert.deepEqual(s,setupDefense({seed:77,stage:10}));
@@ -34,6 +36,10 @@ for(const type of ['tank','bomber','bunker']){
   u.alive=false;u.hp=0;assert(!resetDeployment(u));assert.equal(u.hp,0);
 }
 const hq={type:'hq',alive:true,def:TYPES.hq,hp:1};lockDeployment(hq);assert(!resetDeployment(hq));assert.equal(hq.hp,1);
+const plan=setupDefense();const a={type:'tank',team:'blue',defenseUnit:true,alive:true,pos:{x:-5,y:1,z:5},heading:1};
+registerDeployment(plan,a);registerDeployment(plan,a);assert.equal(plan.roster.length,1);assert.equal(missingDeployments(plan,[a]).length,0);
+a.alive=false;assert.deepEqual(missingDeployments(plan,[]),plan.roster);
+assert.deepEqual(planDefenseTowers(home,enemy,[{x:-20,z:-7},{x:-20,z:7},{x:-5,z:0}]),[{x:-20,z:-7},{x:-20,z:7}]);
 const source=readFileSync(new URL('../../game.js',import.meta.url),'utf8');
 const hideCode=source.slice(source.indexOf('function defenseHidden('),source.indexOf('const defenseHq'));
 const testHide=new Function('defenseState',hideCode+'return defenseHidden;');
@@ -42,3 +48,11 @@ assert.match(source,/if \(revealAll \|\| defenseState\(\)\)/);
 assert.match(source,/u\.shown = !defenseHidden\(u\)/);
 assert.match(source,/if\(defenseState\(\)\?\.phase==='prepare'\|\|defenseState\(\)\?\.phase==='done'\)return/);
 console.log('Verteidigung: 5 Wellen, Kartenauswahl/Kosten, Zeitlimit, Sieg/Niederlage, feste Anker, Heilung, Aufstellungszone und verdeckte Verstärkung bestanden.');
+
+for(const biome of ['grassland','desert','winter','forest','urban'])for(const seed of [12345,42,321,789]){
+  const r=generateTerrain(labConfig({biome,seed,format:1}),2);
+  assert.equal(r.W,r.D);const [a,b]=[...r.mapInfo.sites.blue,...r.mapInfo.sites.red];
+  const home={x:a[0],z:a[1]},enemy={x:b[0],z:b[1]},p=defenseTowerMapPlan(r,home,enemy);
+  assert.equal(p?.length,2,biome+' '+seed);assert(p.every(v=>inDefenseZone(v,home,enemy)));
+}
+console.log('20 quadratische Karten mit exakt zwei erreichbaren Verteidigungstürmen geprüft.');

@@ -2,6 +2,7 @@ import { generateTerrain } from './generator.js';
 import { biomeProfile, terrainColor, rockTransition } from './biomes.js';
 import { hash, vnoise } from '../math.js';
 import { planOilSpots, planFrontBridges } from './world-plan.js';
+import { defenseTowerMapPlan } from '../missions/defense.js';
 import { PION } from '../game-data.js';
 import { labConfig, labBattleConfig } from './config.js';
 
@@ -11,7 +12,8 @@ export function setupTerrainLab(root, onPreview = null, onBattle = null) {
   const status = root.querySelector('[data-lab-status]'), output = root.querySelector('textarea');
   const ctx = canvas.getContext('2d');
   let lastFocus = null, lastConfig = labConfig();
-  const read = () => labConfig(Object.fromEntries(new FormData(form)));
+  const mission=()=>root.querySelector('[data-lab-mission]')?.value;
+  const read = () => labConfig({...Object.fromEntries(new FormData(form)),...(mission()==='defense'?{format:1}:{})});
   const write = config => {
     for (const [key, value] of Object.entries(config)) if (form.elements.namedItem(key)) form.elements.namedItem(key).value = value;
     const forestSlider = form.elements.namedItem('forestDensity'); if(forestSlider) forestSlider.disabled = ['desert','urban'].includes(config.biome);
@@ -42,7 +44,9 @@ export function setupTerrainLab(root, onPreview = null, onBattle = null) {
     for(const t of r.urban?.trees||[]){ctx.fillStyle='#547b3e';ctx.fillRect(t.x+r.HALF-r.X0-.5,t.z+r.HALF-r.Z0-.5,1,1);}
     const all=[...r.mapInfo.sites.blue,...r.mapInfo.sites.red];
     all.forEach(([x,z],i)=>mark(x,z,i<r.mapInfo.sites.blue.length?'#78b7ff':'#ff7570','start',r));
-    const oil=planOilSpots(r,config,config.startCount);
+    const defending=mission()==='defense'&&config.startCount===2;
+    const p0=all[0],p1=all[1],planned=defending&&p0&&p1?defenseTowerMapPlan(r,{x:p0[0],z:p0[1]},{x:p1[0],z:p1[1]}):null;
+    const oil=defending?(planned||[]).map(p=>[p.x,p.z,-1]):planOilSpots(r,config,config.startCount);
     const bridges=config.type==='front'&&config.split>0?planFrontBridges(r,config.split,PION.bridgeMax):[];
     for(const p of bridges)for(const k of p.water){ctx.fillStyle='#c39969';ctx.fillRect(k%r.N-r.X0,Math.floor(k/r.N)-r.Z0,1,1);}
     for(const [x,z,,water] of oil)mark(x,z,water?'#8ce5ef':'#ffe05b','oil',r);
@@ -72,7 +76,8 @@ export function setupTerrainLab(root, onPreview = null, onBattle = null) {
     catch {output.focus();output.select();status.textContent='Konfiguration markiert – manuell kopieren.';}
   });
   root.querySelector('[data-lab-import]').addEventListener('click',()=>{try{write(labConfig(JSON.parse(output.value)));generate();}catch{status.textContent='Ungültiges Konfigurations-JSON.';}});
-  root.querySelector('[data-lab-3d]')?.addEventListener('click',()=>{const config=generate();if(config&&onPreview)onPreview({...config});});
+  root.querySelector('[data-lab-3d]')?.addEventListener('click',()=>{const config=generate();if(config&&onPreview)onPreview({...config,...(mission()==='defense'?{testMission:'defense'}:{})});});
+  root.querySelector('[data-lab-mission]')?.addEventListener('change',()=>{if(mission()==='defense'){form.elements.format.value='1';generate();}});
   root.querySelector('[data-lab-battle]')?.addEventListener('click',()=>{
     const config=generate();if(!config||!onBattle)return;
     if(config.startCount!==2){status.textContent='Testkampf unterstützt derzeit genau zwei Startplätze.';return;}

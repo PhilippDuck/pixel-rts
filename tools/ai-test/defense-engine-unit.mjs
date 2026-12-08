@@ -6,7 +6,7 @@ import {seeded} from '../../math.js';
 const src=readFileSync(new URL('../../game.js',import.meta.url),'utf8');
 const code=src.slice(src.indexOf('let defenseMoveId=null'),src.indexOf('function drawDefenseZone()'));
 const run=new Function('assert','rules','TYPES','CARDS','CARD_START','RUSH_ACTIVE_LIMITS','SUPPLY','seeded',`
-const {drawDefenseHand,chooseDefenseCard,commitDefenseCard,launchDefense,tickDefense,inDefenseZone,lockDeployment,resetDeployment,WAVE_TIME}=rules;
+const {drawDefenseHand,chooseDefenseCard,commitDefenseCard,launchDefense,tickDefense,inDefenseZone,lockDeployment,registerDeployment,missingDeployments,defenseTowerMapPlan,resetDeployment,WAVE_TIME}=rules;
 const N=48,HALF=24,W=48,D=48,CARD_CAP=40,ME='blue';
 const teamState={blue:{deck:CARD_START,buffs:{}},red:{deck:CARD_START,buffs:{}}},s=rules.setupDefense({seed:11}),cards={state:()=>({mission:s,teams:teamState}),team:t=>teamState[t]};
 const labBattleState={battle:{mission:'defense'}},players={blue:{},red:{}},allied=(a,b)=>a===b;
@@ -33,10 +33,18 @@ assert(moveDefenseUnit(tanks[0],-16,4));const anchor={x:tanks[0].pos.x,z:tanks[0
 s.picks=0;s.hand=[];assert(startDefenseWave());assert(!paused);assert(hidden.every(u=>!defenseHidden(u)));assert(!moveDefenseUnit(tanks[0],-8,4));
 tanks[0].pos.set(-8,1,3);tanks[0].hp=1;hidden[0].hp=1;hidden[0].pos.set(4,1,4);
 const enemyAnchor={...hidden[0].deployment};
+const deadTank=tanks[1],deadEnemy=hidden[1],tankId=deadTank.defenseId,enemyId=deadEnemy.defenseId;
+deadTank.alive=deadEnemy.alive=false;units=units.filter(u=>u.alive);
 simTime=WAVE_TIME;s.repathAt=Infinity;defenseStep(WAVE_TIME);
 assert(paused);assert.equal(s.wave,1);assert.deepEqual({x:tanks[0].pos.x,z:tanks[0].pos.z},anchor);assert.equal(tanks[0].hp,tanks[0].def.hp);
 assert.deepEqual(hidden[0].deployment,enemyAnchor);assert.equal(hidden[0].hp,hidden[0].def.hp);assert(!defenseHidden(hidden[0]));
 assert(units.some(u=>u.defenseNewEnemy&&defenseHidden(u)));
+const revivedTank=units.find(u=>u.defenseId===tankId),revivedEnemy=units.find(u=>u.defenseId===enemyId);
+assert(revivedTank&&revivedEnemy);assert(!defenseHidden(revivedEnemy));assert.equal(revivedTank.hp,TYPES.tank.hp);
+assert.deepEqual(revivedTank.deployment,deadTank.deployment);assert.deepEqual(revivedEnemy.deployment,deadEnemy.deployment);
+assert(!moveDefenseUnit(revivedTank,-8,4));
+assert.equal(new Set(units.filter(u=>u.defenseId).map(u=>u.defenseId)).size,s.roster.length);
+
 assert(!moveDefenseUnit(tanks[0],-8,4));
 `);
 run(assert,rules,TYPES,CARDS,CARD_START,RUSH_ACTIVE_LIMITS,SUPPLY,seeded);
