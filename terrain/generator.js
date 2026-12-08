@@ -250,7 +250,7 @@ function buildRanges(all, startCount) {
 }
 function generateMap() {
   const R = seeded(mapOpts.seed + startCount * 104729);
-  const type = mapOpts.type === 'random' ? ['continents', 'islands', 'pangaea', 'mountains'][Math.floor(R() * 4)] : mapOpts.type;
+  const type = mapOpts.landOnly ? 'pangaea' : mapOpts.type === 'random' ? ['continents', 'islands', 'pangaea', 'mountains'][Math.floor(R() * 4)] : mapOpts.type;
   // Breite W (x) ist die lange Seite; Tiefe D so gewählt, dass der Rand auf das 3er-Wolkenraster fällt
   W = mapOpts.size; D = W - 6 * Math.round(W * (1 - 1 / mapOpts.format) / 6); N = W; HALF = N / 2; HX = W / 2; HZ = D / 2;
   X0 = 0; X1 = W; Z0 = (N - D) / 2; Z1 = Z0 + D;
@@ -263,7 +263,8 @@ function generateMap() {
     const wz = (fbm(x * F * 0.55 + oz2 + 31, z * F * 0.55 + ox2 - 19) - 0.5) * 0.38;
     const edge = 1 - smooth(0.82, 1.1, Math.max(Math.abs(u + wx), Math.abs(v + wz)));
     let h;
-    if (type === 'continents') { const coastWarp = (fbm(x * F * 0.8 + ox2, z * F * 0.8 + oz2) - 0.5) * 0.5; let side = smooth(0.12, 0.43, Math.abs(u + coastWarp)) * edge;
+    if (mapOpts.landOnly) { h = .8 + Math.max(0,n-.25)*4; }
+    else if (type === 'continents') { const coastWarp = (fbm(x * F * 0.8 + ox2, z * F * 0.8 + oz2) - 0.5) * 0.5; let side = smooth(0.12, 0.43, Math.abs(u + coastWarp)) * edge;
       // natürliche Landengen: der Meeresarm zwischen den Kontinenten wird an ein bis drei Stellen flach und von Land überbrückt
       let neck = 0; for (const [zc, sg] of necks) neck = Math.max(neck, Math.exp(-(((z - zc - (fbm(x * 0.11 + zc, 7 + sg) - 0.5) * sg * 1.6) / sg) ** 2)));
       side = side + (1 - side) * neck * 0.95 * edge; h = -2.2 + ((n - 0.36) * 6 + 2.2) * side + Math.max(0, n - 0.6) * 13 * (1 - side) * edge; }
@@ -278,7 +279,7 @@ function generateMap() {
       }
     }
     h -= waterBias;
-    TH[k] = WALL[k] ? 4.5 : h < 0.25 ? -1 : Math.max(0.5, Math.min(4, Math.round(h * reliefScale * 2) / 2));
+    TH[k] = WALL[k] ? 4.5 : !mapOpts.landOnly && h < 0.25 ? -1 : Math.max(0.5, Math.min(4, Math.round(h * reliefScale * 2) / 2));
   }
   // Vorschau und Partie verwenden dieselben Standorte.
   const sites = { blue: [], red: [] };

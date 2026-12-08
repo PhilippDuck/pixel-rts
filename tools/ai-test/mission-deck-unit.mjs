@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import {CARDS,CARD_START,CARD_UNLOCKS} from '../../game-data.js';
+import {adaptMissionDeck,missionDeckValid} from '../../deck.js';
+import {isDeploymentCard,setupDefense,drawDefenseHand} from '../../missions/defense.js';
+const starter=Object.fromEntries(CARD_START.map(id=>[id,CARDS[id].units?2:1]));
+const own={...starter,ifv:2,sniper:1,coastgun:1,destroyer:1};
+const source=['inf','inf','tank','aa','jabo','boats','boats','destroyer','coastgun','gather'];
+const before=JSON.stringify({own,source});
+const result=adaptMissionDeck(source,own,isDeploymentCard,12);
+assert.equal(JSON.stringify({own,source}),before);
+assert.equal(result.excluded.length,4);
+assert.equal(Object.values(result.counts).reduce((a,b)=>a+b,0),source.length-1);
+assert.equal(result.counts.inf,2);
+assert(missionDeckValid(result.counts,result.available,12));
+assert(!missionDeckValid({...result.counts,boats:1},result.available,12));
+assert(!missionDeckValid({...result.counts,inf:-1},result.available,12));
+for(const id of ['boats','destroyer','coastgun','lcraft','carrier','cruiser','sub','gather'])assert(!isDeploymentCard(id),id);
+for(const id of ['inf','tank','aa','jabo','sniper','flakpos'])assert(isDeploymentCard(id),id);
+const start=adaptMissionDeck(Object.entries(starter).flatMap(([id,n])=>Array(n).fill(id)),starter,isDeploymentCard,12);
+assert(missionDeckValid(start.counts,start.available,12));
+assert(Object.keys(start.counts).every(id=>starter[id]&&isDeploymentCard(id)));
+const state=setupDefense({seed:42});
+for(let i=0;i<100;i++){drawDefenseHand(state,[...CARD_START,...CARD_UNLOCKS]);assert.equal(state.hand.length,3);assert(state.hand.every(isDeploymentCard));}
+console.log('Missionsdeck: Starterdeck, Ersatz aus Besitz, Ausschluss von Seekarten, Validierung und 100 Hände geprüft; Besitz unverändert.');

@@ -4,6 +4,8 @@ import {CARDS,TYPES} from '../game-data.js';
 import {seeded} from '../math.js';
 export const DEFENSE_PICKS=[3,2,3,3,4], WAVE_TIME=75, EXTRA_COST=100;
 const BASE_WAVES=[['soldier','soldier','ifv'],['soldier','tank','tank','atinf'],['tank','ifv','aa','soldier','atinf','tank'],['tank','tank','ifv','aa','arty','soldier','atinf','plane'],['tank','tank','ifv','ifv','aa','arty','mrls','soldier','atinf','heli']];
+export const DEFENSE_MAP_SIZE=48;
+export function defenseMapOptions(opts={}){return {...opts,landOnly:true,type:'pangaea',split:0,format:1,size:Math.min(60,Math.max(48,Number(opts.size)||DEFENSE_MAP_SIZE))};}
 export function setupDefense(opts={}){
   const seed=opts.seed??1, random=seeded(seed+911),stage=opts.stage??5;
   const waves=BASE_WAVES.map((base,i)=>{
@@ -14,7 +16,12 @@ export function setupDefense(opts={}){
   });
   return {id:'defense',version:1,seed,waves,wave:0,phase:'prepare',points:500,picks:DEFENSE_PICKS[0],extra:false,rerolls:0,draw:0,hand:[],selected:null,elapsed:0,completed:0,roster:[],nextDeployment:0};
 }
-export const isDeploymentCard=id=>!!(CARDS[id]?.units||CARDS[id]?.build)&&CARDS[id]?.build!=='supplypost';
+export function isDeploymentCard(id){
+  const c=CARDS[id];if(!c)return false;
+  if(c.units)return c.units.every(([type])=>['ground','air'].includes(TYPES[type].dom));
+  if(c.build&&c.build!=='supplypost'){const d=TYPES[c.build];return d.dom==='ground'&&d.hits.some(k=>k==='ground'||k==='air');}
+  return false;
+}
 export function drawDefenseHand(s,deck,usable=()=>true){
   const pool=deck.filter(id=>isDeploymentCard(id)&&usable(id));
   const random=seeded(s.seed+137*s.wave+7919*(++s.draw));
@@ -96,10 +103,10 @@ export function missingDeployments(s,units) {
 // Zwei Türme quer zur Angriffsachse, möglichst symmetrisch neben dem HQ.
 export function planDefenseTowers(home,enemy,candidates) {
   const dx=enemy.x-home.x,dz=enemy.z-home.z,n=Math.hypot(dx,dz)||1,tx=-dz/n,tz=dx/n;
-  const want=7,valid=candidates.filter(p=>Math.hypot(p.x-home.x,p.z-home.z)>=4);
+  const want=12,valid=candidates.filter(p=>Math.hypot(p.x-home.x,p.z-home.z)>=4);
   const best=[];
   for(const side of [-1,1]){
-    const choices=valid.filter(p=>side*((p.x-home.x)*tx+(p.z-home.z)*tz)>=3)
+    const choices=valid.filter(p=>side*((p.x-home.x)*tx+(p.z-home.z)*tz)>=5)
       .map(p=>({p,score:Math.hypot(p.x-home.x-tx*side*want,p.z-home.z-tz*side*want)+(p.forest?3:0)})).sort((a,b)=>a.score-b.score);
     if(!choices.length)return null;
     best.push(choices[0].p);
@@ -127,6 +134,15 @@ export function defenseTowerMapPlan(map,home,enemy,connected=null){
     candidates.push(p);
   }
   return planDefenseTowers(home,enemy,candidates);
+}
+// Nur tatsächlich erreichbare Ziele darf die Engine übernehmen. Abstand dient als Suchreihenfolge.
+export function defenseGoals(u,units,derricks,hq,canHit,stowed,allied){
+  const d=p=>Math.hypot(u.pos.x-p.x,u.pos.z-p.z);
+  const foes=units.filter(f=>f.alive&&!allied(f.team,u.team)&&f.type!=='hq'&&!stowed(f)&&canHit(u,f));
+  const goals=foes.map(f=>({kind:'unit',pos:f.pos,target:f}));
+  for(const rig of derricks)if(!allied(rig.owner,u.team)&&(u.def.dom==='sea'?rig.water:!rig.water))goals.push({kind:'rig',pos:rig.pos,rig});
+  if(hq)goals.push({kind:'hq',pos:hq.pos,target:canHit(u,hq)?hq:null});
+  return goals.sort((a,b)=>d(a.pos)-d(b.pos));
 }
 export function resetDeployment(unit){
   if(!unit.alive||unit.type==='hq'||!unit.deployment)return false;

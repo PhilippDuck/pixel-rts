@@ -59,3 +59,33 @@ export function playableDeck(owned, settings={}, stage=1) {
   // Haltungen werden nicht gezogen und bleiben nach Freischaltung stets verfügbar.
   return [...Object.entries(deck).flatMap(([id,n])=>Array(n).fill(id)),...Object.keys(owned).filter(id=>CARDS[id]?.stance&&owned[id]>0)];
 }
+
+
+// Missionsdeck: vorhandene geeignete Kopien behalten, Lücken aus der freigeschalteten Sammlung füllen.
+// Der Input (Besitz und dauerhaftes Deck) wird nicht verändert.
+export function adaptMissionDeck(source,owned,eligible,max){
+  const counts={},available=Object.fromEntries(Object.keys(owned).filter(id=>eligible(id)&&cap(owned,id)>0).map(id=>[id,cap(owned,id)]));
+  const requested=source.filter(id=>CARDS[id]&&!CARDS[id].stance);
+  const excluded=requested.filter(id=>!eligible(id));
+  const goal=Math.min(max,requested.length,Object.values(available).reduce((a,b)=>a+b,0));
+  let total=0;
+  for(const id of requested)if(available[id]&&(counts[id]||0)<available[id]&&total<goal){counts[id]=(counts[id]||0)+1;total++;}
+  const retained=total;let swaps=0;
+  // Erst unterschiedliche Typen, dann zusätzliche Exemplare, damit drei Angebote möglich bleiben.
+  while(total<goal){
+    const next=Object.keys(available).filter(id=>(counts[id]||0)<available[id]).sort((a,b)=>(counts[a]||0)-(counts[b]||0)||Number(!!CARDS[b].units)-Number(!!CARDS[a].units))[0];
+    if(!next)break;counts[next]=(counts[next]||0)+1;total++;
+  }
+  // Wenn das alte Deck zu wenig unterschiedliche Karten enthält: eine Kopie gegen einen neuen Typ tauschen.
+  while(Object.keys(counts).length<3){
+    const next=Object.keys(available).find(id=>!counts[id]);if(!next)break;
+    if(total<max){counts[next]=1;total++;continue;}
+    const duplicate=Object.keys(counts).find(id=>counts[id]>1);if(!duplicate)break;
+    counts[duplicate]--;counts[next]=1;swaps++;
+  }
+  return {counts,available,max,excluded,replaced:Math.max(0,total-retained)+swaps};
+}
+export function missionDeckValid(counts,available,max){
+  const entries=Object.entries(counts).filter(([,n])=>n>0);
+  return entries.length>=3&&entries.reduce((n,[,v])=>n+v,0)<=max&&Object.entries(counts).every(([id,n])=>Number.isInteger(n)&&n>=0&&(n===0||n<=available[id]));
+}

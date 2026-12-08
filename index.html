@@ -180,6 +180,17 @@ Du baust und steuerst nichts selbst: Alle paar Sekunden wählst du eine von drei
     <small>Wischen oder ziehen · zwei Finger zum Zoomen und Drehen</small>
   </section>
 </div>
+<div id="missionBriefing" hidden role="dialog" aria-modal="true" aria-labelledby="missionBriefTitle">
+  <section class="labSheet missionBriefSheet">
+    <header class="labHeader"><div><b id="missionBriefTitle">Missionsbesprechung</b><small>Verteidigung · Land und Luft</small></div><button id="missionBriefBack">Zurück</button></header>
+    <p id="missionBriefInfo"></p><p id="missionBriefNote"></p>
+    <div class="missionBriefDeckHead"><b>Missionsdeck bearbeiten</b><span id="missionBriefCount"></span></div>
+    <div id="missionBriefCards"></div>
+    <p id="missionBriefError" role="status"></p>
+    <div class="labPair"><button id="missionBriefReset">Automatisch auffüllen</button><button id="missionBriefStart" class="primary">Mission starten</button></div>
+    <small>Änderungen gelten ausschließlich für diesen Testkampf. Deine Sammlung und dein gespeichertes Deck bleiben unverändert.</small>
+  </section>
+</div>
 <div id="terrainLab" hidden role="dialog" aria-modal="true" aria-labelledby="terrainLabTitle">
   <section class="labSheet">
     <header class="labHeader"><div><b id="terrainLabTitle">Kartenlabor</b><small>Entwicklermodus · unabhängige Vorschau</small></div><button type="button" data-lab-close aria-label="Kartenlabor schließen">Schließen</button></header>
@@ -187,7 +198,7 @@ Du baust und steuerst nichts selbst: Alle paar Sekunden wählst du eine von drei
       <section class="labPreview"><canvas width="84" height="36" aria-label="Generierte Karte mit Gelände, Starts und Bohrtürmen"></canvas>
         <div class="labLegend"><span><i style="background:#78b7ff"></i> Blaue Starts</span><span><i style="background:#ff7570"></i> Rote Starts</span><span><i style="background:#ffe05b"></i> Land-Bohrtürme</span><span><i style="background:#8ce5ef"></i> Wasser-Bohrtürme</span><span><i style="background:#c39969"></i> Brücken</span><span><i data-lab-forest style="background:#286338"></i> Vegetation</span></div>
         <p data-lab-status role="status"></p><button type="button" data-lab-3d class="primary">3D-Karte ansehen</button><small>Gelände inklusive geplanter Bohrtürme und Brücken.</small>
-        <div class="labBattleConfig"><b>Testkampf</b><label>Mission <select data-lab-mission><option value="conquest">Eroberung</option><option value="defense">Verteidigung (5 Wellen)</option></select></label><label>Teststufe <input type="number" data-lab-stage min="1" max="50" value="5"></label><label>Deck <select data-lab-deck><option value="all">Alle Karten</option><option value="starter">Startdeck</option><option value="current">Eigenes Deck</option></select></label><button type="button" data-lab-battle class="primary">Testkampf starten</button><small>Nur zwei Startplätze. Spielstand, Sammlung und Belohnungen bleiben unverändert.</small></div>
+        <div class="labBattleConfig"><b>Testkampf</b><label>Mission <select data-lab-mission><option value="conquest">Eroberung</option><option value="defense">Verteidigung (5 Wellen)</option></select></label><label>Teststufe <input type="number" data-lab-stage min="1" max="50" value="5"></label><label>Deck <select data-lab-deck><option value="all">Alle Karten</option><option value="starter">Startdeck</option><option value="current">Eigenes Deck</option></select></label><button type="button" data-lab-battle class="primary">Testkampf vorbereiten</button><small>Nur zwei Startplätze. Spielstand, Sammlung und Belohnungen bleiben unverändert.</small></div>
       </section>
       <form class="labForm">
         <input type="hidden" name="landformStyle" value="2">

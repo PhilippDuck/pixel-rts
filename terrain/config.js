@@ -19,7 +19,7 @@ export function labConfig(opts = {}) {
   const depth = size - 6 * Math.round(size * (1 - 1 / format) / 6);
   const maxPlayers = size < 72 || depth < 42 ? 2 : size < 96 || depth < 60 ? 4 : 6;
   return {
-    size, format, urbanStyle: Number(opts.urbanStyle) === 1 ? 1 : 2, landformStyle: Number(opts.landformStyle) === 1 ? 1 : 2, landforms: opts.landforms !== false && opts.landforms !== 'false', biome: biomeId(opts.biome), type: TERRAIN_TYPES.includes(opts.type) ? opts.type : 'front',
+    size, format, ...(opts.landOnly===true||opts.landOnly==='true'?{landOnly:true}:{}), urbanStyle: Number(opts.urbanStyle) === 1 ? 1 : 2, landformStyle: Number(opts.landformStyle) === 1 ? 1 : 2, landforms: opts.landforms !== false && opts.landforms !== 'false', biome: biomeId(opts.biome), type: TERRAIN_TYPES.includes(opts.type) ? opts.type : 'front',
     seed: Math.round(clamp(opts.seed ?? 12345, 0, 999999, 12345)),
     sea: +opts.sea === -1 ? -1 : 1,
     split: [-1, 0, 1, 2].includes(+opts.split) ? +opts.split : 0,

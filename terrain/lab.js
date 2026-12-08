@@ -2,7 +2,7 @@ import { generateTerrain } from './generator.js';
 import { biomeProfile, terrainColor, rockTransition } from './biomes.js';
 import { hash, vnoise } from '../math.js';
 import { planOilSpots, planFrontBridges } from './world-plan.js';
-import { defenseTowerMapPlan } from '../missions/defense.js';
+import { defenseTowerMapPlan, defenseMapOptions, DEFENSE_MAP_SIZE } from '../missions/defense.js';
 import { PION } from '../game-data.js';
 import { labConfig, labBattleConfig } from './config.js';
 
@@ -13,9 +13,10 @@ export function setupTerrainLab(root, onPreview = null, onBattle = null) {
   const ctx = canvas.getContext('2d');
   let lastFocus = null, lastConfig = labConfig();
   const mission=()=>root.querySelector('[data-lab-mission]')?.value;
-  const read = () => labConfig({...Object.fromEntries(new FormData(form)),...(mission()==='defense'?{format:1}:{})});
+  const read = () => {const opts=Object.fromEntries(new FormData(form));return labConfig(mission()==='defense'?defenseMapOptions(opts):opts);};
   const write = config => {
     for (const [key, value] of Object.entries(config)) if (form.elements.namedItem(key)) form.elements.namedItem(key).value = value;
+    for(const key of ['type','format','sea','split','waterBias']){const el=form.elements.namedItem(key);if(el)el.disabled=mission()==='defense';}
     const forestSlider = form.elements.namedItem('forestDensity'); if(forestSlider) forestSlider.disabled = ['desert','urban'].includes(config.biome);
     for (const slider of form.querySelectorAll('input[type=range]')) slider.nextElementSibling.value = slider.value;
   };
@@ -52,7 +53,7 @@ export function setupTerrainLab(root, onPreview = null, onBattle = null) {
     for(const [x,z,,water] of oil)mark(x,z,water?'#8ce5ef':'#ffe05b','oil',r);
     const pct=(a,b)=>Math.round(a/Math.max(1,b)*100);
     const forms=(r.mapInfo.landforms||[]).map(f=>({canyon:'Canyon',rocks:'Felsfeld',mountains:'Gebirgszug'}[f.kind])).join(', ');
-    status.textContent = `${profile.name} · ${r.W} × ${r.D} · ${wet? pct(wet,wet+dry):0} % Wasser · ${pct(forest,dry)} % Wald auf Land · ${pct(walls,dry)} % Fels · ${all.length} Starts · ${oil.filter(p=>!p[3]).length} Land- / ${oil.filter(p=>p[3]).length} Wasser-Bohrtürme · ${bridges.length} Brücken · ${r.mapInfo.allLinked?'Landverbindung':'Teils getrennt'}${forms?' · '+forms:''}${r.urban?' · '+r.urban.buildings.length+' Gebäude · '+r.urban.trees.length+' Bäume':''}`;
+    status.textContent = `${defending?'Landschlacht · ':''}${profile.name} · ${r.W} × ${r.D} · ${wet? pct(wet,wet+dry):0} % Wasser · ${pct(forest,dry)} % Wald auf Land · ${pct(walls,dry)} % Fels · ${all.length} Starts · ${oil.filter(p=>!p[3]).length} Land- / ${oil.filter(p=>p[3]).length} Wasser-Bohrtürme · ${bridges.length} Brücken · ${r.mapInfo.allLinked?'Landverbindung':'Teils getrennt'}${forms?' · '+forms:''}${r.urban?' · '+r.urban.buildings.length+' Gebäude · '+r.urban.trees.length+' Bäume':''}`;
   }
   function generate() {
     const config=read(); write(config);
@@ -77,7 +78,7 @@ export function setupTerrainLab(root, onPreview = null, onBattle = null) {
   });
   root.querySelector('[data-lab-import]').addEventListener('click',()=>{try{write(labConfig(JSON.parse(output.value)));generate();}catch{status.textContent='Ungültiges Konfigurations-JSON.';}});
   root.querySelector('[data-lab-3d]')?.addEventListener('click',()=>{const config=generate();if(config&&onPreview)onPreview({...config,...(mission()==='defense'?{testMission:'defense'}:{})});});
-  root.querySelector('[data-lab-mission]')?.addEventListener('change',()=>{if(mission()==='defense'){form.elements.format.value='1';generate();}});
+  root.querySelector('[data-lab-mission]')?.addEventListener('change',()=>{if(mission()==='defense'){form.elements.format.value='1';form.elements.size.value=String(DEFENSE_MAP_SIZE);}generate();});
   root.querySelector('[data-lab-battle]')?.addEventListener('click',()=>{
     const config=generate();if(!config||!onBattle)return;
     if(config.startCount!==2){status.textContent='Testkampf unterstützt derzeit genau zwei Startplätze.';return;}
