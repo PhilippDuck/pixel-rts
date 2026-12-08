@@ -17,7 +17,7 @@ JS = r"""() => {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     if (!inMap(i, j)) continue;
     const k = j * N + i, water = Math.abs(tc(i)) < 3;
-    TH[k] = water ? -1 : 0.6;
+    TH[k] = water ? -1 : 0.5; // Strandhöhe wie in echten Karten (0,5er-Stufen), damit übergesetzt werden kann
     WD[k] = water ? 3 : 0;
   }
   buildVH();
@@ -38,17 +38,20 @@ JS = r"""() => {
   const tank = spawn('tank', 'blue', -6.5, -8.5);
   const decoy = spawn('transport', 'red', 2.5, -8.5);
   decoy.visNow = true;
-  check(findPath(tank, rig.pos.x, rig.pos.z, tank.pos.x, tank.pos.z, null, 3) === null,
-    'Die Wegsuche meldet das unerreichbare Ufer als Ziel.');
-  for (let x = -2.5; x <= 2.5; x++) {
-    const k = tileAt(x, 9.5);
-    BRIDGE[k] = 1;
-    BH[k] = BY[k] = 0.6;
-  }
-  buildVH();
+  // Seit v309 ist das andere Ufer ohne Brücke erreichbar: der Weg führt übers Wasser (Übersetzen) und endet an Land
+  const swimPath = findPath(tank, rig.pos.x, rig.pos.z, tank.pos.x, tank.pos.z, null, 3);
+  check(swimPath?.some(p => isWater(tileAt(p.x, p.y))) && !isWater(tileAt(swimPath.at(-1).x, swimPath.at(-1).y)),
+    'Ohne Brücke führt kein Weg übers Wasser zum anderen Ufer.');
+  // Weit entfernte Brücke (18 Felder seitlich): Übersetzen direkt gegenüber ist kürzer
+  const bridgeAt = (z, on) => { for (let x = -2.5; x <= 2.5; x++) { const k = tileAt(x, z); BRIDGE[k] = on ? 1 : 0; BH[k] = BY[k] = on ? 0.6 : 0; } buildVH(); };
+  bridgeAt(9.5, true);
+  const farPath = findPath(tank, rig.pos.x, rig.pos.z, tank.pos.x, tank.pos.z, null, 3);
+  check(farPath?.some(p => isWater(tileAt(p.x, p.y))) && !farPath.some(p => BRIDGE[tileAt(p.x, p.y)]), 'Bei weit entfernter Brücke wird nicht übergesetzt.');
+  // Brücke nahe der direkten Linie: sie wird genommen, nicht das Boot
+  bridgeAt(9.5, false); bridgeAt(-6.5, true);
   tick();
-  check(!tank.attack && tank.path?.some(p => BRIDGE[tileAt(p.x, p.y)]),
-    'Der Panzer nimmt die Brücke nicht, wenn ein Schiff außer Reichweite liegt.');
+  check(!tank.attack && tank.path?.some(p => BRIDGE[tileAt(p.x, p.y)]) && !tank.path.some(p => isWater(tileAt(p.x, p.y))),
+    'Der Panzer nimmt die nahe Brücke nicht, wenn ein Schiff außer Reichweite liegt.');
   kill(decoy, true);
   for (let n = 0; n < 1800 && rig.owner !== 'blue'; n++) tick();
   check(tank.pos.x > 3 && rig.owner === 'blue',
@@ -59,14 +62,14 @@ JS = r"""() => {
   buildVH();
   cards.state().islands = true;
   Object.assign(rig, { owner: null, claim: null, prog: 0 });
+  // Seit v309 keine Fähren: ohne Brücke setzt der Panzer selbst im Boot über und erobert den Turm
   const passenger = spawn('tank', 'blue', -6.5, -8.5);
-  spawn('transport', 'blue', 0.5, -8.5);
-  let boarded = false;
+  let swam = false;
   for (let n = 0; n < 1200 && rig.owner !== 'blue'; n++) {
     tick();
-    boarded ||= passenger.state === 'cargo';
+    swam ||= !!passenger.afloat;
   }
-  check(boarded && passenger.pos.x > 3 && rig.owner === 'blue', 'Die Fähre setzt den Panzer nicht zum Bohrturm über.');
+  check(swam && !passenger.afloat && passenger.pos.x > 3 && rig.owner === 'blue', 'Der Panzer setzt nicht selbst zum Bohrturm über.');
 }"""
 
 
@@ -92,7 +95,7 @@ async def main():
                 await browser.close()
         finally:
             server.terminate()
-    print("Rush-Panzer: Brücke, Küstenziel und Fähre erfolgreich geprüft.")
+    print("Rush-Panzer: Brücke, Küstenziel und Übersetzen ohne Brücke erfolgreich geprüft.")
 
 
 asyncio.run(main())

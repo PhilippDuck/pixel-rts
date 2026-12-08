@@ -1,21 +1,29 @@
 import { makeHeap } from './math.js';
 import { FOREST_VEHICLE_SPEED } from './game-data.js';
 
+// Übersetzen (Rush): Bodentruppen fahren auf eigene Faust übers Wasser (Bootstempo `boatSpeed`); jedes Einschiffen kostet
+// zusätzlich so viel wie EMBARK_COST Felder Landweg, damit sie nur übersetzen, wenn Brücke oder Landweg deutlich weiter wären.
+export const SWIM_SPEED = 0.6, BOAT_SPEED = 0.9, EMBARK_COST = 8; // Boot: mindestens 0,9 Felder/s bzw. 60 % des Landtempos
+export const boatSpeed = d => Math.max(BOAT_SPEED, d.speed * SWIM_SPEED);
+export const WATER_COST = 1.6; // Wasserfelder zählen in der Wegwahl mindestens 1,6-fach: lieber Land, nur übersetzen, wo es deutlich abkürzt
+// Darf diese Einheit schwimmen? Nur echte Einheiten (mit Team) im Kartenmodus; Prüf-Objekte für Bauplätze und Wege bleiben an Land.
+export const canSwim = (u, map) => !!(map.SWIM && u.team && u.def.dom === 'ground' && u.def.speed && !u.noSwim);
 // A*-Wegfindung für Boden-, See- und Lufteinheiten.
 export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnits, Vector2 }) {
+  const isWater = (map, k) => map.TH[k] <= 0 && map.TH[k] > -50 && !(map.BRIDGE && map.BRIDGE[k]); // -99 = außerhalb der Karte
   function tileOk(u, k) {
-    const { TH, WALL, BLOCK, FOREST, WRECK, BRIDGE, TRAP, CRUSH } = getMap();
+    const map = getMap(), { TH, WALL, BLOCK, FOREST, WRECK, BRIDGE, TRAP, CRUSH } = map;
     if (k < 0) return false;
-    if (u.def.dom === 'ground') return (TH[k] > 0 || (BRIDGE && BRIDGE[k])) && !WALL[k] && !BLOCK[k] && !(FOREST[k] && u.def.veh && !CRUSH) && !(WRECK && WRECK[k] && u.def.veh) && !(TRAP && TRAP[k] && u.def.veh); // Fahrzeugwracks und Panzersperren versperren Fahrzeugen den Weg
+    if (u.def.dom === 'ground') return (TH[k] > 0 || (BRIDGE && BRIDGE[k]) || (isWater(map, k) && canSwim(u, map))) && !WALL[k] && !BLOCK[k] && !(FOREST[k] && u.def.veh && !CRUSH) && !(WRECK && WRECK[k] && u.def.veh) && !(TRAP && TRAP[k] && u.def.veh); // Fahrzeugwracks und Panzersperren versperren Fahrzeugen den Weg
     if (u.def.dom === 'sea') return TH[k] < 0 && getMap().WD[k] >= (u.type === 'carrier' ? 3 : 2) && !(WRECK && WRECK[k]) && !(BRIDGE && BRIDGE[k] === 2); // Schiffswracks im Flachen und niedrige Brücken sperren Schiffe
     return true;
   }
   function stepOk(u, a, b) {
-    const { TH, BRIDGE, BH } = getMap(), h = k => BRIDGE && BRIDGE[k] ? BH[k] : TH[k];
+    const { TH, BRIDGE, BH } = getMap(), h = k => BRIDGE && BRIDGE[k] ? BH[k] : Math.max(0, TH[k]); // Wasser = Höhe 0: an- und ablegen nur an flachen Ufern, nie an Klippen
     return tileOk(u, b) && (u.def.dom !== 'ground' || Math.abs(h(a) - h(b)) <= 0.5);
   }
   function findPath(u, gx, gz, sx = u.pos.x, sz = u.pos.z, cost = null, radius = 0, accept = null) {
-    const { N, FOREST, ROAD, COVER, CRUSH } = getMap(), roadVehicle = !!ROAD && u.def.dom === 'ground' && u.def.veh, crush = CRUSH && u.def.dom === 'ground' && u.def.veh, infantryCover = CRUSH && (['soldier','atinf','sniper'].includes(u.type)); // Rush: Fahrzeuge meiden langsame Waldwege, Infanterie nutzt ihn als leichte Deckung
+    const map = getMap(), { N, FOREST, ROAD, COVER, CRUSH } = map, swim = canSwim(u, map), wet = k => swim && isWater(map, k), roadVehicle = !!ROAD && u.def.dom === 'ground' && u.def.veh, crush = CRUSH && u.def.dom === 'ground' && u.def.veh, infantryCover = CRUSH && (['soldier','atinf','sniper'].includes(u.type)); // Rush: Fahrzeuge meiden langsame Waldwege, Infanterie nutzt ihn als leichte Deckung
     const start = tileAt(sx, sz), goal = tileAt(gx, gz);
     if (start < 0 || goal < 0) return null;
     const g = new Float32Array(N * N).fill(Infinity), from = new Int32Array(N * N).fill(-1), closed = new Uint8Array(N * N);
@@ -38,7 +46,7 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
       if (priority >= bestGoalCost) break;
       if (closed[k]) continue;
       closed[k] = 1;
-      if (radius ? distance(k) < radius && tileOk(u, k) && (!accept || accept(tc(k%N),tc((k/N)|0))) : k === goal) {
+      if (radius ? distance(k) < radius && tileOk(u, k) && !wet(k) && (!accept || accept(tc(k%N),tc((k/N)|0))) : k === goal) { // Bereichsziel nie im Wasser (im Boot wird nicht geschossen)
         if (!radius || !infantryCover) { best = k; break; }
         const score = g[k] + (coverAt(k) ? 0 : 3);
         if (score < bestGoalCost) { best = k; bestGoalCost = score; }
@@ -55,7 +63,7 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
         // Fahrzeit über die beiden halben Kacheln, einschließlich diagonaler Wege.
         const length = di && dj ? 1.414 : 1;
         const forestPortion = crush ? (Number(FOREST[k] === 1) + Number(FOREST[next] === 1)) / 2 : 0;
-        const nextCost = g[k] + length * (1 + forestPortion * (1 / FOREST_VEHICLE_SPEED - 1)) * (roadVehicle ? 1-(Number(!!ROAD[k])+Number(!!ROAD[next]))/12 : 1) + (next !== goal && busy.has(next) ? 3 : 0) + (typeof cost === "function" ? cost(tc(a), tc(b)) : cost ? cost[next] : 0) + (infantryCover && !coverAt(next) ? 0.8 : 0);
+        const nextCost = g[k] + length * (1 + forestPortion * (1 / FOREST_VEHICLE_SPEED - 1)) * (roadVehicle ? 1-(Number(!!ROAD[k])+Number(!!ROAD[next]))/12 : 1) + (next !== goal && busy.has(next) ? 3 : 0) + (typeof cost === "function" ? cost(tc(a), tc(b)) : cost ? cost[next] : 0) + (infantryCover && !coverAt(next) ? 0.8 : 0) + (wet(next) ? length * (Math.max(WATER_COST, u.def.speed / boatSpeed(u.def)) - 1) + (wet(k) ? 0 : EMBARK_COST) : 0);
         if (nextCost < g[next]) {
           g[next] = nextCost; from[next] = k;
           const h = heuristic(next);
@@ -88,7 +96,7 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
         const a = ci + di, b = cj + dj;
         if (!inMap(a, b)) continue;
         const k = b * N + a;
-        if (taken.has(k) || !tileOk(u, k)) continue;
+        if (taken.has(k) || !tileOk(u, k) || (canSwim(u, getMap()) && isWater(getMap(), k))) continue; // Sammelplätze an Land
         if (u.def.dom === 'sea' && seaTaken.some(([px, pz]) => Math.max(Math.abs(px - a), Math.abs(pz - b)) < (u.type === 'carrier' ? 5 : 3))) continue;
         taken.add(k);
         if (u.def.dom === 'sea') seaTaken.push([a, b]);
@@ -98,5 +106,5 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
     }
     return out;
   }
-  return { tileOk, stepOk, findPath, goalTiles };
+  return { tileOk, stepOk, findPath, goalTiles, isWater: k => isWater(getMap(), k) };
 }

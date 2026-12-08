@@ -40,7 +40,7 @@ function tick(dt,state,world,now) {
 // Ein Bohrturm: Rückgabe meldet nur Besitzerwechsel; Oberfläche entscheidet über Anzeige und Ton.
 function capture(d,dt,world) {
   const R=d.water?RUSH_ZONE.water:RUSH_ZONE.land,n={};
-  for(const u of world.units)if(u.alive&&!u.def.building&&!world.stowed(u)&&!u.scoutCard&&(d.water?u.def.dom==='sea':u.def.dom==='ground'||u.type==='speedboat')&&dist(u.pos,d.pos)<(u.type==='speedboat'?RUSH_ZONE.water:R))n[u.team]=(n[u.team]||0)+(d.water&&u.def.crew?u.def.crew:1);
+  for(const u of world.units)if(u.alive&&!u.def.building&&!world.stowed(u)&&!u.scoutCard&&(d.water?u.def.dom==='sea':(u.def.dom==='ground'&&!u.afloat)||u.type==='speedboat')&&dist(u.pos,d.pos)<(u.type==='speedboat'?RUSH_ZONE.water:R))n[u.team]=(n[u.team]||0)+(d.water&&u.def.crew?u.def.crew:1);
   const ranked=Object.entries(n).sort((a,b)=>b[1]-a[1]),top=ranked[0],before=d.owner;
   const lead=top&&(!ranked[1]||top[1]>ranked[1][1])?top[0]:null;
   d.fight=!!top&&!lead;

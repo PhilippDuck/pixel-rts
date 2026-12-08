@@ -15,7 +15,7 @@ import { RARITIES, cardActiveLimit, cardDetail, cardIcon, SYMBOL, symbol, isOrde
 import { createGallery } from './gallery.js';
 import { createRushControls } from './rush-controls.js';
 import { createRushScore } from './rush-score.js';
-import { createPathfindingSystem } from './pathfinding.js';
+import { createPathfindingSystem, boatSpeed } from './pathfinding.js';
 import { createController } from './ai.js';
 import { openPack } from './booster.js';
 import { packFor, starBonus } from './booster-rewards.js';
@@ -100,8 +100,8 @@ const surfAt = (x, z) => {
   const i = k % N, j = (k / N) | 0, u = Math.min(1, Math.max(0, x - (i - HALF))), v = Math.min(1, Math.max(0, z - (j - HALF))), [c00, c10, c11, c01] = cornerH(i, j);
   return u >= v ? c00 + u * (c10 - c00) + v * (c11 - c10) : c00 + u * (c11 - c01) + v * (c01 - c00);
 };
-const { tileOk, stepOk, findPath, goalTiles } = createPathfindingSystem({
-  getMap: () => ({ N, TH, WD, WALL, BLOCK, FOREST, WRECK, BRIDGE, BH, TRAP, ROAD: urban?.road, COVER: urban?.cover, CRUSH: cardMode }), inMap, tileAt, tc, ti,
+const { tileOk, stepOk, findPath, goalTiles, isWater } = createPathfindingSystem({
+  getMap: () => ({ N, TH, WD, WALL, BLOCK, FOREST, WRECK, BRIDGE, BH, TRAP, ROAD: urban?.road, COVER: urban?.cover, CRUSH: cardMode, SWIM: cardMode }), inMap, tileAt, tc, ti,
   getUnits: () => units, Vector2: THREE.Vector2
 });
 const walkable = (a, b) => (TH[b] > 0 || BRIDGE[b]) && !WALL[b] && !urban?.blocked[b] && Math.abs((BRIDGE[a] ? BH[a] : TH[a]) - (BRIDGE[b] ? BH[b] : TH[b])) <= 0.5;
@@ -545,6 +545,21 @@ function clearGame() {
   }
   for (const d of derricks) if (d.zone) scene.remove(d.zone); units = []; shots = []; booms = []; decals = []; derricks = []; for (const p of puffs) scene.remove(p.m); puffs = []; for (const w of wrecks) { scene.remove(w.g); if (w.pool) { scene.remove(w.pool); w.pool.material.dispose(); } } wrecks = []; selected.clear();
 }
+// ---------- Übersetzen (Rush): Bodeneinheiten werden am Ufer zu Booten ----------
+// Schlauchboot für Infanterie, Ponton mit Schwimmern für Fahrzeuge; das Boot ist ein Teil des Einheitenmodells und wird nur eingeblendet.
+const INF_BOAT = new Set(['soldier', 'atinf', 'sniper']);
+function raftModel(u) {
+  const g = new THREE.Group(), r = u.def.r || 0.5;
+  if (INF_BOAT.has(u.type)) { part(g, B(0.62, 0.16, 1.05), '#3d4248', 0, -0.06); part(g, B(0.7, 0.06, 1.12), '#e8732c', 0, 0.03); part(g, B(0.08, 0.14, 0.12), '#2a2d31', 0, 0.02, -0.56); } // Schlauchboot mit Außenborder
+  else { const w = Math.max(1.1, r * 2.3), l = Math.max(1.5, r * 3); part(g, B(w, 0.1, l), '#6d7258', 0, -0.02); for (const s of [-1, 1]) part(g, B(0.22, 0.2, l * 1.05), '#3f4a3a', s * w / 2, -0.06); part(g, B(w * 0.9, 0.04, 0.12), '#b8a77e', 0, 0.04, l / 2); } // Ponton mit zwei Schwimmern
+  return g;
+}
+function setAfloat(u, on) {
+  if (!!u.afloat === on) return;
+  u.afloat = on; if (on) u.stillT = 0; // im Boot nicht verschanzt
+  if (on && !u.raft) { u.raft = raftModel(u); u.g.add(u.raft); }
+  if (u.raft) u.raft.visible = on;
+}
 function addDerrick(x,z,site,water=false,previewOnly=false){
   const {g,arm,flag}=MODELS.derrick(water);g.position.set(x,surfAt(x,z),z);g.visible=!previewOnly;scene.add(g);
   const d={pos:new THREE.Vector3(x,surfAt(x,z),z),owner:null,prog:0,site,water,g,arm,flag};
@@ -622,7 +637,8 @@ function syncCross(u) {
 const submerged = u => u.type === 'sub' && (u.diveK ?? 0) > 0.7;
 // Feste Produktionsgebäude im Rush bleiben für beide Seiten erhalten; andere Bauten sind angreifbar.
 const rushProtected = u => cardMode && (u.type === 'factory' || u.type === 'airfield' || u.type === 'yard');
-const canHit = (a, b) => !rushProtected(b) && a.def.hits.includes(b.def.dom) && (!a.def.targetTypes || a.def.targetTypes.includes(b.type)) && !submerged(b);
+const canHit = (a, b) => !rushProtected(b) && a.def.hits.includes(domOf(b)) && (!a.def.targetTypes || a.def.targetTypes.includes(b.type)) && !submerged(b);
+const domOf = u => u.afloat ? 'sea' : u.def.dom; /* im Boot (Übersetzen) ist eine Bodeneinheit ein Seeziel */
 const hd = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
 const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
@@ -781,8 +797,9 @@ const effRange = (u, t) => baseRangeAgainst(u, t) * (buff(u.team, 'range') ? 1.3
 const underEnemyBase = u => units.some(b => b.alive && (b.type === 'hq' || (b.type === 'outpost' && b.built >= 1)) && !allied(b.team, u.team) && Math.hypot(b.pos.x - u.pos.x, b.pos.z - u.pos.z) < ZONE);
 const holdingRush = u => cardMode && cards.state()?.teams[u.team]?.stance === 'hold';
 const entrenchTime = u => holdingRush(u) ? 2 : ENTRENCH_TIME;
-const entrenched = u => u.def.dom === 'ground' && !u.def.building && u.def.speed && (!holdingRush(u) || !u.moving) && (u.stillT || 0) >= entrenchTime(u) && !u.noDig;
-const defenseDamage = u => (buff(u.team, 'armor') ? 0.6 : 1) * (holdingRush(u) && entrenched(u) ? .7 : 1);
+const entrenched = u => u.def.dom === 'ground' && !u.afloat && !u.def.building && u.def.speed && (!holdingRush(u) || !u.moving) && (u.stillT || 0) >= entrenchTime(u) && !u.noDig;
+const AFLOAT_DAMAGE = 1.6; /* im Boot (Übersetzen): ohne Panzerung und Deckung verwundbarer */
+const defenseDamage = u => (buff(u.team, 'armor') ? 0.6 : 1) * (holdingRush(u) && entrenched(u) ? .7 : 1) * (u.afloat ? AFLOAT_DAMAGE : 1);
 // Sammeln lässt nur kurze Gefechte nahe dem Sammelpunkt zu; Halten verfolgt am Boden/auf See niemanden.
 function rushPursuitAllowed(u, target) {
   if (!cardMode) return true;
@@ -987,16 +1004,17 @@ function updateUnits(dt, time) {
     }
     if(u.type==='plane')u.jaboControlled=cardMode&&u.wave&&!demo&&!u.retreat;
     const tgt = d.range > 0 ? selectFireTarget(u, foes) : null;
-    if (cardMode && !support && tgt && rushPursuitAllowed(u, tgt) && u.attack && tgt !== u.attack && !d.bombs && counterTier(u, tgt) > counterTier(u, u.attack)) {
+    if (cardMode && !support && !u.afloat && tgt && rushPursuitAllowed(u, tgt) && u.attack && tgt !== u.attack && !d.bombs && counterTier(u, tgt) > counterTier(u, u.attack)) {
       u.attack = tgt; u.repath = 0; // im Rush auch die Verfolgung auf den besseren Konter umstellen
     }
     if (u.attack && stowed(u.attack)) u.attack = null;
     if (d.shell) { u.cdB = (u.cdB ?? 0) - dt; artyStep(u, foes, d.shell); }
-    if (d.arty) artyStep(u, foes); else if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo && !u.off && !(u.type === 'sub' && (u.sup < SUPPLY.sub.shot || (u.diveK ?? 0) > 0.1)) && !(d.bombs && ((u.ammo ?? d.bombs) < 1 || hd(u, tgt) > 1.6))) fire(u, tgt); // Bomben erst fast senkrecht über dem Ziel
-    if (d.aux && u.built >= 1 && !u.off) { // Zweitwaffe (Flak am Hauptquartier)
+    if (u.afloat) {} // im Boot: keine Schüsse
+    else if (d.arty) artyStep(u, foes); else if (tgt && u.cd <= 0 && (d.dom !== 'air' || u.state === 'fly') && u.built >= 1 && !u.upTo && !u.off && !(u.type === 'sub' && (u.sup < SUPPLY.sub.shot || (u.diveK ?? 0) > 0.1)) && !(d.bombs && ((u.ammo ?? d.bombs) < 1 || hd(u, tgt) > 1.6))) fire(u, tgt); // Bomben erst fast senkrecht über dem Ziel
+    if (d.aux && u.built >= 1 && !u.off && !u.afloat) { // Zweitwaffe (Flak am Hauptquartier)
       u.cd2 = (u.cd2 ?? 0) - dt;
       let best = null, bs = Infinity, bt = -1;
-      for (const f of foes) if (f.alive && !stowed(f) && d.aux.hits.includes(f.def.dom) && !submerged(f) && seenBy(u, f)) {
+      for (const f of foes) if (f.alive && !stowed(f) && d.aux.hits.includes(domOf(f)) && !submerged(f) && seenBy(u, f)) {
         const dd = hd(u, f), k = counterTier(u, f, d.aux.key), score = dd - 3 * ((MULT[d.aux.key]?.[f.type] ?? 1) - 1);
         if (dd <= d.aux.range * (f.def.high ? HIGH_RANGE : 1) && shotClear(u,f,d.aux) && (k > bt || (k === bt && score < bs))) { bt = k; bs = score; best = f; }
       }
@@ -1010,6 +1028,7 @@ function updateUnits(dt, time) {
       if (Math.hypot(u.bomb.x - u.pos.x, u.bomb.z - u.pos.z) <= (d.shell ? d.shell.range : d.range) * 0.95) { if (u.bomb.go) { u.path = null; u.bomb.go = false; } }
       else if (u.repath <= 0 && !(u.path && u.path.length)) { u.path = findPath(u, u.bomb.x, u.bomb.z); u.repath = 3; u.bomb.go = true; }
     }
+    if (u.afloat && u.attack) u.attack = null; // im Boot nicht anhalten, um zu kämpfen: erst übersetzen
     if (u.attack) {
       if (rushGround) {
         if (hd(u, u.attack) <= effRange(u, u.attack) && shotClear(u,u.attack)) u.path = null;
@@ -1028,8 +1047,8 @@ function updateUnits(dt, time) {
       const wp = u.path[0], dx = wp.x - u.pos.x, dz = wp.y - u.pos.z, dist = Math.hypot(dx, dz);
       if (dist < (u.path.length === 1 ? 0.15 : 0.45)) u.path.shift();
       else { const ck = tileAt(u.pos.x, u.pos.z), roadSpeed = d.veh && typeof urban !== 'undefined' && urban?.road[ck] ? 1.2 : 1, inForest = cardMode && d.dom === 'ground' && d.veh && ck >= 0 && FOREST[ck] === 1; // Rush: Wald bremst Fahrzeuge dauerhaft, ohne Deckung zu zerstören
-        u.marchK = rushGround ? rushMarchFactor(u, foes, ownHq, tgt) : 1;
-        const sp = SUPPLY[u.type], dry = sp && u.sup <= 0, step = Math.min(dist, d.speed * dt * Math.max(u.marchK, buff(u.team, 'speed') ? 1.5 : 1) * (u.starved ? 0.3 : 1) * (u.dive ? SUB_DIVE_SPEED : 1) * (dry ? (d.dom === 'sea' ? 0.3 : 0.4) : 1) * (inForest ? FOREST_VEHICLE_SPEED : 1) * roadSpeed); if (sp && !demo) u.sup = Math.max(0, u.sup - sp.move * dt); u.pos.x += dx / dist * step; u.pos.z += dz / dist * step; u.moving = true;
+        u.marchK = rushGround && !u.afloat ? rushMarchFactor(u, foes, ownHq, tgt) : 1;
+        const sp = SUPPLY[u.type], dry = sp && u.sup <= 0, step = Math.min(dist, d.speed * dt * Math.max(u.marchK, buff(u.team, 'speed') ? 1.5 : 1) * (u.starved ? 0.3 : 1) * (u.dive ? SUB_DIVE_SPEED : 1) * (dry ? (d.dom === 'sea' ? 0.3 : 0.4) : 1) * (inForest ? FOREST_VEHICLE_SPEED : 1) * (u.afloat ? boatSpeed(d) / d.speed : 1) * roadSpeed); if (sp && !demo) u.sup = Math.max(0, u.sup - sp.move * dt); u.pos.x += dx / dist * step; u.pos.z += dz / dist * step; u.moving = true;
         if (inForest) u.stuckForest = true; // Auch beim Verlassen des Waldes langsamen Fortschritt berücksichtigen.
         u.heading += angDiff(u.heading, Math.atan2(dx, dz)) * Math.min(1, dt * (d.dom === 'sea' ? 2.5 : 9)); }
       // Feststecken: kaum Fortschritt -> neu planen, nahe am Ziel -> als angekommen werten
@@ -1055,13 +1074,13 @@ function updateUnits(dt, time) {
     const am = a.path && a.path.length, bm = b.path && b.path.length;
     let wa = a.def.speed ? (b.def.speed ? (am && !bm ? 0.2 : bm && !am ? 0.8 : 0.5) : 1) : 0;
     const push = min - dist, px = dx / dist * push, pz = dz / dist * push;
-    for (const [u, sx] of [[a, -wa], [b, 1 - wa]]) { if (!u.def.speed || !sx) continue; const from = tileAt(u.pos.x, u.pos.z), to = tileAt(u.pos.x + px * sx, u.pos.z + pz * sx); if (to === from || stepOk(u, from, to)) { u.pos.x += px * sx; u.pos.z += pz * sx; } }
+    for (const [u, sx] of [[a, -wa], [b, 1 - wa]]) { if (!u.def.speed || !sx) continue; const from = tileAt(u.pos.x, u.pos.z), to = tileAt(u.pos.x + px * sx, u.pos.z + pz * sx); if (to === from || (stepOk(u, from, to) && !(u.def.dom === 'ground' && !isWater(from) && isWater(to)))) { /* nie vom Ufer ins Wasser schieben */ u.pos.x += px * sx; u.pos.z += pz * sx; } }
   }
   for (const u of units) {
     if (!u.alive) continue;
     if (u.state === 'cargo') continue;
     if (u.sandbags) { u.stillT = u.moving ? 0 : (u.stillT || 0) + dt; if ((u.digT = (u.digT || 0) - dt) <= 0) { u.digT = 1; u.noDig = underEnemyBase(u); } u.sandbags.visible = entrenched(u); }
-    if (u.def.dom === 'ground') { const ty = surfAt(u.pos.x, u.pos.z); u.pos.y += (ty - u.pos.y) * Math.min(1, dt * 12); u.g.position.copy(u.pos); if (u.type === 'soldier' && u.moving) u.g.position.y += Math.abs(Math.sin(time * 12)) * 0.05; }
+    if (u.def.dom === 'ground') { { const wet = cardMode && u.def.speed > 0 && isWater(tileAt(u.pos.x, u.pos.z)); u.wetT = wet === !!u.afloat ? 0 : (u.wetT || 0) + dt; if (u.wetT > (wet ? 0.4 : 0.2)) { setAfloat(u, wet); u.wetT = 0; } } /* kurzes Streifen der Küste löst kein Boot aus */ const ty = u.afloat ? 0.12 + Math.sin(time * 2.2 + u.pos.x) * 0.03 : surfAt(u.pos.x, u.pos.z); u.pos.y += (ty - u.pos.y) * Math.min(1, dt * 12); u.g.position.copy(u.pos); if (u.type === 'soldier' && u.moving) u.g.position.y += Math.abs(Math.sin(time * 12)) * 0.05; }
     else { if (u.def.dom === 'sea') u.pos.y = Math.sin(time * 1.6 + u.pos.x) * 0.04; u.g.position.copy(u.pos); if (u.type === 'sub') { const k = u.diveK ?? 0; u.g.position.y -= 0.34 * k; if (u.ring) u.ring.position.y = 0.04 + 0.34 * k; } }
     u.g.rotation.y = u.heading;
   }
@@ -2820,7 +2839,7 @@ function startCards(seed, test = null) {
   const stage=test?test.battle.stage:career.wins+1;
   const difficulty = rushDifficulty(stage-1);
   cards.start(['blue', 'red'], { blue: test ? test.decks.blue : playerDeck(), red: test ? test.decks.red : aiDeck() }, { red: difficulty.skill }, { islands: isl, scale: mapOpts.size / 84, difficulty, stage, mission:test?.battle.mission??'conquest',seed:mapOpts.seed });
-  if (isl) for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'); for (let k = 0; k < 2; k++) cards.spawnShip(team, hq); } $('endReward').hidden = true;
+  $('endReward').hidden = true; // keine Start-Transportschiffe mehr: Bodentruppen setzen selbst über (seit v309)
   const me = defending?defenseHome(ME):units.find(u => u.team === ME && u.type === 'hq'), foe = defending?defenseHome(defenseEnemy()):units.find(u => u.team !== ME && u.type === 'hq');
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 4, 10), true); // deutlich näher als die ganze Kartenbreite (Front im Blick, Rest per Wischen)

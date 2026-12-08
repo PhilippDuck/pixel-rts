@@ -17,7 +17,7 @@ const seenBy = (u,f) => f.visible === true;
 const buff = (_, k) => k === 'speed' && eilmarsch;
 const defensiveFlak = () => false, cards = { state: () => ({teams:{blue:{stance:'advance'},red:{stance:'advance'}}}) }, baseRangeAgainst = (u,t) => u.def.range, effRange = (u,t) => u.def.range;
 const human = () => true, autoCtl = () => false, canHit = () => false, updateAircraft = u => u.def.dom === 'air', tileOk = () => true, stepOk = () => true;
-const holdingRush = () => false, defenseState = () => false, rushProtected = () => false, updateWrecks = () => {}, surfAt = () => 0.6, angDiff = (a,b) => a-b, entrenched = () => false;
+const domOf = u => u.afloat ? 'sea' : u.def.dom, isWater = () => false, holdingRush = () => false, defenseState = () => false, rushProtected = () => false, updateWrecks = () => {}, surfAt = () => 0.6, angDiff = (a,b) => a-b, entrenched = () => false;
 ${source.slice(start,end)}
 const unit = (type, team, x, z = 0) => ({type,team,def:TYPES[type],pos:{x,z,y:0.6},alive:true,hp:TYPES[type].hp,cd:1,repath:0,heading:0,g:{position:{copy(){}},rotation:{}},path:[{x:x+80,y:z}],sup:1000,built:1});
 const hq = unit('hq','blue',-75), redHq = unit('hq','red',75), tank = unit('tank','blue',-70);

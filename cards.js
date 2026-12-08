@@ -105,7 +105,7 @@ export function createCardMode(api) {
     const sc = opts.scale ?? 1, difficulty = opts.difficulty || {}; // größere Karten (höhere Stufe) = mehr Siegpunkte, späterer Nachspielzeit-Beginn, höherer Abwarte-Deckel
     const mission=missionRules(opts.mission??'conquest');
     S = { mission:mission.setup(opts), teams: {}, reservesCards: true, stage: opts.stage ?? null, frontT: 0, islands: !!opts.islands, scale: sc, startPts: mission.startPoints(sc) };
-    for (const t of teams) S.teams[t] = { cardTempo: api.human(t) ? 1 : (difficulty.aiTempo ?? 1), pointDrain: api.human(t) ? (difficulty.playerDrain ?? 1) : 1, pts: S.startPts, deck: decks[t].slice(), pile: pileOf(decks[t].slice()), discard: [], hand: [], stash: [], pendingAim: null, nextT: api.human(t) ? 1 : (difficulty.aiStart ?? 1), openT: 0, rerolls: 0, aiT: 0, obj: null, shipT: 0, skill: skill[t] ?? 0.3, stance: 'advance', stanceT: 0, buffs: {} };
+    for (const t of teams) S.teams[t] = { cardTempo: api.human(t) ? 1 : (difficulty.aiTempo ?? 1), pointDrain: api.human(t) ? (difficulty.playerDrain ?? 1) : 1, pts: S.startPts, deck: decks[t].slice(), pile: pileOf(decks[t].slice()), discard: [], hand: [], stash: [], pendingAim: null, nextT: api.human(t) ? 1 : (difficulty.aiStart ?? 1), openT: 0, rerolls: 0, aiT: 0, obj: null, skill: skill[t] ?? 0.3, stance: 'advance', stanceT: 0, buffs: {} };
   }
   // 3 verschiedene Karten aus dem Deck (bei kleinem Deck auch doppelt)
   // Hand: 2 Einheitenkarten (Truppen) + 1 beliebige weitere (höchstens eine Befehlskarte); kleine Decks dürfen doppeln
@@ -581,65 +581,6 @@ export function createCardMode(api) {
   }
   // Inselkarte: Transportschiffe pendeln Bodentruppen automatisch zur Insel des Ziels (beide Seiten gleich)
   const SHIPS = 2, FULL = 4, WAIT = 20;
-  function ferry(team, obj, now) {
-    const t = T(team), ships = army(team).filter(u => u.type === 'transport'), stuck = new Set();
-    if (!t.shipT && ships.length < SHIPS) t.shipT = now + 30; // versenkte Transporter kommen nach 30 s kostenlos nach
-    if (t.shipT && now >= t.shipT) { t.shipT = 0; const hq = hqOf(team); if (hq && ships.length < SHIPS) { const s = spawnRaw(team, 'transport', hq); if (s) { s.wave = false; ships.push(s); } } }
-    const oc = api.compAt(obj.x, obj.z); if (oc < 0 || !ships.length) return stuck;
-    const ground = army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u) && SLOT[u.type] !== undefined);
-    const base = hqOf(team), homeComp = base ? api.compAt(base.pos.x, base.pos.z) : -1;
-    const defendedComps = t.stance === 'hold' ? new Set(api.derricks().filter(d => !d.water && d.owner === team).map(d => api.compAt(d.pos.x, d.pos.z))) : null;
-    for (const u of ground) {
-      const c = api.compAt(u.pos.x, u.pos.z);
-      if (c >= 0 && c !== oc && !(defendedComps?.has(c) && c !== homeComp)) stuck.add(u);
-      else if (ships.includes(u.board)) { u.board = null; u.path = null; }
-    }
-    // Fährstelle: eigenes Ufer möglichst nah am Ziel (P), gegenüber auf der Zielinsel (D) – kurze Überfahrt statt Fahrt von der Werft
-    const hq = hqOf(team), hc = hq ? api.compAt(hq.pos.x, hq.pos.z) : -1, first = [...stuck][0];
-    const sc = [...stuck].some(u => api.compAt(u.pos.x, u.pos.z) === hc) ? hc : first ? api.compAt(first.pos.x, first.pos.z) : null;
-    if (sc != null) { const key = `${oc}|${sc}|${Math.round(obj.x / 6)},${Math.round(obj.z / 6)}`;
-      if (t.ferryKey !== key) { t.ferryKey = key; const P = api.coastSpot(obj.x, obj.z, sc, ships[0], 160), D = P && safeCoast(team, { x: P[0], z: P[1] }, oc, ships[0], 60); t.ferryP = P; t.ferryD = D; } }
-    const P = t.ferryP, D = t.ferryD, far = (u, p) => !p || Math.hypot(u.pos.x - p[0], u.pos.z - p[1]) > 4;
-    const coming = s => [...stuck].filter(u => u.board === s).reduce((a, u) => a + SLOT[u.type], 0);
-    for (const s of ships) {
-      s.wave = false; if (s.attack) s.attack = null;
-      const load = api.cargoUse(s), moving = s.path && s.path.length;
-      s.ferry ||= 'load';
-      if (s.ferry === 'load') {
-        if (!load) s.loadT = now;
-        if (!load && !moving && stuck.size && P && far(s, P) && !(s.hideT > now)) s.path = api.findPath(s, P[0], P[1]); // zur Fährstelle (nicht während des Ausweichens)
-        let free = CARGO - load - coming(s);
-        if (!P || !far(s, P)) for (const u of stuck) {
-          if (free < SLOT[u.type] || (u.board && u.board.alive) || api.compAt(u.pos.x, u.pos.z) !== sc) continue;
-          api.boardOrder([u], s); free -= SLOT[u.type];
-        }
-        const waiting = [...stuck].some(u => u.board === s);
-        if (load && (load >= FULL || now - s.loadT > WAIT || !waiting)) { // ablegen
-          const p = D || safeCoast(team, obj, oc, s); if (p) { s.path = api.findPath(s, p[0], p[1]); s.autoUnload = true; s.dropComp = oc; s.ferry = 'sail'; s.ferryT = now; for (const u of stuck) if (u.board === s) u.board = null; }
-        }
-      } else if (s.ferry === 'sail') {
-        if (!moving && !s.autoUnload) { // angekommen und entladen (oder keine Küste): zurück zur Fährstelle
-          if (load && now - s.ferryT < 60) { const p = safeCoast(team, s.pos, oc, s); if (p) { s.path = api.findPath(s, p[0], p[1]); s.autoUnload = true; continue; } }
-          s.ferry = 'back'; const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'), p = P || (yd && api.seaSpot(yd.pos.x, yd.pos.z, s));
-          if (p) s.path = api.findPath(s, p[0], p[1]);
-        }
-      } else if (s.ferry === 'back' && !moving) s.ferry = 'load';
-    }
-    // Geleitschutz: wird ein Transporter beschossen, nehmen eigene Kriegsschiffe und passende Flieger in der Nähe den Angreifer aufs Korn; ein leerer Transporter weicht kurz zur Werft aus
-    for (const s of ships) {
-      if (!(now - (s.hitAt ?? -99) < 4)) continue;
-      let foe = null, fd = 11; for (const e of api.units()) if (e.alive && !api.allied(e.team, team) && !e.def.building && e.def.range && api.canHit(e, s)) { const d = api.dist(e.pos, s.pos); if (d < fd) { fd = d; foe = e; } }
-      if (foe) for (const u of army(team)) if (u !== s && u.type !== 'transport' && u.def.range && api.canHit(u, foe) && (u.def.dom === 'sea' || u.def.dom === 'air') && api.dist(u.pos, s.pos) < 30 && !(u.attack && u.attack.alive && api.dist(u.attack.pos, s.pos) < 12)) { u.attack = foe; u.repath = 0; u.escortT = now; }
-      if (!api.cargoUse(s) && s.ferry === 'load' && !(s.hideT > now)) { const yd = api.units().find(b => b.alive && b.team === team && b.type === 'yard'), p = yd && api.seaSpot(yd.pos.x, yd.pos.z, s); if (p) { s.path = api.findPath(s, p[0], p[1]); s.hideT = now + 15; } }
-    }
-    // wer noch nicht einsteigt, läuft schon zur Fährstelle
-    if (P) for (const u of stuck) {
-      if (u.board || (u.attack && u.attack.alive) || api.compAt(u.pos.x, u.pos.z) !== sc) continue;
-      const end = u.path?.at(-1);
-      if (!end || Math.hypot(end.x - P[0], end.y - P[1]) >= 3) u.path = api.findPathInRange(u, P[0], P[1], 3);
-    }
-    return stuck;
-  }
   function sniperMove(u,ground,visible,obj,stance,hq) {
     if(u.board)return;
     u.attack=null;u.repath=0;
@@ -834,7 +775,7 @@ export function createCardMode(api) {
     const t = T(team), st = t.stance, hq = hqOf(team);
     const mk = t.marks && t.marks[st]; // vom Spieler gesetzter Sammel- bzw. Angriffspunkt
     const obj = t.obj = mk ? markObj(team, mk) : st === 'gather' || st === 'hold' ? rally(team) : st === 'retreat' ? hq && { x: hq.pos.x, z: hq.pos.z } : st === 'assault' ? assaultObj(team) : objective(team); if (!obj) return;
-    const stuck = S.islands ? ferry(team, obj, api.now()) : new Set();
+    const stuck = new Set(); // seit v309 keine Fähren mehr: Bodentruppen setzen selbst über (Wegfindung mit Wasser), ferry() bleibt nur für alte Spielstände ungenutzt
     // Lage hat sich geändert (Turm schon genommen, neues Ziel): Wege, die woanders enden, werden sofort neu geplant
     const idle = (u, radius = 8) => {
       const end = u.path?.at(-1);
@@ -844,7 +785,7 @@ export function createCardMode(api) {
     const foesSeen = api.seenFoes(team), airAt = (() => { let best = null, bs = 0; for (const d of api.derricks()) { const n = foesSeen.filter(m => !m.building && Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 7).length; if (!n) continue; const sc = n * (d.owner === team || d.claim === team ? 2 : 1) - Math.hypot(d.pos.x - obj.x, d.pos.z - obj.z) / 40; if (sc > bs) { bs = sc; best = d.pos; } } return best || obj; })();
     // Besatzung: je nicht eigenem Turm bleiben die (höchstens 2) nächsten eigenen Bodeneinheiten im Eroberungskreis stehen
     const holders = new Set(); if (st === 'advance') for (const d of api.derricks()) { if (d.water || d.owner === team) continue;
-      army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !u.def.arty && u.type !== 'medtruck' && u.type !== 'engtank' && u.type !== 'sniper' && !api.stowed(u) && api.dist(u.pos, d.pos) < ZONE_IN).sort((a, b) => api.dist(a.pos, d.pos) - api.dist(b.pos, d.pos)).slice(0, 2).forEach(u => holders.add(u)); }
+      army(team).filter(u => u.def.dom === 'ground' && !u.afloat && u.def.speed && !u.def.arty && u.type !== 'medtruck' && u.type !== 'engtank' && u.type !== 'sniper' && !api.stowed(u) && api.dist(u.pos, d.pos) < ZONE_IN).sort((a, b) => api.dist(a.pos, d.pos) - api.dist(b.pos, d.pos)).slice(0, 2).forEach(u => holders.add(u)); }
     const foeHq = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team));
     const go = [], toObj = u => Math.hypot(u.pos.x - obj.x, u.pos.z - obj.z);
     // Großangriff im Verband: wer weit vor dem Durchschnitt ist, wartet
@@ -868,6 +809,7 @@ export function createCardMode(api) {
       if (u.type === 'engtank' && S.islands && st !== 'retreat' && st !== 'hold' && api.engineer(u, obj)) continue; // baut eine Brücke zur Zielinsel
       if (!u.def.speed) continue;
       u.wave = st !== 'retreat'; // im Rückzug keine neuen Ziele unterwegs
+      if (u.afloat) { if (idle(u)) go.push(u); continue; } // im Boot: ohne Warten, Halten oder Unterstützen direkt ans Ziel übersetzen
       if(u.type==='sniper'&&st!=='retreat'){sniperMove(u,ground,visible,obj,st,hq);continue;}
       if (defensiveFlak(u, st) && !u.board && supportMove(u, ground, visible, obj, st)) { if (st === 'hold') { u.holdGoal = null; u.holdSet = true; } continue; }
       if (u.type === 'medtruck' && st !== 'retreat') { medicMove(u, ground, visible, obj, hq); continue; }
@@ -964,5 +906,5 @@ export function createCardMode(api) {
     }
     S.reservesCards = true;
   }
-  return { capture, hqOutcome, missionLabel:()=>rules().objectiveLabel, healAll, noteDelivery, endForecast, canDeployCard, completeAim, cancelAim, tutorialStash, labGrant, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
+  return { capture, hqOutcome, missionLabel:()=>rules().objectiveLabel, healAll, noteDelivery, endForecast, canDeployCard, completeAim, cancelAim, tutorialStash, labGrant, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, buildCard, autoLine, pileInfo, setMark, save, load, start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
 }

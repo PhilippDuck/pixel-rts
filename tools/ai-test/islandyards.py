@@ -1,4 +1,4 @@
-# Rush-Inselkarten: beide Seiten haben eine Werft oder wenigstens zwei Transporter (16 Karten). Vorher: bash build.sh
+# Rush-Inselkarten: Werften am richtigen Ufer, seit v309 keine Start-Transporter mehr (Bodentruppen setzen selbst über), 16 Karten. Vorher: bash build.sh
 import asyncio, os, subprocess, time
 from playwright.async_api import async_playwright
 JS = r"""() => {
@@ -16,9 +16,7 @@ JS = r"""() => {
         check(shore && harbor.has(water[tileAt(...shore)]), `Seed ${mapOpts.seed}: ${team} hat eine Werft am falschen Ufer.`);
       }
       const ships = units.filter(u => u.team === team && u.type === 'transport');
-      check(ships.length === 2, `Seed ${mapOpts.seed}: ${team} hat ${ships.length} Fähren.`);
-      check(ships.every(u => harbor.has(water[tileAt(u.pos.x, u.pos.z)])),
-        `Seed ${mapOpts.seed}: ${team} hat eine Fähre ohne Zugang zum Meer.`);
+      check(ships.length === 0, `Seed ${mapOpts.seed}: ${team} hat noch ${ships.length} Start-Transporter.`);
     }
   }
 
@@ -37,13 +35,8 @@ JS = r"""() => {
   const hq = spawn('hq', 'blue', -7.5, -2.5);
   const yard = cardYardSpot('blue', hq);
   check(yard && yard[1] >= 9.5, 'Die neue Werft liegt am Teich statt an der Küste.');
-  const ferry = cards.spawnShip('blue', hq);
-  check(ferry && ferry.pos.z >= 12.5, 'Die Fähre ohne Werft liegt im Teich.');
-  // Alter Spielstand mit bestehender Werft am Teich: neue Fähren starten trotzdem im Meer.
-  spawn('yard', 'blue', 0.5, -1.5);
-  const second = cards.spawnShip('blue', hq);
-  check(second && second.pos.z >= 12.5, 'Die Fähre der alten Werft liegt im Teich.');
-  check(rushSeaSpot(0.5, 2.5, second)?.[1] >= 12.5, 'Der Zielpunkt liegt im abgetrennten Teich.');
+  const ship = { type: 'destroyer', team: 'blue', def: TYPES.destroyer, pos: { x: 0.5, z: 14.5 } }; // liegt im Meer, nicht im Teich
+  check(rushSeaSpot(0.5, 2.5, ship)?.[1] >= 12.5, 'Der Zielpunkt für Schiffe liegt im abgetrennten Teich.');
   return '16 Inselkarten und der abgetrennte Teich geprüft.';
 }"""
 async def main():
