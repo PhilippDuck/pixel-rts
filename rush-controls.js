@@ -41,7 +41,28 @@ export function createRushControls(G) {
     if (r.top > innerHeight / 2) { box.style.top = ''; box.style.bottom = `${innerHeight - r.top + 14}px`; } else { box.style.bottom = ''; box.style.top = `${r.bottom + 14}px`; }
   }
   function tutEnd(done) { if (!G.tut) return; G.tut = null; G.$('tutBox').hidden = true; G.$('tutHole').hidden = true; if (done !== false) { G.career.tutDone = true; G.saveCareer(); } if (G.cardMode && done) G.setPaused(false); }
-  G.$('tutOk').addEventListener('click', () => { if (!G.tut) return; const st = TUT[G.tut.i]; if (st.last) return tutEnd(true); G.setPaused(false); tutShow(G.tut.i + 1); });
+  G.$('tutOk').addEventListener('click', () => { if (!G.tut) { if (special) specialClose(); return; } const st = TUT[G.tut.i]; if (st.last) return tutEnd(true); G.setPaused(false); tutShow(G.tut.i + 1); });
+  // Besondere Türme: einmaliger Hinweis, sobald der Spieler zum ersten Mal einen sieht (z. B. den Radarturm)
+  let special = null;
+  const SPECIAL = {
+    radar: { t: 'Besonderer Turm: Radar', p: 'Manche Partien haben <i>besondere Türme</i>. Dieser hier ist ein <i>Radarturm</i>: Er zählt wie ein normaler Bohrturm, aber wer ihn hält, sieht im weiten Umkreis alles – auch hinter Häusern und Felsen. So erkennst du gegnerische Flak und Truppen, bevor du hineinläufst.' },
+  };
+  function specialTick() {
+    if (special || G.tut || !G.cardMode || G.defenseState() || G.eco.over || G.rushAim) return;
+    const side = G.players[G.ME]?.side, mem = G.memories[side]; if (!mem) return;
+    for (const d of G.derricks) {
+      const kind = d.radar ? 'radar' : null; if (!kind || G.career.specialSeen?.[kind]) continue;
+      if (!mem.towers.has(d)) continue; // erst, wenn der Turm wirklich gesehen wurde
+      special = kind; G.setPaused(true); G.jumpTo(d.pos.x, d.pos.z); G.camUserT = performance.now(); G.marker(d.pos, '#8fe0ff');
+      const st = SPECIAL[kind], h = G.$('tutHole'); G.$('tutT').textContent = st.t; G.$('tutP').innerHTML = st.p; G.$('tutN').textContent = ''; G.$('tutOk').hidden = false; G.$('tutOk').textContent = 'Verstanden'; G.$('tutSkip').hidden = true;
+      h.classList.add('none'); Object.assign(h.style, { left: '50%', top: '40%', width: '0px', height: '0px' }); const box = G.$('tutBox'); box.style.top = ''; box.style.bottom = '18%';
+      box.hidden = false; h.hidden = false; G.uiSfx('select'); return;
+    }
+  }
+  function specialClose() {
+    G.career.specialSeen = { ...(G.career.specialSeen || {}), [special]: true }; G.saveCareer(); special = null;
+    G.$('tutBox').hidden = true; G.$('tutHole').hidden = true; G.$('tutSkip').hidden = false; G.setPaused(false);
+  }
   G.$('tutSkip').addEventListener('click', () => tutEnd(true));
   function stashKey(i) { if(G.defenseState())return; if (!G.cardMode || G.rushAim) return; const id = G.cards.team(G.ME)?.stash?.[i]; if (id && !G.cards.canDeployCard(G.ME, id)) return G.toast('Einsatzlimit erreicht', 'error'); const r = G.cards.useStash(G.ME, i, G.simTime); G.renderStash(); if (r) { if (!r.aim) G.uiSfx('ready'); cardEffect(r); } }
   G.$('cardStash').addEventListener('click', e => { const b = e.target.closest('[data-stash]'); if (!b) return; stashKey(+b.dataset.stash); });
@@ -78,12 +99,12 @@ export function createRushControls(G) {
   }
   G.$('aimAuto').addEventListener('click', () => { G.aimAuto(); G.uiSfx('ready'); });
   G.$('aimCancel').addEventListener('click', G.aimCancel);
-  G.$('sTut').addEventListener('click', () => { G.career.tutDone = false; G.saveCareer(); G.toast('Die Einführung startet bei der nächsten Partie'); });
+  G.$('sTut').addEventListener('click', () => { G.career.tutDone = false; G.career.specialSeen = {}; G.saveCareer(); G.toast('Die Einführung startet bei der nächsten Partie'); });
   // Spiel zurücksetzen: zweimal tippen (Sicherheitsabfrage im Knopf), danach Stufe 1, Startstapel, Einführung, kein Rush-Spielstand
   let resetArm = -1e9;
   G.$('sReset').addEventListener('click', () => {
     const b = G.$('sReset'); if (performance.now() - resetArm > 4000) { resetArm = performance.now(); b.textContent = 'Wirklich? Stufe, Stapel und Sammlung gehen verloren – nochmal tippen'; b.classList.add('danger'); setTimeout(() => { if (performance.now() - resetArm >= 4000) { b.textContent = 'Spiel zurücksetzen'; b.classList.remove('danger'); } }, 4100); return; }
-    resetArm = -1e9; delete G.career.deckDraft; Object.assign(G.career, { wins: 0, games: 0, deck: G.startDeck(), ai: G.startDeck(), offer: null, recentCards: [], deckSettings: { mode: 'simple', priorities: {}, counts: {} }, tutDone: false, pity: {}, aiPity: {}, rewardQueue: [] }); G.saveCareer();
+    resetArm = -1e9; delete G.career.deckDraft; Object.assign(G.career, { wins: 0, games: 0, deck: G.startDeck(), ai: G.startDeck(), offer: null, recentCards: [], deckSettings: { mode: 'simple', priorities: {}, counts: {} }, tutDone: false, specialSeen: {}, pity: {}, aiPity: {}, rewardQueue: [] }); G.saveCareer();
     store.get('save').then(sv => { if (sv && sv.rush) { store.del('save'); G.setContinueAvailable(false); } }); b.textContent = 'Spiel zurücksetzen'; b.classList.remove('danger'); G.renderRushTitle(); G.toast('Spiel zurückgesetzt – die nächste Partie startet mit der Einführung');
   });
   addEventListener('resize', () => { if (G.tut && G.tut.i >= 0) tutPlace(); });
@@ -103,5 +124,5 @@ export function createRushControls(G) {
   G.$('cardReroll').addEventListener('click', rerollKey);
   G.$('cardFront').addEventListener('click', () => { G.camUserT = 0; });
 
-  return { PC, tutStart, tutTick, tutPlace, tutEnd, stashKey, rushAutoTick, kb, kbShow, kbReset, rushKey, cardPlayed, cardEffect, handCard, stancePress, rerollKey };
+  return { specialTick, PC, tutStart, tutTick, tutPlace, tutEnd, stashKey, rushAutoTick, kb, kbShow, kbReset, rushKey, cardPlayed, cardEffect, handCard, stancePress, rerollKey };
 }

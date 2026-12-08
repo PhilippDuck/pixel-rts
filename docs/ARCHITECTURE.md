@@ -104,3 +104,7 @@ Abschnitte sind mit `// ---------- Name ----------` markiert und stehen in diese
 ## Rush-Basis (seit v307)
 
 Flugplatz und Werft im Rush: `cardBuildWide(team, type, hq, allowed)` sucht mit `cardBuildScan` (bis 160 Kandidaten, sortiert nach Abstand und Lage hinter dem HQ) einen Platz, der vom HQ aus nicht mehr Panzerfelder kostet als die eigene Grundfläche; Radien 16 → 40 → Kartendiagonale, danach mit Rodung von Wald unter dem Gebäude, sonst der Platz mit dem kleinsten Verlust. Prüfen mit `tools/ai-test/basepath-scan.py [Seeds je Stufe] [erster Seed]`.
+
+## Besondere Türme (seit v308)
+
+Bohrtürme können Sondereigenschaften haben (Feld am Turm-Objekt, im Spielstand unter `derricks[i]`). Bisher: `radar` (`pickRadar`/`makeRadar`, Sicht über `teamEyes`, Modell `MODELS.radar`). Neue Arten: Feld setzen, Modell, Wirkung, Eintrag in `SPECIAL` (rush-controls.js) für den einmaligen Hinweis (`career.specialSeen`), Overlay-Schriftzug, Balance mit einem Vergleich wie `radar-balance.py` prüfen. Grundsatz: keine aufsummierenden Vorteile (keine zusätzlichen Punkte oder schnelleren Karten), sondern taktische oder einmalige.

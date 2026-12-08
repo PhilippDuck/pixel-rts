@@ -93,3 +93,7 @@ Stand: v303. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 ## Übergabe an den nächsten Agenten
 
 Nächste konkrete Aufgabe: **Verteidigungsmission im Testlabor praktisch abnehmen und ausbalancieren** (Wellenstärke, mobile Platzierung, Deck-Verteilung, Befehle/Einsätze und getrennte Endwertung). Noch keine Kampagnenrotation. Keine Änderungen an conquest. Browser-Abnahme der bisherigen Arbeit weiterhin offen (Chromium startet in der Entwicklungsumgebung nicht). Bei aktiver paralleler Arbeit: je Paket eigener Branch, gemeinsamer Vertrag zuerst, Integration nacheinander.
+
+## Entscheidung Dezember 2026 (v308)
+
+Der Besitzer spielt Eroberung am liebsten; der Verteidigungsmodus macht weniger Spaß und ändert das Spielkonzept zu stark. Er bleibt im Labor, wird aber vorerst nicht weiterentwickelt. Statt neuer Modi wird Eroberung abwechslungsreicher: zuerst über **besondere Türme** (v308: Radarturm in etwa jeder zweiten Partie mit Landmitte). Nicht aufsummierende Effekte bevorzugen; Großturm und Depot wurden als zu stark verworfen bzw. zurückgestellt. Weitere Ideen: Versorgungslager (einmalige Karte beim ersten Erobern), befestigter Turm (Bunker wechselt die Seite), Startlagen, Wetter/Ereignisse, gegnerische Kommandeure, Risiko-Regeln, Feldzugkarte.
