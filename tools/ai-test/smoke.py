@@ -27,6 +27,10 @@ JS = r"""async () => { const R = {}; try {
  for (let i=0;i<300;i++){ simStep(0.05); updateFx(0.05,0.05); if(i%10===0){ updateFog(); updateAudio(); } }
  devView=2; drawOverlay(); drawAiDebug(); devView=0; toScreen=ts0;
  R.kommando = { t: Math.round(simTime), einheiten: units.filter(u=>u.alive).length, ki: Object.keys(controllers).length };
+ // Ende-Board: Spielende, alle Graph-Reiter, Teilen-Bild, Karte ansehen
+ eco.over=false; endGame(true); for (const b of document.querySelectorAll('#end .etabs button')) b.click();
+ R.ende = { titel: document.getElementById('endT').textContent, reiter: document.querySelectorAll('#end .etabs button').length, tabelle: document.querySelectorAll('#endTable tr').length };
+ document.getElementById('endShare')?.click(); await new Promise(r=>setTimeout(r,400)); R.ende.teilen=!!document.getElementById('endShare');
  startDemo(); for (let i=0;i<40;i++) demoTick ? demoTick(0.05) : 0;
  return JSON.stringify(R); } catch(e){ return 'ERR '+e.stack; } }"""
 async def main():

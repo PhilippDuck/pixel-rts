@@ -10,6 +10,7 @@ import { hash, vnoise, fbm, smooth, seeded, N4 } from './math.js';
 import { createAircraftSystem, scoutRun, airRunPosition } from './aircraft.js';
 import { createAudio } from './audio.js';
 import { createOverlay } from './overlay.js';
+import { createEndBoard } from './endboard.js';
 import { createPathfindingSystem } from './pathfinding.js';
 import { createController } from './ai.js';
 import { openPack } from './booster.js';
@@ -4545,80 +4546,36 @@ $('sRushAuto').addEventListener('click', () => { params.rushAuto = !params.rushA
 $('mBack').addEventListener('click', startDemo);
 $('bMain').addEventListener('click', () => { $('opts').hidden = true; $('bOpts').setAttribute('aria-expanded', 'false'); if(labBattleState)return leaveLabBattle(); saveGame(); startDemo(); });
 $('endMenu').addEventListener('click', () => labBattleState ? leaveLabBattle() : startDemo());
-// ---------- Ende-Board: Punkte, Tabelle, Verlaufsgraph, Teilen und Nachspielen ----------
-let endGraphKey = 'army';
-const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-function scoreOf(id) { const s = stT(id), win = stats.win ? allied(id, ME) : !allied(id, ME); return Math.max(0, Math.round(s.killV + 0.5 * s.builtV + 0.3 * s.oilIn - 0.25 * s.lostV + (win ? 1500 : 0))); }
-function teamLabel(id) {
-  const p = players[id]; if (id === ME) return 'Du';
-  const ch = controllers[id]?.tempName?.() || '';
-  return `${colorNames[id]} · ${p?.level ? AI_LEVELS[p.level].name : ''}${ch ? ' · ' + ch : ''}`;
-}
-function replayUrl() {
-  const q = new URLSearchParams({ seed: mapOpts.seed, type: mapOpts.type, biome: biomeId(mapOpts.biome), landforms: mapOpts.landforms ? '1' : '0', baseAccess:mapOpts.baseAccess?'1':'0', landformStyle: mapOpts.landformStyle, urbanStyle: mapOpts.urbanStyle, size: mapOpts.size, format: mapOpts.format, p: Object.values(players).map(p => `${p.id}:${p.side}:${p.level || ''}`).join(',') });
-  return location.origin + location.pathname + '?' + q;
-}
-const endRows = () => Object.keys(players).sort((a, b) => scoreOf(b) - scoreOf(a));
-function renderEnd() {
-  if (!cardMode) { $('end').classList.remove('rush'); $('again').textContent = 'Neue Karte'; $('again').classList.remove('primary'); $('endShare').classList.add('primary'); }
-  $('endSub').textContent = `${MAP_NAMES[mapInfo.type]} · ${W}×${D} · Seed ${mapOpts.seed} · Dauer ${fmtT(simTime)}`;
-  const f = v => Math.round(v).toLocaleString('de-DE');
-  $('endTable').innerHTML = `<thead><tr><th>Spieler</th><th>Punkte</th><th>Gebaut</th><th>Verloren</th><th>Zerstört</th><th>Gebäude zerst.</th><th>${OIL} gefördert</th><th>Max. Armee</th></tr></thead><tbody>${endRows().map(id => { const s = stT(id);
-    return `<tr><td><span class="dot" style="background:${TEAM[id].main}"></span>${teamLabel(id)}</td><td class="pts">${f(scoreOf(id))}</td><td>${s.builtN + s.bldN}</td><td>${s.lostN}</td><td>${s.killN}</td><td>${s.killB}</td><td>${f(s.oilIn)}</td><td>${f(s.peak)}</td></tr>`; }).join('')}</tbody>`;
-  for (const b of document.querySelectorAll('.etabs button')) b.setAttribute('aria-pressed', b.dataset.g === endGraphKey);
-  const cv = $('endGraph'), cw = Math.max(300, Math.min(720, Math.round(innerWidth - 60))); cv.width = cw; cv.height = cw < 500 ? 200 : 220;
-  drawGraph(cv.getContext('2d'), 0, 0, cv.width, cv.height, endGraphKey);
-}
-function drawGraph(c, X, Y, Wd, Ht, key) {
-  const S = stats.samples, ids = Object.keys(players), L = 44, B = 22, T = 12, R = 10;
-  c.fillStyle = '#0d1626'; c.fillRect(X, Y, Wd, Ht);
-  if (S.length < 2) { c.fillStyle = '#a0a5ad'; c.font = '14px "Silkscreen", "Pixelify Sans", sans-serif'; c.fillText('Zu kurz für einen Verlauf', X + 16, Y + Ht / 2); return; }
-  const tMax = S[S.length - 1].t || 1, vMax = Math.max(1, ...S.flatMap(r => ids.map(id => r[id]?.[key] || 0))) * 1.08;
-  const px = t => X + L + (Wd - L - R) * t / tMax, py = v => Y + Ht - B - (Ht - B - T) * v / vMax;
-  c.font = '11px "Silkscreen", "Pixelify Sans", sans-serif'; c.textBaseline = 'middle';
-  for (let i = 0; i <= 4; i++) { const v = vMax / 1.08 * i / 4, y = Math.round(py(v)) + 0.5; c.strokeStyle = 'rgba(44,68,104,.6)'; c.beginPath(); c.moveTo(X + L, y); c.lineTo(X + Wd - R, y); c.stroke(); c.fillStyle = '#a0a5ad'; c.textAlign = 'right'; c.fillText(v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(Math.round(v * 10) / 10), X + L - 6, y); }
-  c.textAlign = 'center'; for (let i = 0; i <= 4; i++) { const t = tMax * i / 4; c.fillText(fmtT(t), px(t), Y + Ht - B / 2); }
-  for (const id of ids) { c.strokeStyle = TEAM[id].main; c.lineWidth = id === ME ? 3 : 2; c.beginPath(); S.forEach((r, i) => { const x = px(r.t), y = py(r[id]?.[key] || 0); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke(); }
-  c.lineWidth = 1; c.textAlign = 'start';
-}
-// Teilbild: Titel, Karte, Tabelle in Kurzform, Graph
-function shareImage() {
-  const cv = document.createElement('canvas'), ids = endRows(); cv.width = 1080; cv.height = 300 + ids.length * 44 + 330; const c = cv.getContext('2d');
-  c.fillStyle = '#16253f'; c.fillRect(0, 0, cv.width, cv.height); c.strokeStyle = '#ffe14d'; c.lineWidth = 8; c.strokeRect(4, 4, cv.width - 8, cv.height - 8);
-  c.font = '600 64px "Silkscreen", "Pixelify Sans", sans-serif'; c.textAlign = 'center'; c.fillStyle = stats.win ? '#0c4a14' : '#5a0a0a'; c.fillText(stats.win ? 'Sieg!' : 'Niederlage', cv.width / 2 + 5, 105); c.fillStyle = stats.win ? '#4dff6a' : '#ff3b3b'; c.fillText(stats.win ? 'Sieg!' : 'Niederlage', cv.width / 2, 100);
-  c.fillStyle = '#f4f7fb'; c.font = '28px "Silkscreen", "Pixelify Sans", sans-serif'; c.fillText(`Pixelfront · ${MAP_NAMES[mapInfo.type]} ${W}×${D} · Seed ${mapOpts.seed}`, cv.width / 2, 160);
-  c.fillStyle = '#c9d3e0'; c.font = '24px "Silkscreen", "Pixelify Sans", sans-serif'; c.fillText(`Dauer ${fmtT(simTime)}`, cv.width / 2, 200);
-  c.textAlign = 'left'; c.font = '26px "Silkscreen", "Pixelify Sans", sans-serif'; let y = 260;
-  for (const id of ids) { const s = stT(id); c.fillStyle = TEAM[id].main; c.fillRect(60, y - 14, 20, 20); c.fillStyle = '#f4f7fb'; c.fillText(teamLabel(id), 96, y + 2);
-    c.textAlign = 'right'; c.fillStyle = '#ffe14d'; c.fillText(`${scoreOf(id).toLocaleString('de-DE')} P`, 1020, y + 2); c.fillStyle = '#c9d3e0'; c.fillText(`${s.killN + s.killB} zerstört · ${s.lostN} verloren`, 840, y + 2); c.textAlign = 'left'; y += 44; }
-  drawGraph(c, 40, y + 10, 1000, 300, endGraphKey);
-  return cv;
-}
-$('end').addEventListener('click', e => { const b = e.target.closest('.etabs button'); if (b) { endGraphKey = b.dataset.g; renderEnd(); } });
-$('endShare').addEventListener('click', async () => {
-  const text = `Pixelfront: ${stats.win ? 'Sieg' : 'Niederlage'} nach ${fmtT(simTime)} mit ${scoreOf(ME).toLocaleString('de-DE')} Punkten (${MAP_NAMES[mapInfo.type]} ${W}×${D}, Seed ${mapOpts.seed}). Gleiche Karte nachspielen:`, url = replayUrl();
-  const blob = await new Promise(r => shareImage().toBlob(r, 'image/png')), file = blob && new File([blob], 'pixelfront-ergebnis.png', { type: 'image/png' });
-  try {
-    if (file && navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file], title: 'Pixelfront', text: `${text} ${url}` });
-    if (navigator.share) return await navigator.share({ title: 'Pixelfront', text, url });
-  } catch (err) { if (err?.name === 'AbortError') return; }
-  if (blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'pixelfront-ergebnis.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
-  try { await navigator.clipboard.writeText(`${text} ${url}`); toast('Bild gespeichert, Text mit Link kopiert'); } catch (_) { toast('Bild gespeichert'); }
+// ---------- Ende-Board (endboard.js) ----------
+const { fmtT, readReplayLink, renderEnd } = createEndBoard({
+  get $() { return $; },
+  get D() { return D; },
+  get ME() { return ME; },
+  get OIL() { return OIL; },
+  get W() { return W; },
+  get allied() { return allied; },
+  get cardMode() { return cardMode; },
+  get chooseStarts() { return chooseStarts; },
+  get closeMenu() { return closeMenu; },
+  get controllers() { return controllers; },
+  get human() { return human; },
+  get labBattleState() { return labBattleState; },
+  get lobby() { return lobby; }, set lobby(v) { lobby = v; },
+  get mapInfo() { return mapInfo; },
+  get mapOpts() { return mapOpts; },
+  get openMenu() { return openMenu; },
+  get players() { return players; },
+  get previewSlots() { return previewSlots; }, set previewSlots(v) { previewSlots = v; },
+  get restartLabBattle() { return restartLabBattle; },
+  get revealAll() { return revealAll; }, set revealAll(v) { revealAll = v; },
+  get saveGame() { return saveGame; },
+  get simTime() { return simTime; },
+  get stT() { return stT; },
+  get startCards() { return startCards; },
+  get stats() { return stats; },
+  get toast() { return toast; },
+  get updateFog() { return updateFog; }
 });
-$('endReveal').addEventListener('click', () => { revealAll = true; $('end').hidden = true; $('endBack').hidden = false; updateFog(true); toast('Ganze Karte aufgedeckt'); });
-$('endBack').addEventListener('click', () => { $('endBack').hidden = true; $('end').hidden = false; });
-$('endReplay').addEventListener('click', () => { if(labBattleState)return restartLabBattle(); if (cardMode) return startCards(mapOpts.seed); $('end').hidden = true; const ps = Object.values(players); lobby = ps.map(({ site, ...p }) => p); if (ps.every(p => p.site >= 0)) previewSlots = ps.map(p => p.site); else previewSlots = chooseStarts(lobby) || previewSlots; closeMenu(); }); // gleiche Startplätze, auch nach geladenem Spielstand
-// Nachspiel-Link: ?seed=…&type=…&size=…&format=…&p=blue:1:,red:2:normal öffnet die Kartenwahl mit diesen Einstellungen
-function readReplayLink() {
-  const q = new URLSearchParams(location.search); if (!q.has('seed')) return false;
-  Object.assign(mapOpts, { seed: +q.get('seed') | 0, type: q.get('type') || mapOpts.type, baseAccess:q.get('baseAccess')==='1', biome: biomeId(q.get('biome')), landforms: q.get('landforms') === '1', landformStyle: q.get('landformStyle') === '2' ? 2 : 1, urbanStyle: q.get('urbanStyle') === '2' ? 2 : 1, size: +q.get('size') || mapOpts.size, format: +q.get('format') || mapOpts.format });
-  const ps = (q.get('p') || '').split(',').map(s => s.split(':')).filter(([id]) => TEAM[id]).map(([id, side, level]) => ({ id, side: +side || 1, ...(level && AI_LEVELS[level] ? { level } : { human: true }) }));
-  if (ps.some(p => p.human) && ps.length >= 2) lobby = ps;
-  history.replaceState(null, '', location.pathname); openMenu(false); toast('Karte aus Link geladen – Start drücken'); return true;
-}
-
-document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
-
 // ---------- Loop ----------
 const clock = new THREE.Clock(), framePacer = createFramePacer();
 let time = 0, uiT = 0, simTime = 0, fogT = 0, placeT = 0, saveT = 0, terrT = 0, audioT = 0;
