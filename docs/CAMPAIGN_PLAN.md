@@ -1,6 +1,6 @@
 # Pixelfront Rush – Umsetzungsplan für Coding-Agenten
 
-Stand: v299. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
+Stand: v301. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
 
 ## Arbeitsregeln
 
@@ -63,6 +63,8 @@ Stand: v299. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 - v297: adaptive Verteidigungs-KI liest abgeschlossene Aufstellungsanker, kontert Einheitenklassen und Flanken, begrenztes Budget/Verstärkungsgröße; noch keine praktische Balanceabnahme. Eroberung: umkämpfte Schnellboot-Aufträge nähern sich Gegnern, neue Frontkarten haben breitere reservierte HQ-Ausgänge (baseAccess). 90 Karten und gezielte KI-/Boot-Tests.
 - v298: vorzeitiges Wellenende bei sicherer kampfloser Eroberung aller übrigen Türme (gegnerische Einheiten und Geschosse berücksichtigt, Reichweite per Wegfindung). Flugzeuge/Helikopter starten an ihren Aufstellungsankern und fliegen auch Türme an; nur Landtruppen erobern. Flugplatz bleibt Rückkehrbasis.
 - v299: Jagdbomber-Angriffsflug mit Zielbindung, seitlicher Risikoabwägung, bis zwei Feuerstößen je Pass, Abflug und Neuplanung; Flak bleibt gefährlich. Gezielter Simulationstest vorhanden, praktische Balanceabnahme offen.
+- v300: Luftsicht und Bodennebel im Renderer getrennt. Sichtbare Flugkörper über dunklem/unerkundetem Gelände und außerhalb der Karte bleiben normal gefärbt; Flugabwehr-Luftreichweite getrennt von Bodensicht. Gezielte Sicht-/Maskenpass-Tests, WebGL-Abnahme offen.
+- v301: Jagdbomber bleiben ohne Flugabwehr im engen Angriffskreis in Waffenreichweite und feuern im regulären Takt; kurze Flugpässe nur bei Risiko. Dynamischer Wechsel, keine Schadensänderung.
 - Anschließend einzeln: breakthrough (Zielzone halten), siege (befestigtes Ziel), convoy (Begleiten), naval (maritime Kontrolle).
 - Pro Mission: Zielvorschau, sichtbarer Fortschritt, Sieg/Niederlage, KI-Zielwahl, Save/Load, Revanche, faire Karte und Testfälle für Grenzwerte.
 - Agenten dürfen erst nach stabilem Missionsvertrag unabhängige Missionen parallel implementieren. Nicht ohne abgestimmten Integrations-PR game.js ändern.

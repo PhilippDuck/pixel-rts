@@ -22,7 +22,7 @@ function bomberRisk(u, threats) {
   }
   return danger && u.hp-damage*1.25>u.def.hp*.25;
 }
-// Jagdbomber: gerader Angriffsflug mit seitlichem Versatz statt Dauerkreisen.
+// Jagdbomber: Dauerangriff ohne Flak, gerichteter Flugpass in gefährlicher Umgebung.
 const jaboPriority={cruiser:22,destroyer:18,carrier:16,tank:15,arty:14,mrls:14,ifv:12,medtruck:8,aa:2,sam:2,soldier:0};
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function planJaboPass(u,target,threats){
@@ -49,6 +49,22 @@ export function planJaboPass(u,target,threats){
   return best;
 }
 
+// Der enge Kampfkreis bleibt innerhalb der Waffenreichweite. Nur wenn auch
+// der Anflug und der ganze Kreis frei von Flak sind, lohnt sich Dauerfeuer.
+function jaboSafeCircle(u,target,threats){
+  const r=u.def.range*.62,p=target.pos;
+  return !threats.some(t=>{
+    const fire=t.fireRange??t.r;
+    return distance(p,t)<fire+r+1||exposure(u.pos,p,t,fire+1)>0;
+  });
+}
+function jaboCircleAim(u,target){
+  const p=target.pos,r=u.def.range*.62,dx=u.pos.x-p.x,dz=u.pos.z-p.z,n=Math.hypot(dx,dz);
+  if(n>r+1.5)return {x:p.x+dx/n*r,z:p.z+dz/n*r};
+  // Ein fester Drehsinn und ein vorausliegender Kreispunkt verhindern Zickzack.
+  const a=n>.1?Math.atan2(dz,dx):Math.atan2(Math.cos(u.heading),Math.sin(u.heading));
+  return {x:p.x+Math.cos(a+.9)*r,z:p.z+Math.sin(a+.9)*r};
+}
 function jaboAim(u,dt,foes,threats,valid){
   const clear=()=>{u.jaboRun=null;u.attack=null;};
   let run=u.jaboRun;
@@ -56,6 +72,9 @@ function jaboAim(u,dt,foes,threats,valid){
     if(run.phase==='strike'){run.phase='exit';run.exitPoint={x:u.pos.x+Math.sin(u.heading)*10,z:u.pos.z+Math.cos(u.heading)*10};run.age=0;u.attack=null;}
     else{clear();run=null;}
   }
+  if(run?.phase==='sustain'&&!jaboSafeCircle(u,run.target,threats)){clear();run=null;u.jaboWait=0;}
+  // Eine nicht mehr geschützte Angriffsfläche nicht unnötig verlassen.
+  if(run&&run.phase!=='exit'&&run.phase!=='sustain'&&jaboSafeCircle(u,run.target,threats)){run.phase='sustain';run.age=0;}
   if(!run){
     u.jaboWait=Math.max(0,(u.jaboWait||0)-dt);
     if(u.jaboWait>0)return null;
@@ -63,12 +82,14 @@ function jaboAim(u,dt,foes,threats,valid){
     const candidates=foes.filter(f=>valid(f)&&(!u.defenseUnit||u.defenseAirGoal===f)).sort((a,b)=>score(b)-score(a)).slice(0,8);
     function score(f){return (u.defenseUnit?0:(jaboPriority[f.type]??5))-distance(u.pos,f.pos)*.7;}
     for(const target of candidates){
+      if(jaboSafeCircle(u,target,threats)){run=u.jaboRun={target,phase:'sustain',age:0};break;}
       const plan=planJaboPass(u,target,threats);
       if(plan){run=u.jaboRun={...plan,target,phase:'approach',age:0,shots:0,lastShot:u.shotT};break;}
     }
     if(!run){u.attack=null;return null;}
   }
   run.age+=dt;
+  if(run.phase==='sustain'){u.attack=run.target;return jaboCircleAim(u,run.target);}
   if(run.phase==='exit'){
     u.attack=null;
     if(distance(u.pos,run.exitPoint)<2.6||run.age>5){clear();u.jaboWait=0;return null;}

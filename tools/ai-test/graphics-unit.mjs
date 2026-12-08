@@ -38,6 +38,7 @@ let time=0,uiT=0,simTime=0,fogT=0,placeT=0,saveT=0,terrT=0,audioT=0,focusT=0,foc
 let T=1,Tt=1,yaw=0,yawTarget=0,camUserT=0,placing=false,terrainDirty=false,toastT=0,mouseIn=false,placeMat=null;
 const keys=new Set(),pts=new Map(),units=[],booms=[],army={t:0,touchT:0};
 const $=()=>({hidden:true}), cards={}, ME='blue', scene={},normalMat={},SKY={},cam={layers:{disable(){},enable(){}}},rtColor={},rtNormal={},postScene={},postCam={};
+const renderAirFogMask=()=>{};
 const simStep=dt=>{ticks++;simTime+=dt;};
 const updateFog=()=>fogCount++, updateFx=()=>{}, updateAudio=()=>{}, updateUi=()=>{}, updateBuild=()=>{}, renderArmy=()=>{}, saveGame=()=>{}, renderInterp=()=>{}, updateGhost=()=>{}, updateCamera=()=>{}, drawOverlay=()=>{}, drawRushAirAim=()=>{}, drawAiDebug=()=>{}, demoCam=()=>{}, updatePortrait=()=>{};
 ${source.slice(start,end)}

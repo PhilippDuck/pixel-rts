@@ -13,7 +13,7 @@ const selectCode=src.slice(src.indexOf('function selectFireTarget'),src.indexOf(
 const fireTarget=new Function('hd','stowed','canHit','seenBy','effRange','shotClear','autoCtl','counterTier','focusScore',selectCode+'return selectFireTarget;')(
   (a,b)=>Math.hypot(a.pos.x-b.pos.x,a.pos.z-b.pos.z),()=>false,(a,b)=>a.def.hits.includes(b.def.dom),()=>true,u=>u.def.range,()=>true,()=>true,()=>0,()=>0);
 const makeStep=threats=>createAircraftSystem({THREE:{MathUtils:{clamp:(v,a,b)=>Math.max(a,Math.min(b,v))}},angDiff:(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a)),hd:(a,b)=>Math.hypot(a.pos.x-b.pos.x,a.pos.z-b.pos.z),isAI:()=>true,seenBy:()=>true,canHit:(a,b)=>a.def.hits.includes(b.def.dom),stowed:()=>false,jaboActive:()=>true,rushAirThreats:()=>threats,returnToBase:u=>{u.state='rtb';},tell:()=>{}});
-for(const threats of [[],[flak]]){
+for(const threats of [[flak]]){
   const u=create(),step=makeStep(threats),foes=[soldier,cruiser,tank];let shotCount=0,exitSeen=false,approach=false,strike=false;
   for(let i=0;i<600;i++){
     const t=i*.05;u.cd-=.05;
@@ -27,6 +27,16 @@ for(const threats of [[],[flak]]){
   }
   assert(approach&&strike&&exitSeen&&shotCount>=1,'kompletter Angriffsflug, Schuss und Abdrehen');
 }
+// Ohne Flak dauerhaft im Wirkungsbereich bleiben und nicht nach zwei Schüssen abdampfen.
+const sustained=create(),stepSafe=makeStep([]);let shots=0,nearShots=0;
+for(let i=0;i<600;i++){
+  sustained.cd-=.05;const t=fireTarget(sustained,[tank]);
+  if(sustained.jaboControlled&&t&&sustained.cd<=0){sustained.shotT=i*.05;sustained.cd=1;shots++;if(i>200)nearShots++;}
+  stepSafe(sustained,.05,[tank],null,null,false);
+  assert.equal(sustained.jaboRun?.phase,'sustain');
+}
+assert(shots>=18&&nearShots>=16,'Dauerangriff nutzt regulären Feuertakt: '+shots+'/'+nearShots);
+makeStep([flak])(sustained,.05,[tank],null,null,false);assert.notEqual(sustained.jaboRun?.phase,'sustain');
 const blocked=create(),fallback=enemy('tank',-12),heavy=[{...flak,dps:30},{...flak,x:19,dps:30},{...flak,z:-3,dps:30}];
 makeStep(heavy)(blocked,.05,[cruiser,fallback],null,null,false);assert.equal(blocked.jaboRun?.target,fallback);
 const defended=create();defended.defenseUnit=true;defended.defenseAirGoal=null;

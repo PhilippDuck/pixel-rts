@@ -500,9 +500,14 @@ const flat3 = k => { const i = k % N, j = (k / N) | 0; for (let dj = -1; dj <= 1
 const worldData=()=>({N,HALF,W,HX,HZ,X0,X1,Z0,Z1,TH,WD,WALL,FOREST,BRIDGE,mapInfo});
 function setBlock(x, z, r, v) { for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { const k = tileAt(x + di, z + dj); if (k >= 0) BLOCK[k] = Math.max(0, BLOCK[k] + v); } }
 const footprint = type => type === 'outpost' || type === 'supplypost' || type === 'bunker' || type === 'cannon' || type === 'flak' ? 0 : 1;
+// Objekte in der Luft bleiben in der normalen Szene, erhalten zusätzlich eine
+// eigene Kennung für den Nebel-Maskenpass (Sichtprüfung erfolgt weiterhin separat).
+const AIR_FOG_LAYER=2;
+function markAirFog(g,on=true){g.traverse(o=>{if(o.isMesh){if(on)o.layers.enable(AIR_FOG_LAYER);else o.layers.disable(AIR_FOG_LAYER);}});}
 function spawn(type, team, x, z, heading = team === 'blue' ? Math.PI / 2 : -Math.PI / 2) {
   const def = TYPES[type], model = MODELS[type](team), g = model.g, tur = model.tur, tur2 = model.tur2;
   const u = { type, team, def, hp: def.hp, g, tur, tur2, heading, pos: new THREE.Vector3(x, def.dom === 'air' ? (def.alt ?? 8) : def.dom === 'ground' ? surfAt(x, z) : 0, z), path: null, attack: null, cd: rnd() * def.cd, repath: 0, alive: true, ring: null, anchor: new THREE.Vector3(x, 0, z), anchorUnit: null, ang: rnd() * 6.28, roll: 0, moving: false, state: def.dom === 'air' ? 'fly' : null, home: null, tT: 0, baseY: 0, wave: false, group: 0, seen: false, visNow: allied(team, ME), shown: allied(team, ME), queue: [], prodT: 0, built: 1, rally: null };
+  if(def.dom==='air')markAirFog(g);
   u.members = model.members || null; if (def.fuel) u.fuel = def.fuel; if (SUPPLY[type]) u.sup = SUPPLY[type].sup;
   g.position.copy(u.pos); g.rotation.y = heading; scene.add(g); units.push(u);
   if (def.dom === 'ground' && !def.building && def.speed) { const sb = new THREE.Group(), R = def.r + 0.12; for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, m = part(sb, B(0.22, 0.1, 0.12), '#b8a77e', Math.cos(a) * R, 0.05, Math.sin(a) * R); m.rotation.y = -a; } sb.visible = false; g.add(sb); u.sandbags = sb; }
@@ -600,7 +605,7 @@ function visibleAt(pos) {
 const WRECK_CAP = 30, poolGeo = new THREE.CircleGeometry(0.5, 10);
 function spawnWreck(u) {
   const d = u.def; if (d.building || u.state === 'cargo') return;
-  const g = u.g; g.position.copy(u.pos); scene.add(g); if (u.sandbags) u.sandbags.visible = false;
+  const g = u.g; if(d.dom==='air')markAirFog(g,false);g.position.copy(u.pos); scene.add(g); if (u.sandbags) u.sandbags.visible = false;
   const dark = d.dom === 'sea' ? 0.45 : d.dom === 'air' ? 0.25 : u.type === 'soldier' ? 1 : 0.3;
   if (dark !== 1) g.traverse(o => { if (o.isMesh && o.material && o.material.color) o.material.color.multiplyScalar(dark); });
   const k = tileAt(u.pos.x, u.pos.z), w = { g, type: u.type, team: u.team, tur: u.tur, t: 0, k, pos: u.pos.clone(), kind: 'tank', fx: 0 };
@@ -841,7 +846,7 @@ function counterTier(u, f, key = u.type) {
 }
 function selectFireTarget(u, foes) {
   const d = u.def, ordered = u.attack, valid = f => f?.alive && !stowed(f) && canHit(u, f) && seenBy(u, f) && hd(u, f) >= (d.minRange || 0) && hd(u, f) <= effRange(u, f) && shotClear(u,f);
-  if(u.jaboControlled){const run=u.jaboRun,f=run?.target;if(run?.phase!=='strike'||!valid(f))return null;const aim=Math.atan2(f.pos.x-u.pos.x,f.pos.z-u.pos.z);return Math.cos(aim-u.heading)>.35?f:null;}
+  if(u.jaboControlled){const run=u.jaboRun,f=run?.target;if(!valid(f))return null;if(run.phase==='sustain')return f;if(run.phase!=='strike')return null;const aim=Math.atan2(f.pos.x-u.pos.x,f.pos.z-u.pos.z);return Math.cos(aim-u.heading)>.35?f:null;}
   if(u.defenseUnit&&!d.bombs){let closest=null,dist=Infinity;for(const f of foes)if(valid(f)&&hd(u,f)<dist){closest=f;dist=hd(u,f);}return closest;}
   let best = valid(ordered) ? ordered : null;
   // Im Kommando bleiben explizite Spielerangriffe bindend; Bomber behalten ihren Anflug.
@@ -2154,11 +2159,11 @@ function renderAirStrikes(time) {
     let g = airMeshes.get(run);
     if (!g) {
       g = (run.kind === 'scout' ? MODELS.drone(run.team) : MODELS.bomber(run.team)).g; g.scale.setScalar(run.kind === 'scout' ? 1.5 : dropPayload(run.kind) ? 1.6 : 1.35);
-      g.rotation.y = Math.atan2(run.dx, run.dz); scene.add(g); airMeshes.set(run, g);
+      g.rotation.y = Math.atan2(run.dx, run.dz); markAirFog(g);scene.add(g); airMeshes.set(run, g);
     }
     const p = airRunPosition(run,time);
     g.position.set(p.x, run.kind === 'scout' ? TYPES.drone.alt : AIR_STRIKE_ALT, p.z);
-    g.visible = allied(run.team, ME) || visibleAt(g.position);
+    g.visible = allied(run.team, ME) || airVisibleAt(g.position);
   }
   for (const st of strikes) {
     if (st.release == null || time < st.release) continue;
@@ -3248,10 +3253,20 @@ function updatePortrait(dt) {
 // ---------- KI: Profile, Teamaufklärung und Angriffe je Teilnehmer ----------
 const IC = 6;
 function teamEyes(side) {
-  const eyes = units.filter(u => players[u.team].side === side && u.alive && !stowed(u)).map(u => ({ pos: u.pos, range: SIGHT[u.type] || 6, airRange: u.def.sightAir }));
+  const eyes = units.filter(u => players[u.team].side === side && u.alive && !stowed(u)).map(u => {
+    const range=SIGHT[u.type]||6,d=u.def;
+    const airRange=Math.max(range,d.sightAir||0,d.hits?.includes('air')?(d.rangeAir??d.range):0,d.aux?.hits?.includes('air')?d.aux.range:0);
+    return {pos:u.pos,range,airRange};
+  });
   for (const run of airRuns) if (run.kind === 'scout' && players[run.team]?.side === side && simTime < run.end) eyes.push({pos:{...airRunPosition(run,simTime),y:TYPES.drone.alt},range:run.sight});
   for (const d of derricks) if (d.owner && players[d.owner].side === side) eyes.push({ pos: d.pos, range: 5 });
   return eyes;
+}
+// Luftkontakte (auch Kartenrand) benötigen keine erkundete Bodenkachel.
+function airVisibleAt(pos){
+  if(demo||mode!=='game'||revealAll||defenseState())return true;
+  const side=players[ME]?.side;if(side==null)return false;
+  return !!memories[side]?.omni||teamEyes(side).some(e=>Math.hypot(e.pos.x-pos.x,e.pos.z-pos.z)<=(e.airRange??e.range)&&barrierHit(raised(e.pos,.7),raised(pos,.5))===null);
 }
 // U-Boote sind getaucht kaum zu sehen; Jets im Flug (6), Schnellboote (4) und Sonarbojen (PION.buoyR) decken sie auf, nach einem Torpedoschuss ist es kurz sichtbar
 const buoyed = (f, side) => f.type === 'sub' && buoys.some(b => players[b.team].side === side && Math.hypot(b.x - f.pos.x, b.z - f.pos.z) < PION.buoyR);
@@ -3398,6 +3413,15 @@ function updateMission(dt, time) {
 const M = 2;
 let rtColor, rtNormal, lowW, lowH, tW, tH;
 const normalMat = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide });
+// Alpha des Normalpuffers kennzeichnet ausschließlich sichtbare Flugkörper.
+// NoBlending schreibt den Marker unvermischt, der vorhandene Tiefenpuffer bleibt erhalten.
+const airNormalMat=new THREE.MeshNormalMaterial({side:THREE.DoubleSide,opacity:.25,transparent:true,blending:THREE.NoBlending,depthWrite:false});
+function renderAirFogMask(){
+  if(!post.uniforms.uFogOn.value||!units.some(u=>u.alive&&u.def.dom==='air'&&u.g.visible)&&!airRuns.some(r=>airMeshes.get(r)?.visible))return;
+  const mask=cam.layers.mask,clear=renderer.autoClear;
+  cam.layers.set(AIR_FOG_LAYER);renderer.autoClear=false;scene.overrideMaterial=airNormalMat;
+  try{renderer.render(scene,cam);}finally{scene.overrideMaterial=normalMat;renderer.autoClear=clear;cam.layers.mask=mask;}
+}
 const post = new THREE.ShaderMaterial({
   uniforms: { tColor: { value: null }, tNormal: { value: null }, tDepth: { value: null }, uSize: { value: new THREE.Vector2() }, uOffset: { value: new THREE.Vector2() },
     uPx: { value: 1 }, uNear: { value: 1 }, uFar: { value: 1 }, uTexel: { value: T }, uDepthEdge: { value: 0.5 }, uNormalEdge: { value: 0.35 },
@@ -3428,7 +3452,7 @@ const post = new THREE.ShaderMaterial({
       float de = floor(smoothstep(1.8 * uTexel, 3.2 * uTexel, dd) * 2.) / 2.;
       float ne = step(.1, nEdge(c, vec2(1,0), d, n) + nEdge(c, vec2(-1,0), d, n) + nEdge(c, vec2(0,1), d, n) + nEdge(c, vec2(0,-1), d, n));
       col *= de > 0. ? 1. - uDepthEdge * de : 1. + uNormalEdge * ne;
-      if (uFogOn > .5) {
+      if (uFogOn > .5 && texture2D(tNormal, c / uSize).a > .75) {
         float dz = dep(c);
         if (dz < uFar - 1.) {
           vec2 ndc = c / uSize * 2. - 1.;
@@ -4974,7 +4998,7 @@ renderer.setAnimationLoop(() => {
   }
   renderer.setRenderTarget(rtColor); renderer.render(scene, cam);
   scene.overrideMaterial = normalMat; scene.background = null; renderer.setClearColor(0x7f7fff, 1);
-  cam.layers.disable(1); renderer.setRenderTarget(rtNormal); renderer.render(scene, cam); cam.layers.enable(1);
+  cam.layers.disable(1); renderer.setRenderTarget(rtNormal); renderer.render(scene, cam); renderAirFogMask(); cam.layers.enable(1);
   scene.overrideMaterial = null; scene.background = SKY;
   renderer.setRenderTarget(null); renderer.render(postScene, postCam);
   drawOverlay(); drawRushAirAim(); drawAiDebug();
