@@ -23,12 +23,23 @@ JS = r"""async () => { const R = {}; try {
  // Sammlung und Deck: alle Reiter, Kartenkacheln mit Symbolen und Miniaturen
  openCollection(); for (const b of document.querySelectorAll('#gallery button[data-gal], #gallery .galTabs button, #galTabs button')) b.click();
  R.sammlung = document.querySelectorAll('#gallery .card').length; openDeck(); R.deck = document.querySelectorAll('#gallery .card').length;
+ // Deckbau bedienen: beide Modi, Exemplare +/-, Priorität ändern, Filter, Zurücksetzen
+ const q = sel => [...document.querySelectorAll(sel)];
+ for (const m of ['manual','simple','manual']) document.querySelector(`#deckMode [data-mode="${m}"]`)?.click();
+ q('#galGrid [data-deck-step="1"]').slice(0,3).forEach(b=>b.click()); q('#galGrid [data-deck-step="-1"]').slice(0,3).forEach(b=>b.click());
+ document.querySelector('#deckMode [data-mode="simple"]')?.click();
+ const sel = document.querySelector('#galGrid select[data-deck-priority]'); if (sel) { sel.value='preferred'; sel.dispatchEvent(new Event('change',{bubbles:true})); }
+ for (const id of ['galRarity','galOwned']) { const e=document.getElementById(id); if (e && e.options.length>1) { e.value=e.options[1].value; e.dispatchEvent(new Event('change',{bubbles:true})); } }
+ document.getElementById('deckReset')?.click(); document.getElementById('bGalClose')?.click();
+ R.deckbau = { manuell: !!document.querySelector('#deckMode [data-mode="manual"]'), prio: !!sel, aktiv: activeDeckSize() };
  document.getElementById('gallery').hidden = true;
  // Menü auf und zu, Ton aus und an
  openMenu(); closeMenu(); audio.on=false; audioSleep(); audio.on=true; unlockAudio();
  // Kommando
  startDemo(); demo=false; mode='game'; Object.assign(mapOpts,{size:72,format:2,type:'pangaea',seed:5}); generateWorld(2); lobby=defaultRoster(); previewSlots=[0,mapInfo.sites.blue.length]; startGame(); params.paused=false;
  for (let i=0;i<300;i++){ simStep(0.05); updateFx(0.05,0.05); if(i%10===0){ updateFog(); updateAudio(); } }
+ // Bauplatzierung (Baubereich-Ringe): Außenposten nutzt REACH, andere Gebäude ZONE
+ for (const p of ['outpost','factory']) { placing=p; drawOverlay(); } placing=null;
  devView=2; drawOverlay(); drawAiDebug(); devView=0; toScreen=ts0;
  R.kommando = { t: Math.round(simTime), einheiten: units.filter(u=>u.alive).length, ki: Object.keys(controllers).length };
  // Ende-Board: Spielende, alle Graph-Reiter, Teilen-Bild, Karte ansehen

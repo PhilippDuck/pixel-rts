@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {rockTransition,terrainColor,biomeProfile} from '../../terrain/biomes.js';
-const game=readFileSync(new URL('../../game.js',import.meta.url),'utf8'),html=readFileSync(new URL('../../index.html',import.meta.url),'utf8');
+const game=readFileSync(new URL('../../game.js',import.meta.url),'utf8')+readFileSync(new URL('../../gallery.js',import.meta.url),'utf8'), // Sammlung seit v305 in gallery.js
+  html=readFileSync(new URL('../../index.html',import.meta.url),'utf8');
 const els={tContinue:{},tCards:{classList:{toggle(k,v){this[k]=v;}}},tSaveInfo:{}};
 const code=game.slice(game.indexOf('const cleanMapName ='),game.indexOf("$('titleBrandIcon').src"));
 const set=new Function('$',code+';return setContinueAvailable;')(id=>els[id]);

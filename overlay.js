@@ -1,7 +1,7 @@
 // Overlay (2D-Canvas über dem 3D-Bild): Symbole beim Rauszoomen, Lebens-/Nachschubbalken, Vor-/Nachteile,
 // Befehls-Symbole, Wegpunkte, Patrouillen, Auswahlrahmen und das KI-Debug im Dev-Modus.
 // `G` liefert die Live-Werte aus game.js (Getter), `iconGroups` wird zurückgeschrieben (Antippen von Symbolgruppen).
-import { AI_LEVELS, HANGAR, PRODUCE, SUPPLY, TEAM, TYPES, ZONE, colorNames } from './game-data.js';
+import { AI_LEVELS, HANGAR, PRODUCE, REACH, SUPPLY, TEAM, TYPES, ZONE, colorNames } from './game-data.js';
 export function createOverlay(G, THREE) {
   // Dev-Modus: Absichten der KI sichtbar machen – Operationen (Linie zum Ziel), erkannte Bedrohungen, Käufe und Messwerte
   const dbgV = new THREE.Vector3(), PLAN_DE = { land: 'Angriff', amphib: 'Landung', air: 'Luftschlag', naval: 'Flotte', siege: 'Belagerung', allin: 'Großer Schlag', rush: 'Sturm', fleet: 'Träger', strike: 'Gegenschlag', expand: 'Ausbreiten', defend: 'Abwehr' };
