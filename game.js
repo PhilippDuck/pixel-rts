@@ -2589,7 +2589,7 @@ function cardEnd(win) {
   const result = rushRating(win); renderRushRating(result);
   career.games++; lastPack = null; // Anzeige des letzten Boosters gehört nur zum abgeschlossenen Sieg
   if (win) { career.wins++; if (packOffer()) career.rewardQueue.push({ wins: career.wins, stars: result.stars }); else career.offer = packFor(career.deck, career.pity, career.wins, result.stars); aiBooster(); } // nur Siege werden belohnt
-  saveCareer(); renderReward();
+  saveCareer(); renderReward(); renderFoeCards();
   if (win && result.stars > 1 && career.rewardQueue.length) $('endRating').querySelector('.ratingDetails').insertAdjacentHTML('beforeend', `<div class="ratingBonus"><b>Bonus für diesen Sieg</b><span>${bonusText(result.stars)}</span></div>`);
   // Rush-Ende: Leistungswertung, Belohnung und nächste Stufe
   $('end').classList.add('rush'); $('endSub').textContent = `Dauer ${fmtT(simTime)}`;
@@ -2616,6 +2616,18 @@ function takeReward(key) {
       career.offer = null; while (!career.offer && career.rewardQueue.length) { const q = career.rewardQueue.shift(); career.offer = packFor(career.deck, career.pity, typeof q === 'number' ? q : q.wins, typeof q === 'number' ? 1 : q.stars); } lastPack = got; career.recentCards = got.map(p => p.id); saveCareer(); refreshReward(); renderRushTitle();
       if (action === 'deck') openDeck();
     } });
+}
+// Endbildschirm: eingesetzte Karten des Gegners (jede Karte einmal, mit Anzahl), aufklappbar dazu sein ganzes Deck
+function renderFoeCards() {
+  const el = $('endFoe'), S = cardMode && cards.state(); el.hidden = !S?.teams; if (el.hidden) return;
+  const foes = Object.keys(S.teams).filter(t => !allied(t, ME)), played = {};
+  for (const t of foes) for (const [id, n] of Object.entries(S.teams[t].played || {})) if (CARDS[id]) played[id] = (played[id] || 0) + n;
+  const byUse = Object.entries(played).sort((a, b) => b[1] - a[1] || CARDS[a[0]].name.localeCompare(CARDS[b[0]].name));
+  const total = byUse.reduce((a, [, n]) => a + n, 0), deck = foes.some(t => !human(t)) ? Object.entries(career.ai).filter(([id, n]) => CARDS[id] && n > 0) : [];
+  const order = (a, b) => (played[b[0]] ? 1 : 0) - (played[a[0]] ? 1 : 0) || CARDS[a[0]].name.localeCompare(CARDS[b[0]].name);
+  el.querySelector('summary').textContent = `Karten des Gegners (${byUse.length} verschiedene)`;
+  $('endFoeBody').innerHTML = (byUse.length ? `<span class="rt">${total} Karten eingesetzt, jede nur einmal gezeigt</span><div class="rgrid">${byUse.map(([id, n]) => cardTile(id, '', false, n + '× gespielt', true)).join('')}</div>` : '<span class="rt">Der Gegner hat keine Karte eingesetzt.</span>')
+    + (deck.length ? `<details class="foeDeck"><summary>Ganzes Deck des Gegners (${deck.length} Karten)</summary><span class="rt">Alle Karten, die der Gegner besitzt – auch die, die er diesmal nicht gespielt hat.</span><div class="rgrid">${deck.sort(order).map(([id, n]) => cardTile(id, played[id] ? '' : 'data-unplayed="1"', false, n + '× im Deck', true)).join('')}</div></details>` : '');
 }
 function refreshReward() { renderReward(); if (!$('gallery').hidden) renderGallery(); }
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-reward]'); if (b && !b.disabled) takeReward(b.dataset.reward); });
@@ -2914,7 +2926,7 @@ function startCards(seed, test = null) {
   const stage=test?test.battle.stage:career.wins+1;
   const difficulty = rushDifficulty(stage-1);
   cards.start(['blue', 'red'], { blue: test ? test.decks.blue : playerDeck(), red: test ? test.decks.red : aiDeck() }, { red: difficulty.skill }, { islands: isl, scale: mapOpts.size / 84, difficulty, stage, mission:test?.battle.mission??'conquest',seed:mapOpts.seed });
-  $('endReward').hidden = true; // keine Start-Transportschiffe mehr: Bodentruppen setzen selbst über (seit v309)
+  $('endReward').hidden = $('endFoe').hidden = true; // keine Start-Transportschiffe mehr: Bodentruppen setzen selbst über (seit v309)
   const me = defending?defenseHome(ME):units.find(u => u.team === ME && u.type === 'hq'), foe = defending?defenseHome(defenseEnemy()):units.find(u => u.team !== ME && u.type === 'hq');
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 4, 10), true); // deutlich näher als die ganze Kartenbreite (Front im Blick, Rest per Wischen)
@@ -3936,12 +3948,12 @@ let tipAt = () => false;
   tipAt = el => { const t = textOf(el); if (!t) return false; const [a, ...r] = t.split('\n'); tip.innerHTML = oilHtml(a) + (r.length ? `<br><span class="tipc">${oilHtml(r.join(' '))}</span>` : ''); tip.classList.toggle('long', el.matches('.tinfo')); tip.hidden = false;
     const rr = tip.getBoundingClientRect(), br = el.getBoundingClientRect(); tip.style.left = Math.max(4, Math.min(innerWidth - rr.width - 4, br.left + br.width / 2 - rr.width / 2)) + 'px'; tip.style.top = Math.max(4, br.top - rr.height - 8) + 'px'; uiSfx('select'); return true; };
   const lpClear = () => { clearTimeout(lpT); lpT = 0; };
-  document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; lpClear(); lpShown = false; const el = e.target.closest?.('[data-tip]'); if (!el || !el.closest('#cmd,#build,#cards,#defenseHand,#gallery,#endReward,#cardStash')) return; lpDown = [e.clientX, e.clientY];
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; lpClear(); lpShown = false; const el = e.target.closest?.('[data-tip]'); if (!el || !el.closest('#cmd,#build,#cards,#defenseHand,#gallery,#endReward,#endFoe,#cardStash')) return; lpDown = [e.clientX, e.clientY];
     lpT = setTimeout(() => { if (tipAt(el)) { lpShown = true; clearTimeout(lpHide); } }, 420); }, true);
   document.addEventListener('pointermove', e => { if (lpT && lpDown && Math.hypot(e.clientX - lpDown[0], e.clientY - lpDown[1]) > 10) lpClear(); }, true);
   for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { lpClear(); if (lpShown) { clearTimeout(lpHide); lpHide = setTimeout(hide, 6000); } }, true); // bleibt nach dem Loslassen stehen, bis wieder getippt wird (höchstens 6 s)
   document.addEventListener('click', e => { if (lpShown) { lpShown = false; e.preventDefault(); e.stopPropagation(); } }, true);
-  document.addEventListener('contextmenu', e => { if (e.target.closest?.('#cmd,#build,#cards,#defenseHand,#gallery,#endReward,#cardStash')) e.preventDefault(); }, true);
+  document.addEventListener('contextmenu', e => { if (e.target.closest?.('#cmd,#build,#cards,#defenseHand,#gallery,#endReward,#endFoe,#cardStash')) e.preventDefault(); }, true);
   // eingebaute title-Tooltips (verzögert) komplett abschalten: jedes title wird sofort nach data-tip verschoben, auch bei späteren Änderungen
   const strip = el => { if (el.nodeType === 1) { if (el.hasAttribute('title')) { el.dataset.tip = el.getAttribute('title'); el.removeAttribute('title'); } for (const c of el.querySelectorAll('[title]')) { c.dataset.tip = c.getAttribute('title'); c.removeAttribute('title'); } } };
   strip(document.body);
@@ -4285,7 +4297,7 @@ async function continueGame() {
     }
     updateFog(true);
     if (s.rushAir?.aim) { rushAim = { ...s.rushAir.aim, wasPaused: true }; kbReset(); aimRender(); kbShow(); }
-    $('endReward').hidden = true; camUserT = performance.now(); renderRushScore(cards.state()); renderCards(true); toast(`${cleanMapName(s.mapName)} · Spielstand geladen`);
+    $('endReward').hidden = $('endFoe').hidden = true; camUserT = performance.now(); renderRushScore(cards.state()); renderCards(true); toast(`${cleanMapName(s.mapName)} · Spielstand geladen`);
   }
 }
 // ---------- Bildschirme: Titel mit Demo-Gefecht, Kartenmenü, Spiel ----------

@@ -11,7 +11,7 @@ const other={classList:{add(){},remove(){}}};
 const $=id=>id==='endReward'?endReward:other;
 let newPacks=0, aiPacks=0, lastPack=null;
 const packFor=()=>({pack:[{id:'tank',kind:'new'}], serial:++newPacks}), aiBooster=()=>aiPacks++;
-const rushRating=()=>({stars:1}),renderRushRating=()=>{},bonusText=()=>'',packOffer=()=>career.offer, saveCareer=()=>{}, symbol=()=>'', cardTile=()=>'<div>Alte Karte</div>';
+const rushRating=()=>({stars:1}),renderRushRating=()=>{},bonusText=()=>'',packOffer=()=>career.offer, saveCareer=()=>{}, renderFoeCards=()=>{}, symbol=()=>'', cardTile=()=>'<div>Alte Karte</div>';
 ${grab('function cardEnd(win)', 'function aiBooster()')}
 ${grab('function rewardHtml(showReceived', 'function takeReward(')}
 const check=(ok,text)=>{if(!ok)throw Error(text);};

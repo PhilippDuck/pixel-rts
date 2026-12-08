@@ -115,6 +115,10 @@ Ein Bohrturm kann eine Sonderart haben: `d.special` = `'radar' | 'radio' | 'flak
 
 Neue Arten: Eintrag in `SPECIALS`, `SPECIAL_LABEL`, `SPECIAL_TOP`, Modell, Wirkung, Hinweistext in `SPECIAL` (rush-controls.js, einmalig über `career.specialSeen[kind]`), Prüfung in `tools/ai-test/specials.py`. Grundsatz: möglichst keine aufsummierenden Vorteile (zusätzliche Punkte), sondern taktische.
 
+## Gegnerkarten im Endbildschirm (seit v313)
+
+`S.teams[team].played` (cards.js, in `applyCard`) zählt eingesetzte Karten je Team, auch Haltungen und Befehle. `renderFoeCards` (game.js) zeigt sie im aufklappbaren `#endFoe`, dazu das ganze KI-Deck (`career.ai`), solange ein Gegner KI ist.
+
 ## Flughöhe über Gelände (seit v310)
 
 Flugzeuge halten ihre Reiseflughöhe (`def.alt`, sonst 8), steigen aber vor Bergen: `skyFloor` (aircraft.js) nimmt den höchsten Boden unter und bis 8 Felder vor dem Flieger plus `AIR_CLEAR`; `climb` in `updateAircraft` zieht schnell hoch und sinkt langsam zurück. Luftschlag- und Aufklärermodelle nutzen `runAlt` (game.js). Die Höhe ist nur Darstellung; Treffer, Reichweite und Sicht hängen nicht davon ab. Hubschrauber folgen dem Gelände weiter eigen (`HELI_CLEAR`).

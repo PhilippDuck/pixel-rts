@@ -272,7 +272,9 @@ div.card{border:2px solid var(--edge);border-radius:6px;background:#1d3050;box-s
 .card img{width:44px;height:44px;image-rendering:pixelated}
 .card b{font-size:13px;line-height:1.15}.card small{font-size:10px;opacity:.75;line-height:1.2}
 .card.locked{opacity:.55}.card.locked img{filter:brightness(0)}
-#endReward[hidden]{display:none}
+#endReward[hidden],#endFoe[hidden]{display:none}
+#endFoe{margin:6px 0}#endFoe summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:8px;background:#1d2e4a;font-weight:600;list-style:none}#endFoe summary::-webkit-details-marker{display:none}#endFoe summary::before{content:'';border:6px solid transparent;border-left-color:currentColor;transform-origin:3px 6px;transition:transform .15s}#endFoe details[open]>summary::before,#endFoe[open]>summary::before{transform:rotate(90deg)}
+#endFoeBody{display:flex;flex-direction:column;gap:6px;padding-top:6px}#endFoe .foeDeck summary{background:#16253f;font-weight:500}#endFoe [data-unplayed]{opacity:.55}
 #endReward,#galReward{display:flex;flex-direction:column;gap:6px;margin:6px 0}
 .rt{font-size:13px}.rgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .rgrid .card:not(.order){border-color:#ffe14d}
@@ -496,8 +498,8 @@ label.graphicsSetting{flex-wrap:wrap;white-space:normal;padding:6px 10px;gap:4px
 #end.rush .ebox{width:min(480px,100%);gap:10px}
 #end.rush .ebtns button{flex:1 1 110px}
 #end.rush #endReward .rinfo{display:none}
-#end.rush .ratingDetails,#end.rush #endReward,#end.rush .ebtns{transition:opacity .4s ease-out}
-#end.rush-reveal .ratingDetails,#end.rush-reveal #endReward,#end.rush-reveal .ebtns{opacity:0;visibility:hidden;pointer-events:none}
+#end.rush .ratingDetails,#end.rush #endReward,#end.rush #endFoe,#end.rush .ebtns{transition:opacity .4s ease-out}
+#end.rush-reveal .ratingDetails,#end.rush-reveal #endReward,#end.rush-reveal #endFoe,#end.rush-reveal .ebtns{opacity:0;visibility:hidden;pointer-events:none}
 #end.rush-reveal{animation:rushEndFade .6s ease-out both}
 @keyframes rushEndFade{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){#end.rush-reveal,#end.rush .ratingDetails,#end.rush #endReward,#end.rush .ebtns{animation:none!important;transition:none!important}}
