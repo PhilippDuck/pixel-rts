@@ -3037,6 +3037,20 @@ function stopCards() { resetDefenseUi(); clearRushForecast(); rushAutoKey = null
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';
 const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
+// Kartenbalken: Anteil bei gegebener Spielzeit. In der Bildschleife mit interpolierter Zeit (simTime + simAcc) aufgerufen,
+// damit er flüssig läuft statt alle 0,3 s zu springen.
+function cardBarFrame(t, at) {
+  const wait = !t.hand.length || t.queued, f = !wait ? Math.max(0, 1 - (at - t.openT) / CARD_DECIDE) : Math.max(0, Math.min(1, 1 - (t.nextT - at) / (t.waitLen || CARD_EVERY)));
+  const bank = !wait && at - t.openT > CARD_DECIDE; // Balken abgelaufen: Abwarten sammelt Punkte
+  return { wait, bank, pct: bank ? 100 : Math.min(100, f * 100) };
+}
+let cardBarEl = null, cardBarLast = -1;
+function smoothCardBar(rate) {
+  if (!cardMode || eco.over || defenseState()) return;
+  const S = cards.state(); if (!S) return; const t = cards.team(ME); if (!t) return;
+  const { bank, pct } = cardBarFrame(t, simTime + (rate > 0 ? simAcc : 0)); if (bank) return; // Zustand „Punkte sammeln“ hält renderCards
+  const w = Math.round(pct * 10) / 10; if (w === cardBarLast) return; cardBarLast = w; (cardBarEl ||= $('cardBar')).style.width = `${w}%`;
+}
 function renderCards(force) {
   if(defenseState()){ $('cards').hidden=true;renderDefense(force);return; }
   renderCardHist(); renderStash();
@@ -3053,9 +3067,8 @@ function renderCards(force) {
     const cost = cards.rerollCost(ME); $('cardReroll').hidden = !t.hand.length; const pi = cards.pileInfo(ME); $('cardReroll').innerHTML = `Neu würfeln<small>−${cost} Punkte · Stapel ${pi ? pi.pile : 0}</small>`; 
   }
   $('cardReroll').disabled = !!rushAim || t.pts <= cards.rerollCost(ME) + 1;
-  const wait = !t.hand.length || t.queued, f = !wait ? Math.max(0, 1 - (simTime - t.openT) / CARD_DECIDE) : Math.max(0, Math.min(1, 1 - (t.nextT - simTime) / (t.waitLen || CARD_EVERY)));
-  const bank = !wait && simTime - t.openT > CARD_DECIDE; // Balken abgelaufen: Abwarten sammelt Punkte
-  $('cardBar').style.width = `${bank ? 100 : Math.round(f * 100)}%`; $('cardBar').classList.toggle('wait', wait); $('cardBar').classList.toggle('bank', !!bank);
+  const { wait, bank } = cardBarFrame(t, simTime); // Breite setzt cardBarFrame, hier nur Zustand und Klassen
+  cardBarLast = -1; $('cardBar').style.width = `${cardBarFrame(t, simTime).pct}%`; $('cardBar').classList.toggle('wait', wait); $('cardBar').classList.toggle('bank', !!bank);
   $('cardBank').hidden = !bank && !t.queued; $('cardBank').classList.toggle('pre', !!t.queued);
   if (rushAim) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = rushAim.kind === 'build' ? `${TYPES[rushAim.build].name}: ${TYPES[rushAim.build].hits.includes('ground') || TYPES[rushAim.build].hits.includes('air') ? 'eigenen Bohrturm antippen' : 'Stelle am eigenen Ufer antippen'}` : AIM_POINT.has(rushAim.kind) ? `${AIM_NAMES[rushAim.kind]}: Landepunkt auf der Karte antippen` : `${AIM_NAMES[rushAim.kind]}: ${rushAim.a ? 'jetzt das Ende der Linie antippen' : 'Anfang der Linie auf der Karte antippen'}`; }
   else if (kb.pointing) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = 'Punkt wählen: Pfeile bewegen (Umschalt = schnell), Enter setzt, Esc bricht ab'; }
@@ -4504,7 +4517,7 @@ renderer.setAnimationLoop(() => {
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').hidden = true;
   if (!renderNeeded) return; // in ruhender Pause kein GPU-Durchlauf, UI bleibt bedienbar
   graphicsDirty = false;
-  renderInterp(simAcc / SIM_DT);
+  renderInterp(simAcc / SIM_DT); smoothCardBar(rate);
   if (placeMat) placeMat.opacity = 0.7 + Math.sin(now / 260) * 0.15; updateGhost(now / 1000);
   if (!$('cmd').hidden) updatePortrait(dt);
   { for (const u of units) u.g.visible = !stowed(u) && (u.team === ME || u.shown || knownHQ(u) || demo) && !(!demo && !u.def.building && iconFor(u)); }

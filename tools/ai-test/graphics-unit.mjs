@@ -40,7 +40,7 @@ const keys=new Set(),pts=new Map(),units=[],booms=[],army={t:0,touchT:0};
 const $=()=>({hidden:true}), cards={}, ME='blue', scene={},normalMat={},SKY={},cam={layers:{disable(){},enable(){}}},rtColor={},rtNormal={},postScene={},postCam={};
 const renderAirFogMask=()=>{};
 const simStep=dt=>{ticks++;simTime+=dt;};
-const updateFog=()=>fogCount++, updateFx=()=>{}, updateAudio=()=>{}, updateUi=()=>{}, updateBuild=()=>{}, renderArmy=()=>{}, saveGame=()=>{}, renderInterp=()=>{}, updateGhost=()=>{}, updateCamera=()=>{}, drawOverlay=()=>{}, drawRushAirAim=()=>{}, drawAiDebug=()=>{}, demoCam=()=>{}, updatePortrait=()=>{};
+const updateFog=()=>fogCount++, updateFx=()=>{}, updateAudio=()=>{}, updateUi=()=>{}, updateBuild=()=>{}, renderArmy=()=>{}, saveGame=()=>{}, renderInterp=()=>{}, smoothCardBar=()=>{}, updateGhost=()=>{}, updateCamera=()=>{}, drawOverlay=()=>{}, drawRushAirAim=()=>{}, drawAiDebug=()=>{}, demoCam=()=>{}, updatePortrait=()=>{};
 ${source.slice(start,end)}
 const play=(seconds)=>{for(let i=0;i<seconds*120;i++){now+=1000/120;callback();}};
 const check=(ok,msg)=>{if(!ok)throw Error(msg);};
