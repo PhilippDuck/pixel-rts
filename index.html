@@ -27,6 +27,7 @@
 <div id="top">
   <button id="title" aria-expanded="false"><span id="oil"></span><span id="more"><span id="score"></span><span id="score2"></span></span></button>
   <section id="rushScore" aria-label="Punkte und Bohrtürme">
+    <div id="defenseScore" hidden><b id="defenseWave"></b><span id="defensePoints"></span><small id="defenseStatus"></small></div>
     <div id="rushPoints"></div>
     <div id="rushTowers"></div>
     <div id="rushTimers"></div>
@@ -50,7 +51,7 @@
         <label>Testkarte <select id="labCard" aria-label="Testkarte"></select></label>
         <button id="labGrant">Karte in Vorrat legen</button>
         <button id="labReveal">Sicht wechseln</button>
-        <button id="labRestart">Test neu starten</button>
+        <button id="labRestart">Test neu starten</button><button id="labDefenseIntro" hidden>Einführung Verteidigung</button>
         <small id="labBattleStatus" role="status"></small>
       </div>
       <button id="bMain">Hauptmenü</button>
@@ -93,12 +94,17 @@
 <div id="aimBar" hidden><span id="aimTxt"></span><div class="aimActions"><button id="aimCancel">Abbrechen</button><button id="aimAuto">Automatisch</button></div></div>
 <div id="kbCross" hidden aria-hidden="true"></div>
 <div id="tutHole" hidden></div>
+<div id="defenseIntro" hidden role="dialog" aria-modal="true" aria-label="Einführung Verteidigung"><section class="panel"><b id="defenseIntroTitle"></b><p id="defenseIntroText"></p><div class="defenseActions"><button id="defenseIntroSkip">Überspringen</button><button id="defenseIntroNext" class="primary">Weiter</button></div></section></div>
 <div id="tutBox" hidden role="dialog" aria-live="polite"><b id="tutT"></b><p id="tutP"></p><div class="tutRow"><span id="tutN"></span><button id="tutSkip">Einführung beenden</button><button id="tutOk" class="primary">Verstanden</button></div></div>
 <div id="hud">
   <div id="brow"><button id="bBuild" aria-expanded="false" aria-controls="build">Bauen</button></div>
   <div id="build" class="panel" hidden>
     <div class="cmdh"><b>Bauen</b><span id="buildState">Gebäude wählen, dann Bauplatz antippen</span><button id="bBuildClose" class="buildClose" aria-label="Baumenü schließen"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3 L13 13 M13 3 L3 13" stroke="currentColor" stroke-width="2.4" fill="none"/></svg></button></div>
     <div class="row" id="buildBtns"></div>
+  </div>
+  <div id="defensePanel" class="panel" hidden>
+    <div id="defenseHint"></div><div id="defenseHand"></div>
+    <div class="defenseActions"><button id="defenseReroll">Neu würfeln</button><button id="defenseExtra">Zusatzkarte</button><button id="defenseSkip">Auswahl auslassen</button><button id="defenseCancel">Auswahl lösen</button><button id="defenseLaunch" class="primary">Welle starten</button></div>
   </div>
   <div id="cards" class="panel" hidden>
     <div id="cardStance"></div>
@@ -181,7 +187,7 @@ Du baust und steuerst nichts selbst: Alle paar Sekunden wählst du eine von drei
       <section class="labPreview"><canvas width="84" height="36" aria-label="Generierte Karte mit Gelände, Starts und Bohrtürmen"></canvas>
         <div class="labLegend"><span><i style="background:#78b7ff"></i> Blaue Starts</span><span><i style="background:#ff7570"></i> Rote Starts</span><span><i style="background:#ffe05b"></i> Land-Bohrtürme</span><span><i style="background:#8ce5ef"></i> Wasser-Bohrtürme</span><span><i style="background:#c39969"></i> Brücken</span><span><i data-lab-forest style="background:#286338"></i> Vegetation</span></div>
         <p data-lab-status role="status"></p><button type="button" data-lab-3d class="primary">3D-Karte ansehen</button><small>Gelände inklusive geplanter Bohrtürme und Brücken.</small>
-        <div class="labBattleConfig"><b>Testkampf – Eroberung</b><label>Teststufe <input type="number" data-lab-stage min="1" max="50" value="5"></label><label>Deck <select data-lab-deck><option value="all">Alle Karten</option><option value="starter">Startdeck</option><option value="current">Eigenes Deck</option></select></label><button type="button" data-lab-battle class="primary">Testkampf starten</button><small>Nur zwei Startplätze. Spielstand, Sammlung und Belohnungen bleiben unverändert.</small></div>
+        <div class="labBattleConfig"><b>Testkampf</b><label>Mission <select data-lab-mission><option value="conquest">Eroberung</option><option value="defense">Verteidigung (5 Wellen)</option></select></label><label>Teststufe <input type="number" data-lab-stage min="1" max="50" value="5"></label><label>Deck <select data-lab-deck><option value="all">Alle Karten</option><option value="starter">Startdeck</option><option value="current">Eigenes Deck</option></select></label><button type="button" data-lab-battle class="primary">Testkampf starten</button><small>Nur zwei Startplätze. Spielstand, Sammlung und Belohnungen bleiben unverändert.</small></div>
       </section>
       <form class="labForm">
         <input type="hidden" name="landformStyle" value="2">

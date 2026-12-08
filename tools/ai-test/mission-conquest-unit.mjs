@@ -12,7 +12,7 @@ let world={units:[],derricks:[land,water],allied,stowed};
 assert.equal(missionRules().id,'conquest');
 assert.deepEqual(restoreMission(undefined),conquest.setup());
 assert.deepEqual(conquest.serialize(conquest.setup()),{id:'conquest',version:1});
-assert.throws(()=>restoreMission({id:'defense',version:1}));
+assert.throws(()=>restoreMission({id:'unknown',version:1}));
 assert.throws(()=>restoreMission({id:'conquest',version:2}));
 assert.equal(conquest.startPoints(1),500);assert.equal(conquest.startPoints(1.5),750);
 // 5 s für einen neutralen Landturm, dann in gleicher Zeit neutralisieren.

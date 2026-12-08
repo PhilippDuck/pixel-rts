@@ -76,7 +76,7 @@ export function setupTerrainLab(root, onPreview = null, onBattle = null) {
   root.querySelector('[data-lab-battle]')?.addEventListener('click',()=>{
     const config=generate();if(!config||!onBattle)return;
     if(config.startCount!==2){status.textContent='Testkampf unterstützt derzeit genau zwei Startplätze.';return;}
-    const battle=labBattleConfig({stage:root.querySelector('[data-lab-stage]')?.value,deck:root.querySelector('[data-lab-deck]')?.value});
+    const battle=labBattleConfig({mission:root.querySelector('[data-lab-mission]')?.value,stage:root.querySelector('[data-lab-stage]')?.value,deck:root.querySelector('[data-lab-deck]')?.value});
     onBattle({...config},battle);
   });
   function close(){root.hidden=true;lastFocus?.focus();}

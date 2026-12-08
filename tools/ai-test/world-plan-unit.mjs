@@ -19,6 +19,6 @@ for(const biome of ['grassland','desert','winter','forest','urban'])for(const sp
   const slots=assignStarts([...r.mapInfo.sites.blue,...r.mapInfo.sites.red],[{side:1},{side:2}]);assert.equal(new Set(slots).size,2);
   assert.deepEqual(planOilSpots(r,config,2,[{x:3,z:4,site:1,water:true}]),[[3,4,1,true]]);
 }
-assert.deepEqual(labBattleConfig({stage:99,deck:'invalid'}),{stage:50,deck:'all'});
-assert.deepEqual(labBattleConfig({stage:1,deck:'starter'}),{stage:1,deck:'starter'});
+assert.deepEqual(labBattleConfig({stage:99,deck:'invalid'}),{mission:'conquest',stage:50,deck:'all'});
+assert.deepEqual(labBattleConfig({mission:'conquest',stage:1,deck:'starter'}),{mission:'conquest',stage:1,deck:'starter'});
 console.log('40 Weltpläne: Seed-Treue, Bohrtürme, Brücken, Startplätze und unveränderte Eingabedaten geprüft.');

@@ -71,6 +71,7 @@ console.log('Rush-Frontlogik: Flak wechselt Bewegungspfad und Angriff deaktivier
 
 // Echte Luftaufklärung: Luftfahrzeuge weiter sehen, Boden- und Geländesicht nicht vergrößern.
 const sightTest=new Function('TYPES','SIGHT',`
+const defenseHidden=()=>false;
 const barrierHit=()=>null, raised=p=>p, airRuns=[], urban=null;
 const N=60, HALF=30, IC=6, simTime=10, derricks=[], stowed=()=>false, players={blue:{side:1},red:{side:2}};
 const buoyed=()=>false, stealthLimit=()=>Infinity, inCover=()=>false, FOREST=[], tileAt=()=>0, COVER_SIGHT=3;

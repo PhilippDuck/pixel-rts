@@ -5,6 +5,7 @@ import {createCardMode} from '../../cards.js';
 const s=readFileSync(new URL('../../game.js',import.meta.url),'utf8');
 const grab=(a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)));
 const check=new Function('assert','CARD_START','CARD_UNLOCKS','CARDS',`
+const defenseState=()=>null;
 let mode='title',lab3dState=null,labBattleState=null,devView=0,revealAll=false,previewSlots=[0,1],lobby=[{id:'blue'}];
 let mapOpts={seed:77},eco={over:false},demo=false,cardMode=true,stats={},ME='blue',saveCalls=0,deleteCalls=0,careerCalls=0,starts=[],opened=0;
 const store={put(){saveCalls++},del(){deleteCalls++}},snapshot=()=>({}),cardEnd=()=>careerCalls++,clearRushForecast=()=>{},sampleStats=()=>{},renderEnd=()=>{};

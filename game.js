@@ -14,6 +14,7 @@ import { openPack } from './booster.js';
 import { packFor, starBonus } from './booster-rewards.js';
 import { deckCardCap, deckStats, resolveDeck, playableDeck } from './deck.js';
 import { GRAPHICS, defaultGraphics, isGraphicsProfile, createFramePacer, advanceSimulation, trackRushIndicators, rushIndicatorState } from './graphics.js';
+import { drawDefenseHand, defenseRerollCost, rerollDefense, extraDefensePick, chooseDefenseCard, commitDefenseCard, skipDefensePick, launchDefense, tickDefense, inDefenseZone, defensePolygon, lockDeployment, resetDeployment, WAVE_TIME } from './missions/defense.js';
 import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP, waitRate, RUSH_ZONE, CARD_CAP, defensiveFlak } from './cards.js';
 
 const $ = id => document.getElementById(id);
@@ -489,7 +490,7 @@ let lastAutoPause = -99, toastT = 0;
 const RUSH_TOAST = /Bohrturm|Bohrinsel|Nachschubstützpunkt|^Stufe |Zu wenige Punkte|^Gegner setzt|^Luftnachschub/; // Rush: nur Turm-Meldungen und direkte Rückmeldung, sonst keine Einblendungen
 function toast(msg, sfx) { if (demo || (cardMode && !RUSH_TOAST.test(msg))) return; if (sfx) uiSfx(sfx); const t = $('toast'); t.innerHTML = oilHtml(msg); t.hidden = false; toastT = 3; }
 let rushAutoHeld = false, rushAutoKey = null; // Rush-Autopause: Spiel hält an, solange eine Kartenwahl offen ist
-function setPaused(p, reason = 'Pause') { graphicsDirty = true; rushAutoHeld = false; params.paused = p; $('paused').hidden = !p; $('paused').textContent = p ? reason : 'Pause'; $('bPause').innerHTML = p ? '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="2" width="4" height="12" fill="currentColor"/><rect x="9" y="2" width="4" height="12" fill="currentColor"/></svg>'; $('bPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause'); }
+function setPaused(p, reason = 'Pause') { if(!p&&defenseState()?.phase==='prepare')return; graphicsDirty = true; rushAutoHeld = false; params.paused = p; $('paused').hidden = !p; $('paused').textContent = p ? reason : 'Pause'; $('bPause').innerHTML = p ? '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="2" width="4" height="12" fill="currentColor"/><rect x="9" y="2" width="4" height="12" fill="currentColor"/></svg>'; $('bPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause'); }
 function autoPause(msg, sfx) { if (demo) return; toast(msg, sfx); if (cardMode) return; if (params.autoPause && !params.paused && performance.now() / 1000 - lastAutoPause > 6) { lastAutoPause = performance.now() / 1000; setPaused(true, 'Auto-Pause'); } }
 const selected = new Set();
 const ringGeo = new THREE.RingGeometry(0.85, 1, 24); ringGeo.rotateX(-Math.PI / 2);
@@ -573,7 +574,7 @@ function syncCross(u) {
 // Tauchfahrt: getauchte U-Boote (u.dive, ab 70 % abgetaucht) sind für Waffen unerreichbar, nur Seeminen treffen sie noch
 const submerged = u => u.type === 'sub' && (u.diveK ?? 0) > 0.7;
 // Feste Produktionsgebäude im Rush bleiben für beide Seiten erhalten; andere Bauten sind angreifbar.
-const rushProtected = u => cardMode && (u.type === 'factory' || u.type === 'airfield' || u.type === 'yard');
+const rushProtected = u => cardMode && ((u.type==='hq'&&u.team!==ME&&!!defenseState()) || u.type === 'factory' || u.type === 'airfield' || u.type === 'yard');
 const canHit = (a, b) => !rushProtected(b) && a.def.hits.includes(b.def.dom) && (!a.def.targetTypes || a.def.targetTypes.includes(b.type)) && !submerged(b);
 const hd = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
 const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -681,7 +682,7 @@ function kill(u, quiet = false) {
   }
   else if (u.team === ME) autoPause(`${u.def.name} verloren`, 'lost');
 }
-function endGame(win) { if (eco.over || demo) return; eco.over = true; clearRushForecast(); sampleStats(); stats.win = win; $('endT').textContent = win ? 'Sieg!' : 'Niederlage'; $('end').classList.toggle('win', !!win); $('end').classList.toggle('lose', !win); renderEnd(); $('end').hidden = false; if(labBattleState){$('endT').textContent=win?'Testsieg':'Testniederlage';$('endSub').textContent+=' · Ohne Belohnung';$('endReward').hidden=true;$('endRating').hidden=true;$('end').classList.remove('rush','rush-reveal');$('again').textContent='Test neu starten';$('endMenu').textContent='Zum Kartenlabor';return;} store.del('save'); if (cardMode) cardEnd(win); else { $('endReward').hidden = true; $('endRating').hidden = true; $('end').classList.remove('rush-reveal'); } }
+function endGame(win) { if (eco.over || demo) return; eco.over = true; clearRushForecast(); sampleStats(); stats.win = win; $('endT').textContent = win ? 'Sieg!' : 'Niederlage'; $('end').classList.toggle('win', !!win); $('end').classList.toggle('lose', !win); renderEnd(); $('end').hidden = false; if(labBattleState){if(defenseState()){$('defensePanel').hidden=true;renderDefense();} $('endT').textContent=win?'Testsieg':'Testniederlage';$('endSub').textContent+=' · Ohne Belohnung';$('endReward').hidden=true;$('endRating').hidden=true;$('end').classList.remove('rush','rush-reveal');$('again').textContent='Test neu starten';$('endMenu').textContent='Zum Kartenlabor';return;} store.del('save'); if (cardMode) cardEnd(win); else { $('endReward').hidden = true; $('endRating').hidden = true; $('end').classList.remove('rush-reveal'); } }
 const shotGeos = {}, shotMats = {}, puffGeo = new THREE.IcosahedronGeometry(1, 0), puffMats = {};
 const shotGeo = t => shotGeos[t] ||= B(SHOT[t].size, SHOT[t].size, SHOT[t].len), shotMat = c => shotMats[c] ||= new THREE.MeshBasicMaterial({ color: c });
 const farZoom = () => params.icons && ZOOMS[zi] <= ICON_ZOOM && !demo;
@@ -738,6 +739,7 @@ const defenseDamage = u => (buff(u.team, 'armor') ? 0.6 : 1) * (holdingRush(u) &
 // Sammeln lässt nur kurze Gefechte nahe dem Sammelpunkt zu; Halten verfolgt am Boden/auf See niemanden.
 function rushPursuitAllowed(u, target) {
   if (!cardMode) return true;
+  if(defenseState()&&u.team===ME&&u.def.dom!=='air')return false;
   const t = cards.state()?.teams[u.team], st = t?.stance;
   if (u.type === 'speedboat' && target.def.dom === 'air') return false; // leichte Flak feuert im Vorbeifahren, verfolgt keine Flugzeuge
   if (u.type === 'sniper') return false; // Feuerziel und defensive Bewegung getrennt halten
@@ -1108,9 +1110,9 @@ function updateFog(instant) {
   }
   // 2) Anzeige je nach Ansicht
   const aiId = devView >= 2 ? devTeams()[devView - 2] : null;
-  if (revealAll) {
+  if (revealAll || defenseState()) {
     if (clouds) clouds.visible = fogClouds.visible = false; post.uniforms.uFogOn.value = 0; visTile.fill(1);
-    for (const u of units) { u.shown = true; u.g.visible = !stowed(u); }
+    for (const u of units) { u.shown = !defenseHidden(u); u.g.visible = u.shown&&!stowed(u); }
     for (const d of derricks) { d.shownOwner = d.owner; d.flag.material.color.set(d.owner ? TEAM[d.owner].main : '#9aa1a8'); } // aufgedeckt: echte Besitzer
   } else {
     post.uniforms.uFogOn.value = 1;
@@ -1180,7 +1182,7 @@ function modsOf(u) {
   return m;
 }
 const inCover = u => (['soldier','atinf','sniper'].includes(u.type)) && (FOREST[tileAt(u.pos.x, u.pos.z)] === 1 || (typeof urban !== 'undefined' && urban?.cover[tileAt(u.pos.x,u.pos.z)] === 1));
-const seenBy = (u, f) => demo ? !(inCover(f) && hd(u, f) > COVER_SIGHT)
+const seenBy = (u, f) => defenseState()?.phase==='battle' ? true : demo ? !(inCover(f) && hd(u, f) > COVER_SIGHT)
   : allied(u.team, ME) ? f.visNow : memories[players[u.team].side].visible.has(f);
 
 // ---------- Mission: Bohrtürme, Öl, Nachschub, Wellen ----------
@@ -1525,7 +1527,7 @@ function updateFuel(dt) {
 function updateHealing(dt) {
   const anchors = units.filter(a => a.alive && !inactive(a) && (a.type === 'hq' || (a.type === 'outpost' && a.built >= 1)));
   for (const u of units) {
-    if (!u.alive || (u.def.building && inactive(u)) || u.hp >= u.def.hp || u.built < 1 || simTime - (u.hitAt ?? -99) < 4) continue;
+    if ((defenseState()&&u.type==='hq') || !u.alive || (u.def.building && inactive(u)) || u.hp >= u.def.hp || u.built < 1 || simTime - (u.hitAt ?? -99) < 4) continue;
     // Heilung: in Reichweite von HQ/Außenposten langsam (1,5 %/s), am passenden Gebäude dreimal so schnell: Fahrzeuge in der Fabrik, Schiffe in der Werft, Jets am Flugplatz oder Träger
     const home = HEAL_AT[u.type] || (u.def.dom === 'sea' ? ['yard'] : null), fast = home && !u.def.building && units.some(a => a.alive && a.team === u.team && home.includes(a.type) && a.built >= 1 && !inactive(a) && Math.hypot(a.pos.x - u.pos.x, a.pos.z - u.pos.z) <= HEAL_FAST_RANGE);
     if (!fast && !anchors.some(a => a.team === u.team && Math.hypot(a.pos.x - u.pos.x, a.pos.z - u.pos.z) <= HEAL_RANGE)) continue;
@@ -1964,6 +1966,7 @@ function updateBurn(dt) {
   }
 }
 function simStep(dt) {
+  if(defenseState()?.phase==='prepare'||defenseState()?.phase==='done')return;
   simTime += dt; updateUnits(dt, simTime); updateBurn(dt); updateMission(dt, simTime);
   if (cardMode) {
     const teams = cards.state()?.teams;
@@ -2604,6 +2607,198 @@ function buffFx(g, us) { // welche Befehls-Symbole gerade über dieser Gruppe st
 }
 const BUFF_NAMES = { acc: 'Präzision', range: 'Weitsicht', speed: 'Eilmarsch', armor: 'Panzerung', rapid: 'Schnellfeuer', smoke: 'Nebel', regen: 'Sanitäter' };
 let camUserT = 0; // letzte Kamerabewegung durch den Spieler (Frontkamera pausiert 8 s)
+// Verteidigung im Labor: Engine-Adapter für den reinen Missionszustand.
+let defenseMoveId=null,defenseUiKey='',defenseMessage='',defenseIntroStep=0;
+function defenseState(){return labBattleState?.battle?.mission==='defense'&&cards.state()?.mission?.id==='defense'?cards.state().mission:null;}
+function defenseHidden(u){return !!(defenseState()?.phase==='prepare'&&u.defenseNewEnemy);}
+const defenseHq=team=>units.find(u=>u.alive&&u.type==='hq'&&u.team===team);
+const defenseEnemy=()=>Object.keys(players).find(t=>!allied(t,ME));
+const defenseDeck=()=>cards.team(ME).deck;
+function defenseUsable(id){
+  const c=CARDS[id];if(!c)return false;
+  const list=units.filter(u=>u.alive&&u.team===ME&&!u.def.building);
+  if(c.units){
+    if(list.length+c.units.reduce((n,[,qty])=>n+qty,0)>CARD_CAP)return false;
+    for(const [type,qty] of c.units){
+      const d=TYPES[type],limit=RUSH_ACTIVE_LIMITS[type];
+      if(limit&&list.filter(u=>u.type===type).length+qty>limit)return false;
+      if(d.dom==='sea'&&!units.some(u=>u.team===ME&&u.type==='yard'&&u.alive))return false;
+      if(d.dom==='air'&&!units.some(u=>u.team===ME&&u.type==='airfield'&&u.alive))return false;
+    }
+  }
+  return true;
+}
+function defenseZone(p,team){
+  const home=defenseHq(team),other=defenseHq(team===ME?defenseEnemy():ME);
+  return !!home&&!!other&&inDefenseZone(p,home.pos,other.pos);
+}
+function defensePositionOk(type,team,x,z,skip=null,planned=[]){
+  const k=tileAt(x,z),def=TYPES[type],p={x,z};
+  if(k<0||!defenseZone(p,team))return false;
+  if(def.dom==='air'){
+    if(TH[k]<=0||WALL[k]||!units.some(u=>u.alive&&u.team===team&&u.type==='airfield'&&hd(u,{pos:p})<=12))return false;
+  }else if(!tileOk({type,def},k))return false;
+  if(def.dom==='ground'&&compOf(k)!==compOf(tileAt(defenseHq(team).pos.x,defenseHq(team).pos.z)))return false;
+  if(def.building&&(FOREST[k]||BRIDGE[k]))return false;
+  const others=units.filter(u=>u.alive&&u!==skip).map(u=>({type:u.type,def:u.def,x:u.pos.x,z:u.pos.z}));
+  return ![...others,...planned].some(o=>(o.def.dom===def.dom||o.def.building&&def.dom==='ground')&&Math.hypot(o.x-x,o.z-z)<o.def.r+def.r+.25);
+}
+function defensePlan(types,team,x,z,exact=false){
+  const out=[];
+  for(const type of types){
+    let spot=null;
+    const ci=ti(x),cj=ti(z),max=exact?1:5;
+    search:for(let r=0;r<max;r++)for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){
+      if(Math.max(Math.abs(i),Math.abs(j))!==r)continue;
+      const px=tc(ci+i),pz=tc(cj+j);
+      if(defensePositionOk(type,team,px,pz,null,out)){spot={type,def:TYPES[type],x:px,z:pz};break search;}
+    }
+    if(!spot)return null;out.push(spot);
+  }
+  return out;
+}
+function defenseSpawn(type,team,x,z){
+  const u=spawn(type,team,x,z);u.defenseUnit=true;
+  if(u.def.dom==='air')u.home=units.find(b=>b.alive&&b.team===team&&b.type==='airfield')||null;
+  const stat=stT(team);if(u.def.building)stat.bldN++;else stat.builtN++;stat.builtV+=u.def.cost;
+  return u;
+}
+function placeDefenseCard(x,z){
+  const s=defenseState(),id=s?.selected,c=CARDS[id];
+  if(s?.phase!=='prepare'||!c||!defenseUsable(id))return false;
+  const list=c.units?c.units.flatMap(([type,n])=>Array(n).fill(type)):[c.build];
+  if(!defensePositionOk(list[0],ME,tc(ti(x)),tc(ti(z))))return false;
+  const plan=defensePlan(list,ME,x,z);if(!plan)return false;
+  for(const p of plan)defenseSpawn(p.type,ME,p.x,p.z);
+  commitDefenseCard(s,defenseDeck(),defenseUsable);defenseMoveId=null;defenseMessage='';updateFog(true);graphicsDirty=shadowDirty=true;return true;
+}
+function moveDefenseUnit(u,x,z){
+  if(defenseState()?.phase!=='prepare'||!u||u.team!==ME||!u.defenseUnit||u.def.building||u.deployment)return false;
+  x=tc(ti(x));z=tc(ti(z));if(!defensePositionOk(u.type,ME,x,z,u))return false;
+  u.pos.set(x,u.def.dom==='air'?(u.def.alt??8):u.def.dom==='sea'?0:surfAt(x,z),z);u.g.position.copy(u.pos);u.anchor.set(x,0,z);u.ip0=u.ip1=null;defenseMoveId=null;graphicsDirty=shadowDirty=true;return true;
+}
+function defenseReinforcements(){
+  const s=defenseState(),team=defenseEnemy(),a=defenseHq(team),b=defenseHq(ME);
+  if(!a||!b)return;
+  const dx=a.pos.x-b.pos.x,dz=a.pos.z-b.pos.z,n=Math.hypot(dx,dz)||1;
+  const random=seeded(s.seed+12345+s.wave*113),types=s.waves[s.wave];
+  for(const plannedType of types){
+    const type=TYPES[plannedType].dom==='air'&&!units.some(u=>u.team===team&&u.type==='airfield'&&u.alive)?'ifv':plannedType;
+    if(units.filter(u=>u.alive&&u.team===team&&u.defenseUnit).length>=CARD_CAP)break;
+    const across=(random()-.5)*D*.65,depth=5+random()*Math.min(12,n*.25),x=(a.pos.x+b.pos.x)/2+dx/n*depth-dz/n*across,z=(a.pos.z+b.pos.z)/2+dz/n*depth+dx/n*across;
+    const p=findTile(x,z,k=>defensePositionOk(type,team,tc(k%N),tc((k/N)|0)),Math.max(W,D),false);
+    if(!p)continue;
+    const u=defenseSpawn(type,team,p[0],p[1]);u.defenseNewEnemy=true;u.shown=false;u.g.visible=false;lockDeployment(u);
+  }
+}
+function resetDefenseUnits(){
+  for(const shot of shots)scene.remove(shot.m);shots=[];clearAirStrikes();
+  for(const w of wrecks){scene.remove(w.g);if(w.pool){scene.remove(w.pool);w.pool.material.dispose();}}wrecks=[];WRECK.fill(0);
+  for(const u of units)if(resetDeployment(u)){
+    const p=u.deployment;u.pos.set(p.x,u.def.dom==='air'?(u.def.alt??8):u.def.dom==='sea'?0:surfAt(p.x,p.z),p.z);u.g.position.copy(u.pos);u.g.rotation.set(0,p.heading,0);u.anchor.set(p.x,0,p.z);u.anchorUnit=null;
+    u.state=u.def.dom==='air'?'fly':null;if(SUPPLY[u.type])u.sup=SUPPLY[u.type].sup;u.ip0=u.ip1=null;updateMembers(u);
+  }
+  for(const t of Object.values(cards.state().teams))t.buffs={};
+  graphicsDirty=shadowDirty=true;
+}
+function prepareDefense(){
+  setPaused(true,'Vorbereitung');defenseMoveId=null;defenseMessage='';resetDefenseUnits();defenseReinforcements();
+  drawDefenseHand(defenseState(),defenseDeck(),defenseUsable);updateFog(true);renderDefense(true);
+}
+function initDefense(){
+  document.body.classList.add('defensemode');$('labDefenseIntro').hidden=false;$('cards').hidden=true;$('defenseScore').hidden=false;
+  cards.team(ME).stance='hold';cards.team(defenseEnemy()).stance='advance';
+  // Eigene Hälfte beginnt im eigenen Besitz.
+  for(const d of derricks)if(defenseZone(d.pos,ME)){d.owner=d.claim=ME;d.prog=1;}
+  for(const u of units)lockDeployment(u);
+  prepareDefense();
+  let seen=false;try{seen=localStorage.getItem('pixelrts-defense-intro')==='1';}catch{}
+  if(!seen){defenseIntroStep=0;showDefenseIntro();}
+}
+function startDefenseWave(){
+  const s=defenseState();
+  if(!s||!$('defenseIntro').hidden||defenseMoveId||!launchDefense(s))return false;
+  for(const u of units)if(u.alive){lockDeployment(u);u.defenseNewEnemy=false;u.wave=u.def.dom==='air'||u.team!==ME;}
+  resetDefenseUnits();s.repathAt=0;simAcc=0;setPaused(false);updateFog(true);renderDefense(true);return true;
+}
+function defenseStep(dt){
+  const s=defenseState();if(s?.phase!=='battle'||eco.over)return;
+  const team=defenseEnemy(),hq=defenseHq(ME);
+  if(simTime>=(s.repathAt??0)&&hq){
+    s.repathAt=simTime+1.5;
+    for(const u of units)if(u.alive&&u.defenseUnit&&!u.def.building){
+      if(u.team===ME){
+        // Bodentruppen und Schiffe bleiben an ihren Ankern; Flugzeuge patrouillieren darüber.
+        if(u.def.dom!=='air'){u.attack=null;u.wave=false;u.path=null;
+          const p=u.deployment;if(p&&Math.hypot(u.pos.x-p.x,u.pos.z-p.z)>1.2)u.path=findPathInRangeDefense(u,p.x,p.z,.8);}
+        else if(u.state==='parked'&&u.fuel>=u.def.fuel*.95&&(!u.def.bombs||u.ammo>=u.def.bombs))startTakeoff(u);
+      }else if(u.team===team&&u.def.dom==='air'){u.anchor.set(hq.pos.x,0,hq.pos.z);if(u.state==='parked'&&u.fuel>=u.def.fuel*.95&&(!u.def.bombs||u.ammo>=u.def.bombs))startTakeoff(u);
+      }else if(u.team===team&&u.def.dom==='ground'&&!u.attack?.alive){
+        if(!u.path?.length||u.repath<=0){const desired=u.def.arty?Math.max(3,u.def.range-2):Math.max(2,u.def.range*.8);
+          u.path=findPathInRangeDefense(u,hq.pos.x,hq.pos.z,desired,hq);u.repath=3;}
+      }
+    }
+  }
+  const result=tickDefense(s,dt,{enemyCount:units.filter(u=>u.alive&&u.team===team&&u.defenseUnit).length,heldTowers:derricks.filter(d=>d.owner===ME).length,hqAlive:!!hq});
+  if(result?.prepare)prepareDefense();else if(result?.win!==undefined)endGame(result.win);
+}
+function findPathInRangeDefense(u,x,z,r,t=null){return findPath(u,x,z,u.pos.x,u.pos.z,null,r,t&&!u.def.arty?(px,pz)=>shotClear(u,t,null,{x:px,z:pz,y:surfAt(px,pz)}):null);}
+function drawDefenseZone(){
+  const home=defenseHq(ME),other=defenseHq(defenseEnemy());if(!home||!other)return;
+  const poly=defensePolygon({x0:X0-HALF,z0:Z0-HALF,x1:X1-HALF,z1:Z1-HALF},home.pos,other.pos);
+  if(!poly.length)return;ctx.save();ctx.beginPath();
+  poly.forEach((p,i)=>{const [x,y]=toScreen(tmp.set(p.x,surfAt(p.x,p.z)+.08,p.z));i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+  ctx.closePath();ctx.fillStyle='rgba(74,127,224,.15)';ctx.fill();ctx.strokeStyle='#8cbcff';ctx.lineWidth=2;ctx.setLineDash([6,5]);ctx.stroke();ctx.restore();
+}
+function defenseTap(cx,cy){
+  const s=defenseState();if(s?.phase!=='prepare'||!$('defenseIntro').hidden)return;
+  const p=groundHit(cx,cy);if(!p)return;
+  if(s.selected||defenseMoveId){
+    const ok=command(s.selected?{t:'defensePlace',x:p.x,z:p.z}:{t:'defenseMove',id:defenseMoveId,x:p.x,z:p.z});
+    marker(p,ok?'#7cdc5a':'#ff5a4a');defenseMessage=ok?'':'Hier ist kein geeigneter Platz in deiner Aufstellungszone.';
+  }else{
+    const u=pickUnit(cx,cy);
+    if(u?.team===ME&&u.defenseUnit&&!u.def.building&&!u.deployment){defenseMoveId=idOf(u);defenseMessage='Neue Position für '+u.def.name+' wählen.';}
+    else if(u?.team===ME&&u.deployment)defenseMessage='Diese Position ist bereits dauerhaft gebunden.';
+    else defenseMessage='Wähle zuerst eine Karte.';
+  }
+  renderDefense(true);
+}
+function renderDefense(force=false){
+  const s=defenseState();if(!s)return;
+  const hq=defenseHq(ME),prep=s.phase==='prepare',done=s.phase==='done'||eco.over;
+  $('defenseScore').hidden=false;$('defenseWave').textContent='Verteidigung · Welle '+(s.wave+1)+' / '+s.waves.length;
+  $('defensePoints').textContent=s.points+' P · HQ '+Math.round((hq?.hp||0)/(hq?.def.hp||1)*100)+' %';
+  $('defenseStatus').textContent=prep?'Aufstellung · Spiel pausiert':done?'Mission beendet':'Angriff · '+units.filter(u=>u.alive&&u.defenseUnit&&u.team!==ME).length+' Gegner · '+Math.ceil(Math.max(0,WAVE_TIME-s.elapsed)/(GAME_SPEED*params.speed))+' s übrig';
+  $('defensePanel').hidden=!prep||done;$('bPause').disabled=prep;
+  $('labDefenseIntro').disabled=!prep;
+  if(!prep||done)return;
+  const key=s.hand.join(',')+'|'+s.selected;
+  if(force||defenseUiKey!==key){defenseUiKey=key;$('defenseHand').innerHTML=s.hand.map(id=>cardTile(id,'data-defense-card="'+id+'" aria-pressed="'+(id===s.selected)+'"')).join('');}
+  $('defenseHint').textContent=defenseMessage||(s.selected?'Karte ausgewählt – freie Position antippen.':s.hand.length?s.picks+' Auswahl'+(s.picks===1?'':'en')+' übrig · neue Einheiten platzieren':s.picks?'Keine passende Karte verfügbar – Welle starten.':'Aufstellung bereit – Welle starten oder Zusatzkarte kaufen.');
+  $('defenseReroll').textContent='Neu würfeln −'+defenseRerollCost(s)+' P';$('defenseReroll').disabled=!s.picks||!s.hand.length||s.points<defenseRerollCost(s);
+  $('defenseExtra').textContent='Zusatzkarte −100 P';$('defenseExtra').disabled=s.picks>0||s.extra||s.points<100||!defenseDeck().some(id=>defenseUsable(id)&&(CARDS[id]?.units||CARDS[id]?.build));
+  $('defenseSkip').disabled=!s.picks||!!s.selected;$('defenseCancel').hidden=!s.selected&&!defenseMoveId;$('defenseLaunch').disabled=!!s.selected||!!defenseMoveId||!$('defenseIntro').hidden||(s.picks>0&&s.hand.length>0);
+}
+const DEFENSE_INTRO=[
+  ['Verteidigung','Überstehe fünf Angriffswellen. Dein HQ darf nicht zerstört werden; verlorene Bohrtürme bringen weniger Punkte.'],
+  ['Karten auswählen','Pro Vorbereitung erhältst du drei Karten zur Auswahl. Wähle eine und tippe auf die blau markierte Kartenhälfte. Neuwürfeln kostet Punkte; nach den freien Auswahlen kannst du eine Zusatzkarte kaufen.'],
+  ['Feste Aufstellung','Nur neue mobile Einheiten dürfen vor ihrem ersten Einsatz verschoben werden. Sobald du die Welle startest, bleiben alle Aufstellungsplätze für beide Seiten dauerhaft gebunden.'],
+  ['Wellen und Sicht','Die Karte ist offen. Neue Feinde werden erst beim Start sichtbar. Überlebende beider Seiten kehren nach der Welle an ihre Anker zurück und werden vollständig geheilt, außer dem HQ. Eine Welle endet bei Vernichtung aller Angreifer oder nach 150 Sekunden bei 1×.']
+];
+function showDefenseIntro(){const [title,body]=DEFENSE_INTRO[defenseIntroStep];$('defenseIntroTitle').textContent=title;$('defenseIntroText').textContent=body;$('defenseIntroNext').textContent=defenseIntroStep===DEFENSE_INTRO.length-1?'Verstanden':'Weiter';$('defenseIntro').hidden=false;renderDefense(true);}
+function closeDefenseIntro(){$('defenseIntro').hidden=true;try{localStorage.setItem('pixelrts-defense-intro','1');}catch{}renderDefense(true);}
+function resetDefenseUi(){$('labDefenseIntro').hidden=true;document.body.classList.remove('defensemode');$('defensePanel').hidden=$('defenseScore').hidden=$('defenseIntro').hidden=true;$('bPause').disabled=false;$('labGrant').disabled=false;defenseMoveId=null;defenseUiKey='';}
+$('defenseIntroNext').addEventListener('click',()=>{if(++defenseIntroStep>=DEFENSE_INTRO.length)closeDefenseIntro();else showDefenseIntro();});
+$('defenseIntroSkip').addEventListener('click',closeDefenseIntro);
+$('labDefenseIntro').addEventListener('click',()=>{if(defenseState()?.phase==='prepare'){$('opts').hidden=true;$('bOpts').setAttribute('aria-expanded','false');defenseIntroStep=0;showDefenseIntro();}});
+$('defenseHand').addEventListener('click',e=>{const b=e.target.closest('[data-defense-card]');if(b&&command({t:'defenseChoose',id:b.dataset.defenseCard})){defenseMoveId=null;defenseMessage='';renderDefense(true);}});
+$('defenseCancel').addEventListener('click',()=>{const s=defenseState();if(s?.selected)command({t:'defenseChoose',id:s.selected});defenseMoveId=null;defenseMessage='';renderDefense(true);});
+$('defenseReroll').addEventListener('click',()=>{if(command({t:'defenseReroll'})){defenseMoveId=null;defenseMessage='';renderDefense(true);}});
+$('defenseSkip').addEventListener('click',()=>{if(command({t:'defenseSkip'})){defenseMessage='';renderDefense(true);}});
+$('defenseExtra').addEventListener('click',()=>{if(command({t:'defenseExtra'})){defenseMessage='';renderDefense(true);}});
+$('defenseLaunch').addEventListener('click',()=>command({t:'defenseStart'}));
+
 function startCards(seed, test = null) {
   rushHist = []; tut = null;
   cardMode = true; demo = false; mode = 'game'; document.body.classList.add('cardmode');
@@ -2616,21 +2811,22 @@ function startCards(seed, test = null) {
     if (!(mapOpts.split > 0) || cardLinked()) break;
     if (tries >= 5) { mapOpts.split = 0; } else mapOpts.seed = (mapOpts.seed + 7919) % 1e6;
   }
-  const isl = test ? !cardLinked() : mapOpts.split < 0; // vor HQ-Bau die Landverbindung prüfen
+  const isl = test ? !cardLinked() : mapOpts.split < 0;
+  if(test?.battle.mission==='defense'&&isl)throw Error('Verteidigung benötigt eine durchgehende Landverbindung. Wähle einen anderen Seed oder Brücken.'); // vor HQ-Bau die Landverbindung prüfen
   startGame(); showGameUi();
   for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && cardBuildSpot(team, 'airfield', hq); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; }
     const y = hq && cardYardSpot(team, hq); if (y) { const b = placeBuilding(team, 'yard', y[0], y[1]); b.built = 1; } }
   const stage=test?test.battle.stage:career.wins+1;
   const difficulty = rushDifficulty(stage-1);
-  cards.start(['blue', 'red'], { blue: test ? test.decks.blue : playerDeck(), red: test ? test.decks.red : aiDeck() }, { red: difficulty.skill }, { islands: isl, scale: mapOpts.size / 84, difficulty, stage });
+  cards.start(['blue', 'red'], { blue: test ? test.decks.blue : playerDeck(), red: test ? test.decks.red : aiDeck() }, { red: difficulty.skill }, { islands: isl, scale: mapOpts.size / 84, difficulty, stage, mission:test?.battle.mission??'conquest',seed:mapOpts.seed });
   if (isl) for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'); for (let k = 0; k < 2; k++) cards.spawnShip(team, hq); } $('endReward').hidden = true;
   const me = units.find(u => u.team === ME && u.type === 'hq'), foe = units.find(u => u.team !== ME && u.type === 'hq');
   if (me && foe) { const a = Math.atan2(-(foe.pos.x - me.pos.x), -(foe.pos.z - me.pos.z)); yaw = yawTarget = Math.round(a / (Math.PI / 2)) * (Math.PI / 2) + Math.PI / 4; target.set(me.pos.x, 0, me.pos.z); } // schräg (45°) mit Blick Richtung Gegner
   let zi0 = 0; for (let i = 0; i < ZOOMS.length; i++) if (ZOOMS[i] * ZSCALE * (D + 4) <= innerWidth * 1.15) zi0 = i; setZoom(Math.max(zi0 + 4, 10), true); // deutlich näher als die ganze Kartenbreite (Front im Blick, Rest per Wischen)
-  camUserT = 0; renderRushScore(cards.state()); renderCards(true);
-  toast(`Stufe ${stage} · ${biomeProfile(mapInfo.biome).name}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}\n${cards.startPts()} Siegpunkte je Seite${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
+  camUserT = 0; if(defenseState())initDefense();else {renderRushScore(cards.state()); renderCards(true);}
+  if(!defenseState())toast(`Stufe ${stage} · ${biomeProfile(mapInfo.biome).name}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}\n${cards.startPts()} Siegpunkte je Seite${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
   if (!test && !career.tutDone) tutStart();
-  if(test) { $('labBattleTools').hidden=false; $('bMain').textContent='Test verlassen'; $('labBattleStatus').textContent=isl?'Keine Landverbindung: Transporter aktiv.':'Test läuft – keine Karrierebelohnung.'; }
+  if(test) { $('labBattleTools').hidden=false; $('bMain').textContent='Test verlassen'; $('labBattleStatus').textContent=defenseState()?'Verteidigung: Karte offen, neue Gegner bis Wellenstart verborgen.':isl?'Keine Landverbindung: Transporter aktiv.':'Test läuft – keine Karrierebelohnung.'; $('labGrant').disabled=!!defenseState(); }
 }
 // Rush: Küstenstellung am eigenen Ufer, möglichst nah an der nächsten nicht eigenen Bohrinsel (sonst am Ufer vor dem HQ)
 function coastBuild(team, type, near = null) {
@@ -2708,11 +2904,12 @@ function cardBuildSpot(team, type, hq, R = 16, anyZone = false, allowed = () => 
   for (const [x, z] of c.slice(0, 40)) { setBlock(x, z, r, 1); const n = reach(); setBlock(x, z, r, -1); if (n >= base - (2 * r + 1) ** 2 - 4) return [x, z]; }
   return c[0];
 }
-function stopCards() { clearRushForecast(); rushAutoKey = null; kb.pointing = false; tutEnd(false); $('aimBar').hidden = true; $('cardStash').hidden = true; rushHist = []; $('cardHist').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; clearAirStrikes(); rushAim = null; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
+function stopCards() { resetDefenseUi(); clearRushForecast(); rushAutoKey = null; kb.pointing = false; tutEnd(false); $('aimBar').hidden = true; $('cardStash').hidden = true; rushHist = []; $('cardHist').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; clearAirStrikes(); rushAim = null; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';
 const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
 function renderCards(force) {
+  if(defenseState()){ $('cards').hidden=true;renderDefense(force);return; }
   renderCardHist(); renderStash();
   const el = $('cards'); if (!cardMode || !cards.state()) { el.hidden = true; return; }
   const t = cards.team(ME); el.hidden = eco.over;
@@ -2790,10 +2987,10 @@ function tutPlace() {
 function tutEnd(done) { if (!tut) return; tut = null; $('tutBox').hidden = true; $('tutHole').hidden = true; if (done !== false) { career.tutDone = true; saveCareer(); } if (cardMode && done) setPaused(false); }
 $('tutOk').addEventListener('click', () => { if (!tut) return; const st = TUT[tut.i]; if (st.last) return tutEnd(true); setPaused(false); tutShow(tut.i + 1); });
 $('tutSkip').addEventListener('click', () => tutEnd(true));
-function stashKey(i) { if (!cardMode || rushAim) return; const id = cards.team(ME)?.stash?.[i]; if (id && !cards.canDeployCard(ME, id)) return toast('Einsatzlimit erreicht', 'error'); const r = cards.useStash(ME, i, simTime); renderStash(); if (r) { if (!r.aim) uiSfx('ready'); cardEffect(r); } }
+function stashKey(i) { if(defenseState())return; if (!cardMode || rushAim) return; const id = cards.team(ME)?.stash?.[i]; if (id && !cards.canDeployCard(ME, id)) return toast('Einsatzlimit erreicht', 'error'); const r = cards.useStash(ME, i, simTime); renderStash(); if (r) { if (!r.aim) uiSfx('ready'); cardEffect(r); } }
 $('cardStash').addEventListener('click', e => { const b = e.target.closest('[data-stash]'); if (!b) return; stashKey(+b.dataset.stash); });
 // Rush-Autopause: Öffnet sich eine neue Hand und der Spieler hat noch nicht gewählt, hält das Spiel an; mit der Wahl läuft es weiter
-function rushAutoTick() {
+function rushAutoTick() { if(defenseState())return;
   if (!params.rushAuto || !cards.state() || eco.over || tut || rushAim || params.paused || !cards.team(ME)) return;
   const t = cards.team(ME); if (!t.hand.length || t.queued || rushAutoKey === t.openT) return;
   rushAutoKey = t.openT; setPaused(true, 'Auto-Pause'); rushAutoHeld = true; renderCards(true);
@@ -2837,16 +3034,16 @@ addEventListener('resize', () => { if (tut && tut.i >= 0) tutPlace(); });
 function cardPlayed(team, r) { if (team === ME && r) { rushHist = [...rushHist, r.id].slice(-3); renderCardHist(); } if (team !== ME || !r) return; if (r.stash) { uiSfx('queue'); renderStash(); renderCards(true); return; } cardEffect(r); }
 // Wirkung einer gespielten oder aus dem Vorrat ausgelösten Karte (Ziel-Karten: pausieren und Ort wählen)
 function cardEffect(r) { if (!r) return; if (r.heal && CARDS[r.id]?.drop) toast('Luftnachschub: Armee voll – alle Einheiten geheilt.', 'ready'); if (r.aim) { aimStart({ kind: r.aim, build: r.build, a: null }); if (r.aim === 'build' && !TYPES[r.build].hits.includes('sea') || (r.build && TYPES[r.build].hits.includes('ground'))) for (const d of derricks) if (!d.water && d.owner === ME) marker(d.pos, '#ffe14d'); uiSfx('select'); renderCards(true); return; } uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); renderCards(true); } // Stellung: eigene Bohrtürme kurz markieren
-function handCard(i) { if (!cardMode || !cards.state() || rushAim) return; const t = cards.team(ME); // kommende Hand
+function handCard(i) { if(defenseState())return; if (!cardMode || !cards.state() || rushAim) return; const t = cards.team(ME); // kommende Hand
   if (t?.hand[i] && !cards.canDeployCard(ME, t.hand[i])) return toast('Einsatzlimit erreicht', 'error');
   if (t && t.queued) { if (cards.preselect(ME, i)) uiSfx('select'); renderCards(true); return; }
   if (rushAutoHeld) setPaused(false); cardPlayed(ME, cards.pick(ME, i, simTime)); renderCards(true); }
 $('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; handCard(+b.dataset.card); });
-function stancePress(st) { if (!cardMode || !cards.state()) return; const t = cards.team(ME);
+function stancePress(st) { if(defenseState())return; if (!cardMode || !cards.state()) return; const t = cards.team(ME);
   if (t.stance === st && t.marks && (t.marks[st] || t.marks[st + 'Sea'])) { cards.setMark(ME, st, null); cards.setMark(ME, st + 'Sea', null); uiSfx('move'); } // erneut tippen: Markierung weg, wieder automatisch
   else if (cards.setStance(ME, st, simTime)) uiSfx('move'); renderRushMark(); renderCards(true); }
 $('cardStance').addEventListener('click', e => { const b = e.target.closest('[data-stance]'); if (!b || !cardMode) return; stancePress(b.dataset.stance); });
-function rerollKey() { if (rushAim) return; if (cards.reroll(ME, simTime)) uiSfx('select'); else toast('Zu wenige Punkte', 'error'); renderCards(true); }
+function rerollKey() { if(defenseState()){command({t:'defenseReroll'});renderDefense(true);return;} if (rushAim) return; if (cards.reroll(ME, simTime)) uiSfx('select'); else toast('Zu wenige Punkte', 'error'); renderCards(true); }
 $('cardReroll').addEventListener('click', rerollKey);
 $('cardFront').addEventListener('click', () => { camUserT = 0; });
 // ---------- Befehle ----------
@@ -2859,9 +3056,17 @@ const own = (team, ids) => (ids || []).map(unitById).filter(u => u && u.team ===
 const tell = (team, msg, sfx) => { if (team === ME) toast(msg, sfx); };
 const cmdLog = []; // letzte Befehle (Fehlersuche, später Wiederholungen)
 function command(c) { cmdLog.push({ t: simTime, c }); if (cmdLog.length > 200) cmdLog.shift(); return applyCommand(ME, c); }
-function applyCommand(team, c) { const f = c && CMD[c.t]; if (!f || eco.over) return false; if (c.ids) for (const u of own(team, c.ids)) u.hunt = null; return f(team, c) ?? true; } // neuer Befehl beendet die Verfolgung
+function applyCommand(team, c) { const f = c && CMD[c.t]; if(defenseState()&&!String(c?.t).startsWith('defense'))return false; if (!f || eco.over) return false; if (c.ids) for (const u of own(team, c.ids)) u.hunt = null; return f(team, c) ?? true; } // neuer Befehl beendet die Verfolgung
 const stopPatrol = list => { for (const u of list) if (u.patrol) { u.patrol = null; u.patReturn = false; } };
 const CMD = {
+  defenseChoose(team,{id}){const st=defenseState();return team===ME&&st&&chooseDefenseCard(st,id);},
+  defensePlace(team,{x,z}){return team===ME&&placeDefenseCard(x,z);},
+  defenseMove(team,{id,x,z}){return team===ME&&moveDefenseUnit(unitById(id),x,z);},
+  defenseReroll(team){const st=defenseState();return team===ME&&st&&rerollDefense(st,defenseDeck(),defenseUsable);},
+  defenseSkip(team){const st=defenseState();return team===ME&&st&&skipDefensePick(st,defenseDeck(),defenseUsable);},
+  defenseExtra(team){const st=defenseState();return team===ME&&st&&extraDefensePick(st,defenseDeck(),defenseUsable);},
+  defenseStart(team){return team===ME&&startDefenseWave();},
+
   // Bewegen: Bodentruppen und Schiffe per Wegfindung auf Zielkacheln, Flugzeuge kreisen am Punkt; queue = Wegpunkt anhängen
   move(team, { ids, x, z, queue }) {
     const sel = own(team, ids); if (!sel.length) return false; stopPatrol(sel);
@@ -3010,7 +3215,7 @@ function senseTeam(side, memory, eyes = teamEyes(side)) {
     for (let z = Math.max(0, cz-r); z < Math.min(width, cz+r+1); z++) for (let x = Math.max(0, cx-r); x < Math.min(width, cx+r+1); x++)
       if (Math.hypot((x+0.5)*IC-HALF-e.pos.x, (z+0.5)*IC-HALF-e.pos.z) <= e.range) memory.exploredAt[z*width+x] = simTime;
   }
-  for (const f of units) if (players[f.team].side !== side && f.alive && !stowed(f) && (buoyed(f, side) || sees(f.pos, inCover(f) ? COVER_SIGHT : stealthLimit(f, side), f.def.dom === 'air'))) {
+  for (const f of units) if (!defenseHidden(f) && players[f.team].side !== side && f.alive && !stowed(f) && (buoyed(f, side) || sees(f.pos, inCover(f) ? COVER_SIGHT : stealthLimit(f, side), f.def.dom === 'air'))) {
     if (f.type === 'sub') f.seenT = simTime; // für die Augen-Anzeige: irgendein Gegner sieht das U-Boot
     memory.visible.add(f); memory.seen.set(f, { x: f.pos.x, z: f.pos.z, y: f.pos.y, type: f.type, team: f.team, t: simTime, building: !!f.def.building });
   }
@@ -3126,7 +3331,7 @@ function updateMission(dt, time) {
     if (d.owner) counts[d.owner] = (counts[d.owner] || 0) + 1;
     d.arm.rotation.z = (d.shownOwner === undefined ? d.owner : d.shownOwner) ? Math.sin(time * 2 + d.pos.x) * 0.25 : 0; // Pumpe bewegt sich nur, wenn der Besitz bekannt ist (sonst verrät sie ihn)
   }
-  if (cardMode) { cards.tick(dt, simTime); updateStrikes(); updateZones(dt); medHeal(dt); if (rushAim && !params.paused && simTime - rushAim.t0 > 15) aimAuto(); } else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); } // Ziel nicht gewählt (Spiel lief weiter): nach 15 s selbst zielen
+  if (cardMode) { if(defenseState())defenseStep(dt);else cards.tick(dt, simTime); updateStrikes(); updateZones(dt); medHeal(dt); if (rushAim && !params.paused && simTime - rushAim.t0 > 15) aimAuto(); } else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); } // Ziel nicht gewählt (Spiel lief weiter): nach 15 s selbst zielen
   for (const [side, memory] of Object.entries(memories)) if (+side !== players[ME].side && (memory.senseT -= dt) <= 0) {
     senseTeam(+side, memory); memory.senseT = 0.2;
   }
@@ -3298,7 +3503,8 @@ function drawOverlay() {
   }
   const iconMode = params.icons && ZOOMS[zi] <= ICON_ZOOM, k = Math.max(1, Math.round(params.px));
   // Blasse Symbole markieren den letzten gemeldeten Standort im Nebel.
-  if (mode === 'game' && !demo) {
+  if (defenseState()?.phase==='prepare')drawDefenseZone();
+  if (mode === 'game' && !demo && !defenseState()) {
     const memory = memories[players[ME].side];
     ctx.globalAlpha = 0.48;
     for (const [f,m] of memory.seen) {
@@ -3623,6 +3829,7 @@ function drawRushAirAim() {
     !!p && (tile < 0 || (dropPayload(rushAim.kind) && (TH[tile] <= 0 || (rushAim.kind !== 'airdrop' && !dropPayload(rushAim.kind).every(type => dropTileOk(ME, rushAim.kind, type, tile)))))));
 }
 function rushTap(cx, cy) {
+  if(defenseState())return defenseTap(cx,cy);
   const p = groundHit(cx, cy); if (!p) return;
   if (rushAim && rushAim.kind === 'build') { const b = buildAt(ME, rushAim.build, p); if (b === false) return toast('Tippe auf einen eigenen Bohrturm', 'error'); if (!b) { toast('Dort ist kein Platz', 'error'); return; } marker(p, '#ffe14d'); uiSfx('ready'); aimDone(); return; }
   if (rushAim && AIM_POINT.has(rushAim.kind)) {
@@ -3694,6 +3901,7 @@ function selectType(u, add) {
 }
 function handleTap(x, y, mouse, shift) {
   if (lab3dState) return; // nur Kamera, keine Spielaktionen
+  if(defenseState())return defenseTap(x,y);
   if (cardMode && mouse) return rushTap(x, y); // Maus: sofort (Pause über Knopf oder Leertaste)
   if (!$('build').hidden) toggleBuild(false); // Tippen ins Spielfeld schließt das Baumenü
   const now = performance.now();
@@ -3770,6 +3978,7 @@ function renderRushForecast(state) {
   rushForecastState = kind;
 }
 function renderRushScore(state) {
+  if(defenseState()){renderDefense();return;}
   const teams = Object.keys(state.teams).sort((a, b) => Number(b === ME) - Number(a === ME));
   if (rushScoreView?.state !== state) {
     const points = $('rushPoints');
@@ -3819,6 +4028,7 @@ function renderRushScore(state) {
   if (rushScoreView.timers !== timers) { rushScoreView.timers = timers; $('rushTimers').innerHTML = timers; }
 }
 function updateUi() {
+  if(defenseState()){renderDefense();return;}
   if (cardMode && cards.state()) { renderRushScore(cards.state()); tutTick(); rushAutoTick(); kbShow(); renderCards(); return; }
   const eb = econ[ME], bal = eb ? Math.round((eb.income - eb.need) * 10) / 10 : eco.income, left = eb && bal < 0 ? Math.floor(eco.oil / -bal) : -1;
   $('oil').innerHTML = `${OIL} ${Math.floor(eco.oil)} <b class="${bal < 0 || eb?.short ? 'neg' : 'pos'}">${bal >= 0 ? '+' : '−'}${Math.abs(bal).toLocaleString('de-DE')}/s${eb?.short ? ' · Mangel' : left >= 0 && left < 600 ? ` · leer in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}</b> ${$('title').getAttribute('aria-expanded') === 'true' ? '▴' : '▾'}`;
@@ -4105,12 +4315,12 @@ let tipAt = () => false;
   tipAt = el => { const t = textOf(el); if (!t) return false; const [a, ...r] = t.split('\n'); tip.innerHTML = oilHtml(a) + (r.length ? `<br><span class="tipc">${oilHtml(r.join(' '))}</span>` : ''); tip.classList.toggle('long', el.matches('.tinfo')); tip.hidden = false;
     const rr = tip.getBoundingClientRect(), br = el.getBoundingClientRect(); tip.style.left = Math.max(4, Math.min(innerWidth - rr.width - 4, br.left + br.width / 2 - rr.width / 2)) + 'px'; tip.style.top = Math.max(4, br.top - rr.height - 8) + 'px'; uiSfx('select'); return true; };
   const lpClear = () => { clearTimeout(lpT); lpT = 0; };
-  document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; lpClear(); lpShown = false; const el = e.target.closest?.('[data-tip]'); if (!el || !el.closest('#cmd,#build,#cards,#gallery,#endReward,#cardStash')) return; lpDown = [e.clientX, e.clientY];
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; lpClear(); lpShown = false; const el = e.target.closest?.('[data-tip]'); if (!el || !el.closest('#cmd,#build,#cards,#defenseHand,#gallery,#endReward,#cardStash')) return; lpDown = [e.clientX, e.clientY];
     lpT = setTimeout(() => { if (tipAt(el)) { lpShown = true; clearTimeout(lpHide); } }, 420); }, true);
   document.addEventListener('pointermove', e => { if (lpT && lpDown && Math.hypot(e.clientX - lpDown[0], e.clientY - lpDown[1]) > 10) lpClear(); }, true);
   for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { lpClear(); if (lpShown) { clearTimeout(lpHide); lpHide = setTimeout(hide, 6000); } }, true); // bleibt nach dem Loslassen stehen, bis wieder getippt wird (höchstens 6 s)
   document.addEventListener('click', e => { if (lpShown) { lpShown = false; e.preventDefault(); e.stopPropagation(); } }, true);
-  document.addEventListener('contextmenu', e => { if (e.target.closest?.('#cmd,#build,#cards,#gallery,#endReward,#cardStash')) e.preventDefault(); }, true);
+  document.addEventListener('contextmenu', e => { if (e.target.closest?.('#cmd,#build,#cards,#defenseHand,#gallery,#endReward,#cardStash')) e.preventDefault(); }, true);
   // eingebaute title-Tooltips (verzögert) komplett abschalten: jedes title wird sofort nach data-tip verschoben, auch bei späteren Änderungen
   const strip = el => { if (el.nodeType === 1) { if (el.hasAttribute('title')) { el.dataset.tip = el.getAttribute('title'); el.removeAttribute('title'); } for (const c of el.querySelectorAll('[title]')) { c.dataset.tip = c.getAttribute('title'); c.removeAttribute('title'); } } };
   strip(document.body);
@@ -4253,17 +4463,17 @@ function restartLabBattle(){
   if(!labBattleState)return;
   $('opts').hidden=true;$('bOpts').setAttribute('aria-expanded','false');
   try{stopCards();startCards(labBattleState.config.seed,labBattleState);}
-  catch(err){console.error('Testkampf',err);leaveLabBattle();$('terrainLab').querySelector('[data-lab-status]').textContent='Testkampf konnte nicht gestartet werden.';}
+  catch(err){console.error('Testkampf',err);leaveLabBattle();$('terrainLab').querySelector('[data-lab-status]').textContent=err.message||'Testkampf konnte nicht gestartet werden.';}
 }
 function leaveLabBattle(){if(!labBattleState)return;startDemo();terrainLab.open();}
 $('labGrant').addEventListener('click',()=>{
-  if(!labBattleState||eco.over)return;
+  if(!labBattleState||eco.over||defenseState())return;
   const id=$('labCard').value;
   const ok=cards.labGrant(ME,id);
   $('labBattleStatus').textContent=ok?'Karte liegt im Vorrat.':'Vorrat belegt oder ein Zielauftrag ist noch aktiv.';
   if(ok)renderCards(true);
 });
-$('labReveal').addEventListener('click',()=>{if(labBattleState){devView=devView===1?0:1;revealAll=devView===1;updateFog(true);$('labBattleStatus').textContent=revealAll?'Karte aufgedeckt (nur Anzeige).':'Normale Sicht.';}});
+$('labReveal').addEventListener('click',()=>{if(labBattleState&&!defenseState()){devView=devView===1?0:1;revealAll=devView===1;updateFog(true);$('labBattleStatus').textContent=revealAll?'Karte aufgedeckt (nur Anzeige).':'Normale Sicht.';}});
 $('labRestart').addEventListener('click',restartLabBattle);
 function openLab3d(config) {
   if (mode !== 'title' || lab3dState) return;
@@ -4613,7 +4823,7 @@ renderer.setAnimationLoop(() => {
   time += dt;
   if (demo && !titleCovered) demoCam(dt);
   // Die teure Frontsuche und DOM-Messung nicht pro Bild wiederholen, Kamera aber weich bewegen.
-  if (cardMode && !params.paused && !eco.over && now - camUserT > 8000) {
+  if (cardMode && !defenseState() && !params.paused && !eco.over && now - camUserT > 8000) {
     if (focusState !== cards.state() || (focusT -= dt) <= 0) {
       focusState = cards.state(); focusT = g.focusInterval;
       const f = cards.focus(ME), o = f && visOffset(); focusCache = f && { x: f.x + o.x, z: f.z + o.z };

@@ -30,5 +30,5 @@ export function labConfig(opts = {}) {
 
 // Die Testparameter gehören nicht zur Geländekonfiguration oder zum Spielstand.
 export function labBattleConfig(opts={}) {
-  return {stage:Math.round(clamp(opts.stage ?? 5,1,50,5)),deck:['current','starter','all'].includes(opts.deck)?opts.deck:'all'};
+  return {mission:opts.mission==='defense'?'defense':'conquest',stage:Math.round(clamp(opts.stage ?? 5,1,50,5)),deck:['current','starter','all'].includes(opts.deck)?opts.deck:'all'};
 }

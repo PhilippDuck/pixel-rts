@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import * as rules from '../../missions/defense.js';
+import {TYPES,CARDS,CARD_START,RUSH_ACTIVE_LIMITS,SUPPLY} from '../../game-data.js';
+import {seeded} from '../../math.js';
+const src=readFileSync(new URL('../../game.js',import.meta.url),'utf8');
+const code=src.slice(src.indexOf('let defenseMoveId=null'),src.indexOf('function drawDefenseZone()'));
+const run=new Function('assert','rules','TYPES','CARDS','CARD_START','RUSH_ACTIVE_LIMITS','SUPPLY','seeded',`
+const {drawDefenseHand,chooseDefenseCard,commitDefenseCard,launchDefense,tickDefense,inDefenseZone,lockDeployment,resetDeployment,WAVE_TIME}=rules;
+const N=48,HALF=24,W=48,D=48,CARD_CAP=40,ME='blue';
+const teamState={blue:{deck:CARD_START,buffs:{}},red:{deck:CARD_START,buffs:{}}},s=rules.setupDefense({seed:11}),cards={state:()=>({mission:s,teams:teamState}),team:t=>teamState[t]};
+const labBattleState={battle:{mission:'defense'}},players={blue:{},red:{}},allied=(a,b)=>a===b;
+const TH=new Float32Array(N*N).fill(1),WALL=new Uint8Array(N*N),FOREST=new Uint8Array(N*N),BRIDGE=new Uint8Array(N*N),WRECK=new Uint8Array(N*N);
+const ti=x=>Math.floor(x+HALF),tc=i=>i-HALF+.5,tileAt=(x,z)=>ti(x)>=0&&ti(x)<N&&ti(z)>=0&&ti(z)<N?ti(z)*N+ti(x):-1,compOf=k=>k>=0?0:-1,surfAt=()=>1;
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),hd=(a,b)=>dist(a.pos,b.pos),tileOk=(u,k)=>k>=0&&!WALL[k];
+let units=[],shots=[],wrecks=[],graphicsDirty=false,shadowDirty=false,simTime=0,simAcc=0,paused=false,eco={over:false},result=null;
+const derricks=[{owner:'blue',pos:{x:-12,z:0}},{owner:'red',pos:{x:12,z:0}}];
+class Vec{constructor(x=0,y=0,z=0){this.set(x,y,z)}set(x,y,z){Object.assign(this,{x,y,z});return this}copy(p){return this.set(p.x,p.y,p.z)}}
+const spawn=(type,team,x,z)=>{const u={type,team,def:TYPES[type],pos:new Vec(x,1,z),heading:0,alive:true,hp:TYPES[type].hp,g:{position:new Vec(x,1,z),rotation:new Vec(),visible:true},anchor:new Vec(x,0,z)};units.push(u);return u;};
+spawn('hq','blue',-18,0);spawn('hq','red',18,0);
+const scene={remove(){}},clearAirStrikes=()=>{},updateMembers=()=>{},setPaused=p=>paused=p,renderDefense=()=>{},updateFog=()=>{},endGame=v=>result=v,document={body:{classList:{add(){}}}},localStorage={getItem:()=> '1'},$=()=>({hidden:true});
+const stT=()=>({builtN:0,bldN:0,builtV:0}),startTakeoff=()=>{},findPathInRangeDefense=undefined; // die echte Funktion unten benutzt findPath
+const findPath=()=>[{x:0,y:0}],shotClear=()=>true;
+function findTile(x,z,ok){for(let r=0;r<N;r++)for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){const k=tileAt(tc(ti(x)+i),tc(ti(z)+j));if(k>=0&&ok(k))return [tc(k%N),tc(Math.floor(k/N))];}return null;}
+${code.replace(/function findPathInRangeDefense[^\n]*\n/,'')}
+prepareDefense();
+assert(paused);const hidden=units.filter(u=>u.defenseNewEnemy);assert(hidden.length>0&&hidden.every(defenseHidden));
+assert(hidden.every(u=>u.deployment&&u.pos.x>=1));
+s.hand=['tank','inf','aa'];assert(chooseDefenseCard(s,'tank'));
+assert(!placeDefenseCard(5,0));assert.equal(s.picks,3);assert(placeDefenseCard(-10,0));assert.equal(s.picks,2);
+const tanks=units.filter(u=>u.type==='tank'&&u.team==='blue');assert.equal(tanks.length,2);
+assert(moveDefenseUnit(tanks[0],-16,4));const anchor={x:tanks[0].pos.x,z:tanks[0].pos.z};
+s.picks=0;s.hand=[];assert(startDefenseWave());assert(!paused);assert(hidden.every(u=>!defenseHidden(u)));assert(!moveDefenseUnit(tanks[0],-8,4));
+tanks[0].pos.set(-8,1,3);tanks[0].hp=1;hidden[0].hp=1;hidden[0].pos.set(4,1,4);
+const enemyAnchor={...hidden[0].deployment};
+simTime=WAVE_TIME;s.repathAt=Infinity;defenseStep(WAVE_TIME);
+assert(paused);assert.equal(s.wave,1);assert.deepEqual({x:tanks[0].pos.x,z:tanks[0].pos.z},anchor);assert.equal(tanks[0].hp,tanks[0].def.hp);
+assert.deepEqual(hidden[0].deployment,enemyAnchor);assert.equal(hidden[0].hp,hidden[0].def.hp);assert(!defenseHidden(hidden[0]));
+assert(units.some(u=>u.defenseNewEnemy&&defenseHidden(u)));
+assert(!moveDefenseUnit(tanks[0],-8,4));
+`);
+run(assert,rules,TYPES,CARDS,CARD_START,RUSH_ACTIVE_LIMITS,SUPPLY,seeded);
+console.log('Engine-Integration: Platzierung, ungültige Seite, Verschieben nur vor Ersteinsatz, Wellenstart, verdeckte Verstärkung, feste Anker beider Seiten und Heilung.');
