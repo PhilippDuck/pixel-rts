@@ -1,6 +1,6 @@
 // Kartenmodus „Frontlinie“ (Auto-Battler): Der Spieler wählt nur Karten, Einheiten kämpfen selbst.
 // Siegpunkte statt Öl: Wer weniger Bohrtürme hält, verliert laufend Punkte. Alle Zeiten in Spielzeit-Sekunden (1× = halbes Tempo).
-import { TYPES, MULT, CARDS, RUSH_ACTIVE_LIMITS, SUPPLY, BUFF_TIME, CARGO, SLOT } from './game-data.js';
+import { TYPES, MULT, CARDS, FIELD_CARDS, RUSH_ACTIVE_LIMITS, SUPPLY, BUFF_TIME, CARGO, SLOT } from './game-data.js';
 import {missionRules,restoreMission} from './missions/index.js';
 import {CARD_POINTS,RUSH_ZONE,towerCounts as countTowers,behind as towerDeficit} from './missions/conquest.js';
 export {CARD_POINTS,CARD_DRAIN,CARD_OVERTIME,RUSH_ZONE} from './missions/conquest.js';
@@ -116,7 +116,7 @@ export function createCardMode(api) {
   const activeFree = (team, type) => !RUSH_ACTIVE_LIMITS[type] || api.units().filter(u => u.alive && u.team === team && u.type === type).length < RUSH_ACTIVE_LIMITS[type];
   const canDeployCard = (team, id) => {
     const card = CARDS[id];
-    return (!card.units || card.units.every(([type]) => activeFree(team, type))) &&
+    return (!FIELD_CARDS[id]||api.fieldAvailable?.(team,id)!==false) && (!card.units || card.units.every(([type]) => activeFree(team, type))) &&
       (card.build !== 'supplypost' || !api.units().some(u => u.alive && u.team === team && u.type === 'supplypost' && u.built < 1));
   };
   function deal(team, now) {
@@ -268,6 +268,7 @@ export function createCardMode(api) {
   // Linie für Ziel-Einsätze (KI, oder wenn der Spieler nicht zielt): quer zur Front durch die größte Feindgruppe, Nebel vor die eigenen kämpfenden Truppen
   function autoLine(team, kind) {
     const hq = hqOf(team), foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)); if (!hq || !foe) return null;
+    if (FIELD_CARDS[kind]) return api.autoFieldLine?.(team,kind)??null;
     if (CARDS[kind]?.drop) { const o = objective(team), p = api.autoDropTarget(team, kind, o); return p ? { a: p, b: p } : null; }
     let c = cluster(team, kind === 'napalm' ? { soldier: 1.6, atinf: 1.6, sniper: 1.6 } : kind === 'bombrun' ? { tank: 1.5, ifv: 1.3, aa: 1.3, sam: 1.3, mrls: 1.3, arty: 1.3, bunker: 1.3, cannon: 1.3, flak: 1.3 } : null);
     if (kind === 'smoke') { const f = army(team).filter(u => u.def.dom === 'ground' && api.now() - (u.hitAt ?? -99) < 4); if (f.length) c = { x: f.reduce((a, u) => a + u.pos.x, 0) / f.length, z: f.reduce((a, u) => a + u.pos.z, 0) / f.length }; }
@@ -379,6 +380,7 @@ export function createCardMode(api) {
       case 'barrage': { const c = cluster(team); return c ? c.v * 0.6 : 0; }
       case 'napalm': { const c = cluster(team, { soldier: 1.6, atinf: 1.6, sniper: 1.6 }); return c ? c.v * 0.6 : 0; }
       case 'bombrun': { const c = cluster(team, { tank: 1.5, ifv: 1.3, aa: 1.3, sam: 1.3, mrls: 1.3, arty: 1.3, bunker: 1.3, cannon: 1.3, flak: 1.3 }); return c ? c.v * 0.7 : 0; }
+      case 'trapline': case 'minefield': case 'seamines': return api.autoFieldLine?.(team,card.op)?160:0;
       case 'smoke': return fighting(team) * 0.4;
       case 'jam': return 180;
       case 'morale': return t.pts < Math.max(...Object.entries(S.teams).filter(([o]) => !api.allied(o, team)).map(([, o]) => o.pts)) ? 260 : 100;
@@ -862,6 +864,7 @@ export function createCardMode(api) {
       if (u.def.dom === 'sea') { seaMove(team, u, st, obj); continue; }
       if (api.stowed(u)) continue;
       if (stuck.has(u)) continue; // wartet aufs Übersetzen
+      if (u.type === 'engtank' && st !== 'retreat' && api.clearField?.(u)) continue;
       if (u.type === 'engtank' && S.islands && st !== 'retreat' && st !== 'hold' && api.engineer(u, obj)) continue; // baut eine Brücke zur Zielinsel
       if (!u.def.speed) continue;
       u.wave = st !== 'retreat'; // im Rückzug keine neuen Ziele unterwegs

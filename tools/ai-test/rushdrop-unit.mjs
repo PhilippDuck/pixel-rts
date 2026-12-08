@@ -1,11 +1,11 @@
 // Test der echten Abwurf- und Kartenlogik ohne Browser/Three.js.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CARDS, CARD_START, CARD_UNLOCKS, TYPES } from '../../game-data.js';
+import { CARDS, CARD_START, CARD_UNLOCKS, TYPES, FIELD_CARDS } from '../../game-data.js';
 import { createCardMode, CARD_CAP } from '../../cards.js';
 const source = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
 const slice = (from, to) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
-const run = new Function('CARDS', 'TYPES', 'CARD_CAP', `
+const run = new Function('CARDS', 'TYPES', 'CARD_CAP', 'FIELD_CARDS', `
 let simTime = 0, units = [], strikes = [], airRuns = [], zones = [], ME = 'blue', healed = 0;
 const N = 60, HALF = 30, X0 = 0, X1 = N, Z0 = 0, Z1 = N, IC = 6;
 const TH = new Float32Array(N*N).fill(1), WALL = new Uint8Array(N*N), BRIDGE = WALL.slice(), FOREST = WALL.slice(), BLOCK = WALL.slice();
@@ -59,7 +59,7 @@ eq(dropSlots('blue'),1,'Kapazität nach Landung');
 const target=autoDropTarget('red','tankdrop',{x:5,z:0}); if(!target)throw Error('KI findet keinen Landepunkt');
 return 'Nutzlasten, Zielvalidierung, Reservierung, alte Spielstände, Ersatzheilung, KI-Ziel';
 `);
-console.log(run(CARDS,TYPES,CARD_CAP));
+console.log(run(CARDS,TYPES,CARD_CAP,FIELD_CARDS));
 
 // Kartenstapel/Spieler-Vorrat und KI-Automatik anhand des echten Moduls.
 let units = [], pending = 0, launched = [], now = 10;

@@ -5,7 +5,7 @@ import { planOilSpots, planBridgeTiles, planFrontBridges, assignStarts } from '.
 import { traceBarrier, makeBarrierHeights } from './terrain/occlusion.js';
 import { generateTerrain, VOID } from './terrain/generator.js';
 import { setupTerrainLab, createDevTapCounter } from './terrain/lab.js';
-import { CARDS, RUSH_ACTIVE_LIMITS, CARD_START, CARD_UNLOCKS, STANCES, PION, VERSION, FOREST_VEHICLE_SPEED, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
+import { FIELD_CARDS, CARDS, RUSH_ACTIVE_LIMITS, CARD_START, CARD_UNLOCKS, STANCES, PION, VERSION, FOREST_VEHICLE_SPEED, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
 import { hash, vnoise, fbm, smooth, seeded, N4 } from './math.js';
 import { createAircraftSystem, scoutRun, airRunPosition } from './aircraft.js';
 import { createPathfindingSystem } from './pathfinding.js';
@@ -1557,9 +1557,9 @@ function reachNear(u, x, z, r = 1.6) {
   return Math.hypot(e.x - x, e.y - z) <= r ? p : null;
 }
 // ---- Minen ----
-function placeMine(team, x, z, sea = false) {
+function placeMine(team, x, z, sea = false, cardPlaced = false) {
   const g = new THREE.Mesh(mineGeo, new THREE.MeshBasicMaterial({ color: sea ? '#2f3b45' : '#3a3d33' })); g.position.set(x, sea ? 0.05 : surfAt(x, z) + 0.03, z); if (sea) g.scale.set(1.3, 2, 1.3); scene.add(g);
-  const m = { x, z, team, g, sea, seen: new Set([players[team]?.side]) }; mines.push(m); return m;
+  g.visible=allied(team,ME);const m = { x, z, team, g, sea, cardPlaced, seen: new Set([players[team]?.side]) }; mines.push(m); return m;
 }
 // ---- Sonarbojen: vom Bergungsschiff gelegt, decken U-Boote in der Nähe auf, Gegner können sie finden und zerstören ----
 const buoyGeo = new THREE.CylinderGeometry(0.07, 0.1, 0.34, 8);
@@ -1587,11 +1587,11 @@ function updateMines() {
   for (const m of [...mines]) {
     const side = players[m.team]?.side;
     // Pioniere entdecken Minen in ihrer Nähe
-    for (const u of units) if (u.alive && u.def.pion && players[u.team] && players[u.team].side !== side && Math.hypot(u.pos.x - m.x, u.pos.z - m.z) < 4) m.seen.add(players[u.team].side);
-    const v = units.find(u => u.alive && u.def.dom === (m.sea ? 'sea' : 'ground') && !u.def.building && !u.def.pion && u.state !== 'cargo' && !allied(u.team, m.team) && Math.hypot(u.pos.x - m.x, u.pos.z - m.z) < (m.sea ? 0.9 : 0.55));
+    for (const u of units) if (u.alive && (u.def.pion||cardMode&&u.type==='engtank') && players[u.team] && players[u.team].side !== side && Math.hypot(u.pos.x - m.x, u.pos.z - m.z) < 4) m.seen.add(players[u.team].side);
+    const v = units.find(u => u.alive && u.def.dom === (m.sea ? 'sea' : 'ground') && !u.def.building && !u.def.pion && !(cardMode&&u.type==='engtank') && u.state !== 'cargo' && !allied(u.team, m.team) && Math.hypot(u.pos.x - m.x, u.pos.z - m.z) < (m.sea ? 0.9 : 0.55));
     if (v) { const p = new THREE.Vector3(m.x, surfAt(m.x, m.z), m.z); if (allied(m.team, ME) || visibleAt(p)) { boom(p.setY(p.y + 0.2), 0.9, true); sfxBoom(p, 0.9); }
       // Seemine versenkt das auslösende Schiff sofort, Schiffe daneben nehmen Splitterschaden
-      for (const o of units) if (o.alive && o.def.dom === (m.sea ? 'sea' : 'ground') && !o.def.building && o.state !== 'cargo' && Math.hypot(o.pos.x - m.x, o.pos.z - m.z) < (m.sea ? 1.6 : 1.2)) { o.lastBy = m.team; o.hp -= m.sea && o === v ? o.def.hp * 2 : PION.mineDmg * (o.def.veh || m.sea ? 1 : 0.5) * (o === v ? 1 : 0.4); o.hitAt = simTime; updateMembers(o); if (o.hp <= 0) kill(o); }
+      for (const o of units) if (o.alive && o.def.dom === (m.sea ? 'sea' : 'ground') && !o.def.building && o.state !== 'cargo' && (!m.cardPlaced||!allied(o.team,m.team)) && Math.hypot(o.pos.x - m.x, o.pos.z - m.z) < (m.sea ? 1.6 : 1.2)) { o.lastBy = m.team; o.hp -= m.sea && o === v ? (m.cardPlaced?180:o.def.hp * 2) : PION.mineDmg * (o.def.veh || m.sea ? 1 : 0.5) * (o === v ? 1 : 0.4); o.hitAt = simTime; updateMembers(o); if (o.hp <= 0) kill(o); }
       if (controllers[v.team]) controllers[v.team].noteShell(m.x, m.z);
       removeMine(m); continue; }
     m.g.visible = !!players[ME] && m.seen.has(players[ME].side) && (allied(m.team, ME) || visibleAt(m) || revealAll);
@@ -1599,10 +1599,10 @@ function updateMines() {
   }
 }
 // ---- Panzersperren: sperren Fahrzeuge, Infanterie kommt durch ----
-function placeTrap(team, k, built = 0) {
+function placeTrap(team, k, built = 0, cardPlaced = false, hp = 120) {
   const [x, z] = tileXZ(k), g = new THREE.Group(); for (const [dx, dz] of [[-0.25, -0.2], [0.22, -0.18], [0, 0.24]]) { const a = new THREE.Mesh(trapGeo, toon('#6d6f72')), b = a.clone(); a.position.set(dx, 0.15, dz); b.position.copy(a.position); a.rotation.set(0.6, 0, 0.6); b.rotation.set(-0.6, 0, 0.6); g.add(a, b); }
   g.position.set(x, surfAt(x, z), z); g.scale.y = 0.15 + 0.85 * built; scene.add(g);
-  const t = { k, team, g, built }; traps.push(t); if (built >= 1) TRAP[k] = 1; return t;
+  const t = { k, team, g, built, cardPlaced, hp }; traps.push(t); if (built >= 1) TRAP[k] = 1; return t;
 }
 function removeTrap(t) { t.dead = true; scene.remove(t.g); TRAP[t.k] = 0; traps = traps.filter(o => o !== t); }
 // ---- Wald ----
@@ -1703,7 +1703,7 @@ function destroyBridge(b) {
   repathThrough(b.tiles); if (b.team === ME) toast('Brücke zerstört', 'lost');
 }
 // Splitterschaden trifft auch Brücken (Artillerie, schwere Kanonen)
-function damageBridges(x, z, r, dmg) { for (const b of [...bridges]) for (let n = 0; n < b.built; n++) { const [bx, bz] = tileXZ(b.tiles[n]); if (Math.hypot(bx - x, bz - z) < r + 0.5) { b.hp -= dmg; if (b.hp <= 0) destroyBridge(b); break; } } }
+function damageBridges(x, z, r, dmg) { damageFieldWorks(x,z,r,dmg); for (const b of [...bridges]) for (let n = 0; n < b.built; n++) { const [bx, bz] = tileXZ(b.tiles[n]); if (Math.hypot(bx - x, bz - z) < r + 0.5) { b.hp -= dmg; if (b.hp <= 0) destroyBridge(b); break; } } }
 // ---- Aufträge des Pioniers ----
 const JOB_NAME = { dismantle: 'baut ab', clear: 'räumt', cut: 'fällt Wald', mine: 'legt Mine', trap: 'baut Sperre', bridge: 'baut Brücke', canal: 'hebt Kanal aus' };
 function rectTiles(r) { const out = []; for (let j = r.j0; j <= r.j1; j++) for (let i = r.i0; i <= r.i1; i++) if (inMap(i, j)) out.push(j * N + i); return out; }
@@ -1739,10 +1739,10 @@ function finishWork(u, job, w) {
 }
 function updatePioneers(dt) {
   for (const u of units) {
-    if (!u.alive || !u.def.pion || u.state === 'cargo' || u.built < 1) continue;
+    if (!u.alive || !(u.def.pion||cardMode&&u.type==='engtank'&&u.jobs?.length) || u.state === 'cargo' || u.built < 1) continue;
     // Reparatur: steht der Pionier, heilt er das am stärksten beschädigte eigene Fahrzeug oder Gebäude in der Nähe
     // Das Bergungsschiff repariert Schiffe lautlos (kein Reparaturgeräusch für Schiffe)
-    if (!u.moving && !u.off) { let best = null, bf = 1; for (const o of units) if (o.alive && o !== u && allied(o.team, u.team) && (o.def.veh || o.def.building || o.def.dom === 'sea') && o.built >= 1 && o.hp < o.def.hp && Math.hypot(o.pos.x - u.pos.x, o.pos.z - u.pos.z) <= PION.repairR + o.def.r) { const f = o.hp / o.def.hp; if (f < bf) { bf = f; best = o; } }
+    if (u.type!=='engtank'&&!u.moving && !u.off) { let best = null, bf = 1; for (const o of units) if (o.alive && o !== u && allied(o.team, u.team) && (o.def.veh || o.def.building || o.def.dom === 'sea') && o.built >= 1 && o.hp < o.def.hp && Math.hypot(o.pos.x - u.pos.x, o.pos.z - u.pos.z) <= PION.repairR + o.def.r) { const f = o.hp / o.def.hp; if (f < bf) { bf = f; best = o; } }
       if (best) { best.hp = Math.min(best.def.hp, best.hp + best.def.hp * PION.repair * dt * (u.starved ? 0.5 : 1)); best.healing = simTime; u.repairing = best; if ((u.rsn = (u.rsn || 0) - dt) <= 0) { u.rsn = WORK_SND.repair; if (u.def.dom !== 'sea' && (allied(u.team, ME) || u.shown)) sfxWork('repair', best.pos); } if (Math.random() < dt * 3 && (allied(u.team, ME) || visibleAt(best.pos))) puff(tmp.copy(best.pos).setY(best.pos.y + 0.5), '#ffe066', 0.06, 0.25, 0.8); } else u.repairing = null; }
     const job = u.jobs && u.jobs[0]; if (!job) { u.work = null; continue; }
     if (u.work && u.work.job !== job) u.work = null;
@@ -2105,7 +2105,63 @@ function dropFallback(team) {
   cards.healAll(team, true); const t = cards.team(team); if (t) t.healFx = simTime + 3;
   if (team === ME) toast('Luftnachschub: Kein geeigneter Platz – Armee geheilt.', 'ready');
 }
+// Gemeinsame Vorschau und tatsächliche Platzierung: keine Teilverlegung bei ungültiger Linie.
+function fieldAvailable(team,kind){
+  const sea=kind==='seamines',count=kind==='trapline'?teamCount(traps,team):mines.filter(m=>!m.dead&&m.team===team&&!!m.sea===sea).length;
+  const cap=kind==='trapline'?PION.trapMax:sea?PION.seaMineMax:PION.mineMax;
+  return count<cap&&(!sea||WD.some((d,k)=>d>=2&&d!==255&&TH[k]<0));
+}
+function fieldPlan(team,kind,a,b=a){
+  const cfg=FIELD_CARDS[kind];if(!cfg||!a||!b||!fieldAvailable(team,kind))return null;
+  const sea=kind==='seamines',trap=kind==='trapline',side=players[team]?.side,eyes=teamEyes(side),omni=memories[side]?.omni;
+  const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(!Number.isFinite(len))return null;
+  const scale=Math.min(1,cfg.length/(len||1)),steps=Math.max(1,Math.ceil(len*scale/(trap?.25:cfg.spacing))),ks=[];
+  for(let i=0;i<=steps;i++){const t=i/steps*scale,k=tileAt(a.x+dx*t,a.z+dz*t);if(!ks.includes(k))ks.push(k);}
+  if(ks.length>cfg.max)ks.length=cfg.max;
+  const count=trap?teamCount(traps,team):mines.filter(m=>!m.dead&&m.team===team&&!!m.sea===sea).length,cap=trap?PION.trapMax:sea?PION.seaMineMax:PION.mineMax;
+  if(count+ks.length>cap)return null;
+  for(const k of ks){
+    if(k<0||WALL[k]||BLOCK[k]||BRIDGE[k]||TRAP[k]||WRECK[k]||(sea?TH[k]>=0||WD[k]<2||WD[k]===255:TH[k]<=0)||trap&&FOREST[k])return null;
+    const [x,z]=tileXZ(k);
+    if(!omni&&!eyes.some(e=>Math.hypot(e.pos.x-x,e.pos.z-z)<=e.range))return null;
+    if(derricks.some(d=>Math.hypot(d.pos.x-x,d.pos.z-z)<1.5)||units.some(u=>u.alive&&!stowed(u)&&u.def.dom!=='air'&&Math.hypot(u.pos.x-x,u.pos.z-z)<u.def.r+.65))return null;
+    if(!trap&&mines.some(m=>m.team===team&&!!m.sea===sea&&tileAt(m.x,m.z)===k))return null;
+  }
+  return ks;
+}
+function placeField(team,kind,a,b){
+  const ks=fieldPlan(team,kind,a,b);if(!ks?.length)return false;
+  for(const k of ks){const [x,z]=tileXZ(k);if(kind==='trapline')placeTrap(team,k,1,true);else placeMine(team,x,z,kind==='seamines',true);}
+  if(kind==='trapline')repathThrough(ks);
+  graphicsDirty=shadowDirty=true;return true;
+}
+function autoFieldLine(team,kind){
+  if(!fieldAvailable(team,kind))return null;
+  const sea=kind==='seamines',hq=units.find(u=>u.alive&&u.team===team&&u.type==='hq'),foe=units.find(u=>u.alive&&!allied(u.team,team)&&u.type==='hq');
+  if(!hq||!foe)return null;
+  const dx=foe.pos.x-hq.pos.x,dz=foe.pos.z-hq.pos.z,n=Math.hypot(dx,dz)||1;
+  const centers=derricks.filter(d=>!!d.water===sea&&allied(d.owner,team)).map(d=>d.pos);
+  if(!sea)centers.push(hq.pos);
+  for(const c of centers)for(const distance of [3,5,-3])for(const width of [3,2,1]){
+    const x=c.x+dx/n*distance,z=c.z+dz/n*distance,a={x:x-dz/n*width,z:z+dx/n*width},b={x:x+dz/n*width,z:z-dx/n*width};
+    if(fieldPlan(team,kind,a,b))return {a,b};
+  }
+  return null;
+}
+function clearField(u){
+  if(u.jobs?.length)return true;
+  const ds=(x,z)=>Math.hypot(x-u.pos.x,z-u.pos.z),side=players[u.team]?.side;
+  const candidates=[...traps.filter(t=>!allied(t.team,u.team)).map(t=>({k:t.k})),...mines.filter(m=>!m.sea&&!allied(m.team,u.team)&&m.seen.has(side)).map(m=>({k:tileAt(m.x,m.z)}))].filter(o=>o.k>=0&&ds(...tileXZ(o.k))<6).sort((a,b)=>ds(...tileXZ(a.k))-ds(...tileXZ(b.k)));
+  for(const {k} of candidates){if(!reachNear(u,...tileXZ(k)))continue;const i=k%N,j=(k/N)|0;u.jobs=[{kind:'clear',r:{i0:i,i1:i,j0:j,j1:j}}];u.attack=null;u.path=null;return true;}
+  return false;
+}
+function damageFieldWorks(x,z,r,dmg){
+  if(!Number.isFinite(dmg)||dmg<30)return;
+  for(const t of [...traps])if(t.cardPlaced&&Math.hypot(t.g.position.x-x,t.g.position.z-z)<r){t.hp-=dmg;if(t.hp<=0)removeTrap(t);}
+  for(const m of [...mines])if(m.cardPlaced&&Math.hypot(m.x-x,m.z-z)<r)removeMine(m);
+}
 function lineStrike(team, kind, a, b) {
+  if(FIELD_CARDS[kind])return placeField(team,kind,a,b);
   const inside = p => ({ x: Math.max(X0 - HALF + 0.1, Math.min(X1 - HALF - 0.1, p.x)),
     z: Math.max(Z0 - HALF + 0.1, Math.min(Z1 - HALF - 0.1, p.z)) });
   const payload = dropPayload(kind), point = !!payload;
@@ -2256,6 +2312,7 @@ function updateStrikes() {
     }
     if (st.kind === 'smoke' || st.kind === 'napalm') { if (st.a) strikeZone(st.team, st.kind, st.a, st.b); continue; }
     const sc = st.exact ? 0.4 : st.r, px = st.x + (rnd() - 0.5) * sc, pz = st.z + (rnd() - 0.5) * sc, p = new THREE.Vector3(px, surfAt(px, pz), pz);
+    damageFieldWorks(px,pz,st.r,st.dmg);
     if (visibleAt(p)) { boom(p, 1.1, false); sfxBoom(p, 1); }
     for (const v of units) if (v.alive && !rushProtected(v) && !allied(v.team, st.team) && v.def.dom !== 'air' && !stowed(v)) { const d = Math.hypot(v.pos.x - px, v.pos.z - pz); if (d < st.r && barrierHit(raised(p,.3),raised(v.pos,.3))===null) { v.lastBy = st.team; v.hp -= st.dmg * (st.mult ? st.mult[v.type] ?? 1 : 1) * (1 - d / st.r * 0.6) * defenseDamage(v); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); } }
   }
@@ -2266,7 +2323,7 @@ const cards = createCardMode({ played: (team, r) => cardPlayed(team, r), used: (
   rigReachable: (d,u) => { const {comp}=seaRegions(2), id=comp[tileAt(u.pos.x,u.pos.z)]; return id>=0 && rigWaters(d,2).has(id); },
   artilleryTargetSafe, seaSpot: rushSeaSpot, launchSpot: rushLaunchSpot, deepWater: (x, z, ship) => { const { comp } = seaRegions(ship.type === 'carrier' ? 3 : 2), id = comp[tileAt(ship.pos.x, ship.pos.z)], k = tileAt(x, z); return id != null && id >= 0 && k >= 0 && comp[k] === id; },
   findPathInRange: (u, x, z, radius, cost = null, target = null) => findPath(u, x, z, u.pos.x, u.pos.z, cost, radius, target && barrierHeights ? (x,z)=>shotClear(u,target,null,{x,z,y:surfAt(x,z)}) : null), attackRange: effRange, shotClear, coverAt:(x,z)=>{const k=tileAt(x,z);return k<0?0:FOREST[k]===1?2:urban?.cover[k]?1:0;},
-  now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), engineer: (u, obj) => engineerStep(u, obj), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, pendingDrops, autoDropTarget, scoutFlight: startScoutFlight, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
+  now: () => simTime, compAt: (x, z) => compOf(tileAt(x, z)), engineer: (u, obj) => engineerStep(u, obj), boardOrder, cargoUse, coastSpot, loadUnit, coastBuild, pendingDrops, autoDropTarget, fieldAvailable,autoFieldLine,clearField, scoutFlight: startScoutFlight, lineStrike: (...a) => lineStrike(...a), strike: cardStrike,
   visibleFoes: team => [...(memories[players[team]?.side]?.visible || [])].filter(u => u.alive && !rushProtected(u) && !allied(team, u.team) && !stowed(u)),
   seenFoes: team => { const mem = memories[players[team]?.side]; return mem ? [...mem.seen.values()].filter(m => !rushProtected(m) && !allied(m.team, team) && TYPES[m.type].dom !== 'air' && simTime - (m.t ?? simTime) < 20) : []; }, remove: u => kill(u, true), returnToBase, noteBuilt: (team, type) => { const st = stT(team); st.builtN++; st.builtV += TYPES[type].cost; }, over: () => eco.over, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z),
   seenTypes: team => { const mem = memories[players[team]?.side], c = {}; if (mem) for (const m of mem.seen.values()) if (!allied(m.team, team) && !TYPES[m.type].building) c[m.type] = (c[m.type] || 0) + 1; return c; },
@@ -2432,7 +2489,7 @@ function cardDetail(id) {
 }
 const cardIcon = c => c.units ? c.units[0][0] : c.icon || c.build || 'pioneer';
 // Pixel-Symbole für Befehls-, Einsatz- und Haltungskarten (statt Einheitenbildern): 16×16 aus Grundformen, automatisch dunkel umrandet
-const SYMS = {}, SYMBOL = { gather: 'flag', assault: 'up', hold: 'wall', retreat: 'down', scout: 'eye', aim: 'target', reach: 'binoc', rush: 'bolt', armor: 'shield', rapid: 'ammo', smoke: 'cloud', medic: 'cross', heal: 'heart', barrage: 'blast', jam: 'jam', morale: 'star', advance: 'go', napalm: 'fire', bombrun: 'bomb', airdrop: 'chute', tankdrop: 'chuteTank', airassault: 'chuteInf', aadrop: 'chuteAA', airbridge: 'chuteMix' };
+const SYMS = {}, SYMBOL = {trapline:'trapline',minefield:'minefield',seamines:'seamines', gather: 'flag', assault: 'up', hold: 'wall', retreat: 'down', scout: 'eye', aim: 'target', reach: 'binoc', rush: 'bolt', armor: 'shield', rapid: 'ammo', smoke: 'cloud', medic: 'cross', heal: 'heart', barrage: 'blast', jam: 'jam', morale: 'star', advance: 'go', napalm: 'fire', bombrun: 'bomb', airdrop: 'chute', tankdrop: 'chuteTank', airassault: 'chuteInf', aadrop: 'chuteAA', airbridge: 'chuteMix' };
 function symbol(name) {
   if (SYMS[name] !== undefined) return SYMS[name];
   const G = name === 'rushTank' ? 32 : 16, px = Array.from({ length: G * G }, () => null), set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < G && y < G) px[y * G + x] = c; };
@@ -2447,6 +2504,8 @@ function symbol(name) {
     case 'up': line(2.5, 8, 8, 2.5, R, 2.4); line(8, 2.5, 13.5, 8, R, 2.4); line(2.5, 14, 8, 8.5, R, 2.4); line(8, 8.5, 13.5, 14, R, 2.4); break;
     case 'down': line(2.5, 2, 8, 7.5, B, 2.4); line(8, 7.5, 13.5, 2, B, 2.4); line(2.5, 8, 8, 13.5, B, 2.4); line(8, 13.5, 13.5, 8, B, 2.4); break;
     case 'go': line(2, 8, 13, 8, Y, 2.4); poly([[9, 3], [15, 8], [9, 13]], Y); break;
+    case 'trapline': for(const x of [4,12]){line(x-3,4,x+3,12,D,3);line(x+3,4,x-3,12,S,2);}break;
+    case 'minefield': case 'seamines': for(const [x,y] of [[4,5],[12,5],[8,12]]){disc(x,y,3,D);disc(x,y,2,name==='seamines'?'#6ac3df':'#9eaf68');rect(x-1,y-3,2,2,S);}break;
     case 'wall': rect(0.5, 5.5, 15, 9, N); for (const y of [8, 11]) rect(0.5, y - 1, 15, 1, '#7a4f2c'); for (const [x, y0] of [[5, 5.5], [11, 5.5], [2, 8], [8, 8], [14, 8], [5, 11], [11, 11]]) rect(x - 1, y0, 1, 2.6, '#7a4f2c'); rect(0.5, 5, 15, 1.2, '#d49a62'); break;
     case 'shield': poly([[2, 2], [14, 2], [14, 8], [8, 14.5], [2, 8]], S); poly([[8, 3], [13, 3], [13, 8], [8, 13]], L); break;
     case 'target': ring(8, 8, 5.6, 1.6, R); ring(8, 8, 2.6, 1.3, R); rect(7.3, 0.5, 1.4, 4, W); rect(7.3, 11.5, 1.4, 4, W); rect(0.5, 7.3, 4, 1.4, W); rect(11.5, 7.3, 4, 1.4, W); break;
@@ -3859,18 +3918,19 @@ function aimCancel() {
 }
 function aimRender() {
   if (!rushAim) { $('aimBar').hidden = true; return; } const k = rushAim.kind, b = rushAim.build, coast = b && !TYPES[b].hits.includes('ground') && !TYPES[b].hits.includes('air');
-  const [title, what] = k === 'build' ? [`${TYPES[b].name} platzieren`, coast ? 'Tippe auf eine Stelle am eigenen Ufer.' : 'Tippe auf einen deiner Bohrtürme (gelb markiert).'] : dropPayload(k) ? [CARDS[k].name, k === 'airdrop' ? 'Landepunkt auf festem Boden wählen.' : 'Freien Landepunkt auf erkundetem Land wählen.'] : [AIM_NAMES[k], rushAim.a ? 'Ende der Abwurflinie wählen.' : 'Start der Abwurflinie wählen.'];
+  const [title, what] = k === 'build' ? [`${TYPES[b].name} platzieren`, coast ? 'Tippe auf eine Stelle am eigenen Ufer.' : 'Tippe auf einen deiner Bohrtürme (gelb markiert).'] : dropPayload(k) ? [CARDS[k].name, k === 'airdrop' ? 'Landepunkt auf festem Boden wählen.' : 'Freien Landepunkt auf erkundetem Land wählen.'] : [AIM_NAMES[k], FIELD_CARDS[k]?(rushAim.a?'Ende der Sperrlinie wählen (max. 8 Felder).':'Start auf sichtbarem '+(k==='seamines'?'Wasser':'Land')+' wählen.'):rushAim.a ? 'Ende der Abwurflinie wählen.' : 'Start der Abwurflinie wählen.'];
   const bar = $('aimBar'); bar.style.setProperty('--aim-color', AIR_AIM_COLOR[k] || '#ffe14d');
   $('aimTxt').innerHTML = `<b>${title}</b>${what}${PC ? ' <i>Pfeile bewegen das Fadenkreuz. Enter bestätigt, Esc bricht ab.</i>' : rushAim.a ? ' Ziehen zeigt die Vorschau.' : ''}`;
   bar.hidden = false;
 }
-function aimAuto() { if (!rushAim) return; if (rushAim.kind === 'build') cards.buildCard(ME, rushAim.build); else { const l = cards.autoLine(ME, rushAim.kind), ok = l && lineStrike(ME, rushAim.kind, l.a, l.b); if (!ok && dropPayload(rushAim.kind)) { cards.noteDelivery(ME, dropPayload(rushAim.kind).length, 0); dropFallback(ME); } } aimDone(); } // rushAim: Ziel-Einsatz wartet auf zwei Tipps (Anfang, Ende)
+function aimAuto() { if (!rushAim) return; if (rushAim.kind === 'build') cards.buildCard(ME, rushAim.build); else { const l = cards.autoLine(ME, rushAim.kind), ok = l && lineStrike(ME, rushAim.kind, l.a, l.b); if(!ok&&FIELD_CARDS[rushAim.kind]){aimCancel();return;} if (!ok && dropPayload(rushAim.kind)) { cards.noteDelivery(ME, dropPayload(rushAim.kind).length, 0); dropFallback(ME); } } aimDone(); } // rushAim: Ziel-Einsatz wartet auf zwei Tipps (Anfang, Ende)
 const DROP_IDS = Object.keys(CARDS).filter(id => dropPayload(id));
-const AIM_NAMES = { napalm: 'Napalm', bombrun: 'Luftschlag', smoke: 'Nebelwand', ...Object.fromEntries(DROP_IDS.map(id => [id, CARDS[id].name])) }, AIM_POINT = new Set([...DROP_IDS, 'build']);
-const AIR_AIM_COLOR = { napalm: '#ff9a54', bombrun: '#ff7470', smoke: '#a5dcff', ...Object.fromEntries(DROP_IDS.map(id => [id, '#b8ee88'])) };
-const AIR_AIM_RADIUS = { napalm: 1.4, bombrun: 1.9, smoke: 1.8, ...Object.fromEntries(DROP_IDS.map(id => [id, 1.5 + dropPayload(id).length * 0.6])) };
+const AIM_NAMES = { ...Object.fromEntries(Object.keys(FIELD_CARDS).map(id=>[id,CARDS[id].name])), napalm: 'Napalm', bombrun: 'Luftschlag', smoke: 'Nebelwand', ...Object.fromEntries(DROP_IDS.map(id => [id, CARDS[id].name])) }, AIM_POINT = new Set([...DROP_IDS, 'build']);
+const AIR_AIM_COLOR = {trapline:'#b6c3cc',minefield:'#efa962',seamines:'#73c9dc', napalm: '#ff9a54', bombrun: '#ff7470', smoke: '#a5dcff', ...Object.fromEntries(DROP_IDS.map(id => [id, '#b8ee88'])) };
+const AIR_AIM_RADIUS = {trapline:.45,minefield:.45,seamines:.45, napalm: 1.4, bombrun: 1.9, smoke: 1.8, ...Object.fromEntries(DROP_IDS.map(id => [id, 1.5 + dropPayload(id).length * 0.6])) };
 // Wirkungskreis oder Abwurfstreifen auf der Karte, auch während das Spiel pausiert ist.
 function drawStrikeGuide(kind, a, b = a, invalid = false) {
+  if(FIELD_CARDS[kind]&&!invalid){const plan=fieldPlan(ME,kind,a,b);if(plan){ctx.save();ctx.fillStyle=AIR_AIM_COLOR[kind];ctx.strokeStyle='#152137';ctx.lineWidth=2;for(const k of plan){const [x,z]=tileXZ(k),[sx,sy]=toScreen(tmp.set(x,surfAt(x,z)+.14,z));ctx.fillRect(sx-5,sy-5,10,10);ctx.strokeRect(sx-5,sy-5,10,10);}ctx.restore();return;}}
   const radius = AIR_AIM_RADIUS[kind], angle = Math.atan2(b.z - a.z, b.x - a.x);
   const project = (x, z) => toScreen(tmp.set(x, surfAt(x, z) + 0.14, z));
   ctx.save();
@@ -3887,7 +3947,7 @@ function drawStrikeGuide(kind, a, b = a, invalid = false) {
   ctx.lineWidth = 4; ctx.strokeStyle = '#152137'; ctx.stroke();
   ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.setLineDash([6, 4]); ctx.stroke();
   ctx.setLineDash([]);
-  const markers = kind === 'bombrun' && a !== b ? 7 : a === b ? 1 : 2;
+  const markers = FIELD_CARDS[kind] ? Math.min(FIELD_CARDS[kind].max,Math.max(1,Math.floor(Math.hypot(b.x-a.x,b.z-a.z)/FIELD_CARDS[kind].spacing)+1)) : kind === 'bombrun' && a !== b ? 7 : a === b ? 1 : 2;
   for (let i = 0; i < markers; i++) {
     const f = i / Math.max(1, markers - 1), [x, y] = project(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f);
     ctx.fillStyle = '#152137'; ctx.fillRect(x - 4, y - 4, 8, 8);
@@ -3904,8 +3964,8 @@ function drawRushAirAim() {
     : mouseIn && document.elementFromPoint(mouseX, mouseY) === canvas ? groundHit(mouseX, mouseY) : null;
   const tile = p ? tileAt(p.x, p.z) : -1;
   const a = rushAim.a || p;
-  if (a) drawStrikeGuide(rushAim.kind, a, rushAim.a && tile >= 0 ? strikeEnd(a, p) : a,
-    !!p && (tile < 0 || (dropPayload(rushAim.kind) && (TH[tile] <= 0 || (rushAim.kind !== 'airdrop' && !dropPayload(rushAim.kind).every(type => dropTileOk(ME, rushAim.kind, type, tile)))))));
+  if (a) drawStrikeGuide(rushAim.kind, a, rushAim.a && tile >= 0 ? (FIELD_CARDS[rushAim.kind]?{x:a.x+(p.x-a.x)*Math.min(1,8/(Math.hypot(p.x-a.x,p.z-a.z)||1)),z:a.z+(p.z-a.z)*Math.min(1,8/(Math.hypot(p.x-a.x,p.z-a.z)||1))}:strikeEnd(a,p)) : a,
+    !!p && (tile < 0 || (FIELD_CARDS[rushAim.kind]&&!fieldPlan(ME,rushAim.kind,a,p)) || (dropPayload(rushAim.kind) && (TH[tile] <= 0 || (rushAim.kind !== 'airdrop' && !dropPayload(rushAim.kind).every(type => dropTileOk(ME, rushAim.kind, type, tile)))))));
 }
 function rushTap(cx, cy) {
   if(defenseState())return defenseTap(cx,cy);
@@ -3918,10 +3978,10 @@ function rushTap(cx, cy) {
   if (rushAim) {
     if (tileAt(p.x, p.z) < 0) return toast('Wähle ein Ziel auf der Karte', 'error');
     const at = { x: p.x, z: p.z };
-    if (!rushAim.a) { rushAim.a = at; uiSfx('select'); aimRender(); }
+    if (!rushAim.a) { if(FIELD_CARDS[rushAim.kind]&&!fieldPlan(ME,rushAim.kind,at,at))return toast('Hier ist keine Verlegung möglich.','error');rushAim.a = at; uiSfx('select'); aimRender(); }
     else {
       if (Math.hypot(at.x - rushAim.a.x, at.z - rushAim.a.z) < 1) return toast('Ziehe die Abwurflinie mindestens ein Feld weit', 'error');
-      lineStrike(ME, rushAim.kind, rushAim.a, at); uiSfx('ready'); aimDone();
+      if(!lineStrike(ME, rushAim.kind, rushAim.a, at))return toast('Linie nicht frei, sichtbar oder zu viele Hindernisse.','error'); uiSfx('ready'); aimDone();
     }
     renderCards(true); return;
   }
@@ -4666,7 +4726,7 @@ function snapshot() {
     rushAir: cardMode ? { runs: [...airRuns], strikes: [...strikes], zones: [...zones], aim: rushAim } : undefined,
     eco: { oil: eco.oil, income: eco.income }, terrain: [...terrainEdits], flat: terrainFlat.slice(),
     pion: { canal: canalTiles.slice(), cut: forestCut.slice(), bridges: bridges.map(b => ({ id: b.id, team: b.team, a: b.a, b: b.b, tiles: b.tiles, dir: b.dir, ys: b.ys, ya: b.ya, yb: b.yb, built: b.built, hp: b.hp })),
-      mines: mines.map(m => ({ x: m.x, z: m.z, team: m.team, sea: !!m.sea, seen: [...m.seen] })), traps: traps.map(t => ({ k: t.k, team: t.team, built: t.built })) },
+      mines: mines.map(m => ({ x: m.x, z: m.z, team: m.team, sea: !!m.sea, cardPlaced:!!m.cardPlaced, seen: [...m.seen] })), traps: traps.map(t => ({ k: t.k, team: t.team, built: t.built,cardPlaced:!!t.cardPlaced,hp:t.hp })) },
     wrecks: wrecks.filter(w => w.kind === 'tank' || w.kind === 'burn' || (w.kind === 'ship' && w.shallow)).map(w => ({ type: w.type, team: w.team, kind: w.kind, x: w.pos.x, z: w.pos.z, y: w.g.position.y, h: w.g.rotation.y, rot: [w.g.rotation.x, w.g.rotation.y, w.g.rotation.z], tur: w.tur ? w.tur.rotation.y : 0, t: w.t, roll: w.roll })),
     orders: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id,c.saveOrders(idx)])),
     controllers: Object.fromEntries(Object.entries(controllers).map(([id,c]) => [id, {...c.state}])),
@@ -4689,7 +4749,7 @@ async function continueGame() {
   if (s.terrain && s.terrain.length || s.flat && s.flat.length) { for (const [k, h] of s.terrain || []) { TH[k] = h; terrainEdits.set(k, h); } terrainFlat.push(...(s.flat || [])); buildVH(); buildWorld(); }
   if (s.pion) { const P = s.pion; for (const e of P.canal) { const [k, d] = Array.isArray(e) ? e : [e, 2]; WD[k] = Math.max(WD[k] === 255 ? 0 : WD[k], d); if (TH[k] > 0) TH[k] = -0.5; FOREST[k] = 0; canalTiles.push([k, d]); } for (const k of P.cut) { FOREST[k] = 0; forestCut.push(k); } if (P.cut.length || P.canal.length) { buildVH(); buildWorld(); }
     for (const d of P.bridges) { const b = makeBridge(d.team, { a: d.a, b: d.b, water: d.tiles, dir: d.dir }); Object.assign(b, { id: d.id, ys: d.ys, ya: d.ya, yb: d.yb, hp: d.hp }); bridgeSeq = Math.max(bridgeSeq, d.id); for (let n = 0; n < d.built; n++) finishBridgeTile(b, n); }
-    for (const d of P.mines) { const m = placeMine(d.team, d.x, d.z, !!d.sea); m.seen = new Set(d.seen); } for (const d of P.traps) placeTrap(d.team, d.k, d.built); }
+    for (const d of P.mines) { const m = placeMine(d.team, d.x, d.z, !!d.sea,!!d.cardPlaced); m.seen = new Set(d.seen); } for (const d of P.traps) placeTrap(d.team, d.k, d.built,!!d.cardPlaced,d.hp??120); }
   for (const d of s.wrecks || []) restoreWreck(d);
   Object.assign(mapInfo, { blue: s.blue, red: s.red, groundLink: s.groundLink });
   Object.assign(eco, s.eco, { over: false }); simTime = s.simTime; placing = null;
