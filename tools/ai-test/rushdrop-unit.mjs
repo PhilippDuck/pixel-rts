@@ -19,7 +19,7 @@ const tileOk = (u,k) => TH[k]>0&&!WALL[k]&&!BLOCK[k]&&!BRIDGE[k];
 const teamEyes = () => [];
 const findTile = (x,z,ok,r) => { for(let n=0;n<r;n++)for(let dz=-n;dz<=n;dz++)for(let dx=-n;dx<=n;dx++){const k=tileAt(x+dx,z+dz);if(k>=0&&ok(k))return tileXZ(k);}return null; };
 const spawn=(type,team,x,z)=>{const u={type,team,def:TYPES[type],alive:true,hp:TYPES[type].hp,pos:{x,z}};units.push(u);return u;};
-const cards = {healAll:(team, troopsOnly)=>{healed++; for(const u of units)if(u.team===team&&(!troopsOnly||!u.def.building))u.hp=u.def.hp;},team:()=>({})};
+const cards = {healAll:(team, troopsOnly)=>{healed++; for(const u of units)if(u.team===team&&(!troopsOnly||!u.def.building))u.hp=u.def.hp;},team:()=>({}),noteDelivery:()=>{}};
 const record={builtN:0,builtV:0}, stT=()=>record, visibleAt=()=>false, toast=()=>{}, removeAirMesh=()=>{}, strikeZone=()=>{};
 const eq=(a,b,msg)=>{if(JSON.stringify(a)!==JSON.stringify(b))throw Error(msg+': '+JSON.stringify([a,b]));};
 ${slice('const dropPayload =', 'function strikeZone(')}
@@ -53,7 +53,7 @@ strikes.push({team:'blue',kind:'airdrop',drop:true,x:-10,z:-10,t:simTime});
 const old=units.length;updateStrikes();eq(units.slice(old).map(u=>u.type),['soldier','soldier'],'Alter Spielstand');
 while(dropSlots('blue')>2)spawn('soldier','blue',-20,-20);
 eq(lineStrike('blue','airbridge',at),false,'Zu wenig Plätze');eq(lineStrike('blue','tankdrop',at),true,'Ein Platz');
-eq(lineStrike('blue','airassault',at),false,'Reservierung verhindert Überlauf');
+eq(lineStrike('blue','airdrop',at),false,'Reservierung verhindert Überlauf (2 Einheiten, 1 Platz frei)');
 simTime=strikes.at(-1).t+1;updateStrikes();
 eq(dropSlots('blue'),1,'Kapazität nach Landung');
 const target=autoDropTarget('red','tankdrop',{x:5,z:0}); if(!target)throw Error('KI findet keinen Landepunkt');
@@ -78,7 +78,7 @@ const b=mode.team('blue'),r=mode.team('red');
 b.hand=['airbridge','inf','tank'];
 const picked=mode.pick('blue',0,now);
 assert.equal(picked.stash,true);assert.equal(b.nextT-now,24);
-assert.equal(mode.useStash('blue',0,now).aim,'airbridge');
+assert.equal(mode.useStash('blue',0,now).aim,'airbridge');mode.completeAim('blue'); // seit v251 bleibt die Zielkarte bis zum Abschluss reserviert
 r.stash=['tankdrop'];assert.equal(mode.useStash('red',0,now).order,true);assert.deepEqual(launched,[['red','tankdrop']]);
 for(let i=0;i<37;i++)units.push(unit('soldier','blue'));
 pending=2;b.stash=['airbridge'];assert.equal(mode.useStash('blue',0,now).heal,true);
