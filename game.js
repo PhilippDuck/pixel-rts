@@ -447,12 +447,44 @@ const MODELS = {
   bomber(t) { const g = new THREE.Group(); g.rotation.order = 'YXZ'; part(g, B(0.3, 0.26, 1.9), TEAM[t].main); part(g, B(2.6, 0.06, 0.42), TEAM[t].dark, 0, 0.02, 0.1); part(g, B(0.9, 0.05, 0.26), TEAM[t].dark, 0, 0.04, -0.86); part(g, B(0.05, 0.36, 0.3), TEAM[t].main, 0, 0.2, -0.86);
     for (const x of [-1.0, -0.55, 0.55, 1.0]) part(g, B(0.13, 0.13, 0.34), '#3a3d42', x, -0.04, 0.2); part(g, B(0.22, 0.12, 0.18), '#cfe8ff', 0, 0.06, 0.92); part(g, B(0.16, 0.05, 0.5), '#2d2f33', 0, -0.15, 0.05); return { g }; },
   plane(t) { const g = new THREE.Group(); g.rotation.order = 'YXZ'; part(g, B(0.18, 0.15, 1.1), TEAM[t].main); part(g, B(1.2, 0.05, 0.3), TEAM[t].dark, 0, 0, 0.05); part(g, B(0.46, 0.04, 0.18), TEAM[t].dark, 0, 0, -0.45); part(g, B(0.04, 0.2, 0.18), TEAM[t].main, 0, 0.1, -0.45); part(g, B(0.1, 0.07, 0.22), '#cfe8ff', 0, 0.1, 0.22); return { g }; },
-  derrick(water = false) { const g = new THREE.Group(), baseY = water ? 0.48 : 0;
-    if (water) { part(g, B(2, 0.18, 2), '#6b6259', 0, baseY, 0); for (const x of [-0.72, 0.72]) for (const z of [-0.72, 0.72]) part(g, B(0.14, 1.25, 0.14), '#555b5d', x, -0.18, z); }
-    else part(g, B(1.3, 0.14, 1.3), '#6b6259', 0, 0.07);
-    const tw = new THREE.ConeGeometry(0.42, 1.5, 4); tw.rotateY(Math.PI / 4); tw.translate(0, baseY + 0.85, 0); part(g, tw, '#3a3633');
-    const arm = new THREE.Group(); arm.position.set(0.1, baseY + 0.6, 0); g.add(arm); part(arm, B(1.0, 0.09, 0.12), '#2d2a28'); part(arm, B(0.12, 0.25, 0.14), '#2d2a28', 0.5, -0.1);
-    part(g, B(0.05, 0.5, 0.05), '#3a3d42', -0.5, baseY + 1.6, -0.5); const flag = part(g, B(0.38, 0.24, 0.03), '#9aa1a8', -0.3, baseY + 1.75, -0.5); return { g, arm, flag }; },
+  derrick(water = false) { const g = new THREE.Group(), steel = '#c99a2e', dark = '#34383d', iron = '#5d636b';
+    // Gittermast: vier nach oben zusammenlaufende Beine, Querstreben und Diagonalen, oben der Rollenblock mit Fahne
+    const mast = (cx, cz, y0, h, w0, w1) => { const a = Math.atan((w0 - w1) / 2 / h);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const l = part(g, B(0.07, h / Math.cos(a), 0.07), steel, cx + sx * (w0 + w1) / 4, y0 + h / 2, cz + sz * (w0 + w1) / 4); l.rotation.set(-sz * a, 0, sx * a); }
+      for (let i = 0; i < 4; i++) { const f0 = i / 4, f1 = (i + 1) / 4, wa = w0 + (w1 - w0) * f0, wb = w0 + (w1 - w0) * f1, y = y0 + h * f1, w = wb, dy = h / 4, wm = (wa + wb) / 2;
+        part(g, B(w, 0.04, 0.04), steel, cx, y, cz + w / 2); part(g, B(w, 0.04, 0.04), steel, cx, y, cz - w / 2); part(g, B(0.04, 0.04, w), steel, cx + w / 2, y, cz); part(g, B(0.04, 0.04, w), steel, cx - w / 2, y, cz);
+        const L = Math.hypot(wm, dy), r = Math.atan2(dy, wm) * (i % 2 ? 1 : -1); for (const sz of [-1, 1]) part(g, B(L, 0.03, 0.03), '#a8822a', cx, y - dy / 2, cz + sz * wm / 2).rotation.z = r; for (const sx of [-1, 1]) part(g, B(0.03, 0.03, L), '#a8822a', cx + sx * wm / 2, y - dy / 2, cz).rotation.x = -r; }
+      const top = y0 + h; part(g, B(w1 + 0.14, 0.12, w1 + 0.14), dark, cx, top + 0.06, cz); // Rollenblock
+      part(g, B(0.015, h * 0.45, 0.015), '#222', cx, top - h * 0.22, cz); part(g, B(0.12, 0.16, 0.1), steel, cx, top - h * 0.45, cz); // Seil und Flaschenzug
+      part(g, B(0.04, 0.5, 0.04), dark, cx, top + 0.37, cz); return part(g, B(0.4, 0.25, 0.03), '#9aa1a8', cx + 0.22, top + 0.5, cz); };
+    const tank = (x, z, y, r, h) => { part(g, new THREE.CylinderGeometry(r, r, h, 10), '#d9d3c5', x, y + h / 2, z); part(g, new THREE.CylinderGeometry(r + 0.01, r + 0.01, 0.06, 10), '#8a8172', x, y + h * 0.7, z); part(g, new THREE.ConeGeometry(r, 0.1, 10), '#9a948a', x, y + h + 0.05, z); };
+    if (!water) {
+      part(g, B(1.5, 0.12, 1.5), '#6e675d', 0, 0.06); part(g, B(0.5, 0.02, 0.5), '#4a453f', -0.25, 0.125, -0.25); // Betonplatte, Bohrkeller
+      part(g, B(0.86, 0.08, 0.86), '#4a4f56', -0.25, 0.5, -0.25); for (const x of [-0.6, 0.1]) for (const z of [-0.6, 0.1]) part(g, B(0.08, 0.38, 0.08), iron, x, 0.31, z); // Bohrbühne
+      const flag = mast(-0.25, -0.25, 0.54, 1.8, 0.7, 0.2);
+      // Pferdekopfpumpe: Kufe, A-Bock, Getriebe mit Kurbel, wippender Balken (arm) mit Pferdekopf und Gegengewicht
+      part(g, B(1.05, 0.06, 0.26), dark, 0.08, 0.15, 0.45);
+      for (const s of [-1, 1]) for (const z of [0.37, 0.53]) part(g, B(0.05, 0.62, 0.05), iron, s * 0.1, 0.46, z).rotation.z = s * 0.3;
+      part(g, B(0.2, 0.2, 0.22), dark, -0.36, 0.28, 0.45); part(g, new THREE.CylinderGeometry(0.13, 0.13, 0.05, 8).rotateX(Math.PI / 2), '#c8463a', -0.36, 0.3, 0.6);
+      const arm = new THREE.Group(); arm.position.set(0, 0.78, 0.45); g.add(arm);
+      part(arm, B(1.04, 0.08, 0.1), steel); part(arm, B(0.12, 0.32, 0.14), steel, 0.54, -0.08); part(arm, B(0.06, 0.06, 0.16), dark, 0.6, -0.22); part(arm, B(0.18, 0.16, 0.18), dark, -0.5, -0.06);
+      part(arm, B(0.015, 0.38, 0.015), '#222', 0.62, -0.42); part(g, B(0.07, 0.26, 0.07), iron, 0.62, 0.3, 0.45); part(g, B(0.14, 0.03, 0.14), '#d07a2a', 0.62, 0.36, 0.45); // Seil, Bohrlochkopf
+      tank(0.48, -0.45, 0.12, 0.22, 0.5); for (const [x, z] of [[0.22, -0.66], [0.06, -0.66]]) part(g, new THREE.CylinderGeometry(0.07, 0.07, 0.18, 8), '#4f6f5a', x, 0.21, z); // Öltank, Fässer
+      for (const z of [0.1, 0.17]) part(g, new THREE.CylinderGeometry(0.03, 0.03, 0.7, 6).rotateZ(Math.PI / 2), '#7b828b', 0.3, 0.16, z); // Rohre
+      return { g, arm, flag };
+    }
+    // Bohrinsel: gelbe Stelzen mit Streben, Deck mit Warnkante, Bohrmast, Wohnblock mit Hubschrauberdeck, Kran (arm) und Fackel
+    for (const x of [-0.75, 0.75]) for (const z of [-0.75, 0.75]) part(g, new THREE.CylinderGeometry(0.09, 0.12, 1.3, 8), steel, x, -0.1, z);
+    for (const y of [-0.15, 0.25]) for (const s of [-0.75, 0.75]) { part(g, B(1.5, 0.05, 0.05), '#8a7a50', 0, y, s); part(g, B(0.05, 0.05, 1.5), '#8a7a50', s, y, 0); }
+    part(g, B(2.0, 0.14, 2.0), '#585e66', 0, 0.55); part(g, B(1.9, 0.02, 1.9), '#6a7078', 0, 0.63);
+    for (const s of [-1, 1]) { part(g, B(2.0, 0.06, 0.05), steel, 0, 0.66, s * 0.98); part(g, B(0.05, 0.06, 2.0), steel, s * 0.98, 0.66, 0); }
+    const flag = mast(-0.42, -0.42, 0.62, 1.7, 0.7, 0.2); part(g, B(0.8, 0.06, 0.8), '#4a4f56', -0.42, 0.95, -0.42);
+    part(g, B(0.8, 0.36, 0.7), '#e4e0d6', 0.5, 0.82, 0.52); part(g, B(0.82, 0.06, 0.72), '#4a6a85', 0.5, 0.86, 0.52); // Wohnblock mit Fensterband
+    part(g, B(0.9, 0.05, 0.9), '#3b4f45', 0.5, 1.03, 0.52); for (const x of [0.38, 0.62]) part(g, B(0.07, 0.03, 0.4), '#f2f2f2', x, 1.07, 0.52); part(g, B(0.24, 0.03, 0.07), '#f2f2f2', 0.5, 1.07, 0.52); // Hubschrauberdeck mit H
+    part(g, B(0.16, 0.42, 0.16), steel, 0.6, 0.84, -0.6); const arm = new THREE.Group(); arm.position.set(0.6, 1.08, -0.6); g.add(arm); // Kran
+    part(arm, B(0.2, 0.16, 0.2), steel, 0, 0.05); const boom = part(arm, B(0.95, 0.07, 0.07), steel, 0.43, 0.22); boom.rotation.z = 0.4; part(arm, B(0.015, 0.45, 0.015), '#222', 0.86, 0.17); part(arm, B(0.08, 0.06, 0.08), dark, 0.86, -0.07); // Ausleger übers Wasser
+    part(g, B(0.75, 0.06, 0.06), iron, 1.3, 0.82, -0.1).rotation.z = 0.4; part(g, new THREE.ConeGeometry(0.13, 0.36, 6), '#ff7a1e', 1.65, 1.17, -0.1); part(g, new THREE.ConeGeometry(0.07, 0.22, 6), '#ffe14d', 1.65, 1.12, -0.1); // Fackelausleger
+    tank(-0.55, 0.55, 0.62, 0.18, 0.32); return { g, arm, flag }; },
   radar() { const g = new THREE.Group(); part(g, B(1.5, 0.16, 1.5), '#5f6670', 0, 0.08); // Fundament
     for (const x of [-0.42, 0.42]) for (const z of [-0.42, 0.42]) { const l = part(g, B(0.1, 2.0, 0.1), '#8c96a3', x * 0.8, 1.08, z * 0.8); l.rotation.set(-z * 0.12, 0, x * 0.12); } // Gittermast, nach oben schmaler
     for (const y of [0.6, 1.2, 1.75]) { const w = 0.78 - y * 0.18; part(g, B(w, 0.06, 0.06), '#aab4c0', 0, y, w / 2); part(g, B(w, 0.06, 0.06), '#aab4c0', 0, y, -w / 2); part(g, B(0.06, 0.06, w), '#aab4c0', w / 2, y, 0); part(g, B(0.06, 0.06, w), '#aab4c0', -w / 2, y, 0); } // Querstreben
