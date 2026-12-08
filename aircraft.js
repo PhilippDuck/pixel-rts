@@ -185,10 +185,17 @@ export function routeTarget(u,goal,threats,dt){
 }
 // Flugzustände und Zielwahl für Jets
 const HELI_CLEAR = 1.8; // Mindestabstand des Hubschraubers über dem Gelände
+export const AIR_CLEAR = 2.2, AIR_LOOK = [0, 1.5, 3, 5, 8]; // Flugzeuge: Abstand über Bergen, Blick voraus
+// Höchster Boden unter und vor dem Flugzeug plus Abstand: so hoch muss es mindestens fliegen.
+export const skyFloor = (surfAt, x, z, h, look = AIR_LOOK) => { const sx = Math.sin(h), sz = Math.cos(h); let g = 0; for (const k of look) g = Math.max(g, surfAt(x + sx * k, z + sz * k)); return g + AIR_CLEAR; };
 export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell, isAI, seenBy, canHit, stowed, surfAt, counterTier = () => 0, rushAirThreats = () => [], pursuitAllowed = () => true, jaboActive = () => false }) {
   return function updateAircraft(u, dt, foes, ownHq, enemyHq, demo) {
     const d = u.def;
     if (d.dom !== 'air') return false;
+    // Über Berge steigen: schnell hoch, wenn Gelände kommt, danach langsam zurück auf die Reiseflughöhe
+    const climb = cruise => { const want = surfAt ? Math.max(cruise, skyFloor(surfAt, u.pos.x, u.pos.z, u.heading)) : cruise, dy = want - u.pos.y;
+      if (Math.abs(dy) > 0.01) u.pos.y += dy * Math.min(1, dt * (dy > 0 ? 2.5 : 0.6));
+      if (surfAt) u.pos.y = Math.max(u.pos.y, surfAt(u.pos.x, u.pos.z) + 1.2); };
     const jabo=u.type==='plane'&&jaboActive(u)&&!demo&&!u.retreat;
     u.jaboControlled=jabo;
     if(!jabo||u.state!=='fly'){u.jaboRun=null;u.jaboWait=0;}
@@ -201,7 +208,7 @@ export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, re
         return true;
       } else if (u.state === 'takeoff') {
         u.tT += dt; const k = Math.min(1, u.tT / 2.5), sp = d.speed * (0.25 + 0.75 * k);
-        u.pos.x += Math.sin(u.heading) * sp * dt; u.pos.z += Math.cos(u.heading) * sp * dt; u.pos.y = u.baseY + (8 - u.baseY) * k * k;
+        u.pos.x += Math.sin(u.heading) * sp * dt; u.pos.z += Math.cos(u.heading) * sp * dt; u.pos.y = u.baseY + (8 - u.baseY) * k * k; if (surfAt && k > 0.4) u.pos.y = Math.max(u.pos.y, skyFloor(surfAt, u.pos.x, u.pos.z, u.heading, [1.5, 3, 5]) - 1);
         u.g.rotation.x = -0.35 * Math.sin(Math.min(1, k * 1.4) * Math.PI); if (k >= 1) { u.state = 'fly'; u.g.rotation.x = 0; }
         return true;
       } else if (u.state === 'rtb' || u.state === 'final' || u.state === 'roll') {
@@ -220,8 +227,8 @@ export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, re
         const turn = THREE.MathUtils.clamp(angDiff(u.heading, Math.atan2(wp.x - u.pos.x, wp.z - u.pos.z)), -2.6 * dt, 2.6 * dt); u.heading += turn;
         const sp = d.speed * (u.state === 'final' ? 0.6 : 1); u.pos.x += Math.sin(u.heading) * sp * dt; u.pos.z += Math.cos(u.heading) * sp * dt;
         u.g.rotation.z = THREE.MathUtils.clamp(-turn / Math.max(dt, 1e-3) * 0.25, -0.7, 0.7);
-        if (u.state === 'rtb') { u.pos.y += (8 - u.pos.y) * Math.min(1, dt * 2); u.g.rotation.x = 0; if (dist < 2.5) u.state = 'final'; }
-        else { u.pos.y = rw.y + (8 - rw.y) * Math.min(1, dist / 12); u.g.rotation.x = 0.12; if (dist < 0.8) { u.state = 'roll'; u.tT = 0; } else if (dist > 20) u.state = 'rtb'; }
+        if (u.state === 'rtb') { climb(8); u.g.rotation.x = 0; if (dist < 2.5) u.state = 'final'; }
+        else { u.pos.y = rw.y + (8 - rw.y) * Math.min(1, dist / 12); if (surfAt && dist > 2) u.pos.y = Math.max(u.pos.y, surfAt(u.pos.x, u.pos.z) + 1.2); u.g.rotation.x = 0.12; if (dist < 0.8) { u.state = 'roll'; u.tT = 0; } else if (dist > 20) u.state = 'rtb'; }
         return true;
       }
     }
@@ -273,7 +280,7 @@ export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, re
         u.pos.y += dy * Math.min(1, dt * (dy > 0 ? 3 : 0.8));
         u.pos.y = Math.max(u.pos.y, surfAt(u.pos.x, u.pos.z) + 0.9); // nie in den Hang
       }
-      else if (d.alt && Math.abs(u.pos.y - d.alt) > 0.01) u.pos.y += (d.alt - u.pos.y) * Math.min(1, dt * 0.6); // auf Reiseflughöhe steigen
+      else climb(d.alt ?? 8); // Reiseflughöhe halten, über Berge steigen
       u.g.rotation.z = THREE.MathUtils.clamp(u.roll, -0.8, 0.8);
       return true;
     }

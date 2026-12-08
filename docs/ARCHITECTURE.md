@@ -109,6 +109,10 @@ Flugplatz und Werft im Rush: `cardBuildWide(team, type, hq, allowed)` sucht mit 
 
 Bohrtürme können Sondereigenschaften haben (Feld am Turm-Objekt, im Spielstand unter `derricks[i]`). Bisher: `radar` (`pickRadar`/`makeRadar`, Sicht über `teamEyes`, Modell `MODELS.radar`). Neue Arten: Feld setzen, Modell, Wirkung, Eintrag in `SPECIAL` (rush-controls.js) für den einmaligen Hinweis (`career.specialSeen`), Overlay-Schriftzug, Balance mit einem Vergleich wie `radar-balance.py` prüfen. Grundsatz: keine aufsummierenden Vorteile (keine zusätzlichen Punkte oder schnelleren Karten), sondern taktische oder einmalige.
 
+## Flughöhe über Gelände (seit v310)
+
+Flugzeuge halten ihre Reiseflughöhe (`def.alt`, sonst 8), steigen aber vor Bergen: `skyFloor` (aircraft.js) nimmt den höchsten Boden unter und bis 8 Felder vor dem Flieger plus `AIR_CLEAR`; `climb` in `updateAircraft` zieht schnell hoch und sinkt langsam zurück. Luftschlag- und Aufklärermodelle nutzen `runAlt` (game.js). Die Höhe ist nur Darstellung; Treffer, Reichweite und Sicht hängen nicht davon ab. Hubschrauber folgen dem Gelände weiter eigen (`HELI_CLEAR`).
+
 ## Übersetzen (seit v309)
 
 Im Rush gibt es keine Fähren mehr. Bodeneinheiten mit Team dürfen Wasser befahren (`canSwim` in pathfinding.js, `getMap().SWIM` = Kartenmodus); Prüf-Objekte ohne Team bleiben an Land, damit Bauplatz- und Verbindungsprüfungen weiter nur Land meinen. Auf Wasser ist `u.afloat` gesetzt (`setAfloat`, Boot `u.raft`), `domOf(u)` liefert dann 'sea' für die Zielwahl (`canHit`, Zweitwaffen). Wer Bodeneinheiten nach Land filtert (Erobern, Besatzung, Verschanzen), muss `u.afloat` ausschließen. Neue Ziel-/Sammelpunkte für Bodentruppen nie ins Wasser legen (`goalTiles`, Bereichsziele in `findPath` tun das bereits).

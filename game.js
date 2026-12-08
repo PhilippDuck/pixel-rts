@@ -7,7 +7,7 @@ import { generateTerrain, VOID } from './terrain/generator.js';
 import { setupTerrainLab, createDevTapCounter } from './terrain/lab.js';
 import { FIELD_CARDS, CARDS, RUSH_ACTIVE_LIMITS, CARD_START, CARD_UNLOCKS, STANCES, PION, VERSION, FOREST_VEHICLE_SPEED, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
 import { hash, vnoise, fbm, smooth, seeded, N4 } from './math.js';
-import { createAircraftSystem, scoutRun, airRunPosition } from './aircraft.js';
+import { createAircraftSystem, scoutRun, airRunPosition, skyFloor } from './aircraft.js';
 import { createAudio } from './audio.js';
 import { createOverlay } from './overlay.js';
 import { createEndBoard } from './endboard.js';
@@ -2279,6 +2279,8 @@ function clearAirStrikes() {
   for (const data of [...airRuns, ...strikes]) removeAirMesh(data);
   airRuns.length = strikes.length = zones.length = 0;
 }
+// Luftschläge und Aufklärer fliegen gerade über die Karte: vor und über Bergen höher
+const runAlt = (run, p) => { const n = Math.hypot(run.dx, run.dz) || 1, h = Math.atan2(run.dx / n, run.dz / n); return Math.max(run.kind === 'scout' ? TYPES.drone.alt : AIR_STRIKE_ALT, skyFloor(surfAt, p.x, p.z, h, [-6, -3, 0, 3, 6, 9])); };
 function renderAirStrikes(time) {
   for (const run of airRuns) {
     let g = airMeshes.get(run);
@@ -2287,7 +2289,7 @@ function renderAirStrikes(time) {
       g.rotation.y = Math.atan2(run.dx, run.dz); markAirFog(g);scene.add(g); airMeshes.set(run, g);
     }
     const p = airRunPosition(run,time);
-    g.position.set(p.x, run.kind === 'scout' ? TYPES.drone.alt : AIR_STRIKE_ALT, p.z);
+    g.position.set(p.x, runAlt(run, p), p.z);
     g.visible = allied(run.team, ME) || airVisibleAt(g.position);
   }
   for (const st of strikes) {
