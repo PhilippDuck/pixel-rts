@@ -12,6 +12,12 @@ JS = r"""async () => { const R = {}; try {
  for (let i=0;i<400&&!eco.over;i++){ simStep(0.05); updateFx(0.05,0.05); if(i%10===0){ updateFog(); updateAudio(); } const b=cards.team(ME); if(b.hand.length&&!b.queued&&i%40===0) cards.pick(ME,0,simTime); }
  const u=units.find(u=>u.alive&&u.team===ME&&!u.def.building);
  if (u) { sfxShot(u); sfxBoom(u.pos,1); sfxHit(u.pos,true); sfxWork('repair',u.pos,false); sfxWork('bridge',u.pos,true); }
+ // Overlay in allen Zoomstufen (nah: Balken, fern: Symbole) und mit Auswahl
+ // Die Three.js-Attrappe projiziert nicht: einfache Draufsicht um die eigenen Truppen, damit das Overlay wirklich zeichnet
+ for (const [ty,dx] of [['tank',1.5],['plane',-1.5],['aa',3]]) { const o=spawn(ty,ME,u.pos.x+dx,u.pos.z); o.built=1; o.shown=true; if(ty==='plane'){ o.state='fly'; o.pos.y=8; o.fuel*=0.5; } }
+ const ts0=toScreen, cx=u.pos.x, cz=u.pos.z; toScreen=v=>[(v.x-cx)*14+innerWidth/2,(v.z-cz)*14+innerHeight/2,0.5];
+ const zi0=zi; let drawn=0; for (let z=0; z<ZOOMS.length; z+=2) { zi=z; drawOverlay(); drawn=Math.max(drawn, iconGroups.length); } zi=zi0;
+ for (const o of units) if (o.alive && o.team===ME) selected.add(o); drawOverlay(); selected.clear(); R.symbolgruppen=drawn;
  R.rush = { t: Math.round(simTime), einheiten: units.filter(u=>u.alive).length };
  updateUi && updateUi();
  // Menü auf und zu, Ton aus und an
@@ -19,6 +25,7 @@ JS = r"""async () => { const R = {}; try {
  // Kommando
  startDemo(); demo=false; mode='game'; Object.assign(mapOpts,{size:72,format:2,type:'pangaea',seed:5}); generateWorld(2); lobby=defaultRoster(); previewSlots=[0,mapInfo.sites.blue.length]; startGame(); params.paused=false;
  for (let i=0;i<300;i++){ simStep(0.05); updateFx(0.05,0.05); if(i%10===0){ updateFog(); updateAudio(); } }
+ devView=2; drawOverlay(); drawAiDebug(); devView=0; toScreen=ts0;
  R.kommando = { t: Math.round(simTime), einheiten: units.filter(u=>u.alive).length, ki: Object.keys(controllers).length };
  startDemo(); for (let i=0;i<40;i++) demoTick ? demoTick(0.05) : 0;
  return JSON.stringify(R); } catch(e){ return 'ERR '+e.stack; } }"""
