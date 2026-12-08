@@ -20,6 +20,10 @@ JS = r"""async () => { const R = {}; try {
  for (const o of units) if (o.alive && o.team===ME) selected.add(o); drawOverlay(); selected.clear(); R.symbolgruppen=drawn;
  R.rush = { t: Math.round(simTime), einheiten: units.filter(u=>u.alive).length };
  updateUi && updateUi();
+ // Sammlung und Deck: alle Reiter, Kartenkacheln mit Symbolen und Miniaturen
+ openCollection(); for (const b of document.querySelectorAll('#gallery button[data-gal], #gallery .galTabs button, #galTabs button')) b.click();
+ R.sammlung = document.querySelectorAll('#gallery .card').length; openDeck(); R.deck = document.querySelectorAll('#gallery .card').length;
+ document.getElementById('gallery').hidden = true;
  // Menü auf und zu, Ton aus und an
  openMenu(); closeMenu(); audio.on=false; audioSleep(); audio.on=true; unlockAudio();
  // Kommando
