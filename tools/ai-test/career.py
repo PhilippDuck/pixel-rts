@@ -4,23 +4,25 @@ from playwright.async_api import async_playwright
 JS = r"""async (cfg) => { try { const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const R={};
  Object.assign(career,{wins:0,games:0,deck:startDeck(),ai:startDeck(),offer:null});
- R.deck0=deckSize(career.deck); R.ai0=aiDeck().length;
+ R.deck0=expand(career.deck).length; R.ai0=aiDeck().length;
  startCards(7); endGame(true); const o=career.offer; R.angebot={karten:o.pack.length, neu:o.pack.filter(p=>p.kind==='new').length, regulaer:o.pack.filter(p=>p.kind==='more').length}; R.knoepfe=document.querySelectorAll('#endReward [data-reward]').length;
- const before={...career.deck}; document.querySelector('#endReward [data-reward="open"]').click(); await wait(200); document.querySelector('#pack .pk-pack').click(); await wait(1300);
- document.querySelector('#pack .pk-skip').click(); await wait(2600); R.uebersicht=!!document.querySelector('#pack.sum');
- const rej=[...document.querySelectorAll('#pack .pk-card')].find(c=>!c.classList.contains('new')); rej.click(); const rejId=o.pack.filter(p=>p.kind==='more')[0].id; document.querySelector('#pack .pk-take').click(); await wait(400);
- const nw=o.pack.find(p=>p.kind==='new').id; R.neuImStapel=career.deck[nw]===1; R.verstaerkt=o.pack.filter(p=>p.kind==='more'&&p.id!==rejId).every(p=>career.deck[p.id]===before[p.id]+1); R.abgelehnt=career.deck[rejId]===before[rejId];
- R.angebotWeg=!career.offer&&!document.getElementById('pack'); R.deck1=deckSize(career.deck); R.kiWaechst=deckSize(career.ai)-R.deck0;
- R.gespeichert=deckSize(JSON.parse(localStorage.getItem('pixelrts-career-2')).deck);
+ // Booster öffnen (Ablauf seit v248/v261): Enter öffnet und deckt auf, Pfeil rechts blättert, in der Übersicht übernimmt Enter alle Karten
+ const before={...career.deck}; document.querySelector('#endReward [data-reward="open"]').click(); await wait(300);
+ const key=k=>dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true})); key('Enter'); await wait(1600);
+ for(let i=0;i<40&&!document.querySelector('#pack.sum');i++){ key('Enter'); await wait(900); key('ArrowRight'); await wait(700); }
+ R.uebersicht=!!document.querySelector('#pack.sum'); key('Enter'); await wait(600);
+ const nw=o.pack.find(p=>p.kind==='new').id; R.neuImStapel=career.deck[nw]===1; R.verstaerkt=o.pack.filter(p=>p.kind==='more').every(p=>career.deck[p.id]===before[p.id]+1);
+ R.angebotWeg=!career.offer&&!document.getElementById('pack'); R.deck1=expand(career.deck).length; R.kiWaechst=expand(career.ai).length-R.deck0;
+ R.gespeichert=expand(JSON.parse(localStorage.getItem('pixelrts-career-2')).deck).length;
  // alte Belohnung (fresh/known) wird zum Booster
  career.offer={fresh:['napalm','sam'],known:['tank']}; renderReward(); R.altesAngebot=JSON.stringify(career.offer.pack.map(p=>p.id+':'+p.kind));
  // Niederlage: keine Belohnung
  career.offer=null; startCards(9); endGame(false); R.nachNiederlage=!career.offer;
  // Stapel im Spiel: jede Karte kommt pro Durchgang genau so oft wie im Stapel
- startCards(10); const t=cards.team('blue'); const seen={}; let deals=0; const n=deckSize(career.deck); while(deals<n){ t.discard.push(...t.hand); t.hand=[]; t.queued=false; t.nextT=0; cards.tick(0.001,simTime); for(const id of t.hand) seen[id]=(seen[id]||0)+1; deals++; }
+ startCards(10); const t=cards.team('blue'); const seen={}; let deals=0; const n=expand(career.deck).length; while(deals<n){ t.discard.push(...t.hand); t.hand=[]; t.queued=false; t.nextT=0; cards.tick(0.001,simTime); for(const id of t.hand) seen[id]=(seen[id]||0)+1; deals++; }
  R.durchgaenge=Object.entries(career.deck).filter(([id])=>!CARDS[id].stance).every(([id,c])=>Math.abs((seen[id]||0)-3*c)<=3);
  // Späte Karriere
- Object.assign(career,{wins:12,deck:Object.fromEntries([...CARD_START,...CARD_UNLOCKS].map(id=>[id,1])),offer:null}); R.skill=aiSkill();
+ Object.assign(career,{wins:12,deck:Object.fromEntries([...CARD_START,...CARD_UNLOCKS].map(id=>[id,1])),offer:null}); R.skill=rushDifficulty(career.wins).skill; // seit v245 über rushDifficulty statt aiSkill
  startCards(11); params.paused=false; let tt=simTime; const run=s=>{ for(const e=tt+s;tt<e&&!eco.over;){ tt+=0.1; simStep(0.1); updateFx(0.1,0.1); updateFog(); } };
  for(let i=0;i<200&&!eco.over;i++){ run(1); const b=cards.team('blue'); if(b.hand.length&&!b.queued&&simTime-b.openT>2) cards.pick('blue',Math.floor(Math.random()*b.hand.length),simTime); }
  R.zeit=Math.round(simTime);

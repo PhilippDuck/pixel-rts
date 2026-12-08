@@ -14,6 +14,7 @@ import { createEndBoard } from './endboard.js';
 import { RARITIES, cardActiveLimit, cardDetail, cardIcon, SYMBOL, symbol, isOrderCard, createCardArt } from './card-art.js';
 import { createGallery } from './gallery.js';
 import { createRushControls } from './rush-controls.js';
+import { createRushScore } from './rush-score.js';
 import { createPathfindingSystem } from './pathfinding.js';
 import { createController } from './ai.js';
 import { openPack } from './booster.js';
@@ -3701,96 +3702,27 @@ function boxSelect(b, add = false) {
   for (const u of units) { if (u.team !== ME || u.def.building || stowed(u)) continue; const [sx, sy] = toScreen(vp(u).setY(u.pos.y + 0.2)); if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) setSelected(u, true); }
   if (selected.size) uiSfx('select'); updateUi();
 }
-const rushName = team => team === ME ? 'Du' : colorNames[team];
-let rushScoreView = null;
-new ResizeObserver(([entry]) => {
-  document.body.style.setProperty('--rush-score-height', `${entry.target.offsetHeight}px`);
-}).observe($('rushScore'));
-let rushForecastState = null, rushForecastAt = -Infinity, rushHeartAt = -Infinity, rushForecastMatch = null;
-function clearRushForecast() {
-  rushForecastState = null; rushForecastAt = rushHeartAt = -Infinity; rushForecastMatch = null;
-  const el = $('rushForecast'), edge = $('rushEdge');
-  el.hidden = true; edge.hidden = true; edge.className = '';
-}
-function renderRushForecast(state) {
-  if (!cardMode || eco.over || menuOpen || demo) { clearRushForecast(); return; }
-  const now = performance.now(), running = !params.paused && !document.hidden;
-  if (rushForecastMatch !== state) { clearRushForecast(); rushForecastMatch = state; }
-  if (now - rushForecastAt < 350) return;
-  rushForecastAt = now;
-  const prediction = cards.endForecast(simTime), speed = Math.max(.01, params.speed * GAME_SPEED);
-  const eta = prediction ? prediction.seconds / speed : Infinity;
-  const ownHq = units.find(u => u.alive && u.team === ME && u.type === 'hq');
-  const enemyHq = units.find(u => u.alive && !allied(u.team, ME) && u.type === 'hq' && visibleAt(u.pos));
-  const criticalHq = u => u && u.hp / u.def.hp <= .18 && simTime - (u.hitAt ?? -99) < 6;
-  const near = eta <= (rushForecastState ? 55 : 40);
-  let kind = null, critical = false, text = '';
-  if (criticalHq(ownHq)) { kind = 'lose'; critical = true; text = 'Hauptquartier in Gefahr!'; }
-  else if (near) {
-    kind = allied(prediction.team, ME) ? 'lose' : 'win'; critical = eta <= 15;
-    const seconds = Math.max(5, Math.ceil(eta / 5) * 5);
-    text = kind === 'lose' ? `Niederlage droht · ca. ${seconds} s` : `Sieg in Sicht · ca. ${seconds} s`;
-  } else if (criticalHq(enemyHq)) { kind = 'win'; critical = true; text = 'Gegnerisches HQ kurz vor Zerstörung!'; }
-  const el = $('rushForecast'), edge = $('rushEdge'), previous = rushForecastState;
-  if (!kind) { el.hidden = true; edge.hidden = true; edge.className = ''; rushForecastState = null; rushHeartAt = -Infinity; return; }
-  const profile = params.graphics, reduced = profile === 'save' || matchMedia('(prefers-reduced-motion: reduce)').matches;
-  el.hidden = false; if (el.textContent !== text) el.textContent = text; if (el.dataset.kind !== kind) el.dataset.kind = kind;
-  const edgeClass = kind + (critical ? ' critical' : '') + (reduced || !running ? ' still' : '');
-  edge.hidden = false; if (edge.className !== edgeClass) edge.className = edgeClass;
-  if (running && kind !== previous) { if (kind === 'win') uiSfx('rushWinNear'); else uiSfx('rushWarning'); }
-  if (kind === 'lose' && critical && running && now - rushHeartAt >= 1700) { rushHeartAt = now; uiSfx('rushHeart'); }
-  rushForecastState = kind;
-}
-function renderRushScore(state) {
-  if(defenseState()){renderDefense();return;}
-  const teams = Object.keys(state.teams).sort((a, b) => Number(b === ME) - Number(a === ME));
-  if (rushScoreView?.state !== state) {
-    const points = $('rushPoints');
-    points.innerHTML = teams.map(team => `<div class="rushPoint" style="--side:${TEAM[team].main}">
-      <span>${rushName(team)}</span><span class="rushValue">
-        <span class="rushTrack" aria-hidden="true"><span class="rushFill"></span></span><b></b>
-        <span class="rushTrend" role="img"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M6 1 11 6H8v5H4V6H1z"/></svg></span>
-      </span></div>`).join('');
-    rushScoreView = { state, rows: Array.from(points.children, el => ({
-      el, fill: el.querySelector('.rushFill'), number: el.querySelector('b'), arrow: el.querySelector('.rushTrend'),
-      trend: '', until: 0
-    })) };
-  }
-  const now = performance.now(), scale = Math.max(cards.waitCap(), ...teams.map(team => state.teams[team].pts));
-  for (const [i, team] of teams.entries()) {
-    const row = rushScoreView.rows[i], pts = state.teams[team].pts;
-    if (row.pts !== undefined && pts !== row.pts) {
-      row.trend = pts > row.pts ? 'up' : 'down';
-      row.until = now + 800;
-    }
-    row.pts = pts;
-    const trend = now < row.until ? row.trend : '';
-    if (row.el.dataset.trend !== trend) {
-      row.el.dataset.trend = trend;
-      row.arrow.setAttribute('aria-label', trend === 'up' ? 'Punkte steigen' : trend === 'down' ? 'Punkte fallen' : '');
-    }
-    row.fill.style.setProperty('--fill', pts / scale);
-    const number = String(Math.ceil(pts));
-    if (row.number.textContent !== number) row.number.textContent = number;
-  }
-
-  const towerKey = derricks.map(d => d.owner ?? '-').join(',');
-  if (rushScoreView.towerKey !== towerKey) {
-    rushScoreView.towerKey = towerKey;
-    const icons = [], counts = [];
-    for (const owner of [...teams, null]) {
-      const n = derricks.filter(d => (d.owner || null) === owner).length;
-      if (!n) continue;
-      counts.push(`${owner ? rushName(owner) : 'Neutral'} ${n}`);
-      const icon = `<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"${owner ? ` style="color:${TEAM[owner].main}"` : ''}><path d="M3 1h6v2H8l2 8H8L7 7H5l-1 4H2l2-8H3zm2 4h2l-.5-2h-1z M1 11h10v2H1z" fill="currentColor"/></svg>`;
-      icons.push(`<span class="rushTowerGroup">${icon.repeat(n)}<b class="rushTowerCount">${n}</b></span>`);
-    }
-    $('rushTowers').innerHTML = `<div class="rushTowerRow"><span aria-hidden="true">Türme</span><span class="rushTowerIcons" role="img" aria-label="Türme: ${counts.join(', ')}">${icons.join('')}</span></div>`;
-  }
-  renderRushForecast(state);
-  const timers = cardTimers(state.teams[ME]);
-  if (rushScoreView.timers !== timers) { rushScoreView.timers = timers; $('rushTimers').innerHTML = timers; }
-}
+// Rush-Punkteanzeige (rush-score.js)
+const { clearRushForecast, renderRushScore } = createRushScore({
+  get $() { return $; },
+  get GAME_SPEED() { return GAME_SPEED; },
+  get ME() { return ME; },
+  get allied() { return allied; },
+  get cardMode() { return cardMode; },
+  get cardTimers() { return cardTimers; },
+  get cards() { return cards; },
+  get defenseState() { return defenseState; },
+  get demo() { return demo; },
+  get derricks() { return derricks; },
+  get eco() { return eco; },
+  get menuOpen() { return menuOpen; },
+  get params() { return params; },
+  get renderDefense() { return renderDefense; },
+  get simTime() { return simTime; },
+  get uiSfx() { return uiSfx; },
+  get units() { return units; },
+  get visibleAt() { return visibleAt; }
+});
 function updateUi() {
   if(defenseState()){renderDefense();return;}
   if (cardMode && cards.state()) { renderRushScore(cards.state()); tutTick(); rushAutoTick(); kbShow(); renderCards(); return; }

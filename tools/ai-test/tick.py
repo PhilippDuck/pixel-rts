@@ -3,7 +3,7 @@ import asyncio, subprocess, time
 from playwright.async_api import async_playwright
 JS = r"""(cfg) => {
  demo=false; mode='game'; Object.assign(mapOpts,{size:96,format:2,type:'continents',seed:3}); generateWorld(2); lobby=defaultRoster(); previewSlots=[0,mapInfo.sites.blue.length]; startGame(); params.paused=false; eco.over=false;
- const hq=units.find(u=>u.team==='blue'&&u.type==='hq'); const tk=spawn('tank','blue',hq.pos.x+2,hq.pos.z+3); tk.built=1; tk.g={position:new THREE.Vector3().copy(tk.pos), rotation:{x:0,y:0,z:0}, visible:true}; tk.tur=null;
+ const hq=units.find(u=>u.team==='blue'&&u.type==='hq'); const tk=spawn('tank','blue',hq.pos.x+2,hq.pos.z+3); tk.built=1; tk.g={userData:{}, position:new THREE.Vector3().copy(tk.pos), rotation:{x:0,y:0,z:0}, visible:true}; tk.tur=null;
  command({t:'move',ids:[idOf(tk)],x:hq.pos.x+12,z:hq.pos.z+3});
  const t0=simTime; for(let i=0;i<40;i++) simStep(SIM_DT); const R={simZeit:+(simTime-t0).toFixed(2)};
  const a=tk.ip0.slice(), b=tk.ip1.slice(); renderInterp(0.5); R.mitte=+tk.g.position.x.toFixed(3); R.a=+a[0].toFixed(3); R.b=+b[0].toFixed(3); R.ok=R.mitte>Math.min(R.a,R.b)-1e-6 && R.mitte<Math.max(R.a,R.b)+1e-6 && R.a!==R.b;

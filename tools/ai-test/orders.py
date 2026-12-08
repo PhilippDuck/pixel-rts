@@ -6,7 +6,7 @@ JS = r"""(cfg) => { try {
  startCards(cfg.seed); cards.state().noStash=true; params.paused=false; let t=simTime; const run=s=>{ for(const e=t+s;t<e&&!eco.over;){ t+=0.1; simStep(0.1); updateFx(0.1,0.1); updateFog(); } };
  const R={}, hands=[]; let bad=0;
  // Hand-Regel prüfen
- for(let i=0;i<300;i++){ cards.state().teams.blue.hand=[]; cards.state().teams.blue.nextT=0; cards.tick(0.01, simTime); const h=cards.team('blue').hand; const units=h.filter(id=>CARDS[id].units).length, orders=h.filter(id=>cards.isOrder(id)).length; if(units<2||orders>1) bad++; }
+ for(let i=0;i<300;i++){ { const tb=cards.state().teams.blue; tb.discard.push(...tb.hand); tb.hand=[]; tb.queued=false; tb.nextT=0; } /* Karten zurück in den Kreislauf (seit v196) */ cards.tick(0.01, simTime); const h=cards.team('blue').hand; const units=h.filter(id=>CARDS[id].units).length, orders=h.filter(id=>cards.isOrder(id)).length; if(units<2||orders>1) bad++; }
  R.handRegelVerletzt=bad;
  // Haltungen testen: Blau bekommt Truppen, dann Sammeln / Rückzug / Halten
  cards.team('blue').hand=['tank','tank','inf']; cards.pick('blue',0,simTime); cards.team('blue').hand=['inf','tank','inf']; cards.pick('blue',0,simTime);

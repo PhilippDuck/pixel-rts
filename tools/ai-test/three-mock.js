@@ -1,12 +1,12 @@
 const handler = {
-  get(t, p) { if (p === Symbol.toPrimitive) return () => 0; if (p === Symbol.iterator) return function* () {}; if (p === 'then') return undefined; if (p in t) return t[p]; return (t[p] = mk()); },
+  get(t, p) { if (p === Symbol.toPrimitive) return () => 0; if (p === Symbol.iterator) return function* () {}; if (p === 'then') return undefined; if (p in t) return t[p]; if (p === 'x' || p === 'y' || p === 'z' || p === 'w') return (t[p] = 0); return (t[p] = mk()); }, // Koordinaten wie bei echten Vektoren als Zahl (Spielstände müssen klonbar sein)
   set(t, p, v) { t[p] = v; return true; },
   apply() { return mk(); },
   construct() { return mk(); }
 };
 function mk() { const f = function () {}; return new Proxy(f, handler); }
 const base = mk();
-export const MathUtils = { clamp: (v, a, b) => Math.min(b, Math.max(a, v)), degToRad: d => d * Math.PI / 180 };
+export const MathUtils = { clamp: (v, a, b) => Math.min(b, Math.max(a, v)), degToRad: d => d * Math.PI / 180, lerp: (a, b, t) => a + (b - a) * t, smoothstep: (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, euclideanModulo: (n, m) => ((n % m) + m) % m, damp: (x, y, l, dt) => x + (y - x) * (1 - Math.exp(-l * dt)) };
 export class WebGLRenderer { constructor() { const c = document.createElement('canvas'); return new Proxy(Object.assign(function () {}, { domElement: c, getPixelRatio: () => 1, setAnimationLoop(cb) { const f = () => { try { cb(); } catch (e) { console.error('LOOP', e.stack); return; } requestAnimationFrame(f); }; requestAnimationFrame(f); } }), handler); } }
 export class Clock { constructor() { this.t = performance.now(); } getDelta() { const n = performance.now(), d = (n - this.t) / 1000; this.t = n; return d; } }
 export const Object3D = { DEFAULT_UP: mk() };
