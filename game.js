@@ -13,6 +13,7 @@ import { createOverlay } from './overlay.js';
 import { createEndBoard } from './endboard.js';
 import { RARITIES, cardActiveLimit, cardDetail, cardIcon, SYMBOL, symbol, isOrderCard, createCardArt } from './card-art.js';
 import { createGallery } from './gallery.js';
+import { createRushControls } from './rush-controls.js';
 import { createPathfindingSystem } from './pathfinding.js';
 import { createController } from './ai.js';
 import { openPack } from './booster.js';
@@ -2912,105 +2913,44 @@ function renderCardHist() {
   if (el.dataset.k !== key) el.dataset.k = key, el.innerHTML = rushHist.map((id, i) => `<div class="rarity-${CARDS[id].rarity} ${isOrderCard(CARDS[id]) ? 'order' : ''}" style="opacity:${[0.35, 0.65, 1][i + 3 - rushHist.length]}" data-tip="${CARDS[id].name}"><img src="${cardImg(CARDS[id])}" alt=""></div>`).join('');
   el.style.bottom = `${innerHeight - $('cards').getBoundingClientRect().top + 8}px`;
 }
-// ---------- Rush-Einführung: erste Partie, Spiel pausiert, ein Bedienelement hervorgehoben, Text mit Zweck; „Verstanden“ oder die verlangte Aktion führt weiter ----------
-let tut = null;
-const PC = matchMedia('(hover: hover) and (pointer: fine)').matches; // Maus und Tastatur: Texte für den PC
-const TUT = [
-  { t: 'Willkommen bei Pixelfront', p: 'Hier baust und steuerst du nichts selbst: Du wählst nur Karten, deine Armee kämpft von allein. Ziel: die <i>Bohrtürme</i> halten. Das Spiel ist pausiert, solange die Einführung erklärt.', at: null },
-  { t: 'Punkte und Türme', p: 'Die Balken zeigen eure Punkte. Ein Pfeil zeigt, ob sie gerade steigen oder fallen. Wer weniger Türme hält, verliert laufend Punkte. Bei 0 ist die Partie verloren. Türme an Land und auf dem Wasser zählen gleich viel. Die Farbe zeigt den Besitzer. Grau heißt neutral.', at: '#rushScore' },
-  { t: 'Karte wählen', p: 'Das ist deine Hand: immer zwei Einheiten und eine weitere Karte. <i>Tippe jetzt auf eine Karte</i> – die Truppen kommen sofort an deiner Basis heraus.', at: '#cardHand', wait: () => rushHist.length > 0 },
-  { t: 'Der Balken', p: 'Nach jeder Wahl läuft der Balken, bis die nächste Hand kommt. Die nächsten Karten siehst du schon: <i>Antippen merkt eine vor</i> (gelber Rahmen), sie wird gespielt, sobald der Balken voll ist. Lässt du eine offene Hand liegen, sammelst du Punkte.', at: '.cardTrack' },
-  { t: 'Neu würfeln', p: 'Gefällt dir keine Karte, kannst du für Punkte eine neue Hand ziehen. Jedes weitere Mal wird teurer. Daneben steht, wie viele Karten noch im <i>Stapel</i> liegen.', at: '#cardReroll' },
-  { t: 'Haltungen', p: 'Diese Knöpfe sagen deiner Armee, was sie tun soll: <i>Vorrücken</i> zum nächsten Turm, <i>Sammeln</i> und warten, <i>Angriff</i> auf gegnerische Türme. Weitere Haltungen schaltest du später frei.', at: '#cardStance' },
-  { t: 'Sammelpunkt setzen', p: '<i>Tippe auf „Sammeln“ und dann irgendwo aufs Land</i>. Dort steht dann eine Fahne, und deine Truppen sammeln sich da. Ein Tipp aufs Wasser setzt einen eigenen Punkt für Schiffe.', at: '#cardStance', wait: () => { const t = cards.team(ME); return !!(t && t.marks && (t.marks.gather || t.marks.gatherSea)); } },
-  { t: 'Zurück auf Vorrücken', p: 'Den Haltungsknopf erneut tippen löscht den Punkt wieder. <i>Tippe jetzt auf „Vorrücken“</i>, damit deine Truppen weiterziehen.', at: '#cardStance', wait: () => cards.team(ME)?.stance === 'advance' },
-  { t: 'Karten genauer ansehen', p: () => PC ? 'Fahr mit der Maus über eine Karte oder einen Knopf – dann siehst du, was sie genau kann.' : '<i>Lange drücken</i> auf eine Karte oder einen Knopf zeigt, was sie genau kann.', at: '#cardHand' },
-  { t: 'Kamera und Pause', p: () => (PC ? 'Mit dem Mausrad zoomst du, mit gedrückter Maustaste verschiebst du die Karte.' : 'Mit zwei Fingern zoomst und drehst du, mit einem wischst du über die Karte.') + ' Die Kamera folgt sonst der Front – der Knopf mit dem Fadenkreuz holt sie zurück. ' + (PC ? 'Die <i>Leertaste</i> pausiert das Spiel.' : '<i>Doppeltippen</i> auf die Karte pausiert.'), at: '#cardFront' },
-  { t: 'Der Vorrat', p: 'Befehle, Einsätze und Stellungen (blauer Rahmen) wirken nicht sofort: Sie landen rechts im <i>Vorrat</i>. Solange eine Karte dort wartet, kannst du sie nicht erneut ziehen. Hier liegt jetzt eine Präzision – <i>tippe sie an</i>, sie wirkt sofort. Karten mit Ziel (Napalm, Stellungen …) halten beim Antippen das Spiel an, bis du den Ort angetippt hast.', at: '#cardStash', enter: () => { const t = cards.team(ME); if (t) { cards.tutorialStash(ME, 'aim'); renderCards(true); renderStash(); } }, wait: () => !(cards.team(ME)?.stash || []).length },
-  { t: 'Los geht’s!', p: 'Nach einem Sieg erhältst du Karten für deine Sammlung. Dein Deck kannst du zwischen den Partien bearbeiten. Viel Erfolg!', at: null, last: true },
-];
-function tutStart() { tut = { i: -1, waitHand: true }; }
-function tutTick() {
-  if (!tut) return; const t = cards.team(ME);
-  if (tut.waitHand) { if (!t || !t.hand.length || t.queued) return; tut.waitHand = false; tutShow(0); return; } // erst, wenn die erste Hand liegt
-  const st = TUT[tut.i]; if (!st) return;
-  if (st.wait && st.wait()) tutShow(tut.i + 1); else tutPlace();
-}
-function tutShow(i) {
-  if (i >= TUT.length) return tutEnd(true);
-  if (TUT[i].t === 'Der Vorrat' && !cards.team(ME)?.deck.includes('aim')) return tutShow(i+1);
-  tut.i = i; const st = TUT[i];
-  if (st.enter) st.enter(); setPaused(true); $('tutT').textContent = st.t; $('tutP').innerHTML = typeof st.p === 'function' ? st.p() : st.p; $('tutN').textContent = `${i + 1} / ${TUT.length}`; $('tutOk').hidden = !!st.wait; $('tutOk').textContent = st.last ? 'Spiel starten' : 'Verstanden';
-  $('tutBox').hidden = false; $('tutHole').hidden = false; tutPlace(); uiSfx('select');
-}
-function tutPlace() {
-  const st = TUT[tut.i], el = st && st.at ? document.querySelector(st.at) : null, h = $('tutHole'), box = $('tutBox');
-  if (!el || el.hidden || !el.getBoundingClientRect().width) { h.classList.add('none'); Object.assign(h.style, { left: '50%', top: '40%', width: '0px', height: '0px' }); box.style.top = '30%'; box.style.bottom = ''; return; }
-  const r = el.getBoundingClientRect(); h.classList.remove('none'); Object.assign(h.style, { left: `${r.left - 4}px`, top: `${r.top - 4}px`, width: `${r.width + 8}px`, height: `${r.height + 8}px` });
-  if (r.top > innerHeight / 2) { box.style.top = ''; box.style.bottom = `${innerHeight - r.top + 14}px`; } else { box.style.bottom = ''; box.style.top = `${r.bottom + 14}px`; }
-}
-function tutEnd(done) { if (!tut) return; tut = null; $('tutBox').hidden = true; $('tutHole').hidden = true; if (done !== false) { career.tutDone = true; saveCareer(); } if (cardMode && done) setPaused(false); }
-$('tutOk').addEventListener('click', () => { if (!tut) return; const st = TUT[tut.i]; if (st.last) return tutEnd(true); setPaused(false); tutShow(tut.i + 1); });
-$('tutSkip').addEventListener('click', () => tutEnd(true));
-function stashKey(i) { if(defenseState())return; if (!cardMode || rushAim) return; const id = cards.team(ME)?.stash?.[i]; if (id && !cards.canDeployCard(ME, id)) return toast('Einsatzlimit erreicht', 'error'); const r = cards.useStash(ME, i, simTime); renderStash(); if (r) { if (!r.aim) uiSfx('ready'); cardEffect(r); } }
-$('cardStash').addEventListener('click', e => { const b = e.target.closest('[data-stash]'); if (!b) return; stashKey(+b.dataset.stash); });
-// Rush-Autopause: Öffnet sich eine neue Hand und der Spieler hat noch nicht gewählt, hält das Spiel an; mit der Wahl läuft es weiter
-function rushAutoTick() { if(defenseState())return;
-  if (!params.rushAuto || !cards.state() || eco.over || tut || rushAim || params.paused || !cards.team(ME)) return;
-  const t = cards.team(ME); if (!t.hand.length || t.queued || rushAutoKey === t.openT) return;
-  rushAutoKey = t.openT; setPaused(true, 'Auto-Pause'); rushAutoHeld = true; renderCards(true);
-}
-// ---------- Rush: Tastatur (PC) ----------
-// 1–3 Karten (während die nächste Hand sichtbar ist: Vormerken), 4–8 Haltungen (von links), Umschalt+1–5 Vorrat, R neu würfeln, F Frontkamera, Pfeile/Enter/Esc zielen
-const kb = { x: 0, y: 0, pointing: false };
-function kbActive() { return cardMode && !!cards.state() && (!!rushAim || kb.pointing); }
-function kbShow() { const el = $('kbCross'), on = kbActive(); el.hidden = !on; if (!on) return; if (!kb.x) kbReset(); el.style.transform = `translate(${kb.x}px, ${kb.y}px)`; }
-function kbReset() { kb.x = Math.round(innerWidth / 2); kb.y = Math.round(($('cards').getBoundingClientRect().top + 80) / 2); }
-function rushKey(e) {
-  if (!cardMode || !cards.state() || eco.over || tut || e.ctrlKey || e.altKey || e.metaKey) return false;
-  const code = e.code, t = cards.team(ME);
-  if (kbActive()) {
-    const st = e.shiftKey ? 48 : 14, mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[code];
-    if (mv) { if (rushAim) rushAim.keyboard = true; kb.x = Math.max(8, Math.min(innerWidth - 8, kb.x + mv[0])); kb.y = Math.max(8, Math.min(innerHeight - 8, kb.y + mv[1])); kbShow(); return true; }
-    if (code === 'Enter' || code === 'NumpadEnter') { if (kb.pointing && !rushAim) kb.pointing = false; rushTap(kb.x, kb.y); kbShow(); renderCards(true); return true; }
-    if (code === 'Escape') { if (rushAim) aimCancel(); else { kb.pointing = false; renderCards(true); } kbShow(); return true; }
-  }
-  const dm = /^Digit([1-9])$/.exec(code); if (dm) { const n = +dm[1];
-    if (e.shiftKey) { if (n <= 5 && !rushAim) stashKey(n - 1); return true; }
-    if (rushAim) return true;
-    if (n <= 3) { if (n <= t.hand.length) handCard(n - 1); } else { const sts = cards.stances(ME); if (sts[n - 4]) stancePress(sts[n - 4]); }
-    return true; }
-  if (code === 'KeyR') { if (!rushAim) rerollKey(); return true; }
-  if (code === 'KeyF') { camUserT = 0; uiSfx('select'); return true; }
-  if ((code === 'Enter' || code === 'NumpadEnter') && !rushAim && ['gather', 'assault'].includes(t.stance)) { kb.pointing = true; kbReset(); kbShow(); renderCards(true); return true; }
-  return false;
-}
-$('aimAuto').addEventListener('click', () => { aimAuto(); uiSfx('ready'); });
-$('aimCancel').addEventListener('click', aimCancel);
-$('sTut').addEventListener('click', () => { career.tutDone = false; saveCareer(); toast('Die Einführung startet bei der nächsten Partie'); });
-// Spiel zurücksetzen: zweimal tippen (Sicherheitsabfrage im Knopf), danach Stufe 1, Startstapel, Einführung, kein Rush-Spielstand
-let resetArm = -1e9;
-$('sReset').addEventListener('click', () => {
-  const b = $('sReset'); if (performance.now() - resetArm > 4000) { resetArm = performance.now(); b.textContent = 'Wirklich? Stufe, Stapel und Sammlung gehen verloren – nochmal tippen'; b.classList.add('danger'); setTimeout(() => { if (performance.now() - resetArm >= 4000) { b.textContent = 'Spiel zurücksetzen'; b.classList.remove('danger'); } }, 4100); return; }
-  resetArm = -1e9; delete career.deckDraft; Object.assign(career, { wins: 0, games: 0, deck: startDeck(), ai: startDeck(), offer: null, recentCards: [], deckSettings: { mode: 'simple', priorities: {}, counts: {} }, tutDone: false, pity: {}, aiPity: {}, rewardQueue: [] }); saveCareer();
-  store.get('save').then(sv => { if (sv && sv.rush) { store.del('save'); setContinueAvailable(false); } }); b.textContent = 'Spiel zurücksetzen'; b.classList.remove('danger'); renderRushTitle(); toast('Spiel zurückgesetzt – die nächste Partie startet mit der Einführung');
+// ---------- Rush-Bedienung (rush-controls.js) ----------
+let tut = null; // laufende Einführung (Schritt), von Tests und updateUi gelesen
+const { PC, tutStart, tutTick, tutPlace, tutEnd, stashKey, rushAutoTick, kb, kbShow, kbReset, rushKey, cardPlayed, cardEffect, handCard, stancePress, rerollKey } = createRushControls({
+  get $() { return $; },
+  get ME() { return ME; },
+  get aimAuto() { return aimAuto; },
+  get aimCancel() { return aimCancel; },
+  get aimStart() { return aimStart; },
+  get camUserT() { return camUserT; }, set camUserT(v) { camUserT = v; },
+  get cardMode() { return cardMode; },
+  get cards() { return cards; },
+  get career() { return career; },
+  get command() { return command; },
+  get defenseState() { return defenseState; },
+  get derricks() { return derricks; },
+  get eco() { return eco; },
+  get marker() { return marker; },
+  get params() { return params; },
+  get renderCardHist() { return renderCardHist; },
+  get renderCards() { return renderCards; },
+  get renderDefense() { return renderDefense; },
+  get renderRushMark() { return renderRushMark; },
+  get renderRushTitle() { return renderRushTitle; },
+  get renderStash() { return renderStash; },
+  get rushAim() { return rushAim; },
+  get rushAutoHeld() { return rushAutoHeld; }, set rushAutoHeld(v) { rushAutoHeld = v; },
+  get rushAutoKey() { return rushAutoKey; }, set rushAutoKey(v) { rushAutoKey = v; },
+  get rushHist() { return rushHist; }, set rushHist(v) { rushHist = v; },
+  get rushTap() { return rushTap; },
+  get saveCareer() { return saveCareer; },
+  get setContinueAvailable() { return setContinueAvailable; },
+  get setPaused() { return setPaused; },
+  get simTime() { return simTime; },
+  get startDeck() { return startDeck; },
+  get toast() { return toast; },
+  get tut() { return tut; }, set tut(v) { tut = v; },
+  get uiSfx() { return uiSfx; }
 });
-addEventListener('resize', () => { if (tut && tut.i >= 0) tutPlace(); });
-function cardPlayed(team, r) { if (team === ME && r) { rushHist = [...rushHist, r.id].slice(-3); renderCardHist(); } if (team !== ME || !r) return; if (r.stash) { uiSfx('queue'); renderStash(); renderCards(true); return; } cardEffect(r); }
-// Wirkung einer gespielten oder aus dem Vorrat ausgelösten Karte (Ziel-Karten: pausieren und Ort wählen)
-function cardEffect(r) { if (!r) return; if (r.heal && CARDS[r.id]?.drop) toast('Luftnachschub: Armee voll – alle Einheiten geheilt.', 'ready'); if (r.aim) { aimStart({ kind: r.aim, build: r.build, a: null }); if (r.aim === 'build' && !TYPES[r.build].hits.includes('sea') || (r.build && TYPES[r.build].hits.includes('ground'))) for (const d of derricks) if (!d.water && d.owner === ME) marker(d.pos, '#ffe14d'); uiSfx('select'); renderCards(true); return; } uiSfx(r.heal ? 'ready' : 'queue'); toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); renderCards(true); } // Stellung: eigene Bohrtürme kurz markieren
-function handCard(i) { if(defenseState())return; if (!cardMode || !cards.state() || rushAim) return; const t = cards.team(ME); // kommende Hand
-  if (t?.hand[i] && !cards.canDeployCard(ME, t.hand[i])) return toast('Einsatzlimit erreicht', 'error');
-  if (t && t.queued) { if (cards.preselect(ME, i)) uiSfx('select'); renderCards(true); return; }
-  if (rushAutoHeld) setPaused(false); cardPlayed(ME, cards.pick(ME, i, simTime)); renderCards(true); }
-$('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !cardMode) return; handCard(+b.dataset.card); });
-function stancePress(st) { if(defenseState())return; if (!cardMode || !cards.state()) return; const t = cards.team(ME);
-  if (t.stance === st && t.marks && (t.marks[st] || t.marks[st + 'Sea'])) { cards.setMark(ME, st, null); cards.setMark(ME, st + 'Sea', null); uiSfx('move'); } // erneut tippen: Markierung weg, wieder automatisch
-  else if (cards.setStance(ME, st, simTime)) uiSfx('move'); renderRushMark(); renderCards(true); }
-$('cardStance').addEventListener('click', e => { const b = e.target.closest('[data-stance]'); if (!b || !cardMode) return; stancePress(b.dataset.stance); });
-function rerollKey() { if(defenseState()){command({t:'defenseReroll'});renderDefense(true);return;} if (rushAim) return; if (cards.reroll(ME, simTime)) uiSfx('select'); else toast('Zu wenige Punkte', 'error'); renderCards(true); }
-$('cardReroll').addEventListener('click', rerollKey);
-$('cardFront').addEventListener('click', () => { camUserT = 0; });
 // ---------- Befehle ----------
 // Jede Eingabe, die den Spielzustand ändert, wird als Befehl (reine Daten, Einheiten über uid) an applyCommand(team, c) gegeben.
 // Die Oberfläche löst nur Tippen/Klicken in Ziele auf und ruft command(c). Später geht derselbe Befehl übers Netz an den Server.

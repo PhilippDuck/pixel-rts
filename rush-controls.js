@@ -1,0 +1,107 @@
+// Rush-Bedienung: Einführung (Schritte TUT, Spiel pausiert, Element hervorgehoben), Vorrat auslösen, Auto-Pause,
+// Tastatur (1–3 Karten, 4–8 Haltungen, Umschalt+1–5 Vorrat, R, F, Fadenkreuz), Hand/Haltungen/Neu würfeln antippen,
+// Wirkung gespielter Karten (cardPlayed/cardEffect), Einführung wiederholen und Spiel zurücksetzen (Einstellungen).
+// `G` liefert die Live-Werte aus game.js; `tut`, `camUserT`, `rushHist`, `rushAutoHeld`, `rushAutoKey` werden zurückgeschrieben.
+import { store } from './storage.js';
+import { CARDS, TYPES } from './game-data.js';
+export function createRushControls(G) {
+  const PC = matchMedia('(hover: hover) and (pointer: fine)').matches; // Maus und Tastatur: Texte für den PC
+  const TUT = [
+    { t: 'Willkommen bei Pixelfront', p: 'Hier baust und steuerst du nichts selbst: Du wählst nur Karten, deine Armee kämpft von allein. Ziel: die <i>Bohrtürme</i> halten. Das Spiel ist pausiert, solange die Einführung erklärt.', at: null },
+    { t: 'Punkte und Türme', p: 'Die Balken zeigen eure Punkte. Ein Pfeil zeigt, ob sie gerade steigen oder fallen. Wer weniger Türme hält, verliert laufend Punkte. Bei 0 ist die Partie verloren. Türme an Land und auf dem Wasser zählen gleich viel. Die Farbe zeigt den Besitzer. Grau heißt neutral.', at: '#rushScore' },
+    { t: 'Karte wählen', p: 'Das ist deine Hand: immer zwei Einheiten und eine weitere Karte. <i>Tippe jetzt auf eine Karte</i> – die Truppen kommen sofort an deiner Basis heraus.', at: '#cardHand', wait: () => G.rushHist.length > 0 },
+    { t: 'Der Balken', p: 'Nach jeder Wahl läuft der Balken, bis die nächste Hand kommt. Die nächsten Karten siehst du schon: <i>Antippen merkt eine vor</i> (gelber Rahmen), sie wird gespielt, sobald der Balken voll ist. Lässt du eine offene Hand liegen, sammelst du Punkte.', at: '.cardTrack' },
+    { t: 'Neu würfeln', p: 'Gefällt dir keine Karte, kannst du für Punkte eine neue Hand ziehen. Jedes weitere Mal wird teurer. Daneben steht, wie viele Karten noch im <i>Stapel</i> liegen.', at: '#cardReroll' },
+    { t: 'Haltungen', p: 'Diese Knöpfe sagen deiner Armee, was sie tun soll: <i>Vorrücken</i> zum nächsten Turm, <i>Sammeln</i> und warten, <i>Angriff</i> auf gegnerische Türme. Weitere Haltungen schaltest du später frei.', at: '#cardStance' },
+    { t: 'Sammelpunkt setzen', p: '<i>Tippe auf „Sammeln“ und dann irgendwo aufs Land</i>. Dort steht dann eine Fahne, und deine Truppen sammeln sich da. Ein Tipp aufs Wasser setzt einen eigenen Punkt für Schiffe.', at: '#cardStance', wait: () => { const t = G.cards.team(G.ME); return !!(t && t.marks && (t.marks.gather || t.marks.gatherSea)); } },
+    { t: 'Zurück auf Vorrücken', p: 'Den Haltungsknopf erneut tippen löscht den Punkt wieder. <i>Tippe jetzt auf „Vorrücken“</i>, damit deine Truppen weiterziehen.', at: '#cardStance', wait: () => G.cards.team(G.ME)?.stance === 'advance' },
+    { t: 'Karten genauer ansehen', p: () => PC ? 'Fahr mit der Maus über eine Karte oder einen Knopf – dann siehst du, was sie genau kann.' : '<i>Lange drücken</i> auf eine Karte oder einen Knopf zeigt, was sie genau kann.', at: '#cardHand' },
+    { t: 'Kamera und Pause', p: () => (PC ? 'Mit dem Mausrad zoomst du, mit gedrückter Maustaste verschiebst du die Karte.' : 'Mit zwei Fingern zoomst und drehst du, mit einem wischst du über die Karte.') + ' Die Kamera folgt sonst der Front – der Knopf mit dem Fadenkreuz holt sie zurück. ' + (PC ? 'Die <i>Leertaste</i> pausiert das Spiel.' : '<i>Doppeltippen</i> auf die Karte pausiert.'), at: '#cardFront' },
+    { t: 'Der Vorrat', p: 'Befehle, Einsätze und Stellungen (blauer Rahmen) wirken nicht sofort: Sie landen rechts im <i>Vorrat</i>. Solange eine Karte dort wartet, kannst du sie nicht erneut ziehen. Hier liegt jetzt eine Präzision – <i>tippe sie an</i>, sie wirkt sofort. Karten mit Ziel (Napalm, Stellungen …) halten beim Antippen das Spiel an, bis du den Ort angetippt hast.', at: '#cardStash', enter: () => { const t = G.cards.team(G.ME); if (t) { G.cards.tutorialStash(G.ME, 'aim'); G.renderCards(true); G.renderStash(); } }, wait: () => !(G.cards.team(G.ME)?.stash || []).length },
+    { t: 'Los geht’s!', p: 'Nach einem Sieg erhältst du Karten für deine Sammlung. Dein Deck kannst du zwischen den Partien bearbeiten. Viel Erfolg!', at: null, last: true },
+  ];
+  function tutStart() { G.tut = { i: -1, waitHand: true }; }
+  function tutTick() {
+    if (!G.tut) return; const t = G.cards.team(G.ME);
+    if (G.tut.waitHand) { if (!t || !t.hand.length || t.queued) return; G.tut.waitHand = false; tutShow(0); return; } // erst, wenn die erste Hand liegt
+    const st = TUT[G.tut.i]; if (!st) return;
+    if (st.wait && st.wait()) tutShow(G.tut.i + 1); else tutPlace();
+  }
+  function tutShow(i) {
+    if (i >= TUT.length) return tutEnd(true);
+    if (TUT[i].t === 'Der Vorrat' && !G.cards.team(G.ME)?.deck.includes('aim')) return tutShow(i+1);
+    G.tut.i = i; const st = TUT[i];
+    if (st.enter) st.enter(); G.setPaused(true); G.$('tutT').textContent = st.t; G.$('tutP').innerHTML = typeof st.p === 'function' ? st.p() : st.p; G.$('tutN').textContent = `${i + 1} / ${TUT.length}`; G.$('tutOk').hidden = !!st.wait; G.$('tutOk').textContent = st.last ? 'Spiel starten' : 'Verstanden';
+    G.$('tutBox').hidden = false; G.$('tutHole').hidden = false; tutPlace(); G.uiSfx('select');
+  }
+  function tutPlace() {
+    const st = TUT[G.tut.i], el = st && st.at ? document.querySelector(st.at) : null, h = G.$('tutHole'), box = G.$('tutBox');
+    if (!el || el.hidden || !el.getBoundingClientRect().width) { h.classList.add('none'); Object.assign(h.style, { left: '50%', top: '40%', width: '0px', height: '0px' }); box.style.top = '30%'; box.style.bottom = ''; return; }
+    const r = el.getBoundingClientRect(); h.classList.remove('none'); Object.assign(h.style, { left: `${r.left - 4}px`, top: `${r.top - 4}px`, width: `${r.width + 8}px`, height: `${r.height + 8}px` });
+    if (r.top > innerHeight / 2) { box.style.top = ''; box.style.bottom = `${innerHeight - r.top + 14}px`; } else { box.style.bottom = ''; box.style.top = `${r.bottom + 14}px`; }
+  }
+  function tutEnd(done) { if (!G.tut) return; G.tut = null; G.$('tutBox').hidden = true; G.$('tutHole').hidden = true; if (done !== false) { G.career.tutDone = true; G.saveCareer(); } if (G.cardMode && done) G.setPaused(false); }
+  G.$('tutOk').addEventListener('click', () => { if (!G.tut) return; const st = TUT[G.tut.i]; if (st.last) return tutEnd(true); G.setPaused(false); tutShow(G.tut.i + 1); });
+  G.$('tutSkip').addEventListener('click', () => tutEnd(true));
+  function stashKey(i) { if(G.defenseState())return; if (!G.cardMode || G.rushAim) return; const id = G.cards.team(G.ME)?.stash?.[i]; if (id && !G.cards.canDeployCard(G.ME, id)) return G.toast('Einsatzlimit erreicht', 'error'); const r = G.cards.useStash(G.ME, i, G.simTime); G.renderStash(); if (r) { if (!r.aim) G.uiSfx('ready'); cardEffect(r); } }
+  G.$('cardStash').addEventListener('click', e => { const b = e.target.closest('[data-stash]'); if (!b) return; stashKey(+b.dataset.stash); });
+  // Rush-Autopause: Öffnet sich eine neue Hand und der Spieler hat noch nicht gewählt, hält das Spiel an; mit der Wahl läuft es weiter
+  function rushAutoTick() { if(G.defenseState())return;
+    if (!G.params.rushAuto || !G.cards.state() || G.eco.over || G.tut || G.rushAim || G.params.paused || !G.cards.team(G.ME)) return;
+    const t = G.cards.team(G.ME); if (!t.hand.length || t.queued || G.rushAutoKey === t.openT) return;
+    G.rushAutoKey = t.openT; G.setPaused(true, 'Auto-Pause'); G.rushAutoHeld = true; G.renderCards(true);
+  }
+  // ---------- Rush: Tastatur (PC) ----------
+  // 1–3 Karten (während die nächste Hand sichtbar ist: Vormerken), 4–8 Haltungen (von links), Umschalt+1–5 Vorrat, R neu würfeln, F Frontkamera, Pfeile/Enter/Esc zielen
+  const kb = { x: 0, y: 0, pointing: false };
+  function kbActive() { return G.cardMode && !!G.cards.state() && (!!G.rushAim || kb.pointing); }
+  function kbShow() { const el = G.$('kbCross'), on = kbActive(); el.hidden = !on; if (!on) return; if (!kb.x) kbReset(); el.style.transform = `translate(${kb.x}px, ${kb.y}px)`; }
+  function kbReset() { kb.x = Math.round(innerWidth / 2); kb.y = Math.round((G.$('cards').getBoundingClientRect().top + 80) / 2); }
+  function rushKey(e) {
+    if (!G.cardMode || !G.cards.state() || G.eco.over || G.tut || e.ctrlKey || e.altKey || e.metaKey) return false;
+    const code = e.code, t = G.cards.team(G.ME);
+    if (kbActive()) {
+      const st = e.shiftKey ? 48 : 14, mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[code];
+      if (mv) { if (G.rushAim) G.rushAim.keyboard = true; kb.x = Math.max(8, Math.min(innerWidth - 8, kb.x + mv[0])); kb.y = Math.max(8, Math.min(innerHeight - 8, kb.y + mv[1])); kbShow(); return true; }
+      if (code === 'Enter' || code === 'NumpadEnter') { if (kb.pointing && !G.rushAim) kb.pointing = false; G.rushTap(kb.x, kb.y); kbShow(); G.renderCards(true); return true; }
+      if (code === 'Escape') { if (G.rushAim) G.aimCancel(); else { kb.pointing = false; G.renderCards(true); } kbShow(); return true; }
+    }
+    const dm = /^Digit([1-9])$/.exec(code); if (dm) { const n = +dm[1];
+      if (e.shiftKey) { if (n <= 5 && !G.rushAim) stashKey(n - 1); return true; }
+      if (G.rushAim) return true;
+      if (n <= 3) { if (n <= t.hand.length) handCard(n - 1); } else { const sts = G.cards.stances(G.ME); if (sts[n - 4]) stancePress(sts[n - 4]); }
+      return true; }
+    if (code === 'KeyR') { if (!G.rushAim) rerollKey(); return true; }
+    if (code === 'KeyF') { G.camUserT = 0; G.uiSfx('select'); return true; }
+    if ((code === 'Enter' || code === 'NumpadEnter') && !G.rushAim && ['gather', 'assault'].includes(t.stance)) { kb.pointing = true; kbReset(); kbShow(); G.renderCards(true); return true; }
+    return false;
+  }
+  G.$('aimAuto').addEventListener('click', () => { G.aimAuto(); G.uiSfx('ready'); });
+  G.$('aimCancel').addEventListener('click', G.aimCancel);
+  G.$('sTut').addEventListener('click', () => { G.career.tutDone = false; G.saveCareer(); G.toast('Die Einführung startet bei der nächsten Partie'); });
+  // Spiel zurücksetzen: zweimal tippen (Sicherheitsabfrage im Knopf), danach Stufe 1, Startstapel, Einführung, kein Rush-Spielstand
+  let resetArm = -1e9;
+  G.$('sReset').addEventListener('click', () => {
+    const b = G.$('sReset'); if (performance.now() - resetArm > 4000) { resetArm = performance.now(); b.textContent = 'Wirklich? Stufe, Stapel und Sammlung gehen verloren – nochmal tippen'; b.classList.add('danger'); setTimeout(() => { if (performance.now() - resetArm >= 4000) { b.textContent = 'Spiel zurücksetzen'; b.classList.remove('danger'); } }, 4100); return; }
+    resetArm = -1e9; delete G.career.deckDraft; Object.assign(G.career, { wins: 0, games: 0, deck: G.startDeck(), ai: G.startDeck(), offer: null, recentCards: [], deckSettings: { mode: 'simple', priorities: {}, counts: {} }, tutDone: false, pity: {}, aiPity: {}, rewardQueue: [] }); G.saveCareer();
+    store.get('save').then(sv => { if (sv && sv.rush) { store.del('save'); G.setContinueAvailable(false); } }); b.textContent = 'Spiel zurücksetzen'; b.classList.remove('danger'); G.renderRushTitle(); G.toast('Spiel zurückgesetzt – die nächste Partie startet mit der Einführung');
+  });
+  addEventListener('resize', () => { if (G.tut && G.tut.i >= 0) tutPlace(); });
+  function cardPlayed(team, r) { if (team === G.ME && r) { G.rushHist = [...G.rushHist, r.id].slice(-3); G.renderCardHist(); } if (team !== G.ME || !r) return; if (r.stash) { G.uiSfx('queue'); G.renderStash(); G.renderCards(true); return; } cardEffect(r); }
+  // Wirkung einer gespielten oder aus dem Vorrat ausgelösten Karte (Ziel-Karten: pausieren und Ort wählen)
+  function cardEffect(r) { if (!r) return; if (r.heal && CARDS[r.id]?.drop) G.toast('Luftnachschub: Armee voll – alle Einheiten geheilt.', 'ready'); if (r.aim) { G.aimStart({ kind: r.aim, build: r.build, a: null }); if (r.aim === 'build' && !TYPES[r.build].hits.includes('sea') || (r.build && TYPES[r.build].hits.includes('ground'))) for (const d of G.derricks) if (!d.water && d.owner === G.ME) G.marker(d.pos, '#ffe14d'); G.uiSfx('select'); G.renderCards(true); return; } G.uiSfx(r.heal ? 'ready' : 'queue'); G.toast(r.order ? `Befehl: ${CARDS[r.id].name}` : r.heal ? (CARDS[r.id].heal ? 'Alle Einheiten geheilt' : 'Armee voll: alle Einheiten geheilt') : CARDS[r.id].build ? `${CARDS[r.id].name} wird gebaut` : `${CARDS[r.id].name} rücken aus`); G.renderCards(true); } // Stellung: eigene Bohrtürme kurz markieren
+  function handCard(i) { if(G.defenseState())return; if (!G.cardMode || !G.cards.state() || G.rushAim) return; const t = G.cards.team(G.ME); // kommende Hand
+    if (t?.hand[i] && !G.cards.canDeployCard(G.ME, t.hand[i])) return G.toast('Einsatzlimit erreicht', 'error');
+    if (t && t.queued) { if (G.cards.preselect(G.ME, i)) G.uiSfx('select'); G.renderCards(true); return; }
+    if (G.rushAutoHeld) G.setPaused(false); cardPlayed(G.ME, G.cards.pick(G.ME, i, G.simTime)); G.renderCards(true); }
+  G.$('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !G.cardMode) return; handCard(+b.dataset.card); });
+  function stancePress(st) { if(G.defenseState())return; if (!G.cardMode || !G.cards.state()) return; const t = G.cards.team(G.ME);
+    if (t.stance === st && t.marks && (t.marks[st] || t.marks[st + 'Sea'])) { G.cards.setMark(G.ME, st, null); G.cards.setMark(G.ME, st + 'Sea', null); G.uiSfx('move'); } // erneut tippen: Markierung weg, wieder automatisch
+    else if (G.cards.setStance(G.ME, st, G.simTime)) G.uiSfx('move'); G.renderRushMark(); G.renderCards(true); }
+  G.$('cardStance').addEventListener('click', e => { const b = e.target.closest('[data-stance]'); if (!b || !G.cardMode) return; stancePress(b.dataset.stance); });
+  function rerollKey() { if(G.defenseState()){G.command({t:'defenseReroll'});G.renderDefense(true);return;} if (G.rushAim) return; if (G.cards.reroll(G.ME, G.simTime)) G.uiSfx('select'); else G.toast('Zu wenige Punkte', 'error'); G.renderCards(true); }
+  G.$('cardReroll').addEventListener('click', rerollKey);
+  G.$('cardFront').addEventListener('click', () => { G.camUserT = 0; });
+
+  return { PC, tutStart, tutTick, tutPlace, tutEnd, stashKey, rushAutoTick, kb, kbShow, kbReset, rushKey, cardPlayed, cardEffect, handCard, stancePress, rerollKey };
+}

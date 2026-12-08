@@ -25,7 +25,7 @@ for(const size of [84,120,180])for(const seed of [17,2026,78901,12345]){
 }
 assert(newCount>oldCount*1.2);assert(treeCount>0&&tallCount>0);
 console.log({oldCount,newCount,treeCount,tallCount});
-const html=readFileSync(new URL('../../index.html',import.meta.url),'utf8'),game=readFileSync(new URL('../../game.js',import.meta.url),'utf8');
+const html=readFileSync(new URL('../../index.html',import.meta.url),'utf8'),game=readFileSync(new URL('../../game.js',import.meta.url),'utf8')+readFileSync(new URL('../../rush-controls.js',import.meta.url),'utf8'); // Einführung seit v306 in rush-controls.js
 assert(!html.includes('Info zu Rush')&&!html.includes('Rush: Auto-Pause'));assert(game.includes('Willkommen bei Pixelfront'));assert(!game.includes('Willkommen bei Rush'));
 assert(!game.includes('Rush · Stufe'));assert(game.includes('roadSpeed'));
 console.log(cases+' Stadtkarten: Gebäude, Ruinen, Deckung, Straßen, Landziele, Startwege und deterministische Erzeugung geprüft.');

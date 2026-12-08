@@ -10,7 +10,7 @@ async def main():
             ev = lambda s: pg.evaluate('s => __P.ev(s)', s)
             await ev("(()=>{ Object.assign(career,{wins:5,games:7,deck:Object.assign(startDeck(),{jet:2}),tutDone:true}); saveCareer(); return 1; })")
             await pg.click('#tSettings'); await pg.click('#sReset'); t1 = await pg.text_content('#sReset'); await pg.click('#sReset'); await pg.wait_for_timeout(300)
-            r = await ev("(()=>JSON.stringify({wins:career.wins, deck:deckSize(career.deck), tut:career.tutDone, gespeichert:JSON.parse(localStorage.getItem('pixelrts-career-2')).wins}))")
+            r = await ev("(()=>JSON.stringify({wins:career.wins, deck:expand(career.deck).length, tut:career.tutDone, gespeichert:JSON.parse(localStorage.getItem('pixelrts-career-2')).wins}))")
             print(t1, r, errs[:3])
     finally: srv.terminate()
 asyncio.run(main())

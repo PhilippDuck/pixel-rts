@@ -31,7 +31,7 @@ JS = r"""(cfg) => { try { const R={};
  rd.stash=['napalm']; cards.useStash('red',0,simTime); R.kiZielt=airRuns.length>r0;
  check(R.kiZielt,'Die KI startet ihren Napalm-Flieger nicht.');
  const land=freeSpot(hq.pos.x,hq.pos.z+4,'soldier',8,false);
- const troops=()=>units.filter(u=>u.alive&&u.type==='soldier'&&u.team==='blue').length, beforeDrop=troops();
+ const troops=()=>units.filter(u=>u.alive&&(u.type==='soldier'||u.type==='atinf')&&u.team==='blue').length, beforeDrop=troops();
  lineStrike('blue','airdrop',{x:land[0],z:land[1]});
  const drop=strikes.at(-1); check(drop.drop&&drop.release<drop.t&&troops()===beforeDrop,'Die Trupps stehen vor dem Abwurf am Ziel.');
  run(drop.t-simTime+0.1); check(troops()===beforeDrop+2,'Nach dem Abwurf fehlen Fallschirmjäger.');
