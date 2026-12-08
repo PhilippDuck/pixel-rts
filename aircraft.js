@@ -98,6 +98,14 @@ function jaboAim(u,dt,foes,threats,valid){
   const p=run.target.pos,entry={x:p.x+run.entry.x,z:p.z+run.entry.z},exit={x:p.x+run.exit.x,z:p.z+run.exit.z};
   u.attack=run.target;
   if(run.phase==='approach'){
+    // Neu entdeckte Flugabwehr auf dem Anflug: Plan verwerfen und neu wählen
+    run.check=(run.check||0)-dt;
+    if(run.check<=0){
+      run.check=.5;
+      let dmg=0,zones=0;
+      for(const t of threats){const r=t.fireRange??t.r,len=exposure(u.pos,entry,t,r)+exposure(entry,exit,t,r);if(len>0){zones++;dmg+=(t.dps??12)*len/u.def.speed;}}
+      if(dmg>u.hp*(zones<=1&&u.hp>=u.def.hp*.6?1.05:.62)){clear();u.jaboWait=0;return null;}
+    }
     if(distance(u.pos,entry)<2.5){run.phase='strike';run.age=0;}
     else if(run.age>12){clear();return null;}
     else return entry;
@@ -107,6 +115,73 @@ function jaboAim(u,dt,foes,threats,valid){
     run.phase='exit';run.age=0;run.exitPoint=exit;u.attack=null;
   }
   return exit;
+}
+
+// ---------- Umfliegen von Flugabwehr ----------
+// Überlappende Feuerzonen zu einem umschließenden Kreis zusammenfassen: der Pulk wird
+// als Ganzes umflogen, und der Wegegraph bleibt klein.
+function clusterThreats(threats){
+  const out=threats.map(t=>({x:t.x,z:t.z,fireRange:t.fireRange??t.r,dps:t.dps??12}));
+  for(let merged=true;merged;){
+    merged=false;
+    for(let i=0;i<out.length&&!merged;i++)for(let j=i+1;j<out.length;j++){
+      const a=out[i],b=out[j],d=Math.hypot(a.x-b.x,a.z-b.z);
+      if(d>Math.min(a.fireRange,b.fireRange)*.7)continue;
+      const R=Math.max(a.fireRange,b.fireRange,(d+a.fireRange+b.fireRange)/2),k=d>0?(R-a.fireRange)/d:0;
+      out[i]={x:a.x+(b.x-a.x)*k,z:a.z+(b.z-a.z)*k,fireRange:R,dps:Math.max(a.dps,b.dps)+Math.min(a.dps,b.dps)*.5};
+      out.splice(j,1);merged=true;break;
+    }
+  }
+  return out;
+}
+function legDamage(a,b,zones,speed){
+  let dmg=0;
+  for(const z of zones){const e=exposure(a,b,z,z.fireRange+.5);if(e>0)dmg+=z.dps*e/speed;}
+  return dmg;
+}
+// Kürzester Weg um bekannte Feuerzonen: Knoten auf Ringen knapp außerhalb jeder Zone,
+// Kosten = Strecke + erwarteter Schaden (gewichtet nach Restleben). Liefert Wegpunkte bis zum Ziel.
+export function airRoute(pos,goal,threats,speed,hp,zones=clusterThreats(threats)){
+  if(!zones.length||legDamage(pos,goal,zones,speed)<=0)return [goal];
+  // Nur Zonen im Korridor um die Direktverbindung berücksichtigen (Umweg höchstens etwa die halbe Strecke seitlich)
+  const L=Math.hypot(goal.x-pos.x,goal.z-pos.z);
+  zones=zones.filter(z=>exposure(pos,goal,z,z.fireRange+L*.6+4)>0||Math.hypot(z.x-pos.x,z.z-pos.z)<z.fireRange+4);
+  const nodes=[{x:pos.x,z:pos.z},{x:goal.x,z:goal.z}],K=12;
+  for(const z of zones){
+    const rr=z.fireRange+2.2;
+    for(let i=0;i<K;i++){const a=i/K*Math.PI*2;nodes.push({x:z.x+Math.cos(a)*rr,z:z.z+Math.sin(a)*rr});}
+  }
+  const W=45/Math.max(15,hp),n=nodes.length,cost=new Float64Array(n).fill(Infinity),prev=new Int32Array(n).fill(-1),done=new Uint8Array(n);
+  cost[0]=0;
+  for(let it=0;it<n;it++){
+    let i=-1,best=Infinity;
+    for(let k=0;k<n;k++)if(!done[k]&&cost[k]<best){best=cost[k];i=k;}
+    if(i<0||i===1)break;
+    done[i]=1;
+    for(let k=1;k<n;k++){
+      if(done[k])continue;
+      const a=nodes[i],b=nodes[k],len=Math.hypot(b.x-a.x,b.z-a.z);
+      if(cost[i]+len>=cost[k])continue;
+      const dmg=legDamage(a,b,zones,speed),c=cost[i]+len+dmg*W+(dmg>=hp?1e4:0);
+      if(c<cost[k]){cost[k]=c;prev[k]=i;}
+    }
+  }
+  if(prev[1]<0)return [goal];
+  const path=[];for(let k=1;k>0;k=prev[k])path.unshift(nodes[k]);
+  return path;
+}
+// Gecachte Route je Flugzeug; liefert den nächsten Wegpunkt Richtung Ziel.
+export function routeTarget(u,goal,threats,dt){
+  if(!threats.length){u.airRoute=null;return goal;}
+  const zones=clusterThreats(threats);
+  if(legDamage(u.pos,goal,zones,u.def.speed)<=0){u.airRoute=null;return goal;}
+  let r=u.airRoute;
+  if(r)r.t-=dt;
+  if(!r||r.t<=0||Math.hypot(r.gx-goal.x,r.gz-goal.z)>3)
+    r=u.airRoute={gx:goal.x,gz:goal.z,t:.8,pts:airRoute(u.pos,goal,threats,u.def.speed,u.hp,zones)};
+  while(r.pts.length>1&&Math.hypot(r.pts[0].x-u.pos.x,r.pts[0].z-u.pos.z)<2)r.pts.shift();
+  r.pts[r.pts.length-1]=goal;
+  return r.pts[0];
 }
 // Flugzustände und Zielwahl für Jets
 const HELI_CLEAR = 1.8; // Mindestabstand des Hubschraubers über dem Gelände
@@ -140,7 +215,9 @@ export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, re
         // erst zum Anflugpunkt 12 Felder vor der Bahn auf deren Achse, dann gerade hinunter zum Aufsetzpunkt
         const tx = u.state === 'rtb' ? rw.x - rw.dx * 12 : rw.x, tz = u.state === 'rtb' ? rw.z - rw.dz * 12 : rw.z;
         const dx = tx - u.pos.x, dz = tz - u.pos.z, dist = Math.hypot(dx, dz);
-        const turn = THREE.MathUtils.clamp(angDiff(u.heading, Math.atan2(dx, dz)), -2.6 * dt, 2.6 * dt); u.heading += turn;
+        // Rückflug: bekannte Flugabwehr großräumig umfliegen statt quer hindurch
+        const wp = u.state === 'rtb' ? routeTarget(u, { x: tx, z: tz }, rushAirThreats(u, foes, true), dt) : { x: tx, z: tz };
+        const turn = THREE.MathUtils.clamp(angDiff(u.heading, Math.atan2(wp.x - u.pos.x, wp.z - u.pos.z)), -2.6 * dt, 2.6 * dt); u.heading += turn;
         const sp = d.speed * (u.state === 'final' ? 0.6 : 1); u.pos.x += Math.sin(u.heading) * sp * dt; u.pos.z += Math.cos(u.heading) * sp * dt;
         u.g.rotation.z = THREE.MathUtils.clamp(-turn / Math.max(dt, 1e-3) * 0.25, -0.7, 0.7);
         if (u.state === 'rtb') { u.pos.y += (8 - u.pos.y) * Math.min(1, dt * 2); u.g.rotation.x = 0; if (dist < 2.5) u.state = 'final'; }
@@ -175,10 +252,14 @@ export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, re
           cx = threat.x + ax / n * safe; cz = threat.z + az / n * safe;
         }
       }
+      // Liegt Flugabwehr zwischen Flugzeug und Ziel, außen herum fliegen.
+      let detour = false;
+      if (!pass && !u.riskBomb && threats.length) { const wp = routeTarget(u, { x: cx, z: cz }, threats, dt); detour = wp.x !== cx || wp.z !== cz; cx = wp.x; cz = wp.z; }
+      else u.airRoute = null;
       // Gerät das Flugzeug in eine bekannte Feuerzone, steuert es erst aus dieser heraus.
       const danger = threats.filter(t => Math.hypot(u.pos.x - t.x, u.pos.z - t.z) < t.r + 1)
         .sort((x, y) => Math.hypot(u.pos.x - x.x, u.pos.z - x.z) - Math.hypot(u.pos.x - y.x, u.pos.z - y.z))[0];
-      if (danger && !pass && !u.riskBomb) {
+      if (danger && !pass && !u.riskBomb && !detour) {
         const dx = u.pos.x - danger.x, dz = u.pos.z - danger.z, n = Math.hypot(dx, dz) || 1;
         cx = danger.x + dx / n * (danger.r + 3); cz = danger.z + dz / n * (danger.r + 3);
       }

@@ -778,6 +778,7 @@ function fire(u, t, w = null) {
   if (allied(u.team, ME) || u.shown || demo) sfxShot(w ? { type: key, pos: u.pos } : u); u.firedAt = performance.now(); u.shotT = simTime;
   const torp = key === 'sub', sp = SHOT[key] || SHOT.tank, from = u.pos.clone().setY(u.pos.y + (torp ? 0.08 : 0.35)), dist = hd(u, t), vis = allied(u.team, ME) || visibleAt(from);
   const hit = demo || rnd() < (torp ? (t.moving ? 0.5 : 0.95) : hitChance(u, t, key, w ? w.range : baseRangeAgainst(u, t))); // Torpedo: stehende Ziele fast sicher
+  if (t.def.dom === 'air' && u.def.dom !== 'air') noteAA(t.team, u); // Leuchtspur verrät die Flugabwehr dem beschossenen Team
   if (torp) u.spotUntil = simTime + 7; // der Schuss verrät das U-Boot kurz // Schaden ausgleichen: im Schnitt so viel wie vorher
   const per = base / Math.max(0.45, (ACC[key] ?? 0.8) - 0.12) * DMG_SCALE; // Grundschaden je Treffer (für Splitter)
   const dmg = torp ? (hit ? t.def.hp * (t.def.hp >= 400 ? 0.55 : 1.3) : 0) : hit ? base / Math.max(0.45, (ACC[key] ?? 0.8) - 0.12) * (MULT[key]?.[t.type] ?? 1) * DMG_SCALE * [0.9, 1, 1.1][heightEdge(u, t) + 1] : 0;
@@ -1431,17 +1432,26 @@ function startTakeoff(u) {
 // nächster eigener Landeplatz (Flugplatz oder Träger; Bomber nur Flugplatz) – im Rush ohne Platzgrenze
 function nearHome(u) { let best = null, bd = 1e9; for (const o of units) { if (!o.alive || o.team !== u.team || !HANGAR[o.type] || o.built < 1 || (o.type === 'carrier' && u.def.bombs)) continue; const d = Math.hypot(o.pos.x - u.pos.x, o.pos.z - u.pos.z); if (d < bd) { bd = d; best = o; } } return best; }
 function returnToBase(u) { if (u.home && u.home.alive && u.state !== 'parked') { u.state = 'rtb'; u.attack = null; u.jaboRun=null;u.jaboWait=0; u.riskBomb = false; u.wps = []; } }
-const rushAirThreats = (u, foes) => {
-  if (!cardMode || !u.wave) return [];
-  const threats = [];
+// Gedächtnis der Piloten je Team: gesehene Flugabwehr und Schützen, deren Leuchtspur sie getroffen hat
+const aaMem = new Map();
+function noteAA(team, f) { if (!cardMode || !f?.alive) return; let m = aaMem.get(team); if (!m) aaMem.set(team, m = new Map()); m.set(f, { x: f.pos.x, z: f.pos.z, t: simTime }); }
+const AA_MEMORY = 90; // Spielsekunden (bei 1× drei Minuten)
+const rushAirThreats = (u, foes, rtb) => {
+  if (!cardMode || (!u.wave && !rtb)) return [];
+  const threats = [], mem = aaMem.get(u.team);
+  if (mem) for (const [f, m] of mem) if (!f.alive || simTime < m.t || simTime - m.t > AA_MEMORY) mem.delete(f);
   for (const f of foes) {
-    if (!f.alive || stowed(f) || !seenBy(u, f)) continue; // kein Ausweichen vor ungesehenen Gegnern
+    if (!f.alive || stowed(f)) continue;
+    const seen = seenBy(u, f), m = !seen && mem?.get(f);
+    if (!seen && !m) continue; // kein Ausweichen vor unbekannten Gegnern
+    const px = seen ? f.pos.x : m.x, pz = seen ? f.pos.z : m.z;
     const add = (range, type, weapon) => {
       if (!(range > 0) || f.built < 1 || f.off || (f.def.dom === 'air' && f.state !== 'fly')) return;
       const effective = type === f.type ? effRange(f,u) : range * (u.def.high ? HIGH_RANGE : 1);
       const acc = Math.min(.98, Math.max(.15, (ACC[type] ?? .8) + (type === 'sam' || type === 'fighter' ? .3 : 0) - (u.def.high && f.def.dom !== 'air' && type !== 'sam' ? HIGH_ACC : 0) + (buff(f.team,'acc') ? .25 : 0)));
       const dps = weapon.dmg / Math.max(.45,(ACC[type] ?? .8)-.12) * (MULT[type]?.[u.type] ?? 1) * DMG_SCALE * acc / Math.max(.1,weapon.cd * (buff(f.team,'rapid') ? .6 : 1));
-      threats.push({ x: f.pos.x, z: f.pos.z, r: effective + 2.5, fireRange: effective, dps });
+      threats.push({ x: px, z: pz, r: effective + 2.5, fireRange: effective, dps });
+      if (seen) noteAA(u.team, f);
     };
     if (f.type !== 'speedboat' && f.def.hits?.includes('air')) add(f.def.rangeAir ?? f.def.range, f.type, f.def);
     if (f.def.aux?.hits?.includes('air')) add(f.def.aux.range, f.def.aux.key, f.def.aux);
@@ -3352,6 +3362,7 @@ function senseTeam(side, memory, eyes = teamEyes(side)) {
   for (const d of derricks) if (sees(d.pos)) memory.towers.set(d, d.owner);
 }
 function setupMatch(roster) {
+  aaMem.clear();
   players = Object.fromEntries(roster.map(p => [p.id, p])); memories = {}; controllers = {}; for (const k in humanWallets) delete humanWallets[k]; for (const k in econ) delete econ[k]; stats = { teams: {}, samples: [], nextT: 0 };
   for (const p of roster) {
     const RC = Math.ceil(N / IC);

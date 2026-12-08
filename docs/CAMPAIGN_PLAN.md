@@ -1,6 +1,6 @@
 # Pixelfront Rush – Umsetzungsplan für Coding-Agenten
 
-Stand: v302. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
+Stand: v303. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
 
 ## Arbeitsregeln
 
@@ -66,6 +66,7 @@ Stand: v302. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 - v300: Luftsicht und Bodennebel im Renderer getrennt. Sichtbare Flugkörper über dunklem/unerkundetem Gelände und außerhalb der Karte bleiben normal gefärbt; Flugabwehr-Luftreichweite getrennt von Bodensicht. Gezielte Sicht-/Maskenpass-Tests, WebGL-Abnahme offen.
 - v301: Jagdbomber bleiben ohne Flugabwehr im engen Angriffskreis in Waffenreichweite und feuern im regulären Takt; kurze Flugpässe nur bei Risiko. Dynamischer Wechsel, keine Schadensänderung.
 - v302: taktische Geländekarten in Eroberung: Panzersperren, Land- und Seeminenfelder mit Linienwerkzeug, Sicht-/Belegungsprüfung, KI-Platzierung, Räumung und Speichervertrag. Defense nicht verändert.
+- v303: Flieger umfliegen bekannte Flak auf Rück- und Anflug (Wegegraph um Feuerzonen), Flak-Gedächtnis 90 s inkl. Leuchtspur-Aufdeckung; Jabo-Anflug wird bei neu entdeckter Flak verworfen.
 - Anschließend einzeln: breakthrough (Zielzone halten), siege (befestigtes Ziel), convoy (Begleiten), naval (maritime Kontrolle).
 - Pro Mission: Zielvorschau, sichtbarer Fortschritt, Sieg/Niederlage, KI-Zielwahl, Save/Load, Revanche, faire Karte und Testfälle für Grenzwerte.
 - Agenten dürfen erst nach stabilem Missionsvertrag unabhängige Missionen parallel implementieren. Nicht ohne abgestimmten Integrations-PR game.js ändern.
