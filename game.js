@@ -2781,7 +2781,7 @@ function startCards(seed, test = null) {
   startGame(defending); showGameUi();
   if(defending){defenseBases=Object.fromEntries(Object.entries(players).map(([team,p])=>{const [x,z]=sites()[p.site];return [team,{pos:{x,z}}];}));setupDefenseTowers();
     for(const team of Object.keys(players)){const home=defenseHome(team),p=cardBuildSpot(team,'airfield',home,16,true,(x,z)=>defenseZone({x,z},team));if(!p)throw Error('Kein Platz für einen Flugplatz – bitte anderen Seed wählen.');const f=placeBuilding(team,'airfield',p[0],p[1]);f.built=1;}}
-  if(!defending)for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && cardBuildSpot(team, 'airfield', hq); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; }
+  if(!defending)for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && cardBuildWide(team, 'airfield', hq); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; }
     const y = test?.battle.mission==='defense'?null:hq && cardYardSpot(team, hq); if (y) { const b = placeBuilding(team, 'yard', y[0], y[1]); b.built = 1; } }
   const stage=test?test.battle.stage:career.wins+1;
   const difficulty = rushDifficulty(stage-1);
@@ -2855,22 +2855,36 @@ function cardYardSpot(team, hq) {
     const shore = findTile(x, z, k => comp[k] >= 0, 4, false);
     return shore && targets.has(comp[tileAt(...shore)]);
   };
-  return cardBuildSpot(team, 'yard', hq, 16, false, onRoute) || cardBuildSpot(team, 'yard', hq, 40, true, onRoute)
-    || cardBuildSpot(team, 'yard', hq, Math.ceil(Math.hypot(W, D)), true, onRoute);
+  return cardBuildWide(team, 'yard', hq, onRoute);
 }
 // Rush-Gebäude (Werft, Flugplatz) nahe dem HQ, aber nie so, dass sie den Landweg aus der Basis versperren (z. B. auf einem schmalen Strand)
-function cardBuildSpot(team, type, hq, R = 16, anyZone = false, allowed = () => true) {
+function cardBuildScan(team, type, hq, R = 16, anyZone = false, allowed = () => true, clearForest = false) {
   // hinter das HQ (vom Feind abgewandt) und mit Abstand, damit vorne Platz zum Ausrücken bleibt
   const foe = units.find(u => u.type === 'hq' && u.team !== team), fx = foe ? foe.pos.x - hq.pos.x : 0, fz = foe ? foe.pos.z - hq.pos.z : 0, fn = Math.hypot(fx, fz) || 1;
-  const c = []; for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) { const x = tc(ti(hq.pos.x + dx)), z = tc(ti(hq.pos.z + dz)), d = Math.hypot(dx, dz); if (d < 5 || (anyZone && compOf(tileAt(x, z)) !== compOf(tileAt(hq.pos.x, hq.pos.z)))) continue; if (mapOpts.baseAccess&&mapOpts.type==='front'&&dx*(hq.pos.x<0?1:-1)>=1&&dx*(hq.pos.x<0?1:-1)<=15&&Math.abs(dz)<=4)continue; if (!canPlace(team, type, x, z, anyZone ? [{ type: 'hq', pos: { x, z } }] : undefined) && allowed(x, z)) c.push([x, z, d + Math.max(0, (dx * fx + dz * fz) / fn) * 1.5]); }
+  const c = []; for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) { const x = tc(ti(hq.pos.x + dx)), z = tc(ti(hq.pos.z + dz)), d = Math.hypot(dx, dz); if (d < 5 || (anyZone && compOf(tileAt(x, z)) !== compOf(tileAt(hq.pos.x, hq.pos.z)))) continue; if (mapOpts.baseAccess&&mapOpts.type==='front'&&dx*(hq.pos.x<0?1:-1)>=1&&dx*(hq.pos.x<0?1:-1)<=15&&Math.abs(dz)<=4)continue; const bases = anyZone ? [{ type: 'hq', pos: { x, z } }] : undefined; let why = canPlace(team, type, x, z, bases), wood = null;
+    if (why && clearForest && why === 'Im Wald kann nicht gebaut werden') { wood = []; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const n = tileAt(x + di, z + dj); if (n >= 0 && FOREST[n]) { wood.push([n, FOREST[n]]); FOREST[n] = 0; } } why = canPlace(team, type, x, z, bases); for (const [n, v] of wood) FOREST[n] = v; } // probeweise gerodet
+    if (!why && allowed(x, z)) c.push([x, z, d + Math.max(0, (dx * fx + dz * fz) / fn) * 1.5 + (wood ? wood.length * 0.5 : 0), wood]); }
   c.sort((a, b) => a[2] - b[2]); if (!c.length) return null;
-  const tank = { type: 'tank', def: TYPES.tank }, s0 = findTile(hq.pos.x, hq.pos.z, k => tileOk(tank, k), 6, false); if (!s0) return c[0];
+  const tank = { type: 'tank', def: TYPES.tank }, s0 = findTile(hq.pos.x, hq.pos.z, k => tileOk(tank, k), 6, false); if (!s0) return { p: c[0], ok: false, lost: Infinity };
   const reach = () => { const st = tileAt(s0[0], s0[1]); if (!tileOk(tank, st)) return 0; const seen = new Uint8Array(N * N), q = [st]; seen[st] = 1;
     for (let h = 0; h < q.length; h++) { const k = q[h], i = k % N, j = (k / N) | 0; for (const [di, dj] of N4) { if (!inMap(i + di, j + dj)) continue; const n = k + dj * N + di; if (!seen[n] && stepOk(tank, k, n)) { seen[n] = 1; q.push(n); } } } return q.length; };
-  const base = reach(), r = footprint(type);
-  for (const [x, z] of c.slice(0, 40)) { setBlock(x, z, r, 1); const n = reach(); setBlock(x, z, r, -1); if (n >= base - (2 * r + 1) ** 2 - 4) return [x, z]; }
-  return c[0];
+  const base = reach(), r = footprint(type), need = base - (2 * r + 1) ** 2 - 4; let best = null;
+  // Die nächsten Plätze zuerst; passt keiner, den mit dem kleinsten Verlust (vorher: einfach den nächsten, der die Basis abschneiden konnte)
+  for (const p of c.slice(0, 160)) { const [x, z] = p; setBlock(x, z, r, 1); const n = reach(); setBlock(x, z, r, -1); if (n >= need) return { p, ok: true, lost: 0 }; if (!best || n > best.n) best = { p, n }; }
+  return { p: best.p, ok: false, lost: need - best.n };
 }
+// Rush-Basis: Suchradius schrittweise vergrößern, solange kein Platz den Landweg aus der Basis frei lässt; sonst der beste Kompromiss
+// Findet sich so kein Platz (z. B. kleine Waldinsel), darf Wald unter dem Gebäude gerodet werden (wie die Schneisen der Panzer).
+function cardBuildWide(team, type, hq, allowed = () => true) {
+  let best = null; const far = Math.ceil(Math.hypot(W, D)), take = p => { for (const [n] of p[3] || []) cutForest(n); return p; };
+  for (const [R, any, wood] of [[16, false, false], [40, true, false], [far, true, false], [16, false, true], [40, true, true], [far, true, true]]) {
+    const res = cardBuildScan(team, type, hq, R, any, allowed, wood); if (!res) continue;
+    if (res.ok) return take(res.p); if (!best || res.lost < best.lost) best = res;
+  }
+  return best ? take(best.p) : null;
+}
+// Bauplatz oder null ohne Bewertung (Verteidigungsmodus)
+function cardBuildSpot(team, type, hq, R, anyZone, allowed) { return cardBuildScan(team, type, hq, R, anyZone, allowed)?.p ?? null; }
 function stopCards() { resetDefenseUi(); clearRushForecast(); rushAutoKey = null; kb.pointing = false; tutEnd(false); $('aimBar').hidden = true; $('cardStash').hidden = true; rushHist = []; $('cardHist').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; clearAirStrikes(); rushAim = null; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';

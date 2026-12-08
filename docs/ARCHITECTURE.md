@@ -100,3 +100,7 @@ Abschnitte sind mit `// ---------- Name ----------` markiert und stehen in diese
     - Spielstand in IndexedDB über `store`, mit Fallback auf localStorage
     - Der Titelbildschirm zeigt ein Demo-Gefecht (`startDemo`, `demoTick`)
     - Einstellungen liegen in localStorage unter `pixelrts-settings`
+
+## Rush-Basis (seit v307)
+
+Flugplatz und Werft im Rush: `cardBuildWide(team, type, hq, allowed)` sucht mit `cardBuildScan` (bis 160 Kandidaten, sortiert nach Abstand und Lage hinter dem HQ) einen Platz, der vom HQ aus nicht mehr Panzerfelder kostet als die eigene Grundfläche; Radien 16 → 40 → Kartendiagonale, danach mit Rodung von Wald unter dem Gebäude, sonst der Platz mit dem kleinsten Verlust. Prüfen mit `tools/ai-test/basepath-scan.py [Seeds je Stufe] [erster Seed]`.
