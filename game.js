@@ -607,6 +607,12 @@ function setAfloat(u, on) {
   u.afloat = on; if (on) u.stillT = 0; // im Boot nicht verschanzt
   if (on && !u.raft) { u.raft = raftModel(u); u.g.add(u.raft); }
   if (u.raft) u.raft.visible = on;
+  if (!on && u.alive && u.raft) leaveRaft(u);
+}
+// Angelandet: das leere Boot bleibt hinter der Einheit im Wasser zurück und geht unter (Wrack-Art 'ship', nicht gespeichert)
+function leaveRaft(u) {
+  const g = raftModel(u), bx = u.pos.x - Math.sin(u.heading) * 0.5, bz = u.pos.z - Math.cos(u.heading) * 0.5; g.position.set(bx, 0.1, bz); g.rotation.y = u.heading; scene.add(g);
+  wrecks.push({ g, type: 'raft', team: u.team, t: 0, k: tileAt(bx, bz), pos: new THREE.Vector3(bx, 0.1, bz), kind: 'ship', shallow: false, dur: 2.5, depth: -0.7, roll: (Math.random() - 0.5) * 0.5, fx: 0 });
 }
 function addDerrick(x,z,site,water=false,previewOnly=false){
   const {g,arm,flag}=MODELS.derrick(water);g.position.set(x,surfAt(x,z),z);g.visible=!previewOnly;scene.add(g);
@@ -736,7 +742,9 @@ function spawnWreck(u) {
   const dark = d.dom === 'sea' ? 0.45 : d.dom === 'air' ? 0.25 : u.type === 'soldier' ? 1 : 0.3;
   if (dark !== 1) g.traverse(o => { if (o.isMesh && o.material && o.material.color) o.material.color.multiplyScalar(dark); });
   const k = tileAt(u.pos.x, u.pos.z), w = { g, type: u.type, team: u.team, tur: u.tur, t: 0, k, pos: u.pos.clone(), kind: 'tank', fx: 0 };
-  if (u.type === 'soldier') {
+  const sunk = d.dom === 'ground' && (u.afloat || (cardMode && u.state === 'parked' && isWater(k))); // im Boot getroffen (oder so geladen): Boot samt Einheit geht unter
+  if (sunk) { w.kind = 'ship'; w.shallow = false; w.dur = 4; w.depth = -1.4; w.roll = (Math.random() < 0.5 ? -1 : 1) * (0.3 + Math.random() * 0.3); if (u.raft) u.raft.visible = true; }
+  else if (u.type === 'soldier') {
     w.kind = 'man'; const pool = new THREE.Mesh(poolGeo, new THREE.MeshBasicMaterial({ color: '#6e1010', transparent: true, opacity: 0.85, depthWrite: false })); pool.rotation.x = -Math.PI / 2; pool.position.set(u.pos.x, surfAt(u.pos.x, u.pos.z) + 0.03, u.pos.z); pool.scale.setScalar(0.01); scene.add(pool); w.pool = pool;
   } else if (d.dom === 'sea') { w.kind = 'ship'; w.shallow = k >= 0 && WD[k] <= 2; if (w.shallow) { WRECK[k]++; w.blocks = true; } w.roll = (Math.random() < 0.5 ? -1 : 1) * (0.3 + Math.random() * 0.3); }
   else if (d.dom === 'air') {
@@ -770,7 +778,7 @@ function updateWrecks(dt) {
     } else if (w.kind === 'tank') { if (vis) burnFx(w, dt, 22, 50); }
     else if (w.kind === 'burn') { if (vis) burnFx(w, dt, 25, 45); if (w.t > 50) removeWreck(w); }
     else if (w.kind === 'ship') {
-      const dur = w.shallow ? 5 : 9, e = Math.min(1, w.t / dur), ty = w.shallow ? -0.5 : -3.6;
+      const dur = w.dur ?? (w.shallow ? 5 : 9), e = Math.min(1, w.t / dur), ty = w.depth ?? (w.shallow ? -0.5 : -3.6);
       w.g.position.y = w.pos.y + (ty - w.pos.y) * e; w.g.rotation.z = w.roll * e; w.g.rotation.x = 0.25 * e;
       if (vis && w.t < dur && (w.fx -= dt) <= 0) { w.fx = 0.2; puff(fp.set(w.pos.x + jit() * 2, 0.05, w.pos.z + jit() * 2), '#e8f6ff', 0.14, 0.7, 0.4, 0.8); }
       if (vis && w.shallow && w.t > dur) burnFx(w, dt, 0, 18);
