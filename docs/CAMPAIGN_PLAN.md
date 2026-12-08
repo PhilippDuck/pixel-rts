@@ -1,6 +1,6 @@
 # Pixelfront Rush – Umsetzungsplan für Coding-Agenten
 
-Stand: v297. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
+Stand: v299. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
 
 ## Arbeitsregeln
 
@@ -61,6 +61,8 @@ Stand: v297. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 - v295: reine Land-Verteidigung ohne Wasserflächen, alle fünf Biome. Temporäres Missionsdeck vor Start: inkompatible See-/Küstenkarten und nicht unterstützte Befehle ausschließen, aus gewähltem Bestand automatisch ergänzen und manuell anpassen. Mindestens drei verschiedene geeignete Karten. Normales Deck/Kartenbesitz unverändert; ausschließlich im Labor. Maritime Variante bleibt offen.
 - v296: vier Türme, zwei je Seite, kein HQ/Fabrik. Je ein Flugplatz erforderlich und Start der Flugzeuge auf der Bahn. Wellenende ausschließlich vollständige Eroberung aller vier Türme; fünf Wellen, Mehrheit entscheidet. Ohne mobile Bodeneinheiten beiderseits gleiche Welle erneut vorbereiten. Neue Geschwindigkeiten 4× und 8× nur im Modus. Adaptive gegnerische Kartenauswahl und Positionierung anhand der sichtbaren Aufstellung aus früheren Wellen noch offen.
 - v297: adaptive Verteidigungs-KI liest abgeschlossene Aufstellungsanker, kontert Einheitenklassen und Flanken, begrenztes Budget/Verstärkungsgröße; noch keine praktische Balanceabnahme. Eroberung: umkämpfte Schnellboot-Aufträge nähern sich Gegnern, neue Frontkarten haben breitere reservierte HQ-Ausgänge (baseAccess). 90 Karten und gezielte KI-/Boot-Tests.
+- v298: vorzeitiges Wellenende bei sicherer kampfloser Eroberung aller übrigen Türme (gegnerische Einheiten und Geschosse berücksichtigt, Reichweite per Wegfindung). Flugzeuge/Helikopter starten an ihren Aufstellungsankern und fliegen auch Türme an; nur Landtruppen erobern. Flugplatz bleibt Rückkehrbasis.
+- v299: Jagdbomber-Angriffsflug mit Zielbindung, seitlicher Risikoabwägung, bis zwei Feuerstößen je Pass, Abflug und Neuplanung; Flak bleibt gefährlich. Gezielter Simulationstest vorhanden, praktische Balanceabnahme offen.
 - Anschließend einzeln: breakthrough (Zielzone halten), siege (befestigtes Ziel), convoy (Begleiten), naval (maritime Kontrolle).
 - Pro Mission: Zielvorschau, sichtbarer Fortschritt, Sieg/Niederlage, KI-Zielwahl, Save/Load, Revanche, faire Karte und Testfälle für Grenzwerte.
 - Agenten dürfen erst nach stabilem Missionsvertrag unabhängige Missionen parallel implementieren. Nicht ohne abgestimmten Integrations-PR game.js ändern.

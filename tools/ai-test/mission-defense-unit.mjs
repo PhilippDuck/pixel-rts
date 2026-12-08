@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {setupDefense,drawDefenseHand,chooseDefenseCard,commitDefenseCard,rerollDefense,extraDefensePick,skipDefensePick,launchDefense,tickDefense,inDefenseZone,defensePolygon,lockDeployment,registerDeployment,missingDeployments,planDefenseTowers,defenseAllTowers,defenseMapOptions,defenseGoals,resetDeployment,DEFENSE_PICKS} from '../../missions/defense.js';
+import {setupDefense,drawDefenseHand,chooseDefenseCard,commitDefenseCard,rerollDefense,extraDefensePick,skipDefensePick,launchDefense,tickDefense,defenseUnopposedWinner,inDefenseZone,defensePolygon,lockDeployment,registerDeployment,missingDeployments,planDefenseTowers,defenseAllTowers,defenseMapOptions,defenseGoals,resetDeployment,DEFENSE_PICKS} from '../../missions/defense.js';
 import {missionRules,restoreMission} from '../../missions/index.js';
 import {generateTerrain} from '../../terrain/generator.js';
 import {labConfig} from '../../terrain/config.js';
@@ -48,7 +48,19 @@ const mover={team:'blue',pos:{x:0,z:0},def:TYPES.tank},foe={team:'red',type:'sol
 const goals=defenseGoals(mover,[foe,foeHq],[{owner:'red',pos:{x:8,z:0},water:false}],()=>true,()=>false,(a,b)=>a===b);
 assert.deepEqual(goals.map(g=>g.kind),['unit','rig']);
 const nearer={owner:'red',pos:{x:1,z:0},water:false};assert.equal(defenseGoals(mover,[foe],[nearer],()=>true,()=>false,(a,b)=>a===b)[0].kind,'rig');
-assert.equal(defenseGoals({...mover,def:TYPES.plane},[],[nearer],()=>true,()=>false,(a,b)=>a===b).length,0);
+for(const type of ['plane','heli'])assert.equal(defenseGoals({...mover,def:TYPES[type]},[],[nearer],()=>true,()=>false,(a,b)=>a===b)[0].kind,'rig');
+const rigs=[{owner:'blue',prog:1,pos:{x:-2,z:0}},{owner:'red',prog:1,pos:{x:2,z:0}}];
+const unit=(team,type)=>({team,type,alive:true,defenseUnit:true,def:TYPES[type]});
+const tank=unit('blue','tank'),airfield={...unit('red','airfield'),defenseUnit:false},heli=unit('blue','heli'),enemyTank=unit('red','tank'),enemyBunker=unit('red','bunker');
+const win=(units,reach=()=>true,pending=()=>false)=>defenseUnopposedWinner(units,rigs,['blue','red'],reach,pending);
+assert.equal(win([tank,airfield]),'blue');
+assert.equal(win([enemyTank]),'red');
+assert.equal(win([heli,airfield]),null);
+assert.equal(win([tank,enemyBunker]),null);
+assert.equal(win([tank,enemyTank]),null);
+assert.equal(win([tank,airfield],()=>false),null);
+assert.equal(win([tank,airfield],()=>true,t=>t==='red'),null);
+assert.equal(win([tank,{...enemyTank,alive:false}]),'blue');
 const source=readFileSync(new URL('../../game.js',import.meta.url),'utf8');
 const hideCode=source.slice(source.indexOf('function defenseHidden('),source.indexOf('let defenseBases'));
 const testHide=new Function('defenseState',hideCode+'return defenseHidden;');

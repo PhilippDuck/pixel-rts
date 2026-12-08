@@ -6,8 +6,8 @@ import {seeded} from '../../math.js';
 const src=readFileSync(new URL('../../game.js',import.meta.url),'utf8');
 const code=src.slice(src.indexOf('let defenseMoveId=null'),src.indexOf('function drawDefenseZone()'));
 const run=new Function('assert','rules','TYPES','CARDS','CARD_START','RUSH_ACTIVE_LIMITS','SUPPLY','seeded',`
-const {isDeploymentCard,drawDefenseHand,chooseDefenseCard,commitDefenseCard,launchDefense,tickDefense,inDefenseZone,lockDeployment,registerDeployment,missingDeployments,defenseAllTowers,planDefenseReinforcements,defenseGoals,resetDeployment}=rules;
-const N=48,HALF=24,W=48,D=48,CARD_CAP=40,ME='blue';
+const {isDeploymentCard,drawDefenseHand,chooseDefenseCard,commitDefenseCard,launchDefense,tickDefense,defenseUnopposedWinner,inDefenseZone,lockDeployment,registerDeployment,missingDeployments,defenseAllTowers,planDefenseReinforcements,defenseGoals,resetDeployment}=rules;
+const RUSH_ZONE={land:3.5},N=48,HALF=24,W=48,D=48,CARD_CAP=40,ME='blue';
 const teamState={blue:{deck:CARD_START,buffs:{}},red:{deck:CARD_START,buffs:{}}},s=rules.setupDefense({seed:11}),cards={state:()=>({mission:s,teams:teamState}),team:t=>teamState[t]};
 const labBattleState={battle:{mission:'defense'}},players={blue:{},red:{}},allied=(a,b)=>a===b;
 const TH=new Float32Array(N*N).fill(1),WALL=new Uint8Array(N*N),FOREST=new Uint8Array(N*N),BRIDGE=new Uint8Array(N*N),WRECK=new Uint8Array(N*N);
@@ -31,7 +31,11 @@ s.hand=['tank','inf','aa'];assert(chooseDefenseCard(s,'tank'));
 assert(!placeDefenseCard(5,0));assert.equal(s.picks,3);assert(placeDefenseCard(-10,0));assert.equal(s.picks,2);
 const tanks=units.filter(u=>u.type==='tank'&&u.team==='blue');assert.equal(tanks.length,2);
 assert(moveDefenseUnit(tanks[0],-16,4));const anchor={x:tanks[0].pos.x,z:tanks[0].pos.z};
-s.picks=0;s.hand=[];assert(startDefenseWave());assert(!paused);assert(hidden.every(u=>!defenseHidden(u)));assert(!moveDefenseUnit(tanks[0],-8,4));
+const air=defenseSpawn('plane',ME,-8,-12),heli=defenseSpawn('heli',ME,-9,12);
+const airStart={x:air.pos.x,z:air.pos.z},heliStart={x:heli.pos.x,z:heli.pos.z};
+s.picks=0;s.hand=[];assert(startDefenseWave());
+for(const [u,p] of [[air,airStart],[heli,heliStart]]){assert.equal(u.state,'fly');assert.deepEqual({x:u.pos.x,z:u.pos.z},p);assert.equal(u.home,defenseAirfield(ME));}
+assert(!paused);assert(hidden.every(u=>!defenseHidden(u)));assert(!moveDefenseUnit(tanks[0],-8,4));
 simTime=1;defenseStep(.05);assert(pathCalls.some(c=>c.u.team==='blue'&&c.x>c.u.pos.x));assert(pathCalls.some(c=>c.u.team==='red'&&c.x<c.u.pos.x));
 tanks[0].pos.set(-8,1,3);tanks[0].hp=1;hidden[0].hp=1;hidden[0].pos.set(4,1,4);
 const enemyAnchor={...hidden[0].deployment};
@@ -49,6 +53,10 @@ assert(!moveDefenseUnit(revivedTank,-8,4));
 assert.equal(new Set(units.filter(u=>u.defenseId).map(u=>u.defenseId)).size,s.roster.length);
 
 assert(!moveDefenseUnit(tanks[0],-8,4));
+s.picks=0;s.hand=[];assert(startDefenseWave());
+for(const u of units)if(u.team==='red'&&u.defenseUnit)u.alive=false;
+s.repathAt=0;simTime+=2;defenseStep(.05);
+assert.equal(s.wave,2);assert.equal(s.wins,2);assert(paused);
 `);
 run(assert,rules,TYPES,CARDS,CARD_START,RUSH_ACTIVE_LIMITS,SUPPLY,seeded);
 console.log('Engine-Integration: Platzierung, ungültige Seite, Verschieben nur vor Ersteinsatz, Wellenstart, verdeckte Verstärkung, feste Anker beider Seiten und Heilung.');

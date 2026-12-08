@@ -22,12 +22,80 @@ function bomberRisk(u, threats) {
   }
   return danger && u.hp-damage*1.25>u.def.hp*.25;
 }
+// Jagdbomber: gerader Angriffsflug mit seitlichem Versatz statt Dauerkreisen.
+const jaboPriority={cruiser:22,destroyer:18,carrier:16,tank:15,arty:14,mrls:14,ifv:12,medtruck:8,aa:2,sam:2,soldier:0};
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+export function planJaboPass(u,target,threats){
+  const p=target.pos,range=u.def.range,lead=range+2.6,offset=range*.30;
+  let best=null;
+  for(let i=0;i<12;i++){
+    const angle=i*Math.PI/6,dx=Math.cos(angle),dz=Math.sin(angle);
+    for(const side of [-1,1]){
+      const entry={x:-dx*lead-dz*offset*side,z:-dz*lead+dx*offset*side};
+      const exit={x:dx*(lead+2)-dz*offset*side,z:dz*(lead+2)+dx*offset*side};
+      const a={x:p.x+entry.x,z:p.z+entry.z},b={x:p.x+exit.x,z:p.z+exit.z};
+      let damage=0,zones=0;
+      for(const t of threats){
+        const r=t.fireRange??t.r,length=exposure(u.pos,a,t,r)+exposure(a,b,t,r);
+        if(length>0){zones++;damage+=(t.dps??12)*length/u.def.speed;}
+      }
+      const turn=Math.abs(Math.atan2(Math.sin(Math.atan2(a.x-u.pos.x,a.z-u.pos.z)-u.heading),Math.cos(Math.atan2(a.x-u.pos.x,a.z-u.pos.z)-u.heading)));
+      const score=damage*1.6+distance(u.pos,a)*.65+turn*3;
+      // Bei einer Feuerzone riskanter, bei überlappender Flugabwehr konservativer.
+      const budget=u.hp*(zones<=1&&u.hp>=u.def.hp*.6?1.05:.62);
+      if(damage<=budget&&(!best||score<best.score))best={entry,exit,damage,zones,score};
+    }
+  }
+  return best;
+}
+
+function jaboAim(u,dt,foes,threats,valid){
+  const clear=()=>{u.jaboRun=null;u.attack=null;};
+  let run=u.jaboRun;
+  if(run?.phase!=='exit'&&run&&!valid(run.target)){
+    if(run.phase==='strike'){run.phase='exit';run.exitPoint={x:u.pos.x+Math.sin(u.heading)*10,z:u.pos.z+Math.cos(u.heading)*10};run.age=0;u.attack=null;}
+    else{clear();run=null;}
+  }
+  if(!run){
+    u.jaboWait=Math.max(0,(u.jaboWait||0)-dt);
+    if(u.jaboWait>0)return null;
+    u.jaboWait=.6;
+    const candidates=foes.filter(f=>valid(f)&&(!u.defenseUnit||u.defenseAirGoal===f)).sort((a,b)=>score(b)-score(a)).slice(0,8);
+    function score(f){return (u.defenseUnit?0:(jaboPriority[f.type]??5))-distance(u.pos,f.pos)*.7;}
+    for(const target of candidates){
+      const plan=planJaboPass(u,target,threats);
+      if(plan){run=u.jaboRun={...plan,target,phase:'approach',age:0,shots:0,lastShot:u.shotT};break;}
+    }
+    if(!run){u.attack=null;return null;}
+  }
+  run.age+=dt;
+  if(run.phase==='exit'){
+    u.attack=null;
+    if(distance(u.pos,run.exitPoint)<2.6||run.age>5){clear();u.jaboWait=0;return null;}
+    return run.exitPoint;
+  }
+  const p=run.target.pos,entry={x:p.x+run.entry.x,z:p.z+run.entry.z},exit={x:p.x+run.exit.x,z:p.z+run.exit.z};
+  u.attack=run.target;
+  if(run.phase==='approach'){
+    if(distance(u.pos,entry)<2.5){run.phase='strike';run.age=0;}
+    else if(run.age>12){clear();return null;}
+    else return entry;
+  }
+  if(u.shotT!==run.lastShot){run.lastShot=u.shotT;run.shots++;}
+  if(run.shots>=2||distance(u.pos,exit)<2.5||run.age>5){
+    run.phase='exit';run.age=0;run.exitPoint=exit;u.attack=null;
+  }
+  return exit;
+}
 // Flugzustände und Zielwahl für Jets
 const HELI_CLEAR = 1.8; // Mindestabstand des Hubschraubers über dem Gelände
-export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell, isAI, seenBy, canHit, stowed, surfAt, counterTier = () => 0, rushAirThreats = () => [], pursuitAllowed = () => true }) {
+export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell, isAI, seenBy, canHit, stowed, surfAt, counterTier = () => 0, rushAirThreats = () => [], pursuitAllowed = () => true, jaboActive = () => false }) {
   return function updateAircraft(u, dt, foes, ownHq, enemyHq, demo) {
     const d = u.def;
     if (d.dom !== 'air') return false;
+    const jabo=u.type==='plane'&&jaboActive(u)&&!demo&&!u.retreat;
+    u.jaboControlled=jabo;
+    if(!jabo||u.state!=='fly'){u.jaboRun=null;u.jaboWait=0;}
     if (u.state !== 'fly') {
       const h = u.home;
       if (!h || !h.alive) { u.state = 'fly'; u.pos.y = Math.max(u.pos.y, d.alt ?? 8); }
@@ -60,24 +128,26 @@ export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, re
       }
     }
     // KI-Jets drehen schon bei halber Lebensenergie zur Reparatur ab, Spieler-Jets bei 30 %
-    if (d.dom === 'air' && u.home && u.home.alive && !u.autoRtb && u.hp < d.hp * (isAI(u.team) && !demo && !u.riskBomb ? 0.5 : 0.3)) { u.autoRtb = true; returnToBase(u); tell(u.team, `${d.name} beschädigt – fliegt zur Reparatur`); return true; }
+    if (d.dom === 'air' && u.home && u.home.alive && !u.autoRtb && u.hp < d.hp * (jabo ? .35 : isAI(u.team) && !demo && !u.riskBomb ? 0.5 : 0.3)) { u.autoRtb = true; returnToBase(u); tell(u.team, `${d.name} beschädigt – fliegt zur Reparatur`); return true; }
     if (d.dom === 'air') {
       if (demo && u.wave) { let best = enemyHq || null, bd = 1e9; for (const f of foes) if (f.alive && f.def.dom !== 'air') { const dd = hd(u, f); if (dd < bd) { bd = dd; best = f; } } u.attack = best; }
       // KI im Einsatz: Ziele mit Flugabwehr nur, wenn nichts anderes da ist (oder sie das Einsatzziel sind)
-      else if (!u.defenseUnit && isAI(u.team) && u.wave && !u.retreat) { // nur bekannte, sichtbare Ziele in der Nähe angreifen, sonst über dem Einsatzziel kreisen
+      else if (!jabo && !u.defenseUnit && isAI(u.team) && u.wave && !u.retreat) { // nur bekannte, sichtbare Ziele in der Nähe angreifen, sonst über dem Einsatzziel kreisen
         let best = null, bd = 14, bt = -1; for (const f of foes) if (f.alive && !stowed(f) && canHit(u, f) && pursuitAllowed(u, f) && seenBy(u, f)) { const dd = hd(u, f) + ((f.def.hits.includes('air') || f.def.aux?.hits.includes('air')) && f !== u.op?.target?.ref ? (d.bombs && u.wave ? 3 : 13) : 0) - (f.def.dom === 'air' && d.hits.includes('air') ? 8 : 0); const tier = counterTier(u, f); if (dd < 14 && (tier > bt || (tier === bt && dd < bd))) { bd = dd; bt = tier; best = f; } } u.attack = best; // Konter in Reichweite des Einsatzes zuerst
         if (!best && u.op && u.op.phase !== 'gather') u.anchor.set(u.op.target.x, 0, u.op.target.z); }
-      else if (!u.defenseUnit && isAI(u.team) && ownHq && !u.scouting && !u.retreat && d.range > 0) { let best = null, bd = 22, bt = -1; for (const f of foes) if (f.alive && (f.def.dom !== 'air' || d.hits.includes('air')) && canHit(u, f) && pursuitAllowed(u, f) && !stowed(f) && seenBy(u, f)) { const dd = Math.hypot(f.pos.x - ownHq.pos.x, f.pos.z - ownHq.pos.z) - (f.def.dom === 'air' ? 6 : 0); const tier = counterTier(u, f); if (dd < 22 && (tier > bt || (tier === bt && dd < bd))) { bd = dd; bt = tier; best = f; } } u.attack = best; }
+      else if (!jabo && !u.defenseUnit && isAI(u.team) && ownHq && !u.scouting && !u.retreat && d.range > 0) { let best = null, bd = 22, bt = -1; for (const f of foes) if (f.alive && (f.def.dom !== 'air' || d.hits.includes('air')) && canHit(u, f) && pursuitAllowed(u, f) && !stowed(f) && seenBy(u, f)) { const dd = Math.hypot(f.pos.x - ownHq.pos.x, f.pos.z - ownHq.pos.z) - (f.def.dom === 'air' ? 6 : 0); const tier = counterTier(u, f); if (dd < 22 && (tier > bt || (tier === bt && dd < bd))) { bd = dd; bt = tier; best = f; } } u.attack = best; }
       if (u.wps && u.wps.length && !u.attack && !(u.anchorUnit && u.anchorUnit.alive) && Math.hypot(u.pos.x - u.anchor.x, u.pos.z - u.anchor.z) < 2.5) u.anchor.copy(u.wps.shift());
+      const threats = u.wave ? rushAirThreats(u, foes) : [];
+      const pass=jabo?jaboAim(u,dt,foes,threats,f=>f.alive&&!stowed(f)&&canHit(u,f)&&seenBy(u,f)&&pursuitAllowed(u,f)&&distance(u.pos,f.pos)<30):null;
       const a = u.attack ? u.attack.pos : u.anchorUnit && u.anchorUnit.alive ? u.anchorUnit.pos : u.anchor;
       const R = u.wps && u.wps.length && !u.attack ? 0.6 : d.hover ? 1.2 : d.recon ? 6 : d.bombs && u.attack ? 0.9 : u.attack && u.attack.def.dom === 'air' ? 1.2 : 4.5; u.ang += dt * d.speed / R * 0.85; // Bomber überfliegen ihr Ziel, Luftkampf: dem Gegner direkt nach
       let cx = a.x + Math.cos(u.ang) * R, cz = a.z + Math.sin(u.ang) * R;
       // Im Rush bekannte Flugabwehr umfliegen. Die Projektion bezieht den Orbit-Radius mit ein,
       // damit nicht nur der Kreismittelpunkt, sondern auch die Flugbahn außerhalb der Reichweite bleibt.
-      const threats = u.wave ? rushAirThreats(u, foes) : [];
       u.riskBomb = !!(d.bombs && u.wave && bomberRisk(u, threats));
-      if (u.riskBomb) { cx=a.x; cz=a.z; } // direkter Anflug, keine Warteschleife im Feuerbereich
-      if (!u.riskBomb) for (let it = 0; it < 5; it++) for (const threat of threats) {
+      if(pass){cx=pass.x;cz=pass.z;}
+      else if (u.riskBomb) { cx=a.x; cz=a.z; } // direkter Anflug, keine Warteschleife im Feuerbereich
+      if (!pass&&!u.riskBomb) for (let it = 0; it < 5; it++) for (const threat of threats) {
         const dx = cx - threat.x, dz = cz - threat.z, dist = Math.hypot(dx, dz), safe = threat.r + R + 1.5;
         if (dist < safe) {
           const ax = dist > 0.1 ? dx / dist : u.pos.x - threat.x, az = dist > 0.1 ? dz / dist : u.pos.z - threat.z, n = Math.hypot(ax, az) || 1;
@@ -87,7 +157,7 @@ export function createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, re
       // Gerät das Flugzeug in eine bekannte Feuerzone, steuert es erst aus dieser heraus.
       const danger = threats.filter(t => Math.hypot(u.pos.x - t.x, u.pos.z - t.z) < t.r + 1)
         .sort((x, y) => Math.hypot(u.pos.x - x.x, u.pos.z - x.z) - Math.hypot(u.pos.x - y.x, u.pos.z - y.z))[0];
-      if (danger && !u.riskBomb) {
+      if (danger && !pass && !u.riskBomb) {
         const dx = u.pos.x - danger.x, dz = u.pos.z - danger.z, n = Math.hypot(dx, dz) || 1;
         cx = danger.x + dx / n * (danger.r + 3); cz = danger.z + dz / n * (danger.r + 3);
       }

@@ -14,7 +14,7 @@ import { openPack } from './booster.js';
 import { packFor, starBonus } from './booster-rewards.js';
 import { deckCardCap, deckStats, resolveDeck, playableDeck, deckLimit, adaptMissionDeck, missionDeckValid } from './deck.js';
 import { GRAPHICS, defaultGraphics, isGraphicsProfile, createFramePacer, advanceSimulation, trackRushIndicators, rushIndicatorState } from './graphics.js';
-import { drawDefenseHand, defenseRerollCost, rerollDefense, extraDefensePick, chooseDefenseCard, commitDefenseCard, skipDefensePick, launchDefense, tickDefense, inDefenseZone, defensePolygon, lockDeployment, registerDeployment, missingDeployments, defenseAllTowers, planDefenseReinforcements, defenseMapOptions, defenseGoals, isDeploymentCard, resetDeployment } from './missions/defense.js';
+import { drawDefenseHand, defenseRerollCost, rerollDefense, extraDefensePick, chooseDefenseCard, commitDefenseCard, skipDefensePick, launchDefense, tickDefense, defenseUnopposedWinner, inDefenseZone, defensePolygon, lockDeployment, registerDeployment, missingDeployments, defenseAllTowers, planDefenseReinforcements, defenseMapOptions, defenseGoals, isDeploymentCard, resetDeployment } from './missions/defense.js';
 import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP, waitRate, RUSH_ZONE, CARD_CAP, defensiveFlak } from './cards.js';
 
 const $ = id => document.getElementById(id);
@@ -841,6 +841,7 @@ function counterTier(u, f, key = u.type) {
 }
 function selectFireTarget(u, foes) {
   const d = u.def, ordered = u.attack, valid = f => f?.alive && !stowed(f) && canHit(u, f) && seenBy(u, f) && hd(u, f) >= (d.minRange || 0) && hd(u, f) <= effRange(u, f) && shotClear(u,f);
+  if(u.jaboControlled){const run=u.jaboRun,f=run?.target;if(run?.phase!=='strike'||!valid(f))return null;const aim=Math.atan2(f.pos.x-u.pos.x,f.pos.z-u.pos.z);return Math.cos(aim-u.heading)>.35?f:null;}
   if(u.defenseUnit&&!d.bombs){let closest=null,dist=Infinity;for(const f of foes)if(valid(f)&&hd(u,f)<dist){closest=f;dist=hd(u,f);}return closest;}
   let best = valid(ordered) ? ordered : null;
   // Im Kommando bleiben explizite Spielerangriffe bindend; Bomber behalten ihren Anflug.
@@ -938,6 +939,7 @@ function updateUnits(dt, time) {
         }
       }
     }
+    if(u.type==='plane')u.jaboControlled=cardMode&&u.wave&&!demo&&!u.retreat;
     const tgt = d.range > 0 ? selectFireTarget(u, foes) : null;
     if (cardMode && !support && tgt && rushPursuitAllowed(u, tgt) && u.attack && tgt !== u.attack && !d.bombs && counterTier(u, tgt) > counterTier(u, u.attack)) {
       u.attack = tgt; u.repath = 0; // im Rush auch die Verfolgung auf den besseren Konter umstellen
@@ -1423,7 +1425,7 @@ function startTakeoff(u) {
 }
 // nächster eigener Landeplatz (Flugplatz oder Träger; Bomber nur Flugplatz) – im Rush ohne Platzgrenze
 function nearHome(u) { let best = null, bd = 1e9; for (const o of units) { if (!o.alive || o.team !== u.team || !HANGAR[o.type] || o.built < 1 || (o.type === 'carrier' && u.def.bombs)) continue; const d = Math.hypot(o.pos.x - u.pos.x, o.pos.z - u.pos.z); if (d < bd) { bd = d; best = o; } } return best; }
-function returnToBase(u) { if (u.home && u.home.alive && u.state !== 'parked') { u.state = 'rtb'; u.attack = null; u.riskBomb = false; u.wps = []; } }
+function returnToBase(u) { if (u.home && u.home.alive && u.state !== 'parked') { u.state = 'rtb'; u.attack = null; u.jaboRun=null;u.jaboWait=0; u.riskBomb = false; u.wps = []; } }
 const rushAirThreats = (u, foes) => {
   if (!cardMode || !u.wave) return [];
   const threats = [];
@@ -1441,7 +1443,7 @@ const rushAirThreats = (u, foes) => {
   }
   return threats;
 };
-const updateAircraft = createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell: (...a) => tell(...a), isAI: team => autoCtl(team), seenBy, canHit, stowed, surfAt, counterTier, rushAirThreats, pursuitAllowed: rushPursuitAllowed });
+const updateAircraft = createAircraftSystem({ THREE, angDiff, hd, landPoint, runway, returnToBase, tell: (...a) => tell(...a), isAI: team => autoCtl(team), seenBy, canHit, stowed, surfAt, counterTier, rushAirThreats, pursuitAllowed: rushPursuitAllowed,jaboActive:u=>cardMode&&u.wave });
 function queueUnit(b, type) {
   if (TYPES[type].dom === 'air' && HANGAR[b.type] && hangarUse(b) >= HANGAR[b.type]) return b.team === ME ? toast(`Hangar voll (${HANGAR[b.type]} Plätze)`, 'error') : null;
   if (b.built < 1) return b.team === ME ? toast('Gebäude ist noch im Bau', 'error') : null;
@@ -2734,14 +2736,14 @@ function initDefense(){
   cards.team(ME).stance='advance';cards.team(defenseEnemy()).stance='advance';
   for(const u of units)lockDeployment(u);
   prepareDefense();
-  let seen=false;try{seen=localStorage.getItem('pixelrts-defense-intro-v4')==='1';}catch{}
+  let seen=false;try{seen=localStorage.getItem('pixelrts-defense-intro-v5')==='1';}catch{}
   if(!seen){defenseIntroStep=0;showDefenseIntro();}
 }
 function startDefenseWave(){
   const s=defenseState();
   if(!s||!$('defenseIntro').hidden||defenseMoveId||!launchDefense(s))return false;
   for(const u of units)if(u.alive){lockDeployment(u);registerDeployment(s,u);u.defenseNewEnemy=false;u.wave=true;}
-  resetDefenseUnits();for(const u of units)if(u.alive&&u.defenseUnit&&u.def.dom==='air'&&u.home){u.state='parked';startTakeoff(u);}
+  resetDefenseUnits(); // Flugzeuge starten an ihrem Aufstellungsanker; Flugplatz bleibt ihre Rückkehrbasis.
   s.repathAt=0;simAcc=0;setPaused(false);updateFog(true);renderDefense(true);return true;
 }
 function defenseStep(dt){
@@ -2749,11 +2751,24 @@ function defenseStep(dt){
   const team=defenseEnemy();
   if(simTime>=(s.repathAt??0)){
     s.repathAt=simTime+1.5;
-    for(const u of units)if(u.alive&&u.defenseUnit&&!u.def.building&&(!stowed(u)||u.def.dom==='air'&&u.state==='parked')){
+    const winner=defenseUnopposedWinner(units,derricks,[ME,team],(u,d)=>{
+      if(stowed(u))return false;
+      const radius=RUSH_ZONE.land-.3;
+      if(hd(u,d)<radius)return true;
+      const route=findPathInRangeDefense(u,d.pos.x,d.pos.z,radius);
+      const end=route?.at(-1);
+      return !!end&&Math.hypot(end.x-d.pos.x,end.y-d.pos.z)<RUSH_ZONE.land;
+    },team=>shots.some(shot=>shot.team===team));
+    if(winner){
+      // Die verbleibende kampflose Eroberung wird übersprungen und vollständig gewertet.
+      for(const d of derricks){d.owner=d.claim=winner;d.prog=1;d.fight=false;}
+      updateFog(true);
+    }
+    if(!winner)for(const u of units)if(u.alive&&u.defenseUnit&&!u.def.building&&(!stowed(u)||u.def.dom==='air'&&u.state==='parked')){
       const goals=defenseGoals(u,units,derricks,canHit,stowed,allied);
       if(u.def.dom==='air'){
-        const target=goals[0];
-        if(target){u.anchor.set(target.pos.x,0,target.pos.z);u.attack=target.target;}else u.attack=null;
+        const target=goals[0];u.defenseAirGoal=target?.target??null;
+        if(target){u.anchor.set(target.pos.x,0,target.pos.z);u.attack=target.target??null;}else u.attack=null;
         if(u.state==='parked'&&u.fuel>=u.def.fuel*.95&&(!u.def.bombs||u.ammo>=u.def.bombs))startTakeoff(u);
         continue;
       }
@@ -2818,13 +2833,13 @@ function renderDefense(force=false){
   $('defenseSkip').disabled=!s.picks||!!s.selected;$('defenseCancel').hidden=!s.selected&&!defenseMoveId;$('defenseLaunch').disabled=!!s.selected||!!defenseMoveId||!$('defenseIntro').hidden||(s.picks>0&&s.hand.length>0);
 }
 const DEFENSE_INTRO=[
-  ['Verteidigung','Gewinne die Mehrheit von fünf Gefechten. Beide Seiten starten mit zwei Bohrtürmen. Eine Runde endet erst, wenn eine Seite alle vier besitzt.'],
+  ['Verteidigung','Gewinne die Mehrheit von fünf Gefechten. Beide Seiten starten mit zwei Bohrtürmen. Eine Runde endet, wenn eine Seite alle vier besitzt oder keine Gegenwehr mehr vorhanden ist und Bodentruppen alle übrigen Türme erreichen können.'],
   ['Karten auswählen','Pro Vorbereitung erhältst du drei Karten zur Auswahl. Wähle eine und tippe auf die blau markierte Kartenhälfte. Neuwürfeln kostet Punkte; nach den freien Auswahlen kannst du eine Zusatzkarte kaufen.'],
-  ['Feste Aufstellung','Flugzeuge benötigen den eigenen Flugplatz und starten dort beim Gefechtsbeginn. Nur neue mobile Einheiten dürfen vor ihrem ersten Einsatz verschoben werden. Beim Wellenstart rücken beide Seiten automatisch vor. Ihre Aufstellungsplätze bleiben für die Folgewellen gebunden.'],
-  ['Wellen und Sicht','Die Karte ist offen. Neue Feinde werden erst beim Start sichtbar. Alle aufgestellten Einheiten beider Seiten kehren nach der Welle vollständig geheilt an ihre Anker zurück, auch zerstörte. Die Türme werden für jede Welle zurückgesetzt. Es gibt kein Zeitlimit und kein HQ. Mit der Geschwindigkeits-Taste kannst du bis 8× vorspulen.']
+  ['Feste Aufstellung','Flugzeuge und Helikopter starten an ihrer gewählten Position. Zum Tanken, Nachladen und Reparieren brauchen sie ihren Flugplatz. Nur neue mobile Einheiten dürfen vor ihrem ersten Einsatz verschoben werden. Beim Wellenstart rücken beide Seiten automatisch vor. Ihre Aufstellungsplätze bleiben für die Folgewellen gebunden.'],
+  ['Wellen und Sicht','Auch Lufteinheiten fliegen gegnerische Türme an, können diese aber nicht einnehmen. Die Karte ist offen. Neue Feinde werden erst beim Start sichtbar. Alle aufgestellten Einheiten beider Seiten kehren nach der Welle vollständig geheilt an ihre Anker zurück, auch zerstörte. Die Türme werden für jede Welle zurückgesetzt. Es gibt kein Zeitlimit und kein HQ. Mit der Geschwindigkeits-Taste kannst du bis 8× vorspulen.']
 ];
 function showDefenseIntro(){const [title,body]=DEFENSE_INTRO[defenseIntroStep];$('defenseIntroTitle').textContent=title;$('defenseIntroText').textContent=body;$('defenseIntroNext').textContent=defenseIntroStep===DEFENSE_INTRO.length-1?'Verstanden':'Weiter';$('defenseIntro').hidden=false;renderDefense(true);}
-function closeDefenseIntro(){$('defenseIntro').hidden=true;try{localStorage.setItem('pixelrts-defense-intro-v4','1');}catch{}renderDefense(true);}
+function closeDefenseIntro(){$('defenseIntro').hidden=true;try{localStorage.setItem('pixelrts-defense-intro-v5','1');}catch{}renderDefense(true);}
 function resetDefenseUi(){if(params.speed>2){params.speed=1;$('bSpeed').textContent='1×';}defenseBases={};$('labDefenseIntro').hidden=true;document.body.classList.remove('defensemode');$('defensePanel').hidden=$('defenseScore').hidden=$('defenseIntro').hidden=true;$('bPause').disabled=false;$('labGrant').disabled=false;defenseMoveId=null;defenseUiKey='';}
 $('defenseIntroNext').addEventListener('click',()=>{if(++defenseIntroStep>=DEFENSE_INTRO.length)closeDefenseIntro();else showDefenseIntro();});
 $('defenseIntroSkip').addEventListener('click',closeDefenseIntro);

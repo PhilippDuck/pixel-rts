@@ -101,7 +101,18 @@ export function launchDefense(s){
   if(s.phase!=='prepare'||s.selected||(s.picks>0&&s.hand.length))return false;
   s.phase='battle';s.elapsed=0;s.hand=[];s.picks=0;return true;
 }
-// Eine Welle zählt nur, wenn eine Seite alle vier Türme vollständig besitzt.
+// Keine Scheinsiege: Eine Seite muss alle noch fehlenden Türme mit lebenden
+// Bodentruppen erreichen können, während der Gegner keine Kampfeinheiten mehr hat.
+export function defenseUnopposedWinner(units,derricks,teams,canReach,hasPendingAttack=()=>false){
+  const active=units.filter(u=>u.alive&&u.defenseUnit);
+  for(const team of teams){
+    if(active.some(u=>u.team!==team)||teams.some(t=>t!==team&&hasPendingAttack(t)))continue;
+    const ground=active.filter(u=>u.team===team&&u.def.dom==='ground'&&!u.def.building&&u.def.speed);
+    if(ground.length&&derricks.every(d=>d.owner===team&&d.prog>=1||ground.some(u=>canReach(u,d))))return team;
+  }
+  return null;
+}
+// Eine Welle zählt bei vollständiger Eroberung oder nachweislich kampfloser Rest-Eroberung.
 export function tickDefense(s,dt,{heldTowers,enemyTowers,bothWithoutGround=false}){
   if(s.phase!=='battle')return null;
   s.elapsed+=dt;
@@ -192,14 +203,14 @@ export function defenseGoals(u,units,derricks,canHit,stowed,allied){
   const d=p=>Math.hypot(u.pos.x-p.x,u.pos.z-p.z);
   const foes=units.filter(f=>f.alive&&!allied(f.team,u.team)&&!['hq','factory','airfield','yard'].includes(f.type)&&!stowed(f)&&canHit(u,f));
   const goals=foes.map(f=>({kind:'unit',pos:f.pos,target:f}));
-  if(u.def.dom==='ground'&&u.def.speed&&!u.def.building)
+  if((u.def.dom==='ground'||u.def.dom==='air')&&u.def.speed&&!u.def.building)
     for(const rig of derricks)if(!allied(rig.owner,u.team)&&!rig.water)goals.push({kind:'rig',pos:rig.pos,rig});
   return goals.sort((a,b)=>d(a.pos)-d(b.pos));
 }
 export function resetDeployment(unit){
   if(!unit.alive||unit.type==='hq'||!unit.deployment)return false;
   unit.hp=unit.def.hp;if(unit.def.fuel)unit.fuel=unit.def.fuel;if(unit.def.bombs)unit.ammo=unit.def.bombs;
-  unit.cd=0;unit.cd2=0;unit.cdB=0;unit.magLeft=unit.def.mag?.fire;unit.path=null;unit.attack=null;unit.hunt=null;unit.bomb=null;unit.board=null;unit.carrier=null;unit.wps=[];unit.stillT=0;unit.burnT=0;unit.reloadUntil=0;unit.lastShot=-99;unit.shotT=-99;unit.hitAt=-99;unit.bingo=false;unit.autoRtb=false;unit.riskBomb=false;unit.moving=false;unit.repath=0;unit.heading=unit.deployment.heading;
+  unit.cd=0;unit.cd2=0;unit.cdB=0;unit.magLeft=unit.def.mag?.fire;unit.path=null;unit.attack=null;unit.hunt=null;unit.bomb=null;unit.board=null;unit.carrier=null;unit.wps=[];unit.stillT=0;unit.burnT=0;unit.reloadUntil=0;unit.lastShot=-99;unit.shotT=-99;unit.hitAt=-99;unit.bingo=false;unit.autoRtb=false;unit.riskBomb=false;unit.jaboRun=null;unit.jaboWait=0;unit.defenseAirGoal=null;unit.moving=false;unit.repath=0;unit.heading=unit.deployment.heading;
   return true;
 }
 export const defense=Object.freeze({id:'defense',version:1,objectiveLabel:'Vier Bohrtürme erobern',setup:setupDefense,startPoints:()=>500,
