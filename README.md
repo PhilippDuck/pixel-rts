@@ -38,6 +38,6 @@ Das Spiel läuft direkt im Browser und lässt sich als App installieren (PWA): a
 - Spielregeln und Einheitendaten in `game-data.js`, Rechenhilfen in `math.js`
 - Wegfindung in `pathfinding.js`, Flugzustände in `aircraft.js` und Speichern in `storage.js`
 - Pixel-Look über ein niedrig aufgelöstes Render-Target mit Kantenfilter, Stärke einstellbar
-- Alle Sounds werden im Browser erzeugt (WebAudio), es gibt keine Audiodateien
+- Alle Sounds werden im Browser erzeugt (WebAudio, `audio.js`), es gibt keine Audiodateien
 - Spielstände werden im Browser gespeichert (IndexedDB)
 - Offline-fähig über einen Service Worker (`sw.js`)

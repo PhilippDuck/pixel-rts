@@ -27,6 +27,9 @@ Pixelfront (bis v137 „Pixel-RTS“) ist ein Echtzeitstrategiespiel im 3D-Pixel
 | `deck.js` | Kartenbesitz, aktives Deck, Deckgrenzen |
 | `booster.js`, `booster-rewards.js` | Booster-Oberfläche bzw. reine Booster-Zusammenstellung |
 | `ai.js` | KI-Controller des Kommando-Modus `createController` (Strategie, Basisbau, Operationen, Aufklärung) |
+| `audio.js` | Ton: prozedurales WebAudio, Effekte, Motorgeräusche, Oberflächenklänge (`createAudio`) |
+| `overlay.js` | 2D-Overlay: Symbole, Lebensbalken, Wegpunkte, Auswahlrahmen, KI-Debug (`createOverlay`) |
+| `endboard.js` | Endbildschirm: Punkte, Tabelle, Verlaufsgraph, Teilen, Nachspiel-Link (`createEndBoard`) |
 | `aircraft.js` | Flugzustände, Flugzeug-Zielwahl, Jabo-Angriffsflug, Umfliegen von Flugabwehr |
 | `pathfinding.js` | A*-Wegfindung und Gruppen-Zielkacheln |
 | `graphics.js` | Grafikprofile, Bildtakt, Rush-Statussymbole (nur Darstellung) |
@@ -46,7 +49,7 @@ Es gibt keinen Build-Schritt und keinen Bundler. Die JavaScript-Dateien verwende
 
 ## Regeln
 
-- **Module:** Oberfläche und unabhängige Spielbereiche liegen in den passenden Dateien. Vermeide neue Abhängigkeiten zwischen Modulen, wenn ein klarer Funktionsaufruf genügt. Der Simulationskern in `game.js` wird schrittweise weiter getrennt.
+- **Module:** Oberfläche und unabhängige Spielbereiche liegen in den passenden Dateien. Vermeide neue Abhängigkeiten zwischen Modulen, wenn ein klarer Funktionsaufruf genügt. game.js wird schrittweise weiter getrennt; Muster für ausgelagerte Abschnitte (Fabrikfunktion mit `env` bzw. Getter-Objekt `G`) in `docs/ARCHITECTURE.md`. Viele Unit-Tests schneiden Code per Textmarke aus game.js (`source.indexOf('// ---------- …')`): Vor dem Verschieben mit `grep -l 'Markenname' tools/ai-test/*.mjs` prüfen und Tests mit anpassen.
 - **Sprache:** Oberfläche, Texte, Toasts und Code-Kommentare sind auf Deutsch.
 - **Keine Emojis als Symbole**, auch nicht für Pause oder Play. Symbole sind Inline-SVG.
 - **Mobil zuerst:** Touch-Ziele mindestens 44 px. Am Handy darf nichts überlaufen, besonders oben links die Öl-Anzeige.
@@ -71,6 +74,7 @@ Es gibt keinen Build-Schritt und keinen Bundler. Die JavaScript-Dateien verwende
 
 Headless mit Node (reine Module) und mit Chrome + Playwright gegen eine Testkopie mit Three.js-Mock.
 
+- **Nach Umbauten:** `python3 tools/ai-test/smoke.py` (nach `build.sh`): Handy und Desktop, Ton, Overlay, Rush, Kommando, Endbildschirm – keine Seitenfehler.
 - **Schnelle Tests:** `bash tools/ai-test/run-unit.sh` startet alle `tools/ai-test/*-unit.mjs` (Node, ohne Browser, unter einer Minute). Vor jedem Push ausführen.
 - **Browser-Tests:** `bash tools/ai-test/build.sh` baut die Testkopie nach `/tmp/pixel-rts-test` (CDN-Import → `three-mock.js`, `window.__P.ev(code, arg)` führt Code im Modulbereich von game.js aus). Danach die passenden `tools/ai-test/*.py` (Playwright, Chrome unter `/usr/bin/google-chrome`).
 - **Regressionstest Kommando-KI:** `regress.py [Filter]` lässt die KI gegen `bot.js` spielen (parallele Szenarien) und prüft: keine Seitenfehler, Bot gewinnt nicht, KI gewinnt vor `max_t`. Nach jeder KI-Änderung (ca. 6–8 Minuten).

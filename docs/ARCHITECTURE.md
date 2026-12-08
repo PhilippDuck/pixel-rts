@@ -6,6 +6,15 @@ Nachschlagewerk zu Abschnitten, Zuständen und Mechaniken. Kurzregeln stehen in 
 
 `index.html` lädt `game.css` und startet `game.js`. Der Simulationskern enthält noch mehrere eng gekoppelte Abschnitte, die bei künftigen Refactorings einzeln entkoppelt werden.
 
+## Ausgelagerte Module (Muster)
+
+Abschnitte, die aus game.js herausgelöst wurden, sind Fabrikfunktionen wie `createAircraftSystem` und `createCardMode`:
+
+- **Wenige Abhängigkeiten:** einzelne Funktionen als `env` übergeben (z. B. `createAudio({ zoom, toScreen, units, running, onHidden })`).
+- **Viele Abhängigkeiten:** ein Objekt `G` mit Gettern auf die Live-Werte von game.js (`get units() { return units; }`) und Settern für Variablen, die das Modul schreibt (`set iconGroups(v) { iconGroups = v; }`). Im Modul heißt es dann `G.units`. Getter lesen erst beim Aufruf, deshalb gibt es keine Probleme mit der Reihenfolge der Deklarationen. Datenkonstanten importiert das Modul selbst aus `game-data.js`.
+- game.js entpackt die Rückgabe unter den bisherigen Namen (`const { drawOverlay, drawAiDebug } = createOverlay(…)`), aufrufender Code bleibt unverändert.
+- Neue Dateien in `sw.js` aufnehmen. Nach dem Auslagern `tools/ai-test/smoke.py` ausführen (Ton, Overlay mit Draufsicht, Rush, Kommando, Endbildschirm).
+
 ## Abschnitte in `game.js`
 
 Abschnitte sind mit `// ---------- Name ----------` markiert und stehen in dieser Reihenfolge:
@@ -83,9 +92,10 @@ Abschnitte sind mit `// ---------- Name ----------` markiert und stehen in diese
     - `scoutTick` schickt Späher; Konter entsteht über `effAgainst` im Einkauf (`economy`)
     - Jede KI hat eigenes Gedächtnis und eigene Wirtschaft. Verbündete teilen Sicht und Informationen.
 12. **Render-Targets und Post-Shader:** Niedrige Auflösung mit Kantenfilter; Stärke über `params.pixLvl` und `PX_LEVELS`
-13. **Kamera, Overlay, Befehle:** Symbole beim Rauszoomen, Lebensbalken, Wegpunkte; Befehlsleiste `renderCmd`/`updateCmd`
+13. **Kamera, Overlay, Befehle:** Befehlsleiste `renderCmd`/`updateCmd` in game.js; Overlay (Symbole beim Rauszoomen, Lebensbalken, Wegpunkte, KI-Debug `drawAiDebug`) seit v304 in `overlay.js` (`createOverlay`)
 14. **Ton, Eingabe, Kartenmenü, Spielstand, Bildschirme, Loop:**
-    - Ton: `sfxShot`, `sfxBoom`, `uiSfx`, Motor-Loops in `updateAudio`
+    - Ton (seit v304 `audio.js`, `createAudio(env)`): `sfxShot`, `sfxBoom`, `sfxHit`, `sfxWork`, `uiSfx`, Motor-Loops in `updateAudio`, Akku-Steuerung `audioSleep`/`unlockAudio`
+    - Ende-Board (seit v304 `endboard.js`, `createEndBoard`): `renderEnd`, Verlaufsgraph, Teilen-Bild, Nachspiel-Link `readReplayLink`
     - Spielstand in IndexedDB über `store`, mit Fallback auf localStorage
     - Der Titelbildschirm zeigt ein Demo-Gefecht (`startDemo`, `demoTick`)
     - Einstellungen liegen in localStorage unter `pixelrts-settings`
