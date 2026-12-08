@@ -2,14 +2,14 @@ import { hash, seeded, N4 } from '../math.js';
 
 // Stadtviertel aus zusammenhängenden Straßen, Häuserblöcken und offenen Plätzen.
 // Gebäude werden erst nach den Missionszielen gesetzt und dürfen vorhandene Landwege nicht trennen.
-export function generateUrban({N,HALF,X0,X1,Z0,Z1,TH,WALL,BLOCK},sites,wells,seed,style=2){
+export function generateUrban({N,HALF,X0,X1,Z0,Z1,TH,WALL,BLOCK,baseAccess},sites,wells,seed,style=2){
   const dense=style!==1;
   const road=new Uint8Array(N*N),blocked=new Uint8Array(N*N),cover=new Uint8Array(N*N),buildings=[];
   const R=seeded(seed*71+925),ox=Math.floor(R()*8),oz=Math.floor(R()*8);
   const inMap=(x,z)=>x>=X0&&x<X1&&z>=Z0&&z<Z1;
   const free=k=>TH[k]>0&&!WALL[k]&&!blocked[k];
   const mod=(x)=>((x%8)+8)%8;
-  const protectedAt=(i,j)=>sites.some(([x,z])=>Math.hypot(i-HALF+.5-x,j-HALF+.5-z)<9)||wells.some(([x,z])=>Math.hypot(i-HALF+.5-x,j-HALF+.5-z)<3.5);
+  const protectedAt=(i,j)=>!!baseAccess?.[j*N+i]||sites.some(([x,z])=>Math.hypot(i-HALF+.5-x,j-HALF+.5-z)<9)||wells.some(([x,z])=>Math.hypot(i-HALF+.5-x,j-HALF+.5-z)<3.5);
   for(let j=Z0;j<Z1;j++)for(let i=X0;i<X1;i++){
     const k=j*N+i;
     if(free(k)&&(mod(i-ox)<2||mod(j-oz)<2))road[k]=1;

@@ -2,7 +2,7 @@
 import {conquest} from './conquest.js';
 import {CARDS,TYPES} from '../game-data.js';
 import {seeded} from '../math.js';
-export const DEFENSE_PICKS=[3,2,3,3,4], WAVE_TIME=75, EXTRA_COST=100;
+export const DEFENSE_PICKS=[3,2,3,3,4], EXTRA_COST=100;
 const BASE_WAVES=[['soldier','soldier','ifv'],['soldier','tank','tank','atinf'],['tank','ifv','aa','soldier','atinf','tank'],['tank','tank','ifv','aa','arty','soldier','atinf','plane'],['tank','tank','ifv','ifv','aa','arty','mrls','soldier','atinf','heli']];
 export const DEFENSE_MAP_SIZE=48;
 export function defenseMapOptions(opts={}){return {...opts,landOnly:true,type:'pangaea',split:0,format:1,size:Math.min(60,Math.max(48,Number(opts.size)||DEFENSE_MAP_SIZE))};}
@@ -14,7 +14,48 @@ export function setupDefense(opts={}){
     if(i>=3&&random()<.5)wave.push('ifv');
     return wave;
   });
-  return {id:'defense',version:1,seed,waves,wave:0,phase:'prepare',points:500,picks:DEFENSE_PICKS[0],extra:false,rerolls:0,draw:0,hand:[],selected:null,elapsed:0,completed:0,roster:[],nextDeployment:0};
+  return {id:'defense',version:1,seed,waves,wave:0,phase:'prepare',points:500,picks:DEFENSE_PICKS[0],extra:false,rerolls:0,draw:0,hand:[],selected:null,elapsed:0,completed:0,wins:0,losses:0,roster:[],nextDeployment:0};
+}
+// Nur die beim vorherigen Wellenstart registrierte Aufstellung ist der KI bekannt.
+const counterGroups=[
+  {name:'infantry',targets:['soldier','atinf','sniper'],types:['ifv','sniper','tank']},
+  {name:'armor',targets:['tank','ifv','engtank','aa','sam'],types:['atinf','heli','tank']},
+  {name:'air',targets:['plane','fighter','bomber','heli','drone'],types:['aa','sam','fighter']},
+  {name:'rear',targets:['arty','mrls','medtruck','bunker','cannon','flak'],types:['tank','heli','ifv','arty']},
+];
+export function planDefenseReinforcements(s,team,opponent,home,enemy,width){
+  const random=seeded(s.seed+12345+s.wave*113),base=s.waves[s.wave],known=s.roster.filter(r=>r.team===opponent),own=s.roster.filter(r=>r.team===team);
+  const dx=home.x-enemy.x,dz=home.z-enemy.z,n=Math.hypot(dx,dz)||1,ax=dx/n,az=dz/n;
+  const center={x:(home.x+enemy.x)/2,z:(home.z+enemy.z)/2};
+  const lateral=p=>(p.x-center.x)*-az+(p.z-center.z)*ax;
+  const lane=p=>Math.max(-1,Math.min(1,Math.round(lateral(p)/(width*.23))));
+  const threats=counterGroups.map(g=>({...g,units:known.filter(u=>g.targets.includes(u.type)),coverage:own.filter(u=>g.types.includes(u.type)).length}));
+  const selected=[],limit=Math.ceil(base.length*.65),budget=base.reduce((sum,t)=>sum+TYPES[t].cost,0)*1.15;
+  let spent=0;
+  const cap=type=>type==='sniper'?3:type==='sam'||type==='fighter'||type==='heli'?4:Infinity;
+  for(let i=0;i<base.length;i++){
+    const original=base[i];let type=original,focus=null;
+    if(known.length&&i<limit){
+      const ranked=threats.filter(g=>g.units.length).sort((a,b)=>b.units.length/(1+b.coverage)-a.units.length/(1+a.coverage));
+      for(const g of ranked){
+        const remaining=base.slice(i+1).reduce((sum,t)=>sum+TYPES[t].cost,0);
+        const options=g.types.filter(t=>TYPES[t]&&TYPES[t].cost<=TYPES[original].cost*1.6&&spent+TYPES[t].cost+remaining<=budget&&own.filter(u=>u.type===t).length+selected.filter(u=>u.type===t).length<cap(t));
+        if(!options.length)continue;
+        type=options[Math.floor(random()*options.length)];focus=g;g.coverage++;break;
+      }
+    }
+    const lanes=[-1,0,1],count=(list,l)=>list.filter(u=>lane(u.anchor)===l).length;
+    let side;
+    if(focus){side=lanes.sort((a,b)=>(count(focus.units,b)/(1+count(own,b)+selected.filter(u=>u.lane===b).length))-(count(focus.units,a)/(1+count(own,a)+selected.filter(u=>u.lane===a).length)))[0];}
+    else if(known.length){side=lanes.sort((a,b)=>(count(known,a)+count(own,a)*.5+selected.filter(u=>u.lane===a).length)-(count(known,b)+count(own,b)*.5+selected.filter(u=>u.lane===b).length))[0];}
+    else side=lanes[Math.floor(random()*3)];
+    // Konter vor der betreffenden Flanke, Artillerie/Flak weiter hinten.
+    const rear=['arty','mrls','sam','sniper','aa'].includes(type),across=side*width*.23+(random()-.5)*width*.12,depth=rear?10+random()*Math.min(8,n*.15):3+random()*Math.min(6,n*.15);
+    spent+=TYPES[type].cost;selected.push({type,lane:side,x:center.x+ax*depth-az*across,z:center.z+az*depth+ax*across});
+  }
+  // Auch bei Luftkontern muss die KI Türme einnehmen können.
+  if(!selected.some(u=>TYPES[u.type].dom==='ground'&&TYPES[u.type].speed))selected[0].type='soldier';
+  return selected;
 }
 export function isDeploymentCard(id){
   const c=CARDS[id];if(!c)return false;
@@ -60,13 +101,19 @@ export function launchDefense(s){
   if(s.phase!=='prepare'||s.selected||(s.picks>0&&s.hand.length))return false;
   s.phase='battle';s.elapsed=0;s.hand=[];s.picks=0;return true;
 }
-export function tickDefense(s,dt,{enemyCount,heldTowers,hqAlive}){
+// Eine Welle zählt nur, wenn eine Seite alle vier Türme vollständig besitzt.
+export function tickDefense(s,dt,{heldTowers,enemyTowers,bothWithoutGround=false}){
   if(s.phase!=='battle')return null;
-  if(!hqAlive){s.phase='done';return {win:false};}
   s.elapsed+=dt;
-  if(enemyCount>0&&s.elapsed<WAVE_TIME)return null;
-  s.completed++;
-  if(s.completed===s.waves.length){s.phase='done';return {win:true};}
+  const won=heldTowers===4,lost=enemyTowers===4;
+  if(!won&&!lost){
+    if(!bothWithoutGround)return null;
+    // Ohne mobile Bodentruppen kann niemand erobern: gleiche Welle erneut aufstellen.
+    s.phase='prepare';s.picks=1;s.extra=false;s.rerolls=0;s.hand=[];s.selected=null;s.elapsed=0;
+    return {retry:true};
+  }
+  s.completed++;if(won)s.wins++;else s.losses++;
+  if(s.completed===s.waves.length){s.phase='done';return {win:s.wins>s.losses};}
   s.points+=50+20*heldTowers;s.wave++;s.phase='prepare';s.picks=DEFENSE_PICKS[s.wave];s.extra=false;s.rerolls=0;s.selected=null;s.hand=[];s.elapsed=0;
   return {prepare:true};
 }
@@ -100,7 +147,7 @@ export function missingDeployments(s,units) {
   const alive=new Set(units.filter(u=>u.alive).map(u=>u.defenseId));
   return s.roster.filter(r=>!alive.has(r.id));
 }
-// Zwei Türme quer zur Angriffsachse, möglichst symmetrisch neben dem HQ.
+// Zwei Türme quer zur Angriffsachse, möglichst symmetrisch neben der Startposition.
 export function planDefenseTowers(home,enemy,candidates) {
   const dx=enemy.x-home.x,dz=enemy.z-home.z,n=Math.hypot(dx,dz)||1,tx=-dz/n,tz=dx/n;
   const want=12,valid=candidates.filter(p=>Math.hypot(p.x-home.x,p.z-home.z)>=4);
@@ -135,13 +182,18 @@ export function defenseTowerMapPlan(map,home,enemy,connected=null){
   }
   return planDefenseTowers(home,enemy,candidates);
 }
-// Nur tatsächlich erreichbare Ziele darf die Engine übernehmen. Abstand dient als Suchreihenfolge.
-export function defenseGoals(u,units,derricks,hq,canHit,stowed,allied){
+// Beide Startseiten nutzen denselben Plan, Türme bleiben in der eigenen Hälfte.
+export function defenseAllTowers(map,home,enemy,connected=null){
+  const a=defenseTowerMapPlan(map,home,enemy,connected),b=defenseTowerMapPlan(map,enemy,home,connected);
+  return a&&b?[...a.map(p=>({...p,side:0})),...b.map(p=>({...p,side:1}))]:null;
+}
+// Nur tatsächlich erreichbare Ziele darf die Engine übernehmen. Entfernung bestimmt die Reihenfolge.
+export function defenseGoals(u,units,derricks,canHit,stowed,allied){
   const d=p=>Math.hypot(u.pos.x-p.x,u.pos.z-p.z);
-  const foes=units.filter(f=>f.alive&&!allied(f.team,u.team)&&f.type!=='hq'&&!stowed(f)&&canHit(u,f));
+  const foes=units.filter(f=>f.alive&&!allied(f.team,u.team)&&!['hq','factory','airfield','yard'].includes(f.type)&&!stowed(f)&&canHit(u,f));
   const goals=foes.map(f=>({kind:'unit',pos:f.pos,target:f}));
-  for(const rig of derricks)if(!allied(rig.owner,u.team)&&(u.def.dom==='sea'?rig.water:!rig.water))goals.push({kind:'rig',pos:rig.pos,rig});
-  if(hq)goals.push({kind:'hq',pos:hq.pos,target:canHit(u,hq)?hq:null});
+  if(u.def.dom==='ground'&&u.def.speed&&!u.def.building)
+    for(const rig of derricks)if(!allied(rig.owner,u.team)&&!rig.water)goals.push({kind:'rig',pos:rig.pos,rig});
   return goals.sort((a,b)=>d(a.pos)-d(b.pos));
 }
 export function resetDeployment(unit){
@@ -150,7 +202,7 @@ export function resetDeployment(unit){
   unit.cd=0;unit.cd2=0;unit.cdB=0;unit.magLeft=unit.def.mag?.fire;unit.path=null;unit.attack=null;unit.hunt=null;unit.bomb=null;unit.board=null;unit.carrier=null;unit.wps=[];unit.stillT=0;unit.burnT=0;unit.reloadUntil=0;unit.lastShot=-99;unit.shotT=-99;unit.hitAt=-99;unit.bingo=false;unit.autoRtb=false;unit.riskBomb=false;unit.moving=false;unit.repath=0;unit.heading=unit.deployment.heading;
   return true;
 }
-export const defense=Object.freeze({id:'defense',version:1,objectiveLabel:'Fünf Angriffswellen abwehren',setup:setupDefense,startPoints:()=>500,
+export const defense=Object.freeze({id:'defense',version:1,objectiveLabel:'Vier Bohrtürme erobern',setup:setupDefense,startPoints:()=>500,
   capture:conquest.capture,objective:conquest.objective,forecast:()=>null,outcome:()=>null,tick:()=>null,
-  hqOutcome:(world,team,local)=>world.units.some(u=>u.alive&&u.type==='hq'&&world.allied(u.team,local))?null:{win:false},
+  hqOutcome:()=>null,
   serialize:s=>JSON.parse(JSON.stringify(s)),restore:s=>({...JSON.parse(JSON.stringify(s)),roster:s.roster??[],nextDeployment:s.nextDeployment??0})});

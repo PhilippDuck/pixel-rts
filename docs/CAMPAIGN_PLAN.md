@@ -1,6 +1,6 @@
 # Pixelfront Rush – Umsetzungsplan für Coding-Agenten
 
-Stand: v295. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
+Stand: v297. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
 
 ## Arbeitsregeln
 
@@ -59,6 +59,8 @@ Stand: v295. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 - v293: quadratische Verteidigungskarten; zwei Bohrtürme links/rechts neben dem eigenen HQ, als gegnerische Angriffsziele. Dauerhaftes Aufstellungsregister: auch zerstörte Einheiten und Stellungen erscheinen in Folgewellen wieder vollständig geheilt, für beide Seiten. Alte Feinde sind in der Aufstellungsphase sichtbar, ausschließlich neue Verstärkungen verdeckt. HQ-Schäden bleiben. 2D-/3D-Labor zeigen Verteidigungstürme.
 - v294: Verteidigung standardmäßig 48×48 (Labor 48–60), größere Turmabstände (Ziel ±12 statt ±7, Gelände begrenzt). Flugzeuge überall auf eigener Hälfte aufstellbar, auch ohne Flugplatz. Beide Seiten rücken automatisch auf nächste erreichbare Gegner, Türme oder HQ vor; stationäre Bauten bleiben. Gegner-HQ angreifbar, bei Zerstörung vor Folgewelle wiederhergestellt; Spieler-HQ bleibt Sieg-/Niederlagekriterium. Aufstellungsanker unverändert.
 - v295: reine Land-Verteidigung ohne Wasserflächen, alle fünf Biome. Temporäres Missionsdeck vor Start: inkompatible See-/Küstenkarten und nicht unterstützte Befehle ausschließen, aus gewähltem Bestand automatisch ergänzen und manuell anpassen. Mindestens drei verschiedene geeignete Karten. Normales Deck/Kartenbesitz unverändert; ausschließlich im Labor. Maritime Variante bleibt offen.
+- v296: vier Türme, zwei je Seite, kein HQ/Fabrik. Je ein Flugplatz erforderlich und Start der Flugzeuge auf der Bahn. Wellenende ausschließlich vollständige Eroberung aller vier Türme; fünf Wellen, Mehrheit entscheidet. Ohne mobile Bodeneinheiten beiderseits gleiche Welle erneut vorbereiten. Neue Geschwindigkeiten 4× und 8× nur im Modus. Adaptive gegnerische Kartenauswahl und Positionierung anhand der sichtbaren Aufstellung aus früheren Wellen noch offen.
+- v297: adaptive Verteidigungs-KI liest abgeschlossene Aufstellungsanker, kontert Einheitenklassen und Flanken, begrenztes Budget/Verstärkungsgröße; noch keine praktische Balanceabnahme. Eroberung: umkämpfte Schnellboot-Aufträge nähern sich Gegnern, neue Frontkarten haben breitere reservierte HQ-Ausgänge (baseAccess). 90 Karten und gezielte KI-/Boot-Tests.
 - Anschließend einzeln: breakthrough (Zielzone halten), siege (befestigtes Ziel), convoy (Begleiten), naval (maritime Kontrolle).
 - Pro Mission: Zielvorschau, sichtbarer Fortschritt, Sieg/Niederlage, KI-Zielwahl, Save/Load, Revanche, faire Karte und Testfälle für Grenzwerte.
 - Agenten dürfen erst nach stabilem Missionsvertrag unabhängige Missionen parallel implementieren. Nicht ohne abgestimmten Integrations-PR game.js ändern.

@@ -430,6 +430,13 @@ export function createCardMode(api) {
     if (u.captureRig) candidates.unshift(u.captureRig);
     for (const d of [...new Set(candidates)].slice(0,4)) {
       const end=u.path?.at(-1);
+      const enemies=(api.visibleFoes?.(team)||[]).filter(f=>f.alive&&!api.stowed(f)&&f.def.dom!=='air'&&!f.def.building&&api.canHit(u,f)&&dist(f.pos,d.pos)<R+1).sort((a,b)=>dist(u.pos,a.pos)-dist(u.pos,b.pos));
+      for(const foe of enemies){
+        const range=api.attackRange(u,foe);
+        if(dist(u.pos,foe.pos)<range&&(!api.shotClear||api.shotClear(u,foe))){u.attack=null;u.path=null;u.captureRig=d;return true;}
+        const approach=api.findPathInRange(u,foe.pos.x,foe.pos.z,range*.78,null,foe);
+        if(approach?.length){u.attack=null;u.path=approach;u.captureRig=d;return true;}
+      }
       if (dist(u.pos,d.pos)<R-.4) { u.attack=null; u.path=null; u.captureRig=d; return true; }
       if (u.captureRig===d && end && Math.hypot(end.x-d.pos.x,end.y-d.pos.z)<R-.4) { u.attack=null; return true; }
       const path=api.findPathInRange(u,d.pos.x,d.pos.z,R-.6), last=path?.at(-1);

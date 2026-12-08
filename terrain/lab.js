@@ -2,7 +2,7 @@ import { generateTerrain } from './generator.js';
 import { biomeProfile, terrainColor, rockTransition } from './biomes.js';
 import { hash, vnoise } from '../math.js';
 import { planOilSpots, planFrontBridges } from './world-plan.js';
-import { defenseTowerMapPlan, defenseMapOptions, DEFENSE_MAP_SIZE } from '../missions/defense.js';
+import { defenseAllTowers, defenseMapOptions, DEFENSE_MAP_SIZE } from '../missions/defense.js';
 import { PION } from '../game-data.js';
 import { labConfig, labBattleConfig } from './config.js';
 
@@ -13,7 +13,7 @@ export function setupTerrainLab(root, onPreview = null, onBattle = null) {
   const ctx = canvas.getContext('2d');
   let lastFocus = null, lastConfig = labConfig();
   const mission=()=>root.querySelector('[data-lab-mission]')?.value;
-  const read = () => {const opts=Object.fromEntries(new FormData(form));return labConfig(mission()==='defense'?defenseMapOptions(opts):opts);};
+  const read = () => {const opts=Object.fromEntries(new FormData(form));return labConfig(mission()==='defense'?defenseMapOptions(opts):{...opts,baseAccess:opts.type==='front'});};
   const write = config => {
     for (const [key, value] of Object.entries(config)) if (form.elements.namedItem(key)) form.elements.namedItem(key).value = value;
     for(const key of ['type','format','sea','split','waterBias']){const el=form.elements.namedItem(key);if(el)el.disabled=mission()==='defense';}
@@ -46,11 +46,11 @@ export function setupTerrainLab(root, onPreview = null, onBattle = null) {
     const all=[...r.mapInfo.sites.blue,...r.mapInfo.sites.red];
     all.forEach(([x,z],i)=>mark(x,z,i<r.mapInfo.sites.blue.length?'#78b7ff':'#ff7570','start',r));
     const defending=mission()==='defense'&&config.startCount===2;
-    const p0=all[0],p1=all[1],planned=defending&&p0&&p1?defenseTowerMapPlan(r,{x:p0[0],z:p0[1]},{x:p1[0],z:p1[1]}):null;
-    const oil=defending?(planned||[]).map(p=>[p.x,p.z,-1]):planOilSpots(r,config,config.startCount);
+    const p0=all[0],p1=all[1],planned=defending&&p0&&p1?defenseAllTowers(r,{x:p0[0],z:p0[1]},{x:p1[0],z:p1[1]}):null;
+    const oil=defending?(planned||[]).map(p=>[p.x,p.z,-1,false,p.side]):planOilSpots(r,config,config.startCount);
     const bridges=config.type==='front'&&config.split>0?planFrontBridges(r,config.split,PION.bridgeMax):[];
     for(const p of bridges)for(const k of p.water){ctx.fillStyle='#c39969';ctx.fillRect(k%r.N-r.X0,Math.floor(k/r.N)-r.Z0,1,1);}
-    for(const [x,z,,water] of oil)mark(x,z,water?'#8ce5ef':'#ffe05b','oil',r);
+    for(const [x,z,,water,side] of oil)mark(x,z,defending?(side===0?'#77aaff':'#ff7777'):water?'#8ce5ef':'#ffe05b','oil',r);
     const pct=(a,b)=>Math.round(a/Math.max(1,b)*100);
     const forms=(r.mapInfo.landforms||[]).map(f=>({canyon:'Canyon',rocks:'Felsfeld',mountains:'Gebirgszug'}[f.kind])).join(', ');
     status.textContent = `${defending?'Landschlacht · ':''}${profile.name} · ${r.W} × ${r.D} · ${wet? pct(wet,wet+dry):0} % Wasser · ${pct(forest,dry)} % Wald auf Land · ${pct(walls,dry)} % Fels · ${all.length} Starts · ${oil.filter(p=>!p[3]).length} Land- / ${oil.filter(p=>p[3]).length} Wasser-Bohrtürme · ${bridges.length} Brücken · ${r.mapInfo.allLinked?'Landverbindung':'Teils getrennt'}${forms?' · '+forms:''}${r.urban?' · '+r.urban.buildings.length+' Gebäude · '+r.urban.trees.length+' Bäume':''}`;

@@ -313,12 +313,33 @@ function generateMap() {
   const previousWalls = natural && mapOpts.landforms ? WALL.slice() : null;
   const landforms = mapOpts.landforms && ['grassland','desert'].includes(biome) && type !== 'mountains' && startCount
     ? addLandforms({N,HALF,X0,X1,Z0,Z1,TH,WALL},all,mapOpts.seed,biome,natural) : [];
+  // Neue Eroberungskarten: ein breiter, sanft ansteigender Ausgang in Front-Richtung.
+  // Der Küstenstreifen neben der Basis bleibt erhalten; nur die unmittelbare Ausfahrt wird verbreitert.
+  const baseAccess=mapOpts.baseAccess&&type==='front'&&startCount===2?new Uint8Array(N*N):null;
+  if(baseAccess){
+    for(const [sx,sz] of all){
+      const sign=sx<0?1:-1,reach=Math.min(14,Math.max(8,Math.floor(Math.abs(sx)-5)));
+      const end=tileAt(sx+sign*reach,sz),endHeight=end>=0&&TH[end]>0&&!WALL[end]?Math.max(.5,Math.min(3,TH[end])):1;
+      for(let d=1;d<=reach;d++)for(let lat=-4;lat<=4;lat++){
+        const k=tileAt(sx+sign*d,sz+lat);if(k<0)continue;
+        const core=Math.abs(lat)<=2,fringe=Math.abs(lat)===3&&d<=reach-2;
+        if(!core&&!fringe&&!(d<=5&&Math.abs(lat)<=4))continue;
+        const h=Math.round((1+(endHeight-1)*Math.max(0,d-4)/Math.max(1,reach-4))*2)/2;
+        if(core){TH[k]=Math.max(.5,h);WALL[k]=0;baseAccess[k]=1;}
+        else if(d<=5||TH[k]>0){TH[k]=Math.max(.5,Math.min(h+.5,Math.max(h-.5,TH[k])));WALL[k]=0;baseAccess[k]=1;}
+      }
+      // Übergang zum unveränderten Gelände am Ausgang ohne abrupte Kante.
+      for(let lat=-2;lat<=2;lat++){
+        const k=tileAt(sx+sign*(reach+1),sz+lat);if(k>=0&&TH[k]>0&&!WALL[k])TH[k]=Math.max(.5,Math.min(endHeight+.5,Math.max(endHeight-.5,TH[k])));
+      }
+    }
+  }
   const q = []; for (let k = 0; k < N * N; k++) if (TH[k] > 0) { WD[k] = 0; q.push(k); }
   for (let h = 0; h < q.length; h++) { const k = q[h], i = k % N, j = (k / N) | 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const x = i + di, y = j + dj; if (!inMap(x, y)) continue; const n = y * N + x; if (WD[n] === 255) { WD[n] = WD[k] + 1; q.push(n); } } }
   // Wälder: für Fahrzeuge unpassierbar, Infanterie kommt durch
   for (let j = Z0; j < Z1; j++) for (let i = X0; i < X1; i++) {
     const k = j * N + i, h = TH[k], x = tc(i), z = tc(j);
-    if (forestDensity > 0 && !WALL[k] && h > 0.5 && h < 3 && fbm(i * 0.11 + ox2 * 0.7, j * 0.11 + oz * 0.7) > 0.58 + (1 - forestDensity) * 0.22 && (previewOnly || all.every(([sx, sz]) => Math.hypot(x - sx, z - sz) > 8))) FOREST[k] = 1;
+    if (forestDensity > 0 && !baseAccess?.[k] && !WALL[k] && h > 0.5 && h < 3 && fbm(i * 0.11 + ox2 * 0.7, j * 0.11 + oz * 0.7) > 0.58 + (1 - forestDensity) * 0.22 && (previewOnly || all.every(([sx, sz]) => Math.hypot(x - sx, z - sz) > 8))) FOREST[k] = 1;
   }
   // Fahrzeuge müssen alle Standorte erreichen können: nötigenfalls Schneisen schlagen
   for (const p of all.slice(1)) {
@@ -337,7 +358,7 @@ function generateMap() {
     const dm = starts.map(landDist), eu = (k, i) => Math.hypot(tc(k % N) - all[i][0], tc((k / N) | 0) - all[i][1]);
     const GAP = W >= 120 ? 10 : 8; // Mindestabstand zwischen Bohrtürmen wächst mit der Karte, damit keine leicht zu haltenden Nester entstehen
     const roomyK = k => { const i = k % N, j = (k / N) | 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!inMap(i + di, j + dj)) return false; const n = (j + dj) * N + i + di; if (TH[n] <= 0 || WALL[n]) return false; } return true; }; // kein Turm auf einem Landhals (Turm-Feld ist gesperrt)
-    const free = (k, gap = GAP) => TH[k] > 0 && !WALL[k] && !FOREST[k] && roomyK(k) && all.every(([sx, sz]) => Math.hypot(tc(k % N) - sx, tc((k / N) | 0) - sz) >= 7) && usedWells.every(([wx, wz]) => Math.hypot(tc(k % N) - wx, tc((k / N) | 0) - wz) >= gap);
+    const free = (k, gap = GAP) => !baseAccess?.[k] && TH[k] > 0 && !WALL[k] && !FOREST[k] && roomyK(k) && all.every(([sx, sz]) => Math.hypot(tc(k % N) - sx, tc((k / N) | 0) - sz) >= 7) && usedWells.every(([wx, wz]) => Math.hypot(tc(k % N) - wx, tc((k / N) | 0) - wz) >= gap);
     const land = []; for (let k = 0; k < N * N; k++) if (TH[k] > 0 && !WALL[k] && !FOREST[k]) land.push(k);
     const spreadPick = cand => { const sc = cand.map(k => [k, Math.min(...usedWells.map(([wx, wz]) => Math.hypot(tc(k % N) - wx, tc((k / N) | 0) - wz)))]).sort((a, b) => b[1] - a[1]); return sc[Math.floor(R() * Math.max(1, Math.ceil(sc.length * 0.2)))][0]; }; // weit weg von anderen Türmen bevorzugen
     const put = (k, idx = -1) => { const w = [tc(k % N), tc((k / N) | 0), idx]; oilSpots.push(w); usedWells.push(w); };
@@ -345,7 +366,7 @@ function generateMap() {
     // Nicht auf einen Engpass: ein Turm auf einem schmalen Landhals sperrt sonst den einzigen Weg aus der Basis (Turm-Felder sind blockiert).
     // Bevorzugt wie bisher 4 Felder südlich, sonst die erste Richtung, in der der Turm rundum Land hat.
     const roomy = (x, z) => { for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const k = tileAt(x + di, z + dj); if (k < 0 || TH[k] <= 0 || WALL[k]) return false; } return true; };
-    for (const [idx, [x, z]] of all.entries()) { const dirs = [[0, 4], [0, -4], [4, 0], [-4, 0], [3, 3], [-3, 3], [3, -3], [-3, -3], [0, 3], [0, -3], [3, 0], [-3, 0]], d = dirs.find(([dx, dz]) => roomy(x + dx, z + dz)) || dirs[0];
+    for (const [idx, [x, z]] of all.entries()) { const dirs = [[0, 4], [0, -4], [4, 0], [-4, 0], [3, 3], [-3, 3], [3, -3], [-3, -3], [0, 3], [0, -3], [3, 0], [-3, 0]], d = dirs.find(([dx, dz]) => roomy(x + dx, z + dz) && !baseAccess?.[tileAt(x+dx,z+dz)]) || dirs[0];
       const own = [x + d[0], z + d[1], idx]; oilSpots.push(own); usedWells.push(own); }
     // Ringe gleicher Wegdistanz: erster Ring nah (Hausbrunnen), weitere je nach Kartengröße; klar näher am eigenen Start als an jedem fremden
     let half = Infinity; for (let a = 0; a < P; a++) for (let b = a + 1; b < P; b++) half = Math.min(half, Math.hypot(all[a][0] - all[b][0], all[a][1] - all[b][1]) / 2);
@@ -391,7 +412,7 @@ function generateMap() {
     for (const k of q) { if (previousWalls && !previousWalls[k] && landforms.length) continue; const i = k % N, j = (k / N) | 0; let edge = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!inMap(i + di, j + dj)) continue; const n = k + dj * N + di; if (!WALL[n] && TH[n] > 0) edge = Math.max(edge, TH[n]); }
       if (dep[k] > 1) { for (const [di, dj] of N4) { if (!inMap(i + di, j + dj)) continue; const n = k + dj * N + di; if (dep[n] && dep[n] < dep[k]) edge = Math.max(edge, TH[n]); } TH[k] = Math.max(TH[k], Math.min(6, edge + 0.3 + hash(i, j) * 0.4)); }
       else TH[k] = Math.max(TH[k], Math.max(edge, 2) + 0.75 + hash(i, j) * 0.5); } }
-  const urban = biome === 'urban' ? generateUrban({N,HALF,X0,X1,Z0,Z1,TH,WALL,BLOCK},all,oilSpots,mapOpts.seed,mapOpts.urbanStyle) : null;
+  const urban = biome === 'urban' ? generateUrban({N,HALF,X0,X1,Z0,Z1,TH,WALL,BLOCK,baseAccess},all,oilSpots,mapOpts.seed,mapOpts.urbanStyle) : null;
   const mapInfo = { ...(biome !== 'grassland' ? { biome } : {}), ...(landforms.length ? {landforms} : {}), blue: all[0], red: sites.red[0] || all[0], sites, type, groundLink: allLinked, allLinked, startCount, oilSpots };
   return { N, HALF, W, D, HX, HZ, X0, X1, Z0, Z1, TH, WD, WALL, BLOCK, FOREST, WRECK, BRIDGE, BY, BH, TRAP, mapInfo, ...(urban ? {urban} : {}) };
 }
