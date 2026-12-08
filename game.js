@@ -672,9 +672,9 @@ function kill(u, quiet = false) {
   }
   if (u.type === 'hq' && !demo) {
     const bases = units.filter(b => b.alive && b.type === 'hq');
-    if (!bases.some(b => allied(b.team, ME))) endGame(false);
-    else if (bases.every(b => allied(b.team, ME))) endGame(true);
-    else if (!bases.some(b => allied(b.team, u.team))) {
+    const result=cardMode?cards.hqOutcome(u.team,ME):!bases.some(b=>allied(b.team,ME))?{win:false}:bases.every(b=>allied(b.team,ME))?{win:true}:!bases.some(b=>allied(b.team,u.team))?{eliminated:u.team}:null;
+    if(result?.win!==undefined)endGame(result.win);
+    else if(result?.eliminated) {
       for (const b of units.filter(b => b.alive && allied(b.team, u.team))) kill(b);
       for (const d of derricks) if (allied(d.claim, u.team)) { d.owner = d.claim = null; d.prog = 0; d.flag.material.color.set('#9aa1a8'); }
     }
@@ -3084,16 +3084,8 @@ function updateEconomy(dt, counts) {
 }
 // Rush: Bohrturm hat einen kleinen (unsichtbaren) Eroberungskreis; die Seite mit mehr Einheiten darin nimmt ihn ein, auch mitten im Gefecht (Gleichstand: nichts passiert)
 function rushCapture(d, dt) {
-  const R = d.water ? RUSH_ZONE.water : RUSH_ZONE.land, n = {};
-  for (const u of units) if (u.alive && !u.def.building && !stowed(u) && !u.scoutCard && (d.water ? u.def.dom === 'sea' : u.def.dom === 'ground' || u.type === 'speedboat') && hd(u, d) < (u.type === 'speedboat' ? RUSH_ZONE.water : R)) n[u.team] = (n[u.team] || 0) + (d.water && u.def.crew ? u.def.crew : 1); // Landungsboot zählt doppelt
-  const ranked = Object.entries(n).sort((a, b) => b[1] - a[1]), top = ranked[0], before = d.owner;
-  const lead = top && (!ranked[1] || top[1] > ranked[1][1]) ? top[0] : null; d.fight = !!top && !lead; // Gleichstand = umkämpft
-  if (lead) {
-    const margin = top[1] - (ranked[1] ? ranked[1][1] : 0), rate = (d.water ? 0.08 : 0.2) * Math.min(2, 0.7 + 0.3 * margin); // mehr Einheiten = schneller (1 Einheit Vorsprung: Grundtempo, ab 4: doppelt); Bohrinseln brauchen länger (frei ~12 s, fremde ~25 s Spielzeit), damit die Flotte nicht alles im Vorbeifahren nimmt
-    if (d.claim && !allied(d.claim, lead)) { d.prog = Math.max(0, d.prog - dt * rate); if (!d.prog) d.owner = d.claim = null; }
-    else { d.claim ??= lead; d.prog = Math.min(1, d.prog + dt * rate); if (d.prog >= 1) d.owner = d.claim; }
-  }
-  if (d.owner !== before) { if (d.owner === ME) toast('Bohrturm erobert', 'capture'); else if (before === ME) toast('Bohrturm verloren', 'lost'); }
+  const change=cards.capture(d,dt);
+  if(change){if(change.owner===ME)toast('Bohrturm erobert','capture');else if(change.before===ME)toast('Bohrturm verloren','lost');}
 }
 // Sanitätswagen/Pionier-Panzer (Rush): 5 Leben/s Spielzeit im jeweiligen Radius.
 function medHeal(dt) {

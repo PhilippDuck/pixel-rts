@@ -22,6 +22,7 @@ Pixelfront (bis v137 „Pixel-RTS“) ist ein Echtzeitstrategiespiel im 3D-Pixel
 | `index.html` | Spieloberfläche und HTML-Einstieg |
 | `game.css` | Oberflächenstile und responsive Layouts |
 | `game.js` | Spielinitialisierung, Simulation, Renderer, Welt, Teamaufklärung (`senseTeam`) und Eingabe |
+| `missions/` | Register und reine Missionsregeln (Eroberung: Besitz, Punkte, Ziele, Ausgang, Prognose und Speichervertrag) |
 | `cards.js` | Kartenmodus „Frontlinie“ (`createCardMode`): Hände, Kartenwahl der KI, Siegpunkte, Frontlogik der Einheiten |
 | `ai.js` | KI-Controller `createController` (Strategie, Basisbau, Operationen, Aufklärung, Artillerie-Abwehr, KI-Spielstand) |
 | `game-data.js` | Statische Einheitendaten, Teams, KI-Profile und Balancewerte |
@@ -390,3 +391,5 @@ Visuelle Feinheiten wie Shader, Pixel-Look und Klang lassen sich nur im echten B
 - v289: Booster-Zusammenstellung in booster-rewards.js: garantierte neue Einheitenkarte, zwei bekannte noch verstärkbare Karten und ein flexibler Platz (50 % neu, sonst bekannt; abhängig von Verfügbarkeit und Seltenheitsgarantien). Sind alle Einheiten bekannt, zuerst andere freischaltbare Karten; Besitzlimits und bestehende Booster bleiben unverändert. Seltenheit, Sterne und garantierte epische/legendäre Ziehungen bleiben berücksichtigt. 1000 Booster und 20 vollständige Karriereverläufe geprüft.
 
 - v290: seltene Heckenschützenkarte (1 Einheit, 65 LP, Reichweite 12, Grundschaden 100, Nachladezeit 6 Spielsekunden). Nur Infanterie, Panzerjäger und Heckenschützen sind Ziele; keine Fahrzeuge, Gebäude, Schiffe oder Luftziele. Defensive Frontlogik sucht bevorzugt Wald/Stadtdeckung und freie Schusslinien hinter eigenen Kampfeinheiten; weicht nahen Gegnern aus. Eigenes 3D-Modell, Symbol, Einzelschuss, Transportplatz und KI-Konterwertung.
+
+- v291: Eroberungsmission als separates Modul missions/conquest.js mit Registry, versioniertem Speichervertrag, Bohrturmeroberung, Punktabzug, Nachspielzeit, Zielwahl, Prognose und HQ-Ausgang. Bestehende Saves ohne mission bleiben Eroberung; Kartenrhythmus, Booster und Kampf unverändert. Tests in mission-conquest-unit.mjs. Nächster Schritt defense ausschließlich im Testlabor.

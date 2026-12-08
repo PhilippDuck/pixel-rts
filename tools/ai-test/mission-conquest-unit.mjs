@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import {conquest,drainRate,towerCounts} from '../../missions/conquest.js';
+import {missionRules,restoreMission} from '../../missions/index.js';
+import {createCardMode} from '../../cards.js';
+import {TYPES,CARD_START} from '../../game-data.js';
+
+const allied=(a,b)=>!!a&&a===b, stowed=u=>u.state==='cargo'||u.state==='parked';
+const u=(type,team,x=0,z=0)=>({type,team,alive:true,def:TYPES[type],pos:{x,z}});
+const rig=(owner=null,water=false,x=0)=>({owner,claim:owner,prog:owner?1:0,water,pos:{x,z:0}});
+const blue=u('hq','blue',-20),red=u('hq','red',20),land=rig(),water=rig(null,true);
+let world={units:[],derricks:[land,water],allied,stowed};
+assert.equal(missionRules().id,'conquest');
+assert.deepEqual(restoreMission(undefined),conquest.setup());
+assert.deepEqual(conquest.serialize(conquest.setup()),{id:'conquest',version:1});
+assert.throws(()=>restoreMission({id:'defense',version:1}));
+assert.throws(()=>restoreMission({id:'conquest',version:2}));
+assert.equal(conquest.startPoints(1),500);assert.equal(conquest.startPoints(1.5),750);
+// 5 s für einen neutralen Landturm, dann in gleicher Zeit neutralisieren.
+world.units=[u('soldier','blue')];
+assert.equal(conquest.capture(land,4,world),null);assert.equal(land.prog,.8);
+assert.deepEqual(conquest.capture(land,1,world),{before:null,owner:'blue'});
+world.units=[u('soldier','blue'),u('tank','red')];conquest.capture(land,5,world);assert(land.fight);assert.equal(land.owner,'blue');
+world.units=[u('tank','red')];assert.deepEqual(conquest.capture(land,5,world),{before:'blue',owner:null});assert.equal(land.claim,null);
+assert.deepEqual(conquest.capture(land,5,world),{before:null,owner:'red'});
+// Landungsboot doppelt; Flugzeuge und transportierte Einheiten zählen nicht.
+world.units=[u('lcraft','blue'),u('speedboat','red'),u('plane','red'),{...u('soldier','red'),state:'cargo'}];
+conquest.capture(water,5,world);assert(water.prog>0);assert.equal(water.claim,'blue');
+const state={scale:1,teams:{blue:{pts:500,pointDrain:.7},red:{pts:500}}};
+const owned={blue:1,red:3};
+assert(Math.abs(drainRate(state,'blue',owned,0,allied)-2.24)<1e-9);
+assert(Math.abs(drainRate(state,'blue',owned,360,allied)-4.48)<1e-9);
+assert.equal(drainRate(state,'red',owned,360,allied),0);
+world.derricks=[rig('blue'),rig('red'),rig('red'),rig('red')];
+assert.deepEqual(towerCounts(world.derricks),owned);
+const forecast=conquest.forecast(state,world,0,()=>0);assert.equal(forecast.team,'blue');
+assert(Math.abs(forecast.seconds-500/2.24)<1e-9);
+assert.equal(conquest.tick(1,state,world,0),null);assert(Math.abs(state.teams.blue.pts-497.76)<1e-9);
+state.teams.blue.pts=1;assert.deepEqual(conquest.tick(1,state,world,0),{loser:'blue'});
+// Taktisches Ziel: gesicherten Turm überspringen, danach HQ.
+const r1=rig(null,false,-10),r2=rig(null,false,10);
+world={...world,hq:blue,units:[blue,red],derricks:[r1,r2],secured:(team,d)=>d===r1};
+assert.equal(conquest.objective('blue',world).rig,r2);
+r1.owner=r2.owner='blue';assert.equal(conquest.objective('blue',world).hq,red);
+assert.equal(conquest.hqOutcome(world,'blue','blue'),null);
+red.alive=false;assert.deepEqual(conquest.hqOutcome(world,'red','blue'),{win:true});
+red.alive=true;blue.alive=false;assert.deepEqual(conquest.hqOutcome(world,'blue','blue'),{win:false});
+// Echter Kartensystem-Spielstand: alte Form ohne mission laden, identische Werte erhalten.
+let now=10, lost=null;
+const cards=createCardMode({human:()=>true,rnd:()=>.5,units:()=>[],derricks:()=>world.derricks,allied,stowed,now:()=>now,over:()=>false,lose:t=>lost=t});
+cards.start(['blue','red'],{blue:CARD_START,red:CARD_START},{},{scale:1.5});
+for(const t of Object.values(cards.state().teams))t.rating={picked:0,used:0,rerolls:0,requested:0,delivered:0,minPts:t.pts};
+const original=cards.save();assert.equal(original.mission.id,'conquest');
+const old=structuredClone(original);delete old.mission;
+cards.load(old);assert.equal(cards.missionLabel(),'Bohrtürme erobern');assert.deepEqual(cards.save(),original);
+cards.team('blue').nextT=cards.team('red').nextT=Infinity;
+cards.state().frontT=100;world.derricks=[rig('red'),rig('red')];
+const p=cards.team('blue').pts;
+assert.equal(cards.endForecast(now).team,'blue');
+cards.tick(.05,now);assert(Math.abs(cards.team('blue').pts-(p-.16))<1e-8);
+cards.team('blue').pts=.01;cards.tick(.05,now);assert.equal(lost,'blue');
+console.log('Eroberung: Land/See, Gleichstand, Abfluss, Nachspielzeit, Prognose, Ziele, HQ-Ausgang und Legacy-Save geprüft.');

@@ -1,13 +1,13 @@
 // Kartenmodus „Frontlinie“ (Auto-Battler): Der Spieler wählt nur Karten, Einheiten kämpfen selbst.
 // Siegpunkte statt Öl: Wer weniger Bohrtürme hält, verliert laufend Punkte. Alle Zeiten in Spielzeit-Sekunden (1× = halbes Tempo).
 import { TYPES, MULT, CARDS, RUSH_ACTIVE_LIMITS, SUPPLY, BUFF_TIME, CARGO, SLOT } from './game-data.js';
+import {missionRules,restoreMission} from './missions/index.js';
+import {CARD_POINTS,RUSH_ZONE,towerCounts as countTowers,behind as towerDeficit} from './missions/conquest.js';
+export {CARD_POINTS,CARD_DRAIN,CARD_OVERTIME,RUSH_ZONE} from './missions/conquest.js';
 const isOrder = id => !!(CARDS[id].stance || CARDS[id].op || CARDS[id].buff);
 
 export const CARD_EVERY = 15, CATCHUP = 2.5;   // Abstand zwischen zwei Händen nach einer Wahl (bei 1× = 30 s echte Zeit), je Bohrturm Rückstand 5 s früher
 export const CARD_DECIDE = 5;   // Entscheidungsbalken (bei 1× = 10 s); danach bleiben die Karten einfach liegen
-export const CARD_POINTS = 500; // Siegpunkte zu Beginn
-export const CARD_DRAIN = 1.6;  // Punktverlust pro Sekunde und Bohrturm Rückstand
-export const CARD_OVERTIME = 240; // ab dieser Spielzeit wird der Punktverlust stetig größer (+100 % je weitere 120 s), damit Partien enden
 export const CARD_CAP = 40;     // höchstens so viele Einheiten je Seite
 export const WAIT_GAIN = 1.5;  // Punkte pro Sekunde Spielzeit, solange nach Ablauf des Entscheidungsbalkens keine Karte gewählt ist
 export const WAIT_CAP = 600;   // so hoch kann man durch Abwarten höchstens kommen
@@ -16,7 +16,6 @@ export const WAIT_GROW = 1.25; // … steigt der Abwarte-Gewinn um 25 %
 // aktueller Abwarte-Gewinn (Punkte pro Sekunde Spielzeit): wächst stufenweise, je länger nach Ablauf des Balkens nichts gewählt wird
 export const waitRate = (t, now) => WAIT_GAIN * WAIT_GROW ** Math.floor(Math.max(0, now - t.openT - CARD_DECIDE) / WAIT_STEP);
 export const REROLL = 15;       // Neu würfeln kostet 15, 30, 60 … Punkte (je Runde verdoppelt)
-export const RUSH_ZONE = { land: 3.5, water: 5 };
 
 // Flugabwehr ist im Rush eine Unterstützungseinheit, keine Speerspitze.
 export const defensiveFlak = (u, stance) => (u.type === 'aa' || u.type === 'sam') && ['advance', 'gather', 'hold'].includes(stance);
@@ -86,6 +85,10 @@ export function sniperPositions(u, ground, foes, obj, stance, api, hq) {
 
 export function createCardMode(api) {
   let S = null;
+  const rules=()=>missionRules(S?.mission?.id);
+  const missionWorld=()=>({derricks:api.derricks(),units:api.units(),allied:api.allied,stowed:api.stowed});
+  const capture=(d,dt)=>rules().capture(d,dt,missionWorld());
+  const hqOutcome=(team,localTeam)=>rules().hqOutcome(missionWorld(),team,localTeam);
   const T = team => S.teams[team];
   // Leistungswerte liegen im Kartenzustand und werden mit dem Rush-Spielstand gespeichert.
   const rating = team => { const t = T(team); return t.rating ||= { picked: 0, used: 0, rerolls: 0, requested: 0, delivered: 0, minPts: t.pts }; };
@@ -100,7 +103,8 @@ export function createCardMode(api) {
   // skill (0…1) = Stärke der KI-Seite: schnellere und genauere Kartenwahl
   function start(teams, decks, skill = {}, opts = {}) {
     const sc = opts.scale ?? 1, difficulty = opts.difficulty || {}; // größere Karten (höhere Stufe) = mehr Siegpunkte, späterer Nachspielzeit-Beginn, höherer Abwarte-Deckel
-    S = { teams: {}, reservesCards: true, stage: opts.stage ?? null, frontT: 0, islands: !!opts.islands, scale: sc, startPts: Math.round(CARD_POINTS * sc / 10) * 10 };
+    const mission=missionRules(opts.mission??'conquest');
+    S = { mission:mission.setup(opts), teams: {}, reservesCards: true, stage: opts.stage ?? null, frontT: 0, islands: !!opts.islands, scale: sc, startPts: mission.startPoints(sc) };
     for (const t of teams) S.teams[t] = { cardTempo: api.human(t) ? 1 : (difficulty.aiTempo ?? 1), pointDrain: api.human(t) ? (difficulty.playerDrain ?? 1) : 1, pts: S.startPts, deck: decks[t].slice(), pile: pileOf(decks[t].slice()), discard: [], hand: [], stash: [], pendingAim: null, nextT: api.human(t) ? 1 : (difficulty.aiStart ?? 1), openT: 0, rerolls: 0, aiT: 0, obj: null, shipT: 0, skill: skill[t] ?? 0.3, stance: 'advance', stanceT: 0, buffs: {} };
   }
   // 3 verschiedene Karten aus dem Deck (bei kleinem Deck auch doppelt)
@@ -129,16 +133,9 @@ export function createCardMode(api) {
   const reserved = (t, id) => t.pendingAim === id || (t.stash || []).includes(id);
   const pileOf = deck => shuffle(deck.filter(id => !CARDS[id].stance)); // Haltungen sind feste Knöpfe, keine Stapelkarten
   function pileInfo(team) { const t = T(team); return t ? { pile: t.pile.length, discard: t.discard.length } : null; }
-  function towerCounts() {
-    const own = {};
-    for (const d of api.derricks()) if (d.owner) own[d.owner] = (own[d.owner] || 0) + 1;
-    return own;
-  }
-  // Aufholen: um wie viele Bohrtürme liegt das Team hinter dem stärksten Gegner
-  function behind(team) {
-    const own = towerCounts();
-    return Math.max(0, Math.max(0, ...Object.keys(S.teams).filter(o => !api.allied(o, team)).map(o => own[o] || 0)) - (own[team] || 0));
-  }
+  function towerCounts(){return countTowers(api.derricks());}
+  // Aufholen: wie viele Türme fehlen im Vergleich zum stärksten Gegner?
+  function behind(team){return towerDeficit(S.teams,team,towerCounts(),api.allied);}
   // Neue Haltung gilt sofort: laufende Wege verwerfen, front() verteilt im selben Takt neue Ziele (Gefechte laufen weiter, Fähren und Einsteigende bleiben)
   function redirect(team) {
     for (const u of army(team)) {
@@ -399,13 +396,7 @@ export function createCardMode(api) {
     if (!own.length || own.some(u => api.now() - (u.hitAt ?? -99) < 3)) return false;
     return !api.seenFoes(team).some(m => (!m.building || TYPES[m.type].range) && Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 9);
   }
-  function objective(team) {
-    const hq = hqOf(team); if (!hq) return null;
-    const ds = api.derricks().filter(d => !d.water && d.owner !== team).sort((a, b) => api.dist(a.pos, hq.pos) - api.dist(b.pos, hq.pos));
-    const open = ds.find(d => !secured(team, d)) || ds[0]; // gesicherte Türme überspringen; wird dort gekämpft, ist er wieder Ziel
-    if (open) return { x: open.pos.x, z: open.pos.z, rig: open };
-    const foe = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team)); return foe ? { x: foe.pos.x, z: foe.pos.z, hq: foe } : null;
-  }
+  function objective(team){return rules().objective(team,{...missionWorld(),hq:hqOf(team),secured});}
   // Für Landungsboote einen nahen Küstenabschnitt mit weniger sichtbarem Beschuss bevorzugen.
   function safeCoast(team, goal, comp, ship, radius = 60) {
     const base = api.coastSpot(goal.x, goal.z, comp, ship, radius);
@@ -890,24 +881,9 @@ export function createCardMode(api) {
     }
     if (go.length) { const goals = api.goalTiles(go, obj.x, obj.z); for (const u of go) { const g = goals.get(u); if (g) u.path = api.findPath(u, g[0], g[1]); } }
   }
-  // Gleiche Abflussrate für Simulation und Prognose. Die Schätzung gilt bei unveränderter Lage.
-  function drainRate(team, own, now) {
-    const t = T(team), mine = own[team] || 0;
-    const most = Math.max(0, ...Object.keys(S.teams).filter(o => !api.allied(o, team)).map(o => own[o] || 0));
-    return CARD_DRAIN * (t.pointDrain ?? 1) * Math.max(0, most - mine) * (1 + Math.max(0, now - CARD_OVERTIME * (S.scale || 1)) / 120);
-  }
   function endForecast(now) {
-    if (!S) return null;
-    const own = towerCounts(); let result = null;
-    for (const [team, t] of Object.entries(S.teams)) {
-      const drain = drainRate(team, own, now);
-      const gain = t.hand.length && !t.queued && now - t.openT > CARD_DECIDE && t.pts < waitCap() ? waitRate(t, now) : 0;
-      const net = drain - gain;
-      if (net <= 0 || t.pts <= 0) continue;
-      const seconds = t.pts / net;
-      if (!result || seconds < result.seconds) result = { team, seconds };
-    }
-    return result;
+    if(!S)return null;
+    return rules().forecast(S,missionWorld(),now,t=>t.hand.length&&!t.queued&&now-t.openT>CARD_DECIDE&&t.pts<waitCap()?waitRate(t,now):0);
   }
   function tick(dt, now) {
     if (!S || api.over()) return;
@@ -922,13 +898,9 @@ export function createCardMode(api) {
       if (t.hand.length && !api.human(team) && now - t.openT > (t.aiT ||= (1 + api.rnd() * 3) * (1.3 - t.skill))) { pick(team, aiChoose(team), now); t.aiT = 0; }
       if (!api.human(team) && now >= (t.useAt || 0)) { t.useAt = now + 2 - t.skill; aiUseStash(team, now); }
     }
-    // Siegpunkte: Rückstand bei den Bohrtürmen kostet Punkte
-    const own = towerCounts();
-    for (const [team, t] of Object.entries(S.teams)) {
-      t.pts = Math.max(0, t.pts - drainRate(team, own, now) * dt);
-      if (api.human(team)) { const r = rating(team); r.minPts = Math.min(r.minPts, t.pts); }
-    }
-    for (const [team, t] of Object.entries(S.teams)) if (t.pts <= 0) { api.lose(team); return; }
+    const result=rules().tick(dt,S,missionWorld(),now);
+    for(const [team,t] of Object.entries(S.teams))if(api.human(team)){const r=rating(team);r.minPts=Math.min(r.minPts,t.pts);}
+    if(result){api.lose(result.loser);return;}
     if ((S.frontT -= dt) <= 0) { S.frontT = 1; for (const team of Object.keys(S.teams)) front(team); }
   }
   // Kamerapunkt: die vordersten eigenen Einheiten (Richtung Gegner), sonst das Ziel
@@ -954,9 +926,9 @@ export function createCardMode(api) {
   }
   // Spielstand: Kartenzustand ohne Verweise auf Einheiten (Ziele werden neu bestimmt)
   function waitCap() { return Math.round(WAIT_CAP * (S?.scale || 1) / 10) * 10; } // Abwarte-Deckel wächst mit der Karte
-  function save() { return S && JSON.parse(JSON.stringify({ ...S, teams: Object.fromEntries(Object.entries(S.teams).map(([k, t]) => [k, { ...t, obj: null, camLead: null }])) })); }
+  function save() { return S && JSON.parse(JSON.stringify({ ...S, mission:rules().serialize(S.mission), teams: Object.fromEntries(Object.entries(S.teams).map(([k, t]) => [k, { ...t, obj: null, camLead: null }])) })); }
   function load(d, oldAim = {}) {
-    S = JSON.parse(JSON.stringify(d)); S.frontT = 0;
+    S = JSON.parse(JSON.stringify(d)); S.mission=restoreMission(S.mission); S.frontT = 0;
     for (const [team, t] of Object.entries(S.teams)) {
       t.pile ||= pileOf(t.deck); t.discard ||= []; t.hand ||= []; t.stash ||= [];
       if (!t.rating) t.rating = { picked: 0, used: 0, rerolls: 0, requested: 0, delivered: 0, minPts: t.pts, partial: true };
@@ -982,5 +954,5 @@ export function createCardMode(api) {
     }
     S.reservesCards = true;
   }
-  return { healAll, noteDelivery, endForecast, canDeployCard, completeAim, cancelAim, tutorialStash, labGrant, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
+  return { capture, hqOutcome, missionLabel:()=>rules().objectiveLabel, healAll, noteDelivery, endForecast, canDeployCard, completeAim, cancelAim, tutorialStash, labGrant, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, buildCard, autoLine, pileInfo, setMark, save, load, spawnShip: (team, hq) => hq && spawnRaw(team, 'transport', hq), start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
 }

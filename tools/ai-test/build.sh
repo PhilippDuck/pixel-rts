@@ -4,6 +4,7 @@
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$HERE/../.."; OUT="${OUT:-/tmp/pixel-rts-test}"
 mkdir -p "$OUT"; cp "$ROOT"/*.js "$ROOT"/*.css "$ROOT"/index.html "$OUT"/; cp "$HERE/three-mock.js" "$OUT"/; mkdir -p "$OUT/terrain"; cp "$ROOT"/terrain/*.js "$OUT/terrain/"
+mkdir -p "$OUT/missions"; cp "$ROOT"/missions/*.js "$OUT/missions/"
 python3 - "$OUT" <<'PY'
 import sys
 p=sys.argv[1]+'/game.js'; s=open(p).read()

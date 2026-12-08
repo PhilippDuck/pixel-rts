@@ -1,6 +1,6 @@
 # Pixelfront Rush – Umsetzungsplan für Coding-Agenten
 
-Stand: v290. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
+Stand: v291. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabhängigen Landschaften, Missionszielen und Gegnerprofilen. Bestehende Spielstände, mobile Bedienung, Kartenbesitz und die Eroberungsmission bleiben erhalten.
 
 ## Arbeitsregeln
 
@@ -51,10 +51,10 @@ Stand: v290. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 - Labor zeigt Land-/Wasserziele und geplante Brücken bereits im 2D-Raster, dazu die 3D-Welt. Isolierte Eroberung mit zwei Starts, exaktem Seed, Stufe 1–50, Startdeck/eigenem Deck/allen Karten, gezieltem Kartenvorrat, Sichtwechsel und Neustart. Keine Speicherung/Belohnung; bei fehlender Landverbindung Transporter.
 - Abnahme: gleicher Seed/Config → gleiche Welt und Startpositionen; Spielstände und Revanche behalten ihre bisherige Welt.
 
-## Phase 3 – Missionssystem [offen]
+## Phase 3 – Missionssystem [Grundlage v291 umgesetzt; weitere Missionsarten offen]
 
-- Ordner missions/; zuerst die aktuelle Eroberung als `conquest` ohne Regeländerung auslagern. Interface definieren: id, setup(config, world), tick(dt, state), outcome, serialize/restore, objectiveLabel; reine Daten / klar definierte Engine-API.
-- Bestehende Bohrturmpunkte, Karte ziehen, Sieg-/Niederlage, Statistik und Booster müssen gleich funktionieren. Keine direkte DOM-Manipulation in Missionslogik.
+- v291: Registry in missions/index.js, Eroberung in missions/conquest.js. Vertrag: id, version, setup, startPoints, tick(dt,state,world,now), outcome, capture, hqOutcome, objective, forecast, serialize/restore und objectiveLabel. Spielzustand enthält mission: {id,version}; alte Saves ohne Feld werden als conquest geladen. Keine Regeländerung. Karten, Belohnungen und Darstellung bleiben getrennt.
+- Bohrturmeroberung, Punktabfluss, Nachspielzeit, Zielwahl, HQ-Ausgang und Prognose ausgelagert; Karten- und Karriereverwaltung unverändert. Automatisierte Tests inkl. Legacy-Spielstand erfolgreich; Browser-Abnahme offen. Keine direkte DOM-Manipulation in Missionslogik.
 - Anschließend einzeln: defense (Wellen und Zeitlimit), breakthrough (Zielzone halten), siege (befestigtes Ziel), convoy (Begleiten), naval (maritime Kontrolle).
 - Pro Mission: Zielvorschau, sichtbarer Fortschritt, Sieg/Niederlage, KI-Zielwahl, Save/Load, Revanche, faire Karte und Testfälle für Grenzwerte.
 - Agenten dürfen erst nach stabilem Missionsvertrag unabhängige Missionen parallel implementieren. Nicht ohne abgestimmten Integrations-PR game.js ändern.
@@ -80,4 +80,4 @@ Stand: v290. Ziel: eine abwechslungsreiche, prozedurale Rush-Kampagne mit unabh�
 
 ## Übergabe an den nächsten Agenten
 
-Nächste konkrete Aufgabe: **Phase 3 – Missionsvertrag und Eroberung ohne Regeländerung extrahieren**. Danach die Verteidigungsmission im Testlabor auswählbar machen. Browser-Abnahme der bisherigen Arbeit weiterhin offen (Chromium startet in der Entwicklungsumgebung nicht). Bei aktiver paralleler Arbeit: je Paket eigener Branch, gemeinsamer Vertrag zuerst, Integration nacheinander.
+Nächste konkrete Aufgabe: **Verteidigungsmission (defense) im Testlabor auswählbar machen**: Zeitlimit, Wellenplan, HQ-Überleben, eigenes Fortschritts-HUD und Tests. Noch keine Kampagnenrotation. Keine Änderungen an conquest. Browser-Abnahme der bisherigen Arbeit weiterhin offen (Chromium startet in der Entwicklungsumgebung nicht). Bei aktiver paralleler Arbeit: je Paket eigener Branch, gemeinsamer Vertrag zuerst, Integration nacheinander.
