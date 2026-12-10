@@ -2,11 +2,11 @@
 // raue See (Schaumkronen, dunkleres Wasser, Gischt und schaukelnde Schiffe). Reine Darstellung pro Bild, keine Spiellogik.
 // G = Getter auf die Live-Werte von game.js (THREE, scene, target, sun, hemi, seaMesh, waterTiles, units, ...).
 
-export const STORM_FX = { rain: 420, box: 26, top: 14, fall: 26, foam: 160, flashEvery: [4, 11], dim: 0.42, sea: '#8a97a6' };
+export const STORM_FX = { rain: 420, box: 26, top: 14, fall: 26, foam: 160, flashEvery: [4, 11], dim: 0.42, sea: '#8a97a6', dust: 360, dustSpeed: 16, sandDim: 0.25 };
 
 export function createWeatherFx(G) {
   const T = () => G.THREE;
-  let rain = null, foam = null, bolt = null, drops = [], caps = [], k = 0, nextFlash = 3, flash = null, base = null, seaTinted = false;
+  let rain = null, foam = null, bolt = null, dust = null, grains = [], ks = 0, drops = [], caps = [], k = 0, nextFlash = 3, flash = null, base = null, seaTinted = false;
   const rnd = Math.random; let M = null, R = null, V = null;
   const mix = (a, b, f) => { const h = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), A = h(a), B = h(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * Math.min(1, Math.max(0, f))).toString(16).padStart(2, '0')).join(''); };
   // Schiffe schaukeln: u.roll wird in renderInterp zur Neigung addiert (kleine Boote stärker)
@@ -19,6 +19,9 @@ export function createWeatherFx(G) {
     foam = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 0.04, 0.16), new THREE.MeshBasicMaterial({ color: '#eef4f8' }), STORM_FX.foam);
     foam.frustumCulled = false; G.scene.add(foam); caps = Array.from({ length: STORM_FX.foam }, () => ({ x: 0, z: 0, t: 1, life: 1, s: 1 }));
     bolt = new THREE.Group(); bolt.visible = false; G.scene.add(bolt);
+    // Sandsturm: flache, ockerfarbene Schlieren, die waagerecht mit dem Sturm über den Boden jagen
+    dust = new THREE.InstancedMesh(new THREE.BoxGeometry(0.9, 0.04, 0.05), new THREE.MeshBasicMaterial({ color: '#d9b77e', transparent: true, opacity: 0.6, depthWrite: false }), STORM_FX.dust);
+    dust.layers.set(1); dust.frustumCulled = false; dust.renderOrder = 6; G.scene.add(dust); grains = Array.from({ length: STORM_FX.dust }, () => ({ x: 0, y: 0, z: 0, t: 1, life: 1, on: false }));
   }
   // Blitz: Zickzack aus dünnen, hellen Balken vom Himmel bis zum Boden; Donner je nach Entfernung später und dumpfer
   function strike() {
@@ -31,17 +34,20 @@ export function createWeatherFx(G) {
     flash = { t: 0, near }; G.thunder?.({ x, y: gy, z }, near);
     if (G.visibleAt({ x, y: gy, z })) G.puff({ x, y: gy + 0.3, z }, '#fff3c4', 0.5, 0.5, 0.6);
   }
-  function update(dt, realDt, storm, wind = [0.35, 0.18]) {
+  // sand: { at(x, z) Dichte 0…1, dir: [dx, dz] Zugrichtung } oder null
+  function update(dt, realDt, storm, wind = [0.35, 0.18], sand = null) {
     if (!rain) build();
     k += ((storm ? 1 : 0) - k) * Math.min(1, realDt * 0.6); if (Math.abs(k - (storm ? 1 : 0)) < 0.01) k = storm ? 1 : 0;
     const on = k > 0.01; rain.visible = foam.visible = on;
     // Licht: dunkler im Sturm, kurze Blitzhelligkeit
     if (!base || G.sun.intensity !== base.setSun || G.hemi.intensity !== base.setHemi) base = { sun: G.sun.intensity, hemi: G.hemi.intensity }; // von außen geändert (oder erstes Bild): neue Grundhelligkeit
-    let lk = 1 - STORM_FX.dim * k;
+    const here = sand ? sand.at(G.target.x, G.target.z) : 0; ks += (here - ks) * Math.min(1, realDt * 1.2); if (ks < 0.005) ks = 0;
+    let lk = 1 - STORM_FX.dim * k - STORM_FX.sandDim * ks;
     if (flash) { flash.t += realDt; const f = flash.t; const b = f < 0.06 ? 1 : f < 0.12 ? 0.2 : f < 0.2 ? 0.8 : f < 0.32 ? 0.15 : 0; lk += b * (1.6 - flash.near * 0.8); if (f > 0.32) { flash = null; bolt.visible = false; } }
     G.sun.intensity = base.setSun = base.sun * lk; G.hemi.intensity = base.setHemi = base.hemi * Math.max(0.5, lk);
     // Wasser: dunkler und grauer
     if (G.seaMesh) { const want = k > 0.05; if (want || seaTinted) { G.seaMesh.material.color.set(mix('#ffffff', STORM_FX.sea, k)); seaTinted = want; } }
+    sandDust(realDt, sand);
     if (!on) { roll(0); return; }
     // Regen: Striche fallen schräg mit dem Wind in einem Kasten um die Kameramitte
     const tg = G.target, B = STORM_FX.box, sx = wind[0] * 18, sz = wind[1] * 18, n = Math.round(STORM_FX.rain * k); R.makeRotationFromEuler(new (T().Euler)(sz * 0.02, 0, -sx * 0.02)); // eine Neigung für alle Striche
@@ -65,6 +71,16 @@ export function createWeatherFx(G) {
     // Blitze in unregelmäßigen Abständen (nur bei vollem Sturm und laufendem Spiel)
     if (k > 0.8 && dt > 0 && (nextFlash -= realDt) <= 0) { const [a, b] = STORM_FX.flashEvery; nextFlash = a + rnd() * (b - a); strike(); }
   }
-  function reset() { k = 0; flash = null; if (bolt) bolt.visible = false; if (rain) rain.visible = foam.visible = false; if (base) { G.sun.intensity = base.setSun = base.sun; G.hemi.intensity = base.setHemi = base.hemi; } if (G.seaMesh && seaTinted) { G.seaMesh.material.color.set('#ffffff'); seaTinted = false; } if (G.units) roll(0); nextFlash = 3; }
-  return { update, reset, strike, level: () => k };
+  function sandDust(realDt, sand) {
+    const show = !!sand && sand.active; dust.visible = show; if (!show) return;
+    const tg = G.target, B = STORM_FX.box, [dx, dz] = sand.dir, ang = Math.atan2(dx, dz) + Math.PI / 2;
+    for (let i = 0; i < grains.length; i++) { const g = grains[i];
+      g.t += realDt / g.life;
+      if (g.t >= 1) { g.x = tg.x + (Math.random() - 0.5) * B; g.z = tg.z + (Math.random() - 0.5) * B; g.y = G.surfAt(g.x, g.z) + 0.1 + Math.random() * 2.2; g.t = 0; g.life = 0.5 + Math.random() * 0.7; const d = sand.at(g.x, g.z); g.on = Math.random() < d * 1.2; g.s = 0.6 + d * 0.9; }
+      g.x += dx * STORM_FX.dustSpeed * realDt; g.z += dz * STORM_FX.dustSpeed * realDt; g.y += Math.sin(g.t * 9 + i) * 0.4 * realDt;
+      const sc = g.on ? Math.sin(g.t * Math.PI) * g.s : 0; M.makeRotationY(ang); M.scale(V.set(sc * 1.4, 1, sc)); M.setPosition(g.x, g.y, g.z); dust.setMatrixAt(i, M); }
+    dust.instanceMatrix.needsUpdate = true;
+  }
+  function reset() { k = 0; flash = null; if (bolt) bolt.visible = false; if (rain) rain.visible = foam.visible = dust.visible = false; ks = 0; if (base) { G.sun.intensity = base.setSun = base.sun; G.hemi.intensity = base.setHemi = base.hemi; } if (G.seaMesh && seaTinted) { G.seaMesh.material.color.set('#ffffff'); seaTinted = false; } if (G.units) roll(0); nextFlash = 3; }
+  return { update, reset, strike, level: () => k, sandLevel: () => ks };
 }

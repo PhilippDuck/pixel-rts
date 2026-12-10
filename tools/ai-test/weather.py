@@ -6,8 +6,8 @@
 import asyncio, subprocess, time, json
 from playwright.async_api import async_playwright
 JS = r"""async () => { try { const R = {};
- const seen = { radar: true, radio: true, flak: true, silo: true, listen: true, jammer: true, merc: true, storm: true, fog: true };
- const fresh = (seed, sp = seen) => { Object.assign(career, { wins: 4, deck: startDeck(), offer: null, tutDone: true, specialSeen: sp }); const r0 = Math.random, g = seeded(seed); Math.random = () => g(); try { startCards(); } finally { Math.random = r0; } };
+ const seen = { radar: true, radio: true, flak: true, silo: true, listen: true, jammer: true, merc: true, storm: true, fog: true, sand: true };
+ const fresh = (seed, sp = seen, wins = 4) => { Object.assign(career, { wins, deck: startDeck(), offer: null, tutDone: true, specialSeen: sp }); const r0 = Math.random, g = seeded(seed); Math.random = () => g(); try { startCards(); } finally { Math.random = r0; } };
  const hold = () => { for (const t of Object.values(cards.state().teams)) { t.nextT = 1e9; t.hand = []; } };
  const run = sec => { for (let i = 0; i < sec / 0.05; i++) { simStep(0.05); updateFx(0.05, 0.05); } };
  // 1) Auslosung
@@ -47,6 +47,21 @@ JS = r"""async () => { try { const R = {};
    weather.force('fog', 'on', D - F * 0.5); const lichtet = share(); weather.force('fog', 'on', D - 1); const fastWeg = share();
    weather.force('fog', 'on', F * 0.5); const a0 = [3, 9, 15].map(x => weather.mist(x, 3)); { const st = weather.state(); st.onAt += 20; st.offAt += 20; } simTime += 20; const a1 = [3, 9, 15].map(x => weather.mist(x, 3)); simTime -= 20;
    R.schwaden = { anfang, halb, voll, lichtet, fastWeg, treibt: a0.some((v, i) => Math.abs(v - a1[i]) > 0.05) }; }
+ // 4b) Sandsturm (Wüste): Auslosung, Wanderung, Fahrzeuge langsamer und beschädigt, Infanterie nicht, Sicht, Farbe
+ { let s = 500; do { fresh(s, seen, s % 12); s++; } while (mapInfo.biome !== 'desert' && s < 700); R.sand = { wueste: mapInfo.biome === 'desert', art: weather.state()?.kind };
+   hold(); params.paused = false; for (const u of units) if (!u.def.building && u.alive) kill(u, true);
+   const ext = { x0: tc(X0), x1: tc(X1 - 1) }, mid = (ext.x0 + ext.x1) / 2, tank = { type: 'tank', def: TYPES.tank };
+   const center = () => { let best = null, bv = 0; for (let x = ext.x0; x <= ext.x1; x += 1) { const v = weather.sand(x, 0); if (v > bv) { bv = v; best = x; } } return best; };
+   weather.force('sand', 'on', 15); const c1 = center(); weather.force('sand', 'on', 55); const c2 = center(); R.sand.wandert = c1 != null && c2 != null && Math.abs(c2 - c1) > 15;
+   weather.force('sand', 'on', 0); const c = () => center(); let tries = 0; while ((c() == null || Math.abs(c() - mid) > 3) && tries++ < 300) { const st = weather.state(); st.onAt -= 0.25; st.offAt -= 0.25; }
+   const x = c(), p = findTile(x, 0, k => tileOk(tank, k), 6, false), q = findTile(x, 3, k => tileOk(tank, k) && Math.hypot(tc(k % N) - p[0], tc((k / N) | 0) - p[1]) > 1.2, 6, false);
+   const tk = spawn('tank', 'red', p[0], p[1]), inf = spawn('soldier', 'red', q[0], q[1]); tk.built = inf.built = 1; const far = spawn('tank', 'red', x > mid ? ext.x0 + 3 : ext.x1 - 3, 0); far.built = 1;
+   const hp0 = [tk.hp, inf.hp, far.hp]; R.sand.dichte = +weather.sand(tk.pos.x, tk.pos.z).toFixed(2); R.sand.tempo = +weather.speedK(tk).toFixed(2); R.sand.tempoFern = weather.speedK(far); R.sand.tempoInf = weather.speedK(inf);
+   const pin = [[tk, tk.pos.x, tk.pos.z], [inf, inf.pos.x, inf.pos.z], [far, far.pos.x, far.pos.z]]; const st = weather.state();
+   for (let i = 0; i < 100; i++) { for (const [u, a, b] of pin) { u.pos.x = a; u.pos.z = b; u.path = null; } st.onAt += 0.05; st.offAt += 0.05; simStep(0.05); } // Sturm „anhalten“, damit er über dem Panzer bleibt
+   R.sand.schaden = { panzer: +(hp0[0] - tk.hp).toFixed(1), infanterie: +(hp0[1] - inf.hp).toFixed(1), fern: +(hp0[2] - far.hp).toFixed(1) };
+   R.sand.sicht = weather.mistLimit(tk) < 8 && weather.mistLimit(far) === Infinity; updateMist(1); R.sand.farbe = weather.mistColor()[0] > 0.7 && weather.mistColor()[2] < 0.4 && post.uniforms.uMistOn.value === 1;
+   target.x = tk.pos.x; target.z = tk.pos.z; for (let i = 0; i < 60; i++) updateFx(0.05, 0.1); R.sand.fx = +weatherFx.sandLevel().toFixed(2); }
  // 5) Speichern/Laden
  { fresh(91); hold(); weather.force('fog', 'warn', 0); params.paused = true; const w0 = { ...weather.state() }; await store.del('save'); saveGame(); let sv; for (let i = 0; i < 60 && !(sv = await store.get('save')); i++) await new Promise(r => setTimeout(r, 50));
    startDemo(); const demoLeer = !weather.state(); await continueGame(); const w1 = weather.state(); R.laden = { demoLeer, art: w1?.kind === w0.kind, zeit: Math.abs((w1?.onAt ?? 0) - w0.onAt) < 0.01 }; }
@@ -71,6 +86,10 @@ async def main():
                  'Sturm-Optik: Regen, Licht, Schaukeln, Blitz': s['fx']['stufe'] > 0.9 and s['fx']['dunkler'] and s['fx']['roll'] and s['fxDanach']['stufe'] == 0 and s['fxDanach']['licht'] and s['fxDanach']['roll'] == 0, 'Sturm endet, Nebel folgt': s['danach']['phase'] == 'idle' and s['danach']['art'] == 'fog' and s['danach']['jaboStart'],
                  'Nebel: Sicht begrenzt': n['klar'] and not n['nebel'] and n['schleier'] == '' and n['shader'] == 1,
                  'Nebel in Schwaden': d['schwaden']['anfang'] < 0.25 and 0.15 < d['schwaden']['halb'] < 0.9 and d['schwaden']['voll'] > 0.8 and 0.15 < d['schwaden']['lichtet'] < 0.9 and d['schwaden']['fastWeg'] < 0.25 and d['schwaden']['treibt'], 'Nebel: Radar sieht durch': n['radar'] is True,
+                 'Sandsturm: nur in der Wüste': d['sand']['wueste'] and d['sand']['art'] == 'sand', 'Sandsturm wandert': d['sand']['wandert'],
+                 'Sandsturm: Fahrzeuge langsam': d['sand']['dichte'] > 0.4 and d['sand']['tempo'] < 0.8 and d['sand']['tempoFern'] == 1 and d['sand']['tempoInf'] == 1,
+                 'Sandsturm: Schaden nur an Fahrzeugen darin': d['sand']['schaden']['panzer'] > 3 and d['sand']['schaden']['infanterie'] == 0 and d['sand']['schaden']['fern'] == 0,
+                 'Sandsturm: Sicht und Farbe': d['sand']['sicht'] and d['sand']['farbe'], 'Sandsturm: Optik': d['sand']['fx'] > 0.2,
                  'Laden': d['laden']['demoLeer'] and d['laden']['art'] and d['laden']['zeit'], 'Kommando ohne Wetter': d['kommando']['zustand'] is None and d['kommando']['schleier'] == '' and d['kommando']['anzeige'],
                  'keine Seitenfehler': not errs}
             bad = [k for k, v in checks.items() if not v]

@@ -582,8 +582,10 @@ let units = [], shots = [], booms = [], decals = [], derricks = [], puffs = [], 
 // Wetter im Rush (weather.js): Sturm und Nebel mit Vorwarnung, Logik im Schritt, Anzeige pro Bild
 const weather = createWeather({
   get simTime() { return simTime; }, get units() { return units; }, get cardMode() { return cardMode; }, get eco() { return eco; }, get gameSpeed() { return GAME_SPEED * (params.speed || 1); },
-  get simAcc() { return simAcc; }, groundAt: (x, z) => Math.max(0, surfAt(x, z)), $: id => $(id), rnd: () => Math.random(), toast: (m, s) => toast(m, s), returnToBase: u => returnToBase(u), hint: k => weatherHint(k),
+  get simAcc() { return simAcc; }, biome: () => mapInfo.biome, extent: () => ({ x0: tc(X0), x1: tc(X1 - 1), z0: tc(Z0), z1: tc(Z1 - 1) }), stowed: u => stowed(u), kill: u => kill(u), updateMembers: u => updateMembers(u), groundAt: (x, z) => Math.max(0, surfAt(x, z)), $: id => $(id), rnd: () => Math.random(), toast: (m, s) => toast(m, s), returnToBase: u => returnToBase(u), hint: k => weatherHint(k),
 });
+// Sandsturm für die Optik: Dichte am Ort und Zugrichtung (längs der langen Kartenachse)
+const sandFx = { active: true, at: (x, z) => weather.sand(x, z), get dir() { const w = weather.state(), d = w?.dir || 1; return (X1 - X0) >= (Z1 - Z0) ? [d, 0] : [0, d]; } };
 // Sturm-Optik (weather-fx.js): Regen, Blitz und Donner, dunkles Licht, raue See
 const weatherFx = createWeatherFx({
   THREE, get scene() { return scene; }, get target() { return target; }, get units() { return units; }, get seaMesh() { return seaMesh; }, waterTiles: () => waterSpots,
@@ -1285,7 +1287,8 @@ function buildFog() {
 const MIST_CELL = 2; let MISTN = 1, mistData = new Uint8Array(4), mistTex = null, mistT = 0;
 // Nebelschwaden in die Textur schreiben (5× pro Sekunde reicht, die Schwaden treiben langsam)
 function updateMist(realDt) {
-  const on = cardMode && mode === 'game' && !!mistTex && weather.active('fog'); post.uniforms.uMistOn.value = on ? 1 : 0; if (!on) return;
+  const on = cardMode && mode === 'game' && !!mistTex && weather.veil(); post.uniforms.uMistOn.value = on ? 1 : 0; if (!on) return;
+  const mc = weather.mistColor(); post.uniforms.uMistCol.value.set(mc[0], mc[1], mc[2]); // Nebel grau, Sand ocker
   if ((mistT -= realDt) > 0) return; mistT = 0.2;
   if (weather.fillMist(mistData, MISTN, MIST_CELL, HALF)) mistTex.needsUpdate = true;
 }
@@ -2228,7 +2231,7 @@ function updateFx(dt, realDt) {
   }
   booms = booms.filter(b => !b.done);
   if (cardMode) specials.fx(dt, realDt); // Rakete, Atompilz, Silo-Klappe, Störsender-Kreis
-  weather.render(realDt); updateMist(realDt); weatherFx.update(dt, realDt, cardMode && mode === 'game' && weather.active('storm'), WEATHER.fog.drift); // Sturm: Bildschirmschleier; Nebel: Schwaden im Pixel-Shader; Anzeige
+  weather.render(realDt); updateMist(realDt); weatherFx.update(dt, realDt, cardMode && mode === 'game' && weather.active('storm'), WEATHER.fog.drift, cardMode && mode === 'game' && weather.active('sand') ? sandFx : null); // Sturm: Bildschirmschleier; Nebel: Schwaden im Pixel-Shader; Anzeige
   for (const p of puffs) { p.t += dt / p.life; const k = Math.min(1, p.t); p.m.scale.setScalar(p.size * (1 + p.grow * k) * (1 - k * k)); p.m.position.y += p.vy * dt; if (p.t >= 1) { scene.remove(p.m); p.done = true; } }
   puffs = puffs.filter(p => !p.done);
   // Glitzern
@@ -3511,7 +3514,7 @@ function updateMission(dt, time) {
     if (d.owner) counts[d.owner] = (counts[d.owner] || 0) + 1;
     d.arm.rotation.z = (d.shownOwner === undefined ? d.owner : d.shownOwner) ? Math.sin(time * 2 + d.pos.x) * 0.25 : 0; // Pumpe bewegt sich nur, wenn der Besitz bekannt ist (sonst verrät sie ihn)
   }
-  if (cardMode) { if(defenseState())defenseStep(dt);else { cards.tick(dt, simTime); specials.step(dt); weather.step(); } updateStrikes(); updateZones(dt); medHeal(dt); if (rushAim && !params.paused && simTime - rushAim.t0 > 15) aimAuto(); } else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); } // Ziel nicht gewählt (Spiel lief weiter): nach 15 s selbst zielen
+  if (cardMode) { if(defenseState())defenseStep(dt);else { cards.tick(dt, simTime); specials.step(dt); weather.step(dt); } updateStrikes(); updateZones(dt); medHeal(dt); if (rushAim && !params.paused && simTime - rushAim.t0 > 15) aimAuto(); } else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); } // Ziel nicht gewählt (Spiel lief weiter): nach 15 s selbst zielen
   for (const [side, memory] of Object.entries(memories)) if (+side !== players[ME].side && (memory.senseT -= dt) <= 0) {
     senseTeam(+side, memory); memory.senseT = 0.2;
   }
@@ -3535,11 +3538,12 @@ function renderAirFogMask(){
 const post = new THREE.ShaderMaterial({
   uniforms: { tColor: { value: null }, tNormal: { value: null }, tDepth: { value: null }, uSize: { value: new THREE.Vector2() }, uOffset: { value: new THREE.Vector2() },
     uPx: { value: 1 }, uNear: { value: 1 }, uFar: { value: 1 }, uTexel: { value: T }, uDepthEdge: { value: 0.5 }, uNormalEdge: { value: 0.35 },
-    uFog: { value: null }, uFogOn: { value: 0 }, uMist: { value: null }, uMistOn: { value: 0 }, uMistN: { value: 72 }, uCamWorld: { value: new THREE.Matrix4() }, uHalf: { value: new THREE.Vector2() }, uMapN: { value: 72 }, uHalfMap: { value: 36 }, uVoid: { value: new THREE.Vector3() } },
+    uFog: { value: null }, uFogOn: { value: 0 }, uMist: { value: null }, uMistOn: { value: 0 }, uMistN: { value: 72 }, uMistCol: { value: new THREE.Vector3(.8, .84, .88) }, uCamWorld: { value: new THREE.Matrix4() }, uHalf: { value: new THREE.Vector2() }, uMapN: { value: 72 }, uHalfMap: { value: 36 }, uVoid: { value: new THREE.Vector3() } },
   vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader: `
     uniform sampler2D tColor, tNormal, tDepth, uFog, uMist;
     uniform float uFogOn, uMapN, uHalfMap, uMistOn, uMistN;
+    uniform vec3 uMistCol;
     uniform mat4 uCamWorld;
     uniform vec2 uHalf;
     uniform vec3 uVoid;
@@ -3569,7 +3573,7 @@ const post = new THREE.ShaderMaterial({
           vec4 mw = uCamWorld * vec4(mn.x * uHalf.x, mn.y * uHalf.y, -mz, 1.);
           float m = texture2D(uMist, (mw.xz + uHalfMap) / uMistN).r * clamp(1.3 - mw.y * .32, 0., 1.);
           float g = fract(sin(dot(floor(mw.xz * 2.), vec2(12.9898, 78.233))) * 43758.5453) * .08; // leichte Körnung im Pixel-Look
-          col = mix(col, vec3(.80, .84, .88), clamp(m * .82 + g * m, 0., .9));
+          col = mix(col, uMistCol, clamp(m * .82 + g * m, 0., .9));
         }
       }
       if (uFogOn > .5 && texture2D(tNormal, c / uSize).a > .75) {
@@ -4020,7 +4024,7 @@ const { audio, unlockAudio, audioSleep, sfxShot, sfxBoom, sfxThunder, sfxWork, s
   zoom: () => ZOOMS[zi],
   toScreen: pos => toScreen(tmp.copy(pos)),
   units: () => units,
-  weather: () => cardMode ? weatherFx.level() : 0,
+  weather: () => cardMode ? { rain: weatherFx.level(), wind: Math.max(weatherFx.level(), weatherFx.sandLevel() * 1.3) } : 0,
   running: () => !params.paused && !eco.over && !menuOpen && !(demo && (!$('settingsBox').hidden || !$('gallery').hidden)),
   onHidden: () => { if (mode === 'game' && !demo && !eco.over && !params.paused) setPaused(true); },
 });

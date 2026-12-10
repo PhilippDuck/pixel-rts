@@ -245,8 +245,8 @@ export function createAudio(env) {
       if (L.lastPan == null || Math.abs(L.lastPan - pan) > 0.01) { L.pan.pan.setTargetAtTime(pan, t, 0.15); L.lastPan = pan; }
     }
     // Wetter-Geräusche: Stärke 0…1 aus dem Spiel (Sturm), leiser weit herausgezoomt
-    const w = env.weather?.() || 0, wz = run ? w * (0.4 + 0.6 * zoomGain()) : 0;
-    for (const [kind, vol] of [['rain', wz * 0.32], ['wind', wz * 0.22]]) { const L = audio.loops[kind]; if (!L) continue; if (L.lastVol == null || Math.abs(L.lastVol - vol) > 0.005) { L.g.gain.setTargetAtTime(vol, t, 0.6); L.lastVol = vol; } }
+    const w = env.weather?.() || 0, rain = typeof w === 'number' ? w : w.rain || 0, wind = typeof w === 'number' ? w : w.wind || 0, zg = run ? 0.4 + 0.6 * zoomGain() : 0; // Sturm: Regen und Wind, Sandsturm: nur (stärkerer) Wind
+    for (const [kind, vol] of [['rain', rain * zg * 0.32], ['wind', wind * zg * 0.24]]) { const L = audio.loops[kind]; if (!L) continue; if (L.lastVol == null || Math.abs(L.lastVol - vol) > 0.005) { L.g.gain.setTargetAtTime(vol, t, 0.6); L.lastVol = vol; } }
   }
 
   return { audio, initAudio, unlockAudio, audioSleep, audioWake, syncAudio, spatial, sfxShot, sfxBoom, sfxThunder, sfxWork, sfxHit, uiSfx, updateAudio, WORK_SND };
