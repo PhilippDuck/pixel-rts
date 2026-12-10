@@ -5,7 +5,7 @@ import { fbm, smooth } from './math.js';
 // Logik im Simulationsschritt (step), Anzeige über render(realDt). G = Getter auf die Live-Werte von game.js.
 
 export const WEATHER = {
-  first: [55, 85], gap: [55, 85], warn: 15, // Spielsekunden (bei 1× doppelt so lang)
+  first: [90, 140], gap: [160, 240], warn: 15, chance: 0.6, // Spielsekunden (bei 1× doppelt so lang); chance: Anteil der Partien mit Wetter (seit v322 seltener)
   storm: { dur: 35, grounded: ['drone', 'heli', 'plane'], acc: 0.25, boat: 0.65 }, // leichte Flieger landen, schwere treffen schlechter, kleine Boote im Seegang langsamer
   // Nebel zieht in Schwaden auf (rise), liegt dicht und löst sich fleckweise wieder auf (fall); dur schließt beides ein.
   // sight/air: Sichtweite im dichten Nebel am Boden bzw. gegen Flieger (Radar und Raketeneinschlag sehen durch)
@@ -52,7 +52,7 @@ export function createWeather(G) {
   let W = null, shown = { kind: null, phase: null, key: '' }, fxK = 0;
   const active = kind => !!W && W.phase === 'on' && (!kind || W.kind === kind);
   const kinds = () => WEATHER_KINDS[G.biome?.()] || WEATHER_KINDS.default;
-  function start() { W = weatherPlan(G.simTime, G.rnd, null, kinds()); }
+  function start() { W = G.rnd() < WEATHER.chance ? weatherPlan(G.simTime, G.rnd, null, kinds()) : { kind: null, none: true, phase: 'idle' }; } // none: diese Partie bleibt ohne Wetter
   function reset() { W = null; G.$('weatherFx')?.classList.remove('storm', 'fog', 'on'); const el = G.$('rushWeather'); if (el) el.hidden = true; fxK = 0; }
   function announce(phase) {
     const n = WEATHER_NAME[W.kind];
@@ -112,8 +112,8 @@ export function createWeather(G) {
     el.className = `${W.kind} ${ph}`; el.innerHTML = `${ICON[W.kind]}<span>${WEATHER_NAME[W.kind]}${ph === 'warn' ? ` in ${mm}` : ` · noch ${mm}`}</span>`;
   }
   const save = () => W ? { ...W } : null;
-  const load = s => { W = s && s.kind ? { ...s } : null; if (!W && G.cardMode) start(); };
-  const state = () => W;
+  const load = s => { W = s && (s.kind || s.none) ? { ...s } : null; if (!W && G.cardMode) start(); };
+  const state = () => W?.none ? null : W;
   // Für Tests und das Labor: Wetter sofort setzen (phase 'warn' oder 'on')
   function force(kind, phase = 'on', into = kind === 'fog' ? WEATHER.fog.rise : 0) { const t = G.simTime, on = phase === 'warn' ? t + WEATHER.warn : t - into; W = { kind, phase: 'idle', warnAt: on - WEATHER.warn, onAt: on, offAt: on + WEATHER[kind].dur, seed: 7, dir: 1 }; step(); } // into: so viele Sekunden schon im Wetter (Nebel: voll aufgezogen)
   const mistColor = () => W?.kind === 'sand' ? [0.72, 0.52, 0.31] : [0.80, 0.84, 0.88]; // Farbe des Schleiers im Pixel-Shader

@@ -1,5 +1,5 @@
 // Pixelfront Service Worker: App-Dateien und Three.js offline verfügbar machen
-const CACHE = 'pixel-rts-v321';
+const CACHE = 'pixel-rts-v322';
 const CORE = ['./', './index.html', './game.css', './game.js', './audio.js', './overlay.js', './endboard.js', './card-art.js', './gallery.js', './rush-controls.js', './rush-score.js', './special-towers.js', './weather.js', './weather-fx.js', './game-data.js', './graphics.js', './math.js', './terrain/generator.js', './terrain/urban.js', './terrain/occlusion.js', './terrain/world-plan.js', './terrain/landforms.js', './terrain/config.js', './terrain/biomes.js', './terrain/lab.js', './storage.js', './aircraft.js', './ai.js', './cards.js', './missions/index.js', './missions/conquest.js', './missions/defense.js', './booster.js', './booster-rewards.js', './deck.js', './pathfinding.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png',
   'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js'];
 self.addEventListener('install', e => {

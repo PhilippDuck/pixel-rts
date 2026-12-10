@@ -1,5 +1,5 @@
 # Wetter im Rush (v318): Sturm und Nebel mit Vorwarnung.
-# Prüft: Auslosung zu Partiebeginn (erste Vorwarnung nach 55–85 s, abwechselnd), Vorwarnung mit Anzeige und einmaligem Hinweis,
+# Prüft: Auslosung zu Partiebeginn (seit v322 etwa 40 % der Partien ohne Wetter, erste Vorwarnung nach 90–140 s, abwechselnd), Vorwarnung mit Anzeige und einmaligem Hinweis,
 # Sturm: leichte Flieger starten nicht und kehren um, Jets/Bomber starten weiter, Trefferchance der Flieger sinkt, kleine Boote langsamer;
 # Nebel: Sicht begrenzt, Radar sieht durch; Ende und nächstes Wetter; Speichern/Laden; Schleier nur im Rush; keine Seitenfehler.
 # Vorher: bash build.sh ; Aufruf: python3 weather.py
@@ -11,8 +11,8 @@ JS = r"""async () => { try { const R = {};
  const hold = () => { for (const t of Object.values(cards.state().teams)) { t.nextT = 1e9; t.hand = []; } };
  const run = sec => { for (let i = 0; i < sec / 0.05; i++) { simStep(0.05); updateFx(0.05, 0.05); } };
  // 1) Auslosung
- const plans = []; for (let s = 1; s <= 30; s++) { fresh(400 + s); const w = weather.state(); plans.push([w.kind, Math.round(w.warnAt - simTime)]); }
- R.plan = { arten: [...new Set(plans.map(p => p[0]))].sort(), minWarn: Math.min(...plans.map(p => p[1])), maxWarn: Math.max(...plans.map(p => p[1])) };
+ const plans = []; let ohne = 0; for (let s = 1; s <= 60; s++) { fresh(400 + s); const w = weather.state(); if (!w) { ohne++; continue; } plans.push([w.kind, Math.round(w.warnAt - simTime)]); }
+ R.plan = { ohne, arten: [...new Set(plans.map(p => p[0]))].sort(), minWarn: Math.min(...plans.map(p => p[1])), maxWarn: Math.max(...plans.map(p => p[1])) };
  // 2) Vorwarnung: Anzeige, Hinweis (einmal), Schleier deutet sich an
  fresh(77, { ...seen, storm: false }); hold(); params.paused = false; weather.force('storm', 'warn'); updateUi(); weather.render(0.1);
  const el = document.getElementById('rushWeather'), box = document.getElementById('tutBox');
@@ -48,7 +48,7 @@ JS = r"""async () => { try { const R = {};
    weather.force('fog', 'on', F * 0.5); const a0 = [3, 9, 15].map(x => weather.mist(x, 3)); { const st = weather.state(); st.onAt += 20; st.offAt += 20; } simTime += 20; const a1 = [3, 9, 15].map(x => weather.mist(x, 3)); simTime -= 20;
    R.schwaden = { anfang, halb, voll, lichtet, fastWeg, treibt: a0.some((v, i) => Math.abs(v - a1[i]) > 0.05) }; }
  // 4b) Sandsturm (Wüste): Auslosung, Wanderung, Fahrzeuge langsamer und beschädigt, Infanterie nicht, Sicht, Farbe
- { let s = 500; do { fresh(s, seen, s % 12); s++; } while (mapInfo.biome !== 'desert' && s < 700); R.sand = { wueste: mapInfo.biome === 'desert', art: weather.state()?.kind };
+ { let s = 500; do { fresh(s, seen, s % 12); s++; } while ((mapInfo.biome !== 'desert' || !weather.state()) && s < 900); R.sand = { wueste: mapInfo.biome === 'desert', art: weather.state()?.kind };
    hold(); params.paused = false; for (const u of units) if (!u.def.building && u.alive) kill(u, true);
    const ext = { x0: tc(X0), x1: tc(X1 - 1) }, mid = (ext.x0 + ext.x1) / 2, tank = { type: 'tank', def: TYPES.tank };
    const center = () => { let best = null, bv = 0; for (let x = ext.x0; x <= ext.x1; x += 1) { const v = weather.sand(x, 0); if (v > bv) { bv = v; best = x; } } return best; };
@@ -78,7 +78,7 @@ async def main():
             r = await pg.evaluate('(s) => __P.ev(s)', JS); print(r, errs[:3])
             if r.startswith('ERR'): raise SystemExit(1)
             d = json.loads(r); pl = d['plan']; w = d['warn']; s = d['sturm']; n = d['nebel']
-            checks = {'Auslosung': pl['arten'] == ['fog', 'storm'] and pl['minWarn'] >= 55 and pl['maxWarn'] <= 85,
+            checks = {'Auslosung (seltener, oft ohne)': 12 <= pl['ohne'] <= 36 and pl['arten'] == ['fog', 'storm'] and pl['minWarn'] >= 90 and pl['maxWarn'] <= 140,
                  'Vorwarnung mit Anzeige und Hinweis': w['anzeige'] and w['hinweis'] and w['pausiert'] and w['gemerkt'],
                  'Sturm: leichte Flieger am Boden': not s['jaboStart'] and not s['heliStart'] and s['umkehr'], 'Sturm: Bomber startet': s['bomberStart'],
                  'Sturm: Flieger treffen schlechter': s['treffer'] <= -0.1, 'Sturm: Boote langsamer, Panzer nicht': s['boot'] < 1 and s['panzer'] == 1,
