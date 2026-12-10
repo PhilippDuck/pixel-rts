@@ -581,7 +581,7 @@ let units = [], shots = [], booms = [], decals = [], derricks = [], puffs = [], 
 // Wetter im Rush (weather.js): Sturm und Nebel mit Vorwarnung, Logik im Schritt, Anzeige pro Bild
 const weather = createWeather({
   get simTime() { return simTime; }, get units() { return units; }, get cardMode() { return cardMode; }, get eco() { return eco; }, get gameSpeed() { return GAME_SPEED * (params.speed || 1); },
-  $: id => $(id), rnd: () => Math.random(), toast: (m, s) => toast(m, s), returnToBase: u => returnToBase(u), hint: k => weatherHint(k),
+  get simAcc() { return simAcc; }, groundAt: (x, z) => Math.max(0, surfAt(x, z)), $: id => $(id), rnd: () => Math.random(), toast: (m, s) => toast(m, s), returnToBase: u => returnToBase(u), hint: k => weatherHint(k),
 });
 // Besondere Türme der zweiten Welle (special-towers.js): Logik im Simulationsschritt, Optik pro Bild
 const specials = createSpecialTowers({
@@ -1271,6 +1271,17 @@ function buildFog() {
   visTile = new Uint8Array(N * N); fogData = new Uint8Array(N * N * 4);
   if (fogTex) fogTex.dispose(); fogTex = new THREE.DataTexture(fogData, N, N); fogTex.minFilter = fogTex.magFilter = THREE.NearestFilter; fogTex.needsUpdate = true;
   post.uniforms.uFog.value = fogTex; post.uniforms.uMapN.value = N; post.uniforms.uHalfMap.value = HALF;
+  // Nebelschwaden (Wetter): grobe Zellen à 2 Felder, linear gefiltert, damit die Ränder weich wirken
+  MISTN = Math.ceil(N / MIST_CELL); mistData = new Uint8Array(MISTN * MISTN * 4);
+  if (mistTex) mistTex.dispose(); mistTex = new THREE.DataTexture(mistData, MISTN, MISTN); mistTex.minFilter = mistTex.magFilter = THREE.LinearFilter; mistTex.needsUpdate = true;
+  post.uniforms.uMist.value = mistTex; post.uniforms.uMistN.value = MISTN * MIST_CELL; post.uniforms.uMistOn.value = 0;
+}
+const MIST_CELL = 2; let MISTN = 1, mistData = new Uint8Array(4), mistTex = null, mistT = 0;
+// Nebelschwaden in die Textur schreiben (5× pro Sekunde reicht, die Schwaden treiben langsam)
+function updateMist(realDt) {
+  const on = cardMode && mode === 'game' && !!mistTex && weather.active('fog'); post.uniforms.uMistOn.value = on ? 1 : 0; if (!on) return;
+  if ((mistT -= realDt) > 0) return; mistT = 0.2;
+  if (weather.fillMist(mistData, MISTN, MIST_CELL, HALF)) mistTex.needsUpdate = true;
 }
 let sightedGroups = new Set(), fogTex = null, fogData = new Uint8Array(4), visTile = new Uint8Array(1);
 function resetFog() { buildFog(); sightedGroups = new Set(); }
@@ -2211,7 +2222,7 @@ function updateFx(dt, realDt) {
   }
   booms = booms.filter(b => !b.done);
   if (cardMode) specials.fx(dt, realDt); // Rakete, Atompilz, Silo-Klappe, Störsender-Kreis
-  weather.render(realDt); // Sturm/Nebel: Bildschirmschleier und Anzeige
+  weather.render(realDt); updateMist(realDt); // Sturm: Bildschirmschleier; Nebel: Schwaden im Pixel-Shader; Anzeige
   for (const p of puffs) { p.t += dt / p.life; const k = Math.min(1, p.t); p.m.scale.setScalar(p.size * (1 + p.grow * k) * (1 - k * k)); p.m.position.y += p.vy * dt; if (p.t >= 1) { scene.remove(p.m); p.done = true; } }
   puffs = puffs.filter(p => !p.done);
   // Glitzern
@@ -3369,18 +3380,19 @@ const jamLimit = (f, side) => cardMode ? specials.jamLimit(f, side) : Infinity; 
 function senseTeam(side, memory, eyes = teamEyes(side)) {
   const width = memory.RC;
   memory.visible.clear();
-  const sees = (p, limit = Infinity, air = false) => memory.omni || eyes.some(e => Math.hypot(e.pos.x - p.x, e.pos.z - p.z) <= Math.min(air ? (e.airRange ?? e.range) : e.range, limit) && (e.clear || barrierHit(raised(e.pos,.7),raised(p,.5))===null)); // clear: Radar sieht durch Hindernisse
+  const sees = (p, limit = Infinity, air = false, fog = Infinity) => memory.omni || eyes.some(e => Math.hypot(e.pos.x - p.x, e.pos.z - p.z) <= Math.min(air ? (e.airRange ?? e.range) : e.range, limit, e.clear ? Infinity : fog) && (e.clear || barrierHit(raised(e.pos,.7),raised(p,.5))===null)); // clear: Radar sieht durch Hindernisse und Nebel
+  const fogLim = f => cardMode ? weather.mistLimit(f) : Infinity; // Nebelschwaden (Rush): Ziel im Nebel nur aus der Nähe
   if (memory.omni) memory.exploredAt.fill(simTime);
   else for (const e of eyes) {
     const cx = Math.floor((e.pos.x + HALF) / IC), cz = Math.floor((e.pos.z + HALF) / IC), r = Math.ceil(e.range / IC);
     for (let z = Math.max(0, cz-r); z < Math.min(width, cz+r+1); z++) for (let x = Math.max(0, cx-r); x < Math.min(width, cx+r+1); x++)
       if (Math.hypot((x+0.5)*IC-HALF-e.pos.x, (z+0.5)*IC-HALF-e.pos.z) <= e.range) memory.exploredAt[z*width+x] = simTime;
   }
-  for (const f of units) if (!defenseHidden(f) && players[f.team].side !== side && f.alive && !stowed(f) && (buoyed(f, side) || sees(f.pos, Math.min(inCover(f) ? COVER_SIGHT : stealthLimit(f, side), jamLimit(f, side)), f.def.dom === 'air'))) {
+  for (const f of units) if (!defenseHidden(f) && players[f.team].side !== side && f.alive && !stowed(f) && (buoyed(f, side) || sees(f.pos, Math.min(inCover(f) ? COVER_SIGHT : stealthLimit(f, side), jamLimit(f, side)), f.def.dom === 'air', fogLim(f)))) {
     if (f.type === 'sub') f.seenT = simTime; // für die Augen-Anzeige: irgendein Gegner sieht das U-Boot
     memory.visible.add(f); memory.seen.set(f, { x: f.pos.x, z: f.pos.z, y: f.pos.y, type: f.type, team: f.team, t: simTime, building: !!f.def.building });
   }
-  for (const [f, m] of memory.seen) if (!memory.visible.has(f) && sees(m, Math.min((['soldier','atinf','sniper'].includes(m.type) && (FOREST[tileAt(m.x,m.z)] || urban?.cover[tileAt(m.x,m.z)])) ? COVER_SIGHT : Infinity, jamLimit(m, side)), TYPES[m.type]?.dom === 'air')) memory.seen.delete(f);
+  for (const [f, m] of memory.seen) if (!memory.visible.has(f) && sees(m, Math.min((['soldier','atinf','sniper'].includes(m.type) && (FOREST[tileAt(m.x,m.z)] || urban?.cover[tileAt(m.x,m.z)])) ? COVER_SIGHT : Infinity, jamLimit(m, side)), TYPES[m.type]?.dom === 'air', fogLim(m))) memory.seen.delete(f);
   for (const d of derricks) if (sees(d.pos)) memory.towers.set(d, d.owner);
 }
 function setupMatch(roster) {
@@ -3517,11 +3529,11 @@ function renderAirFogMask(){
 const post = new THREE.ShaderMaterial({
   uniforms: { tColor: { value: null }, tNormal: { value: null }, tDepth: { value: null }, uSize: { value: new THREE.Vector2() }, uOffset: { value: new THREE.Vector2() },
     uPx: { value: 1 }, uNear: { value: 1 }, uFar: { value: 1 }, uTexel: { value: T }, uDepthEdge: { value: 0.5 }, uNormalEdge: { value: 0.35 },
-    uFog: { value: null }, uFogOn: { value: 0 }, uCamWorld: { value: new THREE.Matrix4() }, uHalf: { value: new THREE.Vector2() }, uMapN: { value: 72 }, uHalfMap: { value: 36 }, uVoid: { value: new THREE.Vector3() } },
+    uFog: { value: null }, uFogOn: { value: 0 }, uMist: { value: null }, uMistOn: { value: 0 }, uMistN: { value: 72 }, uCamWorld: { value: new THREE.Matrix4() }, uHalf: { value: new THREE.Vector2() }, uMapN: { value: 72 }, uHalfMap: { value: 36 }, uVoid: { value: new THREE.Vector3() } },
   vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader: `
-    uniform sampler2D tColor, tNormal, tDepth, uFog;
-    uniform float uFogOn, uMapN, uHalfMap;
+    uniform sampler2D tColor, tNormal, tDepth, uFog, uMist;
+    uniform float uFogOn, uMapN, uHalfMap, uMistOn, uMistN;
     uniform mat4 uCamWorld;
     uniform vec2 uHalf;
     uniform vec3 uVoid;
@@ -3544,6 +3556,16 @@ const post = new THREE.ShaderMaterial({
       float de = floor(smoothstep(1.8 * uTexel, 3.2 * uTexel, dd) * 2.) / 2.;
       float ne = step(.1, nEdge(c, vec2(1,0), d, n) + nEdge(c, vec2(-1,0), d, n) + nEdge(c, vec2(0,1), d, n) + nEdge(c, vec2(0,-1), d, n));
       col *= de > 0. ? 1. - uDepthEdge * de : 1. + uNormalEdge * ne;
+      if (uMistOn > .5) { // Nebelschwaden (Wetter): weich gefilterte Dichte je Ort, unten dicht, auf Hügeln und in der Luft dünner
+        float mz = dep(c);
+        if (mz < uFar - 1.) {
+          vec2 mn = c / uSize * 2. - 1.;
+          vec4 mw = uCamWorld * vec4(mn.x * uHalf.x, mn.y * uHalf.y, -mz, 1.);
+          float m = texture2D(uMist, (mw.xz + uHalfMap) / uMistN).r * clamp(1.3 - mw.y * .32, 0., 1.);
+          float g = fract(sin(dot(floor(mw.xz * 2.), vec2(12.9898, 78.233))) * 43758.5453) * .08; // leichte Körnung im Pixel-Look
+          col = mix(col, vec3(.80, .84, .88), clamp(m * .82 + g * m, 0., .9));
+        }
+      }
       if (uFogOn > .5 && texture2D(tNormal, c / uSize).a > .75) {
         float dz = dep(c);
         if (dz < uFar - 1.) {

@@ -37,9 +37,15 @@ JS = r"""async () => { try { const R = {};
    const look = () => { updateFog(true); return !!foe.visNow; };
    weather.reset(); const klar = look(); weather.force('fog', 'on'); const nebel = look();
    const r = spot => findTile(spot.x, spot.z, k => tileOk(tank, k), 4, false); d.owner = d.claim = ME; d.prog = 1; const radar = Math.hypot(d.pos.x - foe.pos.x, d.pos.z - foe.pos.z) < 17 ? look() : 'zu weit';
-   weather.render(5); R.nebel = { klar, nebel, radar, schleier: document.getElementById('weatherFx').className, abstand: +hd(me, foe).toFixed(1) }; }
+   weather.render(5); updateMist(1); R.nebel = { klar, nebel, radar, schleier: document.getElementById('weatherFx').className, shader: post.uniforms.uMistOn.value, abstand: +hd(me, foe).toFixed(1) };
+   // Schwaden: Anteil dichter Zellen beim Aufziehen, voll, beim Auflösen; Muster treibt mit dem Wind
+   const share = () => { let n = 0, k = 0; for (let x = -30; x <= 30; x += 3) for (let z = -15; z <= 15; z += 3) { k++; if (weather.mist(x, z) > 0.5) n++; } return +(n / k).toFixed(2); };
+   const F = 22, D = 60; weather.force('fog', 'on', 2); const anfang = share(); weather.force('fog', 'on', F * 0.5); const halb = share(); weather.force('fog', 'on', F + 5); const voll = share();
+   weather.force('fog', 'on', D - F * 0.5); const lichtet = share(); weather.force('fog', 'on', D - 1); const fastWeg = share();
+   weather.force('fog', 'on', F * 0.5); const a0 = [3, 9, 15].map(x => weather.mist(x, 3)); { const st = weather.state(); st.onAt += 20; st.offAt += 20; } simTime += 20; const a1 = [3, 9, 15].map(x => weather.mist(x, 3)); simTime -= 20;
+   R.schwaden = { anfang, halb, voll, lichtet, fastWeg, treibt: a0.some((v, i) => Math.abs(v - a1[i]) > 0.05) }; }
  // 5) Speichern/Laden
- { fresh(91); hold(); weather.force('fog', 'warn'); params.paused = true; const w0 = { ...weather.state() }; await store.del('save'); saveGame(); let sv; for (let i = 0; i < 60 && !(sv = await store.get('save')); i++) await new Promise(r => setTimeout(r, 50));
+ { fresh(91); hold(); weather.force('fog', 'warn', 0); params.paused = true; const w0 = { ...weather.state() }; await store.del('save'); saveGame(); let sv; for (let i = 0; i < 60 && !(sv = await store.get('save')); i++) await new Promise(r => setTimeout(r, 50));
    startDemo(); const demoLeer = !weather.state(); await continueGame(); const w1 = weather.state(); R.laden = { demoLeer, art: w1?.kind === w0.kind, zeit: Math.abs((w1?.onAt ?? 0) - w0.onAt) < 0.01 }; }
  // 6) Kommando-Modus: kein Wetter
  { startDemo(); weather.render(1); R.kommando = { zustand: weather.state(), schleier: document.getElementById('weatherFx').className, anzeige: document.getElementById('rushWeather').hidden }; }
@@ -59,7 +65,8 @@ async def main():
                  'Sturm: leichte Flieger am Boden': not s['jaboStart'] and not s['heliStart'] and s['umkehr'], 'Sturm: Bomber startet': s['bomberStart'],
                  'Sturm: Flieger treffen schlechter': s['treffer'] <= -0.1, 'Sturm: Boote langsamer, Panzer nicht': s['boot'] < 1 and s['panzer'] == 1,
                  'Sturm: Anzeige und Schleier': s['anzeige'] and s['schleier'] == 'storm', 'Sturm endet, Nebel folgt': s['danach']['phase'] == 'idle' and s['danach']['art'] == 'fog' and s['danach']['jaboStart'],
-                 'Nebel: Sicht begrenzt': n['klar'] and not n['nebel'] and n['schleier'] == 'fog', 'Nebel: Radar sieht durch': n['radar'] is True,
+                 'Nebel: Sicht begrenzt': n['klar'] and not n['nebel'] and n['schleier'] == '' and n['shader'] == 1,
+                 'Nebel in Schwaden': d['schwaden']['anfang'] < 0.25 and 0.15 < d['schwaden']['halb'] < 0.9 and d['schwaden']['voll'] > 0.8 and 0.15 < d['schwaden']['lichtet'] < 0.9 and d['schwaden']['fastWeg'] < 0.25 and d['schwaden']['treibt'], 'Nebel: Radar sieht durch': n['radar'] is True,
                  'Laden': d['laden']['demoLeer'] and d['laden']['art'] and d['laden']['zeit'], 'Kommando ohne Wetter': d['kommando']['zustand'] is None and d['kommando']['schleier'] == '' and d['kommando']['anzeige'],
                  'keine Seitenfehler': not errs}
             bad = [k for k, v in checks.items() if not v]
