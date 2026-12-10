@@ -97,3 +97,5 @@ Nächste konkrete Aufgabe: **Verteidigungsmission im Testlabor praktisch abnehme
 ## Entscheidung Dezember 2026 (v308)
 
 Der Besitzer spielt Eroberung am liebsten; der Verteidigungsmodus macht weniger Spaß und ändert das Spielkonzept zu stark. Er bleibt im Labor, wird aber vorerst nicht weiterentwickelt. Statt neuer Modi wird Eroberung abwechslungsreicher: zuerst über **besondere Türme** (v308: Radarturm in etwa jeder zweiten Partie mit Landmitte). Nicht aufsummierende Effekte bevorzugen; Großturm und Depot wurden als zu stark verworfen bzw. zurückgestellt. Weitere Ideen: Versorgungslager (einmalige Karte beim ersten Erobern), befestigter Turm (Bunker wechselt die Seite), Startlagen, Wetter/Ereignisse, gegnerische Kommandeure, Risiko-Regeln, Feldzugkarte.
+
+v312: Funkturm und Flakturm. v316: Raketensilo, Abhörstation, Störsender und Söldnerposten (neutrales Team). Offen aus der Ideenliste: Versorgungslager, befestigter Turm, Startlagen, Wetter/Ereignisse, gegnerische Kommandeure, Risiko-Regeln, Feldzugkarte.

@@ -26,6 +26,7 @@ assert.equal(runs.length,1);assert.equal(cards.army('blue').length,0);
 const source=readFileSync(new URL('../../game.js',import.meta.url),'utf8');
 const eyeCode=source.slice(source.indexOf('function teamEyes('),source.indexOf('// U-Boote sind getaucht'));
 const getEyes=new Function('SIGHT','airRunPosition','airRuns','TYPES',`
+const cardMode=false,jamLimit=()=>Infinity; // v316: besondere Türme (Raketeneinschlag, Störsender) nur im Rush
 const units=[], derricks=[], players={blue:{side:1},red:{side:2}},simTime=5;
 ${eyeCode}
 return [teamEyes(1),teamEyes(2)];

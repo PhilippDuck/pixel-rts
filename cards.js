@@ -240,7 +240,7 @@ export function createCardMode(api) {
     const t = T(team), card = CARDS[id], hq = hqOf(team); let n = 0; const full = slotsFree(team) <= 0;
     if (api.human(team) && !card.stance) rating(team).used++;
     (t.played ||= {})[id] = (t.played[id] || 0) + 1; // für den Endbildschirm: welche Karten das Team eingesetzt hat
-    if (!card.units && !card.stance) api.used?.(team, id); if (card.heal) t.healFx = now + 3; // Anzeige: wer setzt was ein
+    if (!card.stance) api.used?.(team, id); if (card.heal) t.healFx = now + 3; // Anzeige: wer setzt was ein
     if (card.stance) { t.stance = card.stance; t.stanceT = now; S.frontT = 0; redirect(team); return { id, order: true }; }
     if (card.heal) { healAll(team, true); return { id, heal: true }; }
     if (card.buff) { t.buffs[card.buff] = now + BUFF_TIME; return { id, order: true }; }

@@ -42,12 +42,16 @@ export function createRushControls(G) {
   }
   function tutEnd(done) { if (!G.tut) return; G.tut = null; G.$('tutBox').hidden = true; G.$('tutHole').hidden = true; if (done !== false) { G.career.tutDone = true; G.saveCareer(); } if (G.cardMode && done) G.setPaused(false); }
   G.$('tutOk').addEventListener('click', () => { if (!G.tut) { if (special) specialClose(); return; } const st = TUT[G.tut.i]; if (st.last) return tutEnd(true); G.setPaused(false); tutShow(G.tut.i + 1); });
-  // Besondere Türme: einmaliger Hinweis, sobald der Spieler zum ersten Mal einen sieht (Radar-, Funk- oder Flakturm)
+  // Besondere Türme: einmaliger Hinweis, sobald der Spieler zum ersten Mal einen sieht (je Turmart)
   let special = null;
   const SPECIAL = {
     radar: { t: 'Besonderer Turm: Radar', p: 'Manche Partien haben <i>besondere Türme</i>. Dieser hier ist ein <i>Radarturm</i>: Er zählt wie ein normaler Bohrturm, aber wer ihn hält, sieht im weiten Umkreis alles – auch hinter Häusern und Felsen. So erkennst du gegnerische Flak und Truppen, bevor du hineinläufst.' },
     radio: { t: 'Besonderer Turm: Funkturm', p: 'Manche Partien haben <i>besondere Türme</i>. Dieser hier ist ein <i>Funkturm</i>: Er zählt wie ein normaler Bohrturm, aber solange du ihn hältst, kommt deine <i>nächste Karte schneller</i> – etwa 15 % kürzere Wartezeit. Die blinkende Spitze zeigt, dass er besetzt ist.' },
     flak: { t: 'Besonderer Turm: Flakturm', p: 'Manche Partien haben <i>besondere Türme</i>. Dieser hier ist ein <i>Flakturm</i>: Er zählt wie ein normaler Bohrturm, aber wer ihn hält, bekommt eine <i>feste Flak</i> obendrauf. Sie schießt auf gegnerische Flugzeuge und Hubschrauber in der Nähe. Feindliche Flieger umfliegen ihn, sobald sie ihn kennen.' },
+    silo: { t: 'Besonderer Turm: Raketensilo', p: 'Manche Partien haben <i>besondere Türme</i>. Dieser hier ist ein <i>Raketensilo</i>: Er zählt wie ein normaler Bohrturm. Wer ihn hält, lädt eine <i>Interkontinentalrakete</i> – die Prozentzahl über dem Turm zeigt, wie weit. Bei 100 % startet sie von selbst und schlägt dort ein, wo die meisten Gegner stehen, nie bei den eigenen Truppen. Gegnerische Bohrtürme am Einschlag werden neutral. Wer das Silo erobert, löscht die Ladung.' },
+    listen: { t: 'Besonderer Turm: Abhörstation', p: 'Manche Partien haben <i>besondere Türme</i>. Dieser hier ist eine <i>Abhörstation</i>: Er zählt wie ein normaler Bohrturm. Solange du ihn hältst, siehst du rechts die <i>Karten, die der Gegner gerade auf der Hand hat</i>, und eine Meldung, sobald er Truppen schickt.' },
+    jammer: { t: 'Besonderer Turm: Störsender', p: 'Manche Partien haben <i>besondere Türme</i>. Dieser hier ist ein <i>Störsender</i>: Er zählt wie ein normaler Bohrturm. Im Kreis um ihn herum sind die Truppen seines Besitzers für den Gegner <i>nur aus nächster Nähe zu sehen</i> – auch Radar und Drohnen helfen dann nicht.' },
+    merc: { t: 'Besonderer Turm: Söldnerposten', p: 'Manche Partien haben <i>besondere Türme</i>. Dieser hier ist ein <i>Söldnerposten</i>: Zu Beginn halten ihn <i>graue Söldner</i>, die auf jeden schießen. Besiege sie und nimm den Turm ein – dann schließen sich dir regelmäßig <i>leichte Truppen</i> an (höchstens vier zugleich).' },
   };
   function specialTick() {
     if (special || G.tut || !G.cardMode || G.defenseState() || G.eco.over || G.rushAim) return;

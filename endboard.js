@@ -12,10 +12,10 @@ export function createEndBoard(G) {
     return `${colorNames[id]} · ${p?.level ? AI_LEVELS[p.level].name : ''}${ch ? ' · ' + ch : ''}`;
   }
   function replayUrl() {
-    const q = new URLSearchParams({ seed: G.mapOpts.seed, type: G.mapOpts.type, biome: biomeId(G.mapOpts.biome), landforms: G.mapOpts.landforms ? '1' : '0', baseAccess:G.mapOpts.baseAccess?'1':'0', landformStyle: G.mapOpts.landformStyle, urbanStyle: G.mapOpts.urbanStyle, size: G.mapOpts.size, format: G.mapOpts.format, p: Object.values(G.players).map(p => `${p.id}:${p.side}:${p.level || ''}`).join(',') });
+    const q = new URLSearchParams({ seed: G.mapOpts.seed, type: G.mapOpts.type, biome: biomeId(G.mapOpts.biome), landforms: G.mapOpts.landforms ? '1' : '0', baseAccess:G.mapOpts.baseAccess?'1':'0', landformStyle: G.mapOpts.landformStyle, urbanStyle: G.mapOpts.urbanStyle, size: G.mapOpts.size, format: G.mapOpts.format, p: Object.values(G.players).filter(p => !p.neutral).map(p => `${p.id}:${p.side}:${p.level || ''}`).join(',') });
     return location.origin + location.pathname + '?' + q;
   }
-  const endRows = () => Object.keys(G.players).sort((a, b) => scoreOf(b) - scoreOf(a));
+  const endRows = () => Object.keys(G.players).filter(id => !G.players[id].neutral).sort((a, b) => scoreOf(b) - scoreOf(a));
   function renderEnd() {
     if (!G.cardMode) { G.$('end').classList.remove('rush'); G.$('again').textContent = 'Neue Karte'; G.$('again').classList.remove('primary'); G.$('endShare').classList.add('primary'); }
     G.$('endSub').textContent = `${MAP_NAMES[G.mapInfo.type]} · ${G.W}×${G.D} · Seed ${G.mapOpts.seed} · Dauer ${fmtT(G.simTime)}`;
@@ -27,7 +27,7 @@ export function createEndBoard(G) {
     drawGraph(cv.getContext('2d'), 0, 0, cv.width, cv.height, endGraphKey);
   }
   function drawGraph(c, X, Y, Wd, Ht, key) {
-    const S = G.stats.samples, ids = Object.keys(G.players), L = 44, B = 22, T = 12, R = 10;
+    const S = G.stats.samples, ids = Object.keys(G.players).filter(id => !G.players[id].neutral), L = 44, B = 22, T = 12, R = 10;
     c.fillStyle = '#0d1626'; c.fillRect(X, Y, Wd, Ht);
     if (S.length < 2) { c.fillStyle = '#a0a5ad'; c.font = '14px "Silkscreen", "Pixelify Sans", sans-serif'; c.fillText('Zu kurz für einen Verlauf', X + 16, Y + Ht / 2); return; }
     const tMax = S[S.length - 1].t || 1, vMax = Math.max(1, ...S.flatMap(r => ids.map(id => r[id]?.[key] || 0))) * 1.08;

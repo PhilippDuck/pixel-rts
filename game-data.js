@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '315';
+export const VERSION = '316';
 // Rush: Fahrzeugtempo im Wald relativ zum freien Gelände.
 export const FOREST_VEHICLE_SPEED = 0.05;
 export const SIGHT = { tank: 7, ifv: 7, soldier: 6, sniper: 12, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, supplypost: 6, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
@@ -15,8 +15,9 @@ export const HANGAR = { airfield: 4, carrier: 6 };
 
 export const TEAM = { blue: { main: '#4a7fe0', dark: '#2f56a8' }, red: { main: '#e0503d', dark: '#a8352a' },
   green: { main: '#61be70', dark: '#318348' }, gold: { main: '#f1c34f', dark: '#a77928' },
-  purple: { main: '#b181e5', dark: '#7745aa' }, cyan: { main: '#53cad4', dark: '#28818c' } };
-export const colorNames = { blue: 'Blau', red: 'Rot', green: 'Grün', gold: 'Gold', purple: 'Violett', cyan: 'Türkis' };
+  purple: { main: '#b181e5', dark: '#7745aa' }, cyan: { main: '#53cad4', dark: '#28818c' },
+  gray: { main: '#8d9197', dark: '#5d6166' } }; // gray: neutrale Söldner (Rush), nie als Spielerfarbe wählbar
+export const colorNames = { blue: 'Blau', red: 'Rot', green: 'Grün', gold: 'Gold', purple: 'Violett', cyan: 'Türkis', gray: 'Söldner' };
 
 export const TYPES = {
   soldier: { name: 'Infanterie', info: 'Trupp aus 3 Soldaten; stark gegen Flak-Panzer, schwach gegen Panzer', cost: 90, bt: 10, dom: 'ground', hp: 140, speed: 1.0, range: 5, dmg: 15, cd: 0.8, hits: ['ground'], r: 0.42, top: 0.5, icon: ['###', '###', '###'] },

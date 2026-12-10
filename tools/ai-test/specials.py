@@ -1,16 +1,16 @@
-# Besondere Türme (Rush, v308 Radar, v312 Funk- und Flakturm): Auslosung (~30 % ohne, nie zweimal derselbe hintereinander),
+# Besondere Türme (Rush, v308 Radar, v312 Funk- und Flakturm, v316 Auslosung aller sieben Arten; Wirkung der neuen in specials2.py): Auslosung (~30 % ohne, nie zweimal derselbe hintereinander),
 # faire Lage in der Mitte, kein Startturm; Radar-Sicht, Funkturm verkürzt die Kartenwartezeit, Flakturm schießt auf Flieger und
 # wird von Fliegern als Bedrohung umflogen; einmaliger Hinweis je Turmart, Speichern/Laden und Revanche behalten den Turm.
 # Vorher: bash build.sh ; Aufruf: python3 specials.py
 import asyncio, subprocess, time, json
 from playwright.async_api import async_playwright
 JS = r"""async () => { try { const R = {};
- const fresh = (seed, wins = 4) => { Object.assign(career, { wins, deck: startDeck(), offer: null, tutDone: true, specialSeen: { radar: true, radio: true, flak: true } }); const r0 = Math.random, g = seeded(seed); Math.random = () => g(); try { startCards(); } finally { Math.random = r0; } };
+ const fresh = (seed, wins = 4) => { Object.assign(career, { wins, deck: startDeck(), offer: null, tutDone: true, specialSeen: { radar: true, radio: true, flak: true, silo: true, listen: true, jammer: true, merc: true } }); const r0 = Math.random, g = seeded(seed); Math.random = () => g(); try { startCards(); } finally { Math.random = r0; } };
  const find = (kind, s = 7001) => { do { fresh(s++); } while (!derricks.some(d => d.special === kind)); return derricks.find(d => d.special === kind); };
  // 1) Auslosung und Lage über viele neue Partien
- let n = 0, ohne = 0, gleich = 0, unfair = 0, start = 0, wasser = 0, mehrere = 0, landFehlt = 0, offs = [0], last; const art = { radar: 0, radio: 0, flak: 0 }, gebaut = { radar: 0, radio: 0, flak: 0 };
+ let n = 0, ohne = 0, gleich = 0, unfair = 0, start = 0, wasser = 0, mehrere = 0, landFehlt = 0, offs = [0], last; const K7 = ['radar', 'radio', 'flak', 'silo', 'listen', 'jammer', 'merc'], art = Object.fromEntries(K7.map(k => [k, 0])), gebaut = Object.fromEntries(K7.map(k => [k, 0]));
  career.lastSpecial = undefined;
- for (let s = 1; s <= 90; s++) { fresh(7000 + s, s % 12); n++; const k = mapOpts.special; if (!k) ohne++; else { art[k]++; if (k === last) gleich++; last = k; }
+ for (let s = 1; s <= 180; s++) { fresh(7000 + s, s % 12); n++; const k = mapOpts.special; if (!k) ohne++; else { art[k]++; if (k === last) gleich++; last = k; }
    const rs = derricks.filter(d => d.special); if (k && mapOpts.split === 0 && !rs.length) landFehlt++; if (rs.length > 1) mehrere++; const d = rs[0]; if (!d) continue; gebaut[d.special]++;
    if (d.special !== k) throw new Error('Turmart passt nicht zu mapOpts.special');
    const [a, b] = units.filter(u => u.type === 'hq'), off = Math.abs(Math.hypot(d.pos.x - a.pos.x, d.pos.z - a.pos.z) - Math.hypot(d.pos.x - b.pos.x, d.pos.z - b.pos.z));
@@ -54,7 +54,7 @@ async def main():
             r = await pg.evaluate('(s) => __P.ev(s)', JS); print(r, errs[:3])
             if r.startswith('ERR'): raise SystemExit(1)
             d = json.loads(r); a = d['auslosung']; f = d['funk']; fl = d['flak']
-            checks = {'15–45 % ohne Turm': 0.15 <= a['ohne'] / a['partien'] <= 0.45, 'jede Art kommt vor': all(v >= 8 for v in a['art'].values()), 'nie zweimal gleich': a['gleichHintereinander'] == 0,
+            checks = {'15–45 % ohne Turm': 0.15 <= a['ohne'] / a['partien'] <= 0.45, 'jede Art kommt vor': all(v >= 9 for v in a['art'].values()), 'nie zweimal gleich': a['gleichHintereinander'] == 0,
                  'auf Land immer': a['landFehlt'] == 0, 'faire Lage': a['unfair'] == 0, 'kein Startturm': a['startturm'] == 0, 'kein Wasser': a['wasser'] == 0, 'höchstens einer': a['mehrere'] == 0,
                  'Radar-Sicht': not d['radar']['ohne'] and d['radar']['mit'], 'Funk wirkt nur für Besitzer': f['ohne'] == 0 and f['gegner'] == 0 and 0.3 <= f['eigen'] <= 0.42,
                  'Flak schießt nur besetzt': fl['schadenOhne'] == 0 and fl['schadenMit'] > 20, 'Flak als Bedrohung nur bekannt': not fl['bedrohungUnbekannt'] and fl['bedrohungBekannt'],

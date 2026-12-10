@@ -4,6 +4,7 @@ import {TYPES,SIGHT} from '../../game-data.js';
 const src=readFileSync(new URL('../../game.js',import.meta.url),'utf8');
 const grab=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
 const sense=new Function('TYPES','SIGHT',`
+const cardMode=false,jamLimit=()=>Infinity; // v316: besondere Türme (Raketeneinschlag, Störsender) nur im Rush
 const demo=false,mode='game',revealAll=false,defenseState=()=>null,defenseHidden=()=>false,ME='blue';
 const barrierHit=()=>null,raised=p=>p,airRuns=[],urban=null;
 const N=60,HALF=30,IC=6,simTime=10,derricks=[],stowed=()=>false,players={blue:{side:1},red:{side:2}},memories={};

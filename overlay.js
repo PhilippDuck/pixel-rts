@@ -134,7 +134,7 @@ export function createOverlay(G, THREE) {
       const [x, y] = G.toScreen(G.tmp.copy(d.pos).setY(d.pos.y + (G.SPECIAL_TOP[d.special] ?? 2.1))); const bw = 12 * Math.max(k, 2), bh = Math.max(k, 2) * 1.5, x0 = Math.round(x - bw / 2), y0 = Math.round(y);
       G.ctx.fillStyle = '#0d1626'; G.ctx.fillRect(x0 - 2, y0 - 2, bw + 4, bh + 4); G.ctx.fillStyle = '#3a4252'; G.ctx.fillRect(x0, y0, bw, bh);
       G.ctx.fillStyle = d.claim ? TEAM[d.claim].main : '#9aa1a8'; G.ctx.fillRect(x0, y0, Math.round(d.prog * bw), bh);
-      if (d.special && !d.fight) { G.ctx.font = '600 11px "Silkscreen", "Pixelify Sans", sans-serif'; G.ctx.textAlign = 'center'; G.ctx.lineWidth = 3; G.ctx.strokeStyle = '#0d1626'; G.ctx.strokeText(G.SPECIAL_LABEL[d.special], x, y0 - 6); G.ctx.fillStyle = '#8fe0ff'; G.ctx.fillText(G.SPECIAL_LABEL[d.special], x, y0 - 6); }
+      if (d.special && !d.fight) { G.ctx.font = '600 11px "Silkscreen", "Pixelify Sans", sans-serif'; G.ctx.textAlign = 'center'; G.ctx.lineWidth = 3; G.ctx.strokeStyle = '#0d1626'; const lab = G.specialText?.(d) ?? G.SPECIAL_LABEL[d.special]; G.ctx.strokeText(lab, x, y0 - 6); G.ctx.fillStyle = d.special === 'silo' && lab !== 'Silo' ? '#ffb020' : '#8fe0ff'; G.ctx.fillText(lab, x, y0 - 6); }
       if (d.fight) { G.ctx.font = '600 12px "Silkscreen", "Pixelify Sans", sans-serif'; G.ctx.textAlign = 'center'; G.ctx.lineWidth = 3; G.ctx.strokeStyle = '#0d1626'; G.ctx.strokeText('umkämpft', x, y0 - 8); G.ctx.fillStyle = '#ff8a7a'; G.ctx.fillText('umkämpft', x, y0 - 8); G.ctx.textAlign = 'start'; }
 
     }
