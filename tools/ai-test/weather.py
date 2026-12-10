@@ -62,6 +62,23 @@ JS = r"""async () => { try { const R = {};
    R.sand.schaden = { panzer: +(hp0[0] - tk.hp).toFixed(1), infanterie: +(hp0[1] - inf.hp).toFixed(1), fern: +(hp0[2] - far.hp).toFixed(1) };
    R.sand.sicht = weather.mistLimit(tk) < 8 && weather.mistLimit(far) === Infinity; updateMist(1); R.sand.farbe = weather.mistColor()[0] > 0.7 && weather.mistColor()[2] < 0.4 && post.uniforms.uMistOn.value === 1;
    target.x = tk.pos.x; target.z = tk.pos.z; for (let i = 0; i < 60; i++) updateFx(0.05, 0.1); R.sand.fx = +weatherFx.sandLevel().toFixed(2); }
+ // 4c) Wirbelsturm (Grasland): Auslosung, Aufsetzpunkt, Bahn, Schaden, Herumwirbeln, Ausweichen, Flieger, Optik
+ { let s = 900; const arten = new Set(); for (let i = 0; i < 40; i++) { fresh(s + i, seen, i % 2 ? 0 : 5); if (biomeId(mapInfo.biome) === 'grassland') { weather.state() && arten.add(weather.state().kind); } }
+   R.tornado = { arten: [...arten].sort() }; let t0 = 0; do { fresh(1200 + t0++, seen, 5); } while (biomeId(mapInfo.biome) !== 'grassland' && t0 < 50);
+   hold(); params.paused = false; for (const u of units) if (!u.def.building && u.alive) kill(u, true);
+   weather.force('tornado', 'warn'); const w = weather.state(); const hqs = units.filter(u => u.type === 'hq'); R.tornado.punkt = { land: TH[tileAt(w.x, w.z)] > 0, abstandHQ: Math.round(Math.min(...hqs.map(h => Math.hypot(h.pos.x - w.x, h.pos.z - w.z)))) };
+   for (let i = 0; i < 4; i++) updateFx(0.05, 0.1); R.tornado.warnRing = weather.tornadoAt()?.on === false;
+   weather.force('tornado', 'on', 4); const w2 = weather.state(); const tank = { type: 'tank', def: TYPES.tank };
+   const put = (type, team, dx, dz) => { const p = findTile(w2.x + dx, w2.z + dz, k => tileOk({ type, def: TYPES[type] }, k), 3, false); if (!p) return null; const u = spawn(type, team, p[0], p[1]); u.built = 1; return u; };
+   const inf = put('soldier', 'red', 0.4, 0), tk = put('tank', 'blue', 1.8, 0.5), flee = put('tank', 'red', -4.5, 0), pl = spawn('plane', 'blue', w2.x + 1, w2.z); pl.built = 1; pl.state = 'fly'; pl.pos.y = 8; pl.home = null;
+   const hp = u => u ? u.hp : null, h0 = [hp(tk), hp(pl)], s0 = { x: w2.x, z: w2.z }, f0 = flee && { x: flee.pos.x, z: flee.pos.z }, i0 = inf && { x: inf.pos.x, z: inf.pos.z };
+   const sp0 = WEATHER.tornado.speed; WEATHER.tornado.speed = 0; // für die Messung auf der Stelle
+   let flog = false; for (let i = 0; i < 40; i++) { if (pl.alive) { pl.pos.x = weather.state().x + 1; pl.pos.z = weather.state().z; } simStep(0.05); updateFx(0.05, 0.05); if (inf?.fling) flog = true; }
+   WEATHER.tornado.speed = sp0; const w3 = weather.state(); for (let i = 0; i < 40; i++) simStep(0.05); R.tornado.wandert = Math.hypot(weather.state().x - s0.x, weather.state().z - s0.z) > 1;
+   R.tornado.wirbel = { geflogen: flog || !inf?.alive, weg: inf ? (!inf.alive || Math.hypot(inf.pos.x - i0.x, inf.pos.z - i0.z) > 2) : 'kein Platz' };
+   R.tornado.schaden = { panzer: tk ? Math.round(h0[0] - (tk.alive ? tk.hp : 0)) : 'kein Platz', flieger: Math.round(h0[1] - (pl.alive ? pl.hp : 0)) };
+   R.tornado.ausweichen = flee ? (() => { const ax = f0.x - s0.x, az = f0.z - s0.z, L = Math.hypot(ax, az); return +(((flee.pos.x - f0.x) * ax + (flee.pos.z - f0.z) * az) / L).toFixed(1); })() : 'kein Platz'; // Weg vom Aufsetzpunkt weg
+   R.tornado.fx = +weatherFx.tornadoLevel().toFixed(2); run(40); R.tornado.ende = weather.state()?.kind !== 'tornado' || weather.state().phase !== 'on'; }
  // 5) Speichern/Laden
  { fresh(91); hold(); weather.force('fog', 'warn', 0); params.paused = true; const w0 = { ...weather.state() }; await store.del('save'); saveGame(); let sv; for (let i = 0; i < 60 && !(sv = await store.get('save')); i++) await new Promise(r => setTimeout(r, 50));
    startDemo(); const demoLeer = !weather.state(); await continueGame(); const w1 = weather.state(); R.laden = { demoLeer, art: w1?.kind === w0.kind, zeit: Math.abs((w1?.onAt ?? 0) - w0.onAt) < 0.01 }; }
@@ -90,6 +107,10 @@ async def main():
                  'Sandsturm: Fahrzeuge langsam': d['sand']['dichte'] > 0.4 and d['sand']['tempo'] < 0.8 and d['sand']['tempoFern'] == 1 and d['sand']['tempoInf'] == 1,
                  'Sandsturm: Schaden nur an Fahrzeugen darin': d['sand']['schaden']['panzer'] > 3 and d['sand']['schaden']['infanterie'] == 0 and d['sand']['schaden']['fern'] == 0,
                  'Sandsturm: Sicht und Farbe': d['sand']['sicht'] and d['sand']['farbe'], 'Sandsturm: Optik': d['sand']['fx'] > 0.2,
+                 'Wirbelsturm nur im Grasland, mit den anderen': 'tornado' in d['tornado']['arten'], 'Wirbelsturm: Aufsetzpunkt auf Land, weg vom HQ': d['tornado']['punkt']['land'] and d['tornado']['punkt']['abstandHQ'] >= 9 and d['tornado']['warnRing'],
+                 'Wirbelsturm: wandert und endet': d['tornado']['wandert'] and d['tornado']['ende'], 'Wirbelsturm: wirbelt Infanterie': d['tornado']['wirbel']['geflogen'] and d['tornado']['wirbel']['weg'] is not False,
+                 'Wirbelsturm: Schaden': (d['tornado']['schaden']['panzer'] == 'kein Platz' or d['tornado']['schaden']['panzer'] > 10) and d['tornado']['schaden']['flieger'] > 20,
+                 'Wirbelsturm: Ausweichen': d['tornado']['ausweichen'] == 'kein Platz' or d['tornado']['ausweichen'] > 0.3,
                  'Laden': d['laden']['demoLeer'] and d['laden']['art'] and d['laden']['zeit'], 'Kommando ohne Wetter': d['kommando']['zustand'] is None and d['kommando']['schleier'] == '' and d['kommando']['anzeige'],
                  'keine Seitenfehler': not errs}
             bad = [k for k, v in checks.items() if not v]

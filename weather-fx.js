@@ -6,7 +6,7 @@ export const STORM_FX = { rain: 420, box: 26, top: 14, fall: 26, foam: 160, flas
 
 export function createWeatherFx(G) {
   const T = () => G.THREE;
-  let rain = null, foam = null, bolt = null, dust = null, grains = [], ks = 0, drops = [], caps = [], k = 0, nextFlash = 3, flash = null, base = null, seaTinted = false;
+  let twist = null, kt = 0, rain = null, foam = null, bolt = null, dust = null, grains = [], ks = 0, drops = [], caps = [], k = 0, nextFlash = 3, flash = null, base = null, seaTinted = false;
   const rnd = Math.random; let M = null, R = null, V = null;
   const mix = (a, b, f) => { const h = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), A = h(a), B = h(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * Math.min(1, Math.max(0, f))).toString(16).padStart(2, '0')).join(''); };
   // Schiffe schaukeln: u.roll wird in renderInterp zur Neigung addiert (kleine Boote stärker)
@@ -35,7 +35,7 @@ export function createWeatherFx(G) {
     if (G.visibleAt({ x, y: gy, z })) G.puff({ x, y: gy + 0.3, z }, '#fff3c4', 0.5, 0.5, 0.6);
   }
   // sand: { at(x, z) Dichte 0…1, dir: [dx, dz] Zugrichtung } oder null
-  function update(dt, realDt, storm, wind = [0.35, 0.18], sand = null) {
+  function update(dt, realDt, storm, wind = [0.35, 0.18], sand = null, tw = null) {
     if (!rain) build();
     k += ((storm ? 1 : 0) - k) * Math.min(1, realDt * 0.6); if (Math.abs(k - (storm ? 1 : 0)) < 0.01) k = storm ? 1 : 0;
     const on = k > 0.01; rain.visible = foam.visible = on;
@@ -47,7 +47,7 @@ export function createWeatherFx(G) {
     G.sun.intensity = base.setSun = base.sun * lk; G.hemi.intensity = base.setHemi = base.hemi * Math.max(0.5, lk);
     // Wasser: dunkler und grauer
     if (G.seaMesh) { const want = k > 0.05; if (want || seaTinted) { G.seaMesh.material.color.set(mix('#ffffff', STORM_FX.sea, k)); seaTinted = want; } }
-    sandDust(realDt, sand);
+    sandDust(realDt, sand); kt = tornadoFx(realDt, tw, dt <= 0);
     if (!on) { roll(0); return; }
     // Regen: Striche fallen schräg mit dem Wind in einem Kasten um die Kameramitte
     const tg = G.target, B = STORM_FX.box, sx = wind[0] * 18, sz = wind[1] * 18, n = Math.round(STORM_FX.rain * k); R.makeRotationFromEuler(new (T().Euler)(sz * 0.02, 0, -sx * 0.02)); // eine Neigung für alle Striche
@@ -71,6 +71,30 @@ export function createWeatherFx(G) {
     // Blitze in unregelmäßigen Abständen (nur bei vollem Sturm und laufendem Spiel)
     if (k > 0.8 && dt > 0 && (nextFlash -= realDt) <= 0) { const [a, b] = STORM_FX.flashEvery; nextFlash = a + rnd() * (b - a); strike(); }
   }
+  // Wirbelsturm: Trichter aus gestapelten, gegeneinander drehenden Ringen, unten schmal und schlingernd, dazu kreisende Trümmer,
+  // eine Staubwalze am Boden und in der Vorwarnung ein pulsierender Ring am Aufsetzpunkt. tw = weather.tornadoAt() oder null.
+  const TW = { layers: 11, h: 13, debris: 30 };
+  function buildTwister() {
+    const THREE = T(), g = new THREE.Group(), mat = (c, o) => { const m = G.toon ? G.toon(c, { transparent: true, opacity: o, depthWrite: false, flatShading: true }) : new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false }); return m; };
+    const rings = []; for (let i = 0; i < TW.layers; i++) { const f = i / (TW.layers - 1), r0 = 0.3 + Math.pow(f, 1.6) * 3.2, r1 = 0.3 + Math.pow(Math.min(1, f + 1 / TW.layers), 1.6) * 3.2;
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, TW.h / TW.layers * 1.15, 7, 1, true), mat(i % 2 ? '#7d858d' : '#6a7279', 0.62 + 0.2 * (1 - f))); m.material.side = THREE.DoubleSide; m.position.y = (i + 0.5) * TW.h / TW.layers; m.layers.set(1); g.add(m); rings.push(m); }
+    const debris = []; for (let i = 0; i < TW.debris; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.12 + Math.random() * 0.2, 0.08, 0.12 + Math.random() * 0.15), new THREE.MeshBasicMaterial({ color: ['#4a3b2a', '#5d636b', '#3d5a2a', '#6b5a44'][i % 4] })); m.userData = { a: Math.random() * 6.3, h: Math.random(), r: 0.6 + Math.random() * 0.8, s: 2 + Math.random() * 2.5 }; m.layers.set(1); g.add(m); debris.push(m); }
+    const dustRing = []; for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), mat('#9a8a70', 0.55)); m.userData = { a: i / 10 * Math.PI * 2 }; m.layers.set(1); g.add(m); dustRing.push(m); }
+    const warn = new THREE.Mesh(new THREE.RingGeometry(2.6, 3, 40), new THREE.MeshBasicMaterial({ color: '#ff5a4a', transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false })); warn.rotation.x = -Math.PI / 2; warn.layers.set(1);
+    G.scene.add(g); G.scene.add(warn); return { g, rings, debris, dustRing, warn };
+  }
+  function tornadoFx(realDt, tw, paused) {
+    if (!tw) { if (twist) { twist.g.visible = false; twist.warn.visible = false; } kt = Math.max(0, kt - realDt); return 0; }
+    twist ||= buildTwister(); const now = performance.now() / 1000, y0 = G.surfAt(tw.x, tw.z);
+    twist.warn.visible = !tw.on; twist.warn.position.set(tw.x, Math.max(0, y0) + 0.08, tw.z); twist.warn.material.opacity = 0.35 + 0.35 * Math.abs(Math.sin(now * 3)); twist.warn.scale.setScalar(1 + 0.08 * Math.sin(now * 6));
+    const grow = tw.on ? Math.min(1, tw.t / 3, Math.max(0, tw.left) / 3) : 0; twist.g.visible = grow > 0.02; if (!twist.g.visible) return 0;
+    const spin = paused ? 0 : realDt; twist.g.position.set(tw.x, Math.max(0, y0), tw.z);
+    twist.rings.forEach((m, i) => { const f = i / (twist.rings.length - 1); m.rotation.y += spin * (5 - f * 3) * (i % 2 ? 1 : -0.6); m.position.x = Math.sin(now * 1.3 + f * 2.2) * f * 0.9; m.position.z = Math.cos(now * 1.1 + f * 1.7) * f * 0.7; m.scale.set(grow, grow, grow); m.position.y = (i + 0.5) * TW.h / TW.layers * grow; });
+    twist.debris.forEach(m => { const u = m.userData; u.a += spin * u.s; const h = u.h * TW.h * 0.75 * grow, r = (0.5 + u.h * 2.6) * u.r * grow; m.position.set(Math.sin(u.a) * r, h, Math.cos(u.a) * r); m.rotation.x += spin * 7; m.rotation.y += spin * 5; });
+    twist.dustRing.forEach(m => { const u = m.userData; u.a += spin * 3; const r = 1.6 + Math.sin(now * 2 + u.a) * 0.4; m.position.set(Math.sin(u.a) * r * grow, 0.4, Math.cos(u.a) * r * grow); m.scale.setScalar(0.7 * grow + 0.2); });
+    if (!paused && Math.random() < realDt * 8 * grow) G.puff({ x: tw.x + (Math.random() - 0.5) * 3, y: Math.max(0, y0) + 0.3, z: tw.z + (Math.random() - 0.5) * 3 }, '#a8977a', 0.5, 1.1, 0.8, 1.2);
+    return grow * Math.max(0, 1 - Math.hypot(tw.x - G.target.x, tw.z - G.target.z) / 26); // Lautstärke: nah an der Kameramitte lauter
+  }
   function sandDust(realDt, sand) {
     const show = !!sand && sand.active; dust.visible = show; if (!show) return;
     const tg = G.target, B = STORM_FX.box, [dx, dz] = sand.dir, ang = Math.atan2(dx, dz) + Math.PI / 2;
@@ -81,6 +105,6 @@ export function createWeatherFx(G) {
       const sc = g.on ? Math.sin(g.t * Math.PI) * g.s : 0; M.makeRotationY(ang); M.scale(V.set(sc * 1.4, 1, sc)); M.setPosition(g.x, g.y, g.z); dust.setMatrixAt(i, M); }
     dust.instanceMatrix.needsUpdate = true;
   }
-  function reset() { k = 0; flash = null; if (bolt) bolt.visible = false; if (rain) rain.visible = foam.visible = dust.visible = false; ks = 0; if (base) { G.sun.intensity = base.setSun = base.sun; G.hemi.intensity = base.setHemi = base.hemi; } if (G.seaMesh && seaTinted) { G.seaMesh.material.color.set('#ffffff'); seaTinted = false; } if (G.units) roll(0); nextFlash = 3; }
-  return { update, reset, strike, level: () => k, sandLevel: () => ks };
+  function reset() { kt = 0; if (twist) { twist.g.visible = false; twist.warn.visible = false; } k = 0; flash = null; if (bolt) bolt.visible = false; if (rain) rain.visible = foam.visible = dust.visible = false; ks = 0; if (base) { G.sun.intensity = base.setSun = base.sun; G.hemi.intensity = base.setHemi = base.hemi; } if (G.seaMesh && seaTinted) { G.seaMesh.material.color.set('#ffffff'); seaTinted = false; } if (G.units) roll(0); nextFlash = 3; }
+  return { update, reset, strike, level: () => k, sandLevel: () => ks, tornadoLevel: () => kt };
 }

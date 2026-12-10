@@ -582,13 +582,14 @@ let units = [], shots = [], booms = [], decals = [], derricks = [], puffs = [], 
 // Wetter im Rush (weather.js): Sturm und Nebel mit Vorwarnung, Logik im Schritt, Anzeige pro Bild
 const weather = createWeather({
   get simTime() { return simTime; }, get units() { return units; }, get cardMode() { return cardMode; }, get eco() { return eco; }, get gameSpeed() { return GAME_SPEED * (params.speed || 1); },
-  get simAcc() { return simAcc; }, biome: () => mapInfo.biome, extent: () => ({ x0: tc(X0), x1: tc(X1 - 1), z0: tc(Z0), z1: tc(Z1 - 1) }), stowed: u => stowed(u), kill: u => kill(u), updateMembers: u => updateMembers(u), groundAt: (x, z) => Math.max(0, surfAt(x, z)), $: id => $(id), rnd: () => Math.random(), toast: (m, s) => toast(m, s), returnToBase: u => returnToBase(u), hint: k => weatherHint(k),
+  get simAcc() { return simAcc; }, biome: () => biomeId(mapInfo.biome), extent: () => ({ x0: tc(X0), x1: tc(X1 - 1), z0: tc(Z0), z1: tc(Z1 - 1) }), stowed: u => stowed(u), kill: u => kill(u), updateMembers: u => updateMembers(u), isLand: (x, z) => { const k = tileAt(x, z); return k >= 0 && TH[k] > 0; }, hqs: () => units.filter(u => u.alive && u.type === 'hq'),
+  landing: (u, x, z) => freeSpot(x, z, u.type, 4, false), canStand: (u, x, z) => { const k = tileAt(x, z); return k >= 0 && tileOk(u, k); }, groundAt: (x, z) => Math.max(0, surfAt(x, z)), $: id => $(id), rnd: () => Math.random(), toast: (m, s) => toast(m, s), returnToBase: u => returnToBase(u), hint: k => weatherHint(k),
 });
 // Sandsturm für die Optik: Dichte am Ort und Zugrichtung (längs der langen Kartenachse)
 const sandFx = { active: true, at: (x, z) => weather.sand(x, z), get dir() { const w = weather.state(), d = w?.dir || 1; return (X1 - X0) >= (Z1 - Z0) ? [d, 0] : [0, d]; } };
 // Sturm-Optik (weather-fx.js): Regen, Blitz und Donner, dunkles Licht, raue See
 const weatherFx = createWeatherFx({
-  THREE, get scene() { return scene; }, get target() { return target; }, get units() { return units; }, get seaMesh() { return seaMesh; }, waterTiles: () => waterSpots,
+  THREE, toon: (c, o) => toon(c, o), get scene() { return scene; }, get target() { return target; }, get units() { return units; }, get seaMesh() { return seaMesh; }, waterTiles: () => waterSpots,
   sun, hemi, surfAt: (x, z) => surfAt(x, z), visibleAt: p => visibleAt(p), puff: (p, c, s, l, vy, g) => puff(p, c, s, l, vy, g), thunder: (p, near) => sfxThunder(near),
 });
 // Besondere Türme der zweiten Welle (special-towers.js): Logik im Simulationsschritt, Optik pro Bild
@@ -2231,7 +2232,7 @@ function updateFx(dt, realDt) {
   }
   booms = booms.filter(b => !b.done);
   if (cardMode) specials.fx(dt, realDt); // Rakete, Atompilz, Silo-Klappe, Störsender-Kreis
-  weather.render(realDt); updateMist(realDt); weatherFx.update(dt, realDt, cardMode && mode === 'game' && weather.active('storm'), WEATHER.fog.drift, cardMode && mode === 'game' && weather.active('sand') ? sandFx : null); // Sturm: Bildschirmschleier; Nebel: Schwaden im Pixel-Shader; Anzeige
+  weather.render(realDt); updateMist(realDt); weatherFx.update(dt, realDt, cardMode && mode === 'game' && weather.active('storm'), WEATHER.fog.drift, cardMode && mode === 'game' && weather.active('sand') ? sandFx : null, cardMode && mode === 'game' ? weather.tornadoAt() : null); // Sturm: Bildschirmschleier; Nebel: Schwaden im Pixel-Shader; Anzeige
   for (const p of puffs) { p.t += dt / p.life; const k = Math.min(1, p.t); p.m.scale.setScalar(p.size * (1 + p.grow * k) * (1 - k * k)); p.m.position.y += p.vy * dt; if (p.t >= 1) { scene.remove(p.m); p.done = true; } }
   puffs = puffs.filter(p => !p.done);
   // Glitzern
@@ -4024,7 +4025,7 @@ const { audio, unlockAudio, audioSleep, sfxShot, sfxBoom, sfxThunder, sfxWork, s
   zoom: () => ZOOMS[zi],
   toScreen: pos => toScreen(tmp.copy(pos)),
   units: () => units,
-  weather: () => cardMode ? { rain: weatherFx.level(), wind: Math.max(weatherFx.level(), weatherFx.sandLevel() * 1.3) } : 0,
+  weather: () => cardMode ? { rain: weatherFx.level(), wind: Math.max(weatherFx.level(), weatherFx.sandLevel() * 1.3, weatherFx.tornadoLevel() * 1.6) } : 0,
   running: () => !params.paused && !eco.over && !menuOpen && !(demo && (!$('settingsBox').hidden || !$('gallery').hidden)),
   onHidden: () => { if (mode === 'game' && !demo && !eco.over && !params.paused) setPaused(true); },
 });
