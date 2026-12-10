@@ -303,9 +303,7 @@ body.cardmode #rushScore{display:grid;gap:6px;flex:0 1 270px;padding:7px 8px;bor
 /* Wetter: Schleier über der 3D-Ansicht (unter Overlay und Bedienung), Stärke über opacity aus weather.js */
 #weatherFx{position:fixed;inset:0;pointer-events:none;opacity:0}
 #weatherFx.fog{background:radial-gradient(ellipse at 50% 55%,rgba(214,222,230,.42) 0%,rgba(206,214,224,.62) 55%,rgba(200,208,218,.8) 100%)}
-#weatherFx.storm{background-image:repeating-linear-gradient(104deg,rgba(185,205,235,0) 0 22px,rgba(185,205,235,.34) 22px 24px,rgba(185,205,235,0) 24px 52px),repeating-linear-gradient(98deg,rgba(185,205,235,0) 0 37px,rgba(185,205,235,.22) 37px 38px,rgba(185,205,235,0) 38px 71px),linear-gradient(rgba(16,26,42,.42),rgba(16,26,42,.42));background-size:104px 220px,142px 300px,100% 100%;animation:rain .45s linear infinite}
-@keyframes rain{to{background-position:-54px 220px,-48px 300px,0 0}}
-@media (prefers-reduced-motion:reduce){#weatherFx.storm{animation:none}}
+#weatherFx.storm{background:linear-gradient(rgba(14,22,36,.34),rgba(14,22,36,.12) 45%,rgba(14,22,36,.22))} /* Regen fällt seit v320 in der Welt (weather-fx.js), hier nur der dunkle Himmel */
 @media (max-width:760px),(pointer:coarse) and (max-height:520px){
   body.cardmode #rushScore{flex-basis:208px;gap:4px;padding:4px 5px}
   #rushPoints{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}

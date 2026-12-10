@@ -26,7 +26,10 @@ JS = r"""async () => { try { const R = {};
    weather.force('storm', 'on'); simStep(0.05);
    R.sturm = { jaboStart: startTakeoff(jabo) !== false && jabo.state === 'takeoff', heliStart: startTakeoff(heli) !== false && heli.state === 'takeoff', bomberStart: startTakeoff(bomber) !== false, umkehr: flyer.state === 'rtb',
      treffer: +(hitChance(bomber, foe, 'bomber') - hc0).toFixed(2), boot: weather.speedK(ship0), panzer: weather.speedK(foe), anzeige: /noch/.test(el.textContent) || (weather.render(0.1), /noch/.test(el.textContent)), schleier: (weather.render(5), document.getElementById('weatherFx').className) };
-   run(36); R.sturm.danach = { phase: weather.state().phase, art: weather.state().kind, jaboStart: startTakeoff(jabo) !== false }; }
+   weatherFx.reset(); sun.intensity = 2.7; hemi.intensity = 1.35; weather.reset(); updateFx(0.05, 0.05); weather.force('storm', 'on'); const sun0 = sun.intensity; for (let i = 0; i < 80; i++) updateFx(0.05, 0.1); weatherFx.strike(); for (let i = 0; i < 12; i++) updateFx(0.05, 0.05); renderInterp(0.5);
+   R.sturm.fx = { stufe: +weatherFx.level().toFixed(2), dunkler: sun.intensity < sun0, roll: ship0.roll !== 0 && ship0.roll != null };
+   run(36); for (let i = 0; i < 120; i++) updateFx(0.05, 0.1); R.sturm.fxDanach = { stufe: weatherFx.level(), licht: Math.abs(sun.intensity - sun0) < 0.01, roll: ship0.roll || 0 };
+   R.sturm.danach = { phase: weather.state().phase, art: weather.state().kind, jaboStart: startTakeoff(jabo) !== false }; }
  // 4) Nebel: Sicht, Radar
  { let s = 7001; do { fresh(s++); } while (!derricks.some(d => d.special === 'radar')); hold(); params.paused = false; for (const u of units) if (!u.def.building && u.alive) kill(u, true);
    const tank = { type: 'tank', def: TYPES.tank }; const d = derricks.find(d => d.special === 'radar'); d.owner = d.claim = null;
@@ -64,7 +67,8 @@ async def main():
                  'Vorwarnung mit Anzeige und Hinweis': w['anzeige'] and w['hinweis'] and w['pausiert'] and w['gemerkt'],
                  'Sturm: leichte Flieger am Boden': not s['jaboStart'] and not s['heliStart'] and s['umkehr'], 'Sturm: Bomber startet': s['bomberStart'],
                  'Sturm: Flieger treffen schlechter': s['treffer'] <= -0.1, 'Sturm: Boote langsamer, Panzer nicht': s['boot'] < 1 and s['panzer'] == 1,
-                 'Sturm: Anzeige und Schleier': s['anzeige'] and s['schleier'] == 'storm', 'Sturm endet, Nebel folgt': s['danach']['phase'] == 'idle' and s['danach']['art'] == 'fog' and s['danach']['jaboStart'],
+                 'Sturm: Anzeige und Schleier': s['anzeige'] and s['schleier'] == 'storm',
+                 'Sturm-Optik: Regen, Licht, Schaukeln, Blitz': s['fx']['stufe'] > 0.9 and s['fx']['dunkler'] and s['fx']['roll'] and s['fxDanach']['stufe'] == 0 and s['fxDanach']['licht'] and s['fxDanach']['roll'] == 0, 'Sturm endet, Nebel folgt': s['danach']['phase'] == 'idle' and s['danach']['art'] == 'fog' and s['danach']['jaboStart'],
                  'Nebel: Sicht begrenzt': n['klar'] and not n['nebel'] and n['schleier'] == '' and n['shader'] == 1,
                  'Nebel in Schwaden': d['schwaden']['anfang'] < 0.25 and 0.15 < d['schwaden']['halb'] < 0.9 and d['schwaden']['voll'] > 0.8 and 0.15 < d['schwaden']['lichtet'] < 0.9 and d['schwaden']['fastWeg'] < 0.25 and d['schwaden']['treibt'], 'Nebel: Radar sieht durch': n['radar'] is True,
                  'Laden': d['laden']['demoLeer'] and d['laden']['art'] and d['laden']['zeit'], 'Kommando ohne Wetter': d['kommando']['zustand'] is None and d['kommando']['schleier'] == '' and d['kommando']['anzeige'],

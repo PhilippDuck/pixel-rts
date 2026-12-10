@@ -16,7 +16,8 @@ import { createGallery } from './gallery.js';
 import { createRushControls } from './rush-controls.js';
 import { createRushScore } from './rush-score.js';
 import { createSpecialTowers, NEUTRAL } from './special-towers.js';
-import { createWeather } from './weather.js';
+import { createWeather, WEATHER } from './weather.js';
+import { createWeatherFx } from './weather-fx.js';
 import { createPathfindingSystem, boatSpeed } from './pathfinding.js';
 import { createController } from './ai.js';
 import { openPack } from './booster.js';
@@ -131,7 +132,7 @@ const toon = (color, extra = {}) => new THREE.MeshToonMaterial({ color, gradient
 // ---------- Szene ----------
 const scene = new THREE.Scene();
 const SKY = new THREE.Color('#0f1626'); scene.background = SKY; // Leere um die schwebende Insel
-scene.add(new THREE.HemisphereLight('#dcefff', '#6a5a48', 1.35));
+const hemi = new THREE.HemisphereLight('#dcefff', '#6a5a48', 1.35); scene.add(hemi); // Sturm dimmt (weather-fx.js)
 const sun = new THREE.DirectionalLight('#fff1d6', 2.7);
 sun.position.set(-20, 40, 18); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 1, far: 120 });
@@ -255,7 +256,7 @@ function buildUrbanDecor() {
   }
 }
 const worldGroup = new THREE.Group(); scene.add(worldGroup);
-let deepTiles = [], sparks = null;
+let deepTiles = [], sparks = null, seaMesh = null, waterSpots = [];
 const sparkLife = Array.from({ length: 60 }, () => ({ x: 0, z: 0, t: rnd() * 3 }));
 function buildWorld() {
   barrierHeights=makeBarrierHeights(N,HALF,TH,WALL,urban,RELIEF,b=>surfAt(b.x,b.z)+(b.ruin?b.height*.76:b.height+(houseGable(b)?.58:.18)));
@@ -266,7 +267,7 @@ function buildWorld() {
   worldGroup.clear();
   let landN = 0, waterN = 0; for (let k = 0; k < N * N; k++) if (TH[k] !== VOID) { if (TH[k] > 0) { if (WALL[k]) landN++; } else waterN++; }
   const land = new THREE.InstancedMesh(colGeo, toon('#ffffff'), Math.max(1, landN)); land.castShadow = land.receiveShadow = true;
-  const sea = new THREE.InstancedMesh(tileGeo, toon('#ffffff'), Math.max(1, waterN)); sea.receiveShadow = true;
+  const sea = new THREE.InstancedMesh(tileGeo, toon('#ffffff'), Math.max(1, waterN)); sea.receiveShadow = true; seaMesh = sea; waterSpots = []; // Sturm: dunkleres Wasser, Schaumkronen
   const treeSpots = [], allSites = [...mapInfo.sites.blue, ...mapInfo.sites.red];
   const pos = [], col = [], tint = new THREE.Color();
   // Hangschattierung: Flächen zur Sonne hin heller, abgewandte dunkler, damit die Rampen räumlich wirken
@@ -302,7 +303,7 @@ function buildWorld() {
       if (open(i, j - 1)) side(P00, P10); if (open(i + 1, j)) side(P10, P11); if (open(i, j + 1)) side(P11, P01); if (open(i - 1, j)) side(P01, P00);
       if (FOREST[k]) for (const [dx, dz] of [[-0.22 + (hash(i, j) - 0.5) * 0.2, -0.18 + (hash(j, i) - 0.5) * 0.2], [0.22 + (hash(i + 7, j) - 0.5) * 0.2, 0.2 + (hash(j, i + 7) - 0.5) * 0.2]]) treeSpots.push([x + dx, surfAt(x + dx, z + dz), z + dz]);
     } else {
-      m4.makeTranslation(x, 0, z); sea.setMatrixAt(wi, m4);
+      m4.makeTranslation(x, 0, z); sea.setMatrixAt(wi, m4); if (WD[k] >= 2) waterSpots.push([x, z]);
       c.set(terrainColor(palette,h,WD[k],false,false)); sea.setColorAt(wi++, c);
     }
   }
@@ -583,6 +584,11 @@ const weather = createWeather({
   get simTime() { return simTime; }, get units() { return units; }, get cardMode() { return cardMode; }, get eco() { return eco; }, get gameSpeed() { return GAME_SPEED * (params.speed || 1); },
   get simAcc() { return simAcc; }, groundAt: (x, z) => Math.max(0, surfAt(x, z)), $: id => $(id), rnd: () => Math.random(), toast: (m, s) => toast(m, s), returnToBase: u => returnToBase(u), hint: k => weatherHint(k),
 });
+// Sturm-Optik (weather-fx.js): Regen, Blitz und Donner, dunkles Licht, raue See
+const weatherFx = createWeatherFx({
+  THREE, get scene() { return scene; }, get target() { return target; }, get units() { return units; }, get seaMesh() { return seaMesh; }, waterTiles: () => waterSpots,
+  sun, hemi, surfAt: (x, z) => surfAt(x, z), visibleAt: p => visibleAt(p), puff: (p, c, s, l, vy, g) => puff(p, c, s, l, vy, g), thunder: (p, near) => sfxThunder(near),
+});
 // Besondere Türme der zweiten Welle (special-towers.js): Logik im Simulationsschritt, Optik pro Bild
 const specials = createSpecialTowers({
   THREE, TEAM, CARD_CAP, toon: (c, extra) => toon(c, extra), get scene() { return scene; }, get units() { return units; }, get derricks() { return derricks; }, get players() { return players; }, get ME() { return ME; },
@@ -635,7 +641,7 @@ function clearGame() {
     scene.remove(d.g);
     d.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
   }
-  specials.reset(); weather.reset(); for (const d of derricks) { if (d.zone) scene.remove(d.zone); if (d.jamRing) scene.remove(d.jamRing); } units = []; shots = []; booms = []; decals = []; derricks = []; for (const p of puffs) scene.remove(p.m); puffs = []; for (const w of wrecks) { scene.remove(w.g); if (w.pool) { scene.remove(w.pool); w.pool.material.dispose(); } } wrecks = []; selected.clear();
+  specials.reset(); weather.reset(); weatherFx.reset(); for (const d of derricks) { if (d.zone) scene.remove(d.zone); if (d.jamRing) scene.remove(d.jamRing); } units = []; shots = []; booms = []; decals = []; derricks = []; for (const p of puffs) scene.remove(p.m); puffs = []; for (const w of wrecks) { scene.remove(w.g); if (w.pool) { scene.remove(w.pool); w.pool.material.dispose(); } } wrecks = []; selected.clear();
 }
 // ---------- Übersetzen (Rush): Bodeneinheiten werden am Ufer zu Booten ----------
 // Schlauchboot für Infanterie, Ponton mit Schwimmern für Fahrzeuge; das Boot ist ein Teil des Einheitenmodells und wird nur eingeblendet.
@@ -2207,7 +2213,7 @@ function renderInterp(f) {
   for (const u of units) { const a = u.ip0, b = u.ip1, g = u.g; if (g && g.userData.rotor) g.userData.rotor.rotation.y = performance.now() * (u.state === 'parked' ? 0.004 : 0.03); if (!a || !b || !g) continue; // Hubschrauber-Rotor
     if (Math.abs(b[0] - a[0]) + Math.abs(b[2] - a[2]) > 3) continue; // Sprung (Ausladen, Start): nicht gleiten
     g.position.set(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f);
-    g.rotation.x = a[3] + angDiff(a[3], b[3]) * f; g.rotation.y = a[4] + angDiff(a[4], b[4]) * f; g.rotation.z = a[5] + angDiff(a[5], b[5]) * f;
+    g.rotation.x = a[3] + angDiff(a[3], b[3]) * f; g.rotation.y = a[4] + angDiff(a[4], b[4]) * f; g.rotation.z = a[5] + angDiff(a[5], b[5]) * f + (u.roll || 0); // u.roll: Schaukeln im Sturm
     if (u.tur) u.tur.rotation.y = a[6] + angDiff(a[6], b[6]) * f; if (u.tur2) u.tur2.rotation.y = a[7] + angDiff(a[7], b[7]) * f; }
   for (const s of shots) if (s.started && !s.done && !(s.delay > 0)) placeShot(s, Math.min(1, s.t + f * SIM_DT / s.dur));
   renderAirStrikes(simTime - (1 - f) * SIM_DT);
@@ -2222,7 +2228,7 @@ function updateFx(dt, realDt) {
   }
   booms = booms.filter(b => !b.done);
   if (cardMode) specials.fx(dt, realDt); // Rakete, Atompilz, Silo-Klappe, Störsender-Kreis
-  weather.render(realDt); updateMist(realDt); // Sturm: Bildschirmschleier; Nebel: Schwaden im Pixel-Shader; Anzeige
+  weather.render(realDt); updateMist(realDt); weatherFx.update(dt, realDt, cardMode && mode === 'game' && weather.active('storm'), WEATHER.fog.drift); // Sturm: Bildschirmschleier; Nebel: Schwaden im Pixel-Shader; Anzeige
   for (const p of puffs) { p.t += dt / p.life; const k = Math.min(1, p.t); p.m.scale.setScalar(p.size * (1 + p.grow * k) * (1 - k * k)); p.m.position.y += p.vy * dt; if (p.t >= 1) { scene.remove(p.m); p.done = true; } }
   puffs = puffs.filter(p => !p.done);
   // Glitzern
@@ -4010,10 +4016,11 @@ function updateUi() {
 }
 
 // ---------- Ton (audio.js) ----------
-const { audio, unlockAudio, audioSleep, sfxShot, sfxBoom, sfxWork, sfxHit, uiSfx, updateAudio, WORK_SND } = createAudio({
+const { audio, unlockAudio, audioSleep, sfxShot, sfxBoom, sfxThunder, sfxWork, sfxHit, uiSfx, updateAudio, WORK_SND } = createAudio({
   zoom: () => ZOOMS[zi],
   toScreen: pos => toScreen(tmp.copy(pos)),
   units: () => units,
+  weather: () => cardMode ? weatherFx.level() : 0,
   running: () => !params.paused && !eco.over && !menuOpen && !(demo && (!$('settingsBox').hidden || !$('gallery').hidden)),
   onHidden: () => { if (mode === 'game' && !demo && !eco.over && !params.paused) setPaused(true); },
 });

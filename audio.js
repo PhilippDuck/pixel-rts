@@ -41,6 +41,11 @@ export function createAudio(env) {
         const n = ctx.createBufferSource(); n.buffer = b; n.loop = true; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 800; f.Q.value = 1.8; const gate = ctx.createGain(); gate.gain.value = 0.5; lfo('square', 17, 0.5, gate.gain); const lvl = ctx.createGain(); lvl.gain.value = 0.16; n.connect(f).connect(gate).connect(lvl).connect(L.g); n.start(0, 0.4); }
       audio.loops.ship = loop('lowpass', 110, 0.7, 'sine', 52, 0.5);
       { const L = audio.loops.ship, n = ctx.createBufferSource(); n.buffer = b; n.loop = true; n.playbackRate.value = 0.5; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 500; f.Q.value = 0.6; const sw = ctx.createGain(); sw.gain.value = 0.15; lfo('sine', 0.18, 0.12, sw.gain); n.connect(f).connect(sw).connect(L.g); n.start(0, 0.3); }
+      // Wetter: Regenrauschen (hell, dicht) und heulender Wind (Bandpass, dessen Tonhöhe langsam schwankt)
+      audio.loops.rain = loop('highpass', 2400, 0.4);
+      { const L = audio.loops.rain, n = ctx.createBufferSource(); n.buffer = b; n.loop = true; n.playbackRate.value = 0.7; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.5; const g2 = ctx.createGain(); g2.gain.value = 0.5; n.connect(f).connect(g2).connect(L.g); n.start(0, 0.4); }
+      audio.loops.wind = loop('bandpass', 380, 3.5);
+      { const L = audio.loops.wind, n = ctx.createBufferSource(); n.buffer = b; n.loop = true; n.playbackRate.value = 0.6; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 6; lfo('sine', 0.13, 260, f.frequency); const g2 = ctx.createGain(); g2.gain.value = 0.9; lfo('sine', 0.21, 0.45, g2.gain); n.connect(f).connect(g2).connect(L.g); n.start(0, 1.3); }
     } catch (_) { audio.ctx = null; }
   }
   // iOS (auch als PWA): Ton nur nach echter Berührung (touchend/click). audioSession 'ambient': Spielton wie bei Spielen üblich –
@@ -142,6 +147,13 @@ export function createAudio(env) {
     noiseBurst(sp, 0.3 * v, 'lowpass', 220, 45, dur * 2.2, 0.04); // Nachgrollen
     for (let i = 0; i < 6 + size * 4; i++) noiseBurst(sp, (0.04 + Math.random() * 0.05) * v, 'highpass', 2500 + Math.random() * 3000, 1500, 0.02 + Math.random() * 0.03, 0.12 + Math.random() * dur * 0.9, 1); // Trümmer
   }
+  // Donner: near 0 = direkt über der Kamera (scharfer Knall, kurz nach dem Blitz), 1 = weit weg (spät, dumpfes Grollen)
+  function sfxThunder(near = 0.5) {
+    if (!audio.ctx || !audio.on || !canPlay('thunder', 0.8)) return; const sp = { vol: 1, pan: (Math.random() - 0.5) * 0.8, far: 0.3 + near * 0.6 }, d = 0.15 + near * 1.6;
+    if (near < 0.5) { crack(sp, 0.7 * (1 - near), d); noiseBurst(sp, 0.8 * (1 - near), 'lowpass', 3200, 300, 0.5, d, 0.6); }
+    noiseBurst(sp, 0.75 - near * 0.3, 'lowpass', 420, 40, 2.6 + near * 1.6, d + 0.05, 0.7); thump(sp, 0.6 - near * 0.2, 60, 24, 1.8, 'sine', d);
+    for (let i = 0; i < 4; i++) noiseBurst(sp, 0.25 + Math.random() * 0.2, 'lowpass', 260 + Math.random() * 200, 50, 0.8 + Math.random(), d + 0.3 + i * (0.35 + Math.random() * 0.4), 0.8); // Nachrollen
+  }
   // Metallklang mit unharmonischen Obertönen (Hammer auf Blech, Schraubenschlüssel)
   function clang(sp, vol, f, delay = 0, dur = 0.22) { for (const [m, v] of [[1, 1], [2.76, 0.55], [5.4, 0.3]]) thump(sp, vol * v, f * m * (0.97 + Math.random() * 0.06), f * m * 0.96, dur / (1 + (m - 1) * 0.25), 'sine', delay); }
   // Pionier-Arbeit: Takt der Schläge je Art und Abschlussklang
@@ -232,7 +244,10 @@ export function createAudio(env) {
       if (L.lastVol == null || Math.abs(L.lastVol - vol) > 0.005) { L.g.gain.setTargetAtTime(vol, t, 0.15); L.lastVol = vol; }
       if (L.lastPan == null || Math.abs(L.lastPan - pan) > 0.01) { L.pan.pan.setTargetAtTime(pan, t, 0.15); L.lastPan = pan; }
     }
+    // Wetter-Geräusche: Stärke 0…1 aus dem Spiel (Sturm), leiser weit herausgezoomt
+    const w = env.weather?.() || 0, wz = run ? w * (0.4 + 0.6 * zoomGain()) : 0;
+    for (const [kind, vol] of [['rain', wz * 0.32], ['wind', wz * 0.22]]) { const L = audio.loops[kind]; if (!L) continue; if (L.lastVol == null || Math.abs(L.lastVol - vol) > 0.005) { L.g.gain.setTargetAtTime(vol, t, 0.6); L.lastVol = vol; } }
   }
 
-  return { audio, initAudio, unlockAudio, audioSleep, audioWake, syncAudio, spatial, sfxShot, sfxBoom, sfxWork, sfxHit, uiSfx, updateAudio, WORK_SND };
+  return { audio, initAudio, unlockAudio, audioSleep, audioWake, syncAudio, spatial, sfxShot, sfxBoom, sfxThunder, sfxWork, sfxHit, uiSfx, updateAudio, WORK_SND };
 }
