@@ -8,6 +8,7 @@ const end = source.indexOf('// ---------- Nebel des Krieges', start);
 assert(start >= 0 && end > start);
 const run = new Function('TYPES', 'SUPPLY', 'MULT', `
 let cardMode = true, W = 180, simTime = 20, demo = false, units = [], shots = [], derricks = [], eilmarsch = false;
+const weather = { speedK: () => 1, accPenalty: () => 0, grounded: () => false }; // v318: Wetter (Sturm) ohne Wirkung
 const bridge = new Set(), BRIDGE = new Proxy({}, {get: (_, key) => bridge.has(+key)}), FOREST = {};
 const tileAt = (x,z) => Math.round(x)+1000*Math.round(z), compOf = k => k >= 10000 ? 1 : 0;
 const hd = (a,b) => Math.hypot(a.pos.x-b.pos.x,a.pos.z-b.pos.z);

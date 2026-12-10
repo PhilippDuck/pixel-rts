@@ -16,6 +16,7 @@ import { createGallery } from './gallery.js';
 import { createRushControls } from './rush-controls.js';
 import { createRushScore } from './rush-score.js';
 import { createSpecialTowers, NEUTRAL } from './special-towers.js';
+import { createWeather } from './weather.js';
 import { createPathfindingSystem, boatSpeed } from './pathfinding.js';
 import { createController } from './ai.js';
 import { openPack } from './booster.js';
@@ -577,6 +578,11 @@ function unload(t) {
 
 // ---------- Spielzustand ----------
 let units = [], shots = [], booms = [], decals = [], derricks = [], puffs = [], wrecks = [];
+// Wetter im Rush (weather.js): Sturm und Nebel mit Vorwarnung, Logik im Schritt, Anzeige pro Bild
+const weather = createWeather({
+  get simTime() { return simTime; }, get units() { return units; }, get cardMode() { return cardMode; }, get eco() { return eco; }, get gameSpeed() { return GAME_SPEED * (params.speed || 1); },
+  $: id => $(id), rnd: () => Math.random(), toast: (m, s) => toast(m, s), returnToBase: u => returnToBase(u), hint: k => weatherHint(k),
+});
 // Besondere Türme der zweiten Welle (special-towers.js): Logik im Simulationsschritt, Optik pro Bild
 const specials = createSpecialTowers({
   THREE, TEAM, CARD_CAP, toon: (c, extra) => toon(c, extra), get scene() { return scene; }, get units() { return units; }, get derricks() { return derricks; }, get players() { return players; }, get ME() { return ME; },
@@ -588,7 +594,7 @@ const specials = createSpecialTowers({
 });
 const eco = { oil: 150, income: 1, over: false };
 let lastAutoPause = -99, toastT = 0;
-const RUSH_TOAST = /Bohrturm|Bohrinsel|Nachschubstützpunkt|^Stufe |Zu wenige Punkte|^Gegner setzt|^Luftnachschub|Rakete|^Abgehört|^Söldner/; // Rush: nur Turm-Meldungen und direkte Rückmeldung, sonst keine Einblendungen
+const RUSH_TOAST = /Bohrturm|Bohrinsel|Nachschubstützpunkt|^Stufe |Zu wenige Punkte|^Gegner setzt|^Luftnachschub|Rakete|^Abgehört|^Söldner|^Sturm|^Nebel/; // Rush: nur Turm-Meldungen und direkte Rückmeldung, sonst keine Einblendungen
 function toast(msg, sfx) { if (demo || (cardMode && !RUSH_TOAST.test(msg))) return; if (sfx) uiSfx(sfx); const t = $('toast'); t.innerHTML = oilHtml(msg); t.hidden = false; toastT = 3; }
 let rushAutoHeld = false, rushAutoKey = null; // Rush-Autopause: Spiel hält an, solange eine Kartenwahl offen ist
 function setPaused(p, reason = 'Pause') { if(!p&&defenseState()?.phase==='prepare')return; graphicsDirty = true; rushAutoHeld = false; params.paused = p; $('paused').hidden = !p; $('paused').textContent = p ? reason : 'Pause'; $('bPause').innerHTML = p ? '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><rect x="3" y="2" width="4" height="12" fill="currentColor"/><rect x="9" y="2" width="4" height="12" fill="currentColor"/></svg>'; $('bPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause'); }
@@ -629,7 +635,7 @@ function clearGame() {
     scene.remove(d.g);
     d.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
   }
-  specials.reset(); for (const d of derricks) { if (d.zone) scene.remove(d.zone); if (d.jamRing) scene.remove(d.jamRing); } units = []; shots = []; booms = []; decals = []; derricks = []; for (const p of puffs) scene.remove(p.m); puffs = []; for (const w of wrecks) { scene.remove(w.g); if (w.pool) { scene.remove(w.pool); w.pool.material.dispose(); } } wrecks = []; selected.clear();
+  specials.reset(); weather.reset(); for (const d of derricks) { if (d.zone) scene.remove(d.zone); if (d.jamRing) scene.remove(d.jamRing); } units = []; shots = []; booms = []; decals = []; derricks = []; for (const p of puffs) scene.remove(p.m); puffs = []; for (const w of wrecks) { scene.remove(w.g); if (w.pool) { scene.remove(w.pool); w.pool.material.dispose(); } } wrecks = []; selected.clear();
 }
 // ---------- Übersetzen (Rush): Bodeneinheiten werden am Ufer zu Booten ----------
 // Schlauchboot für Infanterie, Ponton mit Schwimmern für Fahrzeuge; das Boot ist ein Teil des Einheitenmodells und wird nur eingeblendet.
@@ -945,7 +951,7 @@ function rushPursuitAllowed(u, target) {
 }
 // Trefferchance: Grundwert der Waffe, schlechter auf Distanz, gegen bewegte, kleine oder gedeckte Ziele, besser von oben und gegen große
 function hitChance(u, t, key = u.type, range = baseRangeAgainst(u, t)) {
-  let a = ACC[key] ?? 0.8; const k = hd(u, t) / Math.max(1, range);
+  let a = (ACC[key] ?? 0.8) - (cardMode ? weather.accPenalty(u) : 0); const k = hd(u, t) / Math.max(1, range); // Sturm: Flieger treffen schlechter
   a -= Math.max(0, k - 0.4) / 0.6 * 0.2;
   if (t.def.dom === 'air') { if (key !== 'aa' && key !== 'flak' && key !== 'hqflak' && key !== 'dflak' && key !== 'sam') a -= 0.15; } else if (t.moving) a -= 0.15;
   if (t.def.building) a += 0.2; else if (t.def.r >= 1.3) a += 0.15; else if (t.type === 'soldier') a -= 0.05;
@@ -1176,7 +1182,7 @@ function updateUnits(dt, time) {
       if (dist < (u.path.length === 1 ? 0.15 : 0.45)) u.path.shift();
       else { const ck = tileAt(u.pos.x, u.pos.z), roadSpeed = d.veh && typeof urban !== 'undefined' && urban?.road[ck] ? 1.2 : 1, inForest = cardMode && d.dom === 'ground' && d.veh && ck >= 0 && FOREST[ck] === 1; // Rush: Wald bremst Fahrzeuge dauerhaft, ohne Deckung zu zerstören
         u.marchK = rushGround && !u.afloat ? rushMarchFactor(u, foes, ownHq, tgt) : 1;
-        const sp = SUPPLY[u.type], dry = sp && u.sup <= 0, step = Math.min(dist, d.speed * dt * Math.max(u.marchK, buff(u.team, 'speed') ? 1.5 : 1) * (u.starved ? 0.3 : 1) * (u.dive ? SUB_DIVE_SPEED : 1) * (dry ? (d.dom === 'sea' ? 0.3 : 0.4) : 1) * (inForest ? FOREST_VEHICLE_SPEED : 1) * (u.afloat ? boatSpeed(d) / d.speed : 1) * roadSpeed); if (sp && !demo) u.sup = Math.max(0, u.sup - sp.move * dt); u.pos.x += dx / dist * step; u.pos.z += dz / dist * step; u.moving = true;
+        const sp = SUPPLY[u.type], dry = sp && u.sup <= 0, step = Math.min(dist, d.speed * dt * Math.max(u.marchK, buff(u.team, 'speed') ? 1.5 : 1) * (u.starved ? 0.3 : 1) * (u.dive ? SUB_DIVE_SPEED : 1) * (dry ? (d.dom === 'sea' ? 0.3 : 0.4) : 1) * (inForest ? FOREST_VEHICLE_SPEED : 1) * (u.afloat ? boatSpeed(d) / d.speed : 1) * roadSpeed * (cardMode ? weather.speedK(u) : 1)); if (sp && !demo) u.sup = Math.max(0, u.sup - sp.move * dt); u.pos.x += dx / dist * step; u.pos.z += dz / dist * step; u.moving = true;
         if (inForest) u.stuckForest = true; // Auch beim Verlassen des Waldes langsamen Fortschritt berücksichtigen.
         u.heading += angDiff(u.heading, Math.atan2(dx, dz)) * Math.min(1, dt * (d.dom === 'sea' ? 2.5 : 9)); }
       // Feststecken: kaum Fortschritt -> neu planen, nahe am Ziel -> als angekommen werten
@@ -1609,6 +1615,7 @@ function runway(h) {
   return { x: h.pos.x - 1.25, y: surfAt(h.pos.x, h.pos.z) + 0.15, z: h.pos.z + 0.45, dx: 1, dz: 0 };
 }
 function startTakeoff(u) {
+  if (cardMode && weather.grounded(u)) return false; // Sturm: leichte Flieger bleiben am Boden
   if (u.starved && u.state === 'parked') return false;
   if (u.state === 'parked' && u.def.fuel && u.fuel < u.def.fuel * 0.5) return false; // erst halb voll tanken
   const h = u.home; if (!h || !h.alive) { u.state = 'fly'; return; }
@@ -2204,6 +2211,7 @@ function updateFx(dt, realDt) {
   }
   booms = booms.filter(b => !b.done);
   if (cardMode) specials.fx(dt, realDt); // Rakete, Atompilz, Silo-Klappe, Störsender-Kreis
+  weather.render(realDt); // Sturm/Nebel: Bildschirmschleier und Anzeige
   for (const p of puffs) { p.t += dt / p.life; const k = Math.min(1, p.t); p.m.scale.setScalar(p.size * (1 + p.grow * k) * (1 - k * k)); p.m.position.y += p.vy * dt; if (p.t >= 1) { scene.remove(p.m); p.done = true; } }
   puffs = puffs.filter(p => !p.done);
   // Glitzern
@@ -2980,6 +2988,7 @@ function startCards(seed, test = null) {
     for(const team of Object.keys(players)){const home=defenseHome(team),p=cardBuildSpot(team,'airfield',home,16,true,(x,z)=>defenseZone({x,z},team));if(!p)throw Error('Kein Platz für einen Flugplatz – bitte anderen Seed wählen.');const f=placeBuilding(team,'airfield',p[0],p[1]);f.built=1;}}
   if(!defending)for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && cardBuildWide(team, 'airfield', hq); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; }
     const y = test?.battle.mission==='defense'?null:hq && cardYardSpot(team, hq); if (y) { const b = placeBuilding(team, 'yard', y[0], y[1]); b.built = 1; } }
+  if (!defending && !test) weather.start(); // Wetter mit Vorwarnung (Sturm, Nebel)
   if (!defending && !test && mapOpts.special) pickSpecial(mapOpts.special); // in etwa 70 % der Partien ein besonderer Turm in der Mitte
   const stage=test?test.battle.stage:career.wins+1;
   const difficulty = rushDifficulty(stage-1);
@@ -3083,7 +3092,7 @@ function cardBuildWide(team, type, hq, allowed = () => true) {
 }
 // Bauplatz oder null ohne Bewertung (Verteidigungsmodus)
 function cardBuildSpot(team, type, hq, R, anyZone, allowed) { return cardBuildScan(team, type, hq, R, anyZone, allowed)?.p ?? null; }
-function stopCards() { resetDefenseUi(); clearRushForecast(); rushAutoKey = null; kb.pointing = false; tutEnd(false); $('aimBar').hidden = true; $('cardStash').hidden = true; rushHist = []; $('cardHist').hidden = true; $('foeHand').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; clearAirStrikes(); rushAim = null; cardMode = false; cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
+function stopCards() { resetDefenseUi(); clearRushForecast(); rushAutoKey = null; kb.pointing = false; tutEnd(false); $('aimBar').hidden = true; $('cardStash').hidden = true; rushHist = []; $('cardHist').hidden = true; $('foeHand').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; clearAirStrikes(); rushAim = null; cardMode = false; weather.reset(); cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';
 const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
@@ -3149,7 +3158,7 @@ function renderCardHist() {
 }
 // ---------- Rush-Bedienung (rush-controls.js) ----------
 let tut = null; // laufende Einführung (Schritt), von Tests und updateUi gelesen
-const { specialTick, PC, tutStart, tutTick, tutPlace, tutEnd, stashKey, rushAutoTick, kb, kbShow, kbReset, rushKey, cardPlayed, cardEffect, handCard, stancePress, rerollKey } = createRushControls({
+const { weatherHint, specialTick, PC, tutStart, tutTick, tutPlace, tutEnd, stashKey, rushAutoTick, kb, kbShow, kbReset, rushKey, cardPlayed, cardEffect, handCard, stancePress, rerollKey } = createRushControls({
   get memories() { return memories; }, get players() { return players; }, get jumpTo() { return jumpTo; },
   get $() { return $; },
   get ME() { return ME; },
@@ -3341,7 +3350,7 @@ function teamEyes(side) {
   for (const run of airRuns) if (run.kind === 'scout' && players[run.team]?.side === side && simTime < run.end) eyes.push({pos:{...airRunPosition(run,simTime),y:TYPES.drone.alt},range:run.sight});
   if (cardMode) eyes.push(...specials.eyes()); // Raketeneinschlag: für alle kurz aufgedeckt
   for (const d of derricks) if (d.owner && players[d.owner].side === side) eyes.push(d.radar ? { pos: { x: d.pos.x, y: d.pos.y + RADAR_EYE, z: d.pos.z }, range: RADAR_SIGHT, airRange: RADAR_SIGHT, clear: true } : d.special === 'flak' ? { pos: d.pos, range: 5, airRange: FLAK_TOWER.range + 1 } : { pos: d.pos, range: 5 });
-  return eyes;
+  return cardMode ? weather.eyes(eyes) : eyes; // Nebel begrenzt die Sicht (Radar nicht)
 }
 // Luftkontakte (auch Kartenrand) benötigen keine erkundete Bodenkachel.
 function airVisibleAt(pos){
@@ -3484,7 +3493,7 @@ function updateMission(dt, time) {
     if (d.owner) counts[d.owner] = (counts[d.owner] || 0) + 1;
     d.arm.rotation.z = (d.shownOwner === undefined ? d.owner : d.shownOwner) ? Math.sin(time * 2 + d.pos.x) * 0.25 : 0; // Pumpe bewegt sich nur, wenn der Besitz bekannt ist (sonst verrät sie ihn)
   }
-  if (cardMode) { if(defenseState())defenseStep(dt);else { cards.tick(dt, simTime); specials.step(dt); } updateStrikes(); updateZones(dt); medHeal(dt); if (rushAim && !params.paused && simTime - rushAim.t0 > 15) aimAuto(); } else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); } // Ziel nicht gewählt (Spiel lief weiter): nach 15 s selbst zielen
+  if (cardMode) { if(defenseState())defenseStep(dt);else { cards.tick(dt, simTime); specials.step(dt); weather.step(); } updateStrikes(); updateZones(dt); medHeal(dt); if (rushAim && !params.paused && simTime - rushAim.t0 > 15) aimAuto(); } else updateEconomy(dt, counts); if (simTime >= stats.nextT) { stats.nextT = simTime + 10; sampleStats(); } // Ziel nicht gewählt (Spiel lief weiter): nach 15 s selbst zielen
   for (const [side, memory] of Object.entries(memories)) if (+side !== players[ME].side && (memory.senseT -= dt) <= 0) {
     senseTeam(+side, memory); memory.senseT = 0.2;
   }
@@ -4297,7 +4306,7 @@ $('title').addEventListener('click', e => { const t = e.currentTarget; t.setAttr
 function snapshot() {
   const list = units.filter(u => u.alive), idx = new Map(list.map((u, i) => [u, i]));
   return {
-    v: 2, startCount: mapInfo.startCount, roster: Object.values(players), at: Date.now(), opts: { ...mapOpts }, mapName: cardMode ? `Stufe ${career.wins + 1} · ${biomeProfile(mapInfo.biome).name} · ${W}×${D}` : `${MAP_NAMES[mapInfo.type]} · ${W}×${D}`, rush: cardMode ? cards.save() : undefined, blue: mapInfo.blue, red: mapInfo.red, groundLink: mapInfo.groundLink,
+    v: 2, startCount: mapInfo.startCount, roster: Object.values(players), at: Date.now(), opts: { ...mapOpts }, mapName: cardMode ? `Stufe ${career.wins + 1} · ${biomeProfile(mapInfo.biome).name} · ${W}×${D}` : `${MAP_NAMES[mapInfo.type]} · ${W}×${D}`, rush: cardMode ? cards.save() : undefined, weather: cardMode ? weather.save() : undefined, blue: mapInfo.blue, red: mapInfo.red, groundLink: mapInfo.groundLink,
     rushAir: cardMode ? { runs: [...airRuns], strikes: [...strikes], zones: [...zones], aim: rushAim } : undefined,
     eco: { oil: eco.oil, income: eco.income }, terrain: [...terrainEdits], flat: terrainFlat.slice(),
     pion: { canal: canalTiles.slice(), cut: forestCut.slice(), bridges: bridges.map(b => ({ id: b.id, team: b.team, a: b.a, b: b.b, tiles: b.tiles, dir: b.dir, ys: b.ys, ya: b.ya, yb: b.yb, built: b.built, hp: b.hp })),
@@ -4369,7 +4378,7 @@ async function continueGame() {
   if (s.rush) {
     const oldAim = s.rushAir?.aim;
     const oldAimId = oldAim && Object.keys(CARDS).find(id => oldAim.kind === 'build' ? CARDS[id].build === oldAim.build : CARDS[id].op === oldAim.kind);
-    cards.load(s.rush, oldAimId ? { [ME]: oldAimId } : {});
+    cards.load(s.rush, oldAimId ? { [ME]: oldAimId } : {}); weather.load(s.weather); // alte Spielstände: neues Wetter auslosen
     airRuns.push(...(s.rushAir?.runs || [])); strikes.push(...(s.rushAir?.strikes || [])); zones.push(...(s.rushAir?.zones || []));
     // Alte Erkundungsdrohnen in laufenden Spielständen durch einen neuen Überflug ersetzen.
     for (const u of list) if (u.alive && u.scoutCard) {

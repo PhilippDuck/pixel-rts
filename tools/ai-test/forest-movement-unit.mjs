@@ -22,7 +22,7 @@ const start=source.indexOf('    if (u.path && u.path.length) {',source.indexOf('
 const end=source.indexOf('    if (u.autoUnload',start);
 assert(start>=0 && end>start);
 const tick=new Function('u','dt','FOREST','FOREST_VEHICLE_SPEED','SUPPLY','tileAt','tileOk','findPath','urban',`
-const d=u.def, cardMode=true, rushGround=false, demo=false, buff=()=>false, angDiff=(a,b)=>a-b;
+const d=u.def, cardMode=true, rushGround=false, demo=false, buff=()=>false, angDiff=(a,b)=>a-b; const weather={speedK:()=>1};
 ${source.slice(start,end)}
 `);
 const advance=(u,n)=>{for(let i=0;i<n;i++) tick(u,.05,FOREST,FOREST_VEHICLE_SPEED,SUPPLY,tileAt,tileOk,findPath);};

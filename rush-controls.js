@@ -51,6 +51,8 @@ export function createRushControls(G) {
     silo: { t: 'Besonderer Turm: Raketensilo', p: 'Manche Partien haben <i>besondere Türme</i>. Dieser hier ist ein <i>Raketensilo</i>: Er zählt wie ein normaler Bohrturm. Wer ihn hält, lädt eine <i>Interkontinentalrakete</i> – die Prozentzahl über dem Turm zeigt, wie weit. Bei 100 % startet sie von selbst und schlägt dort ein, wo die meisten Gegner stehen, nie bei den eigenen Truppen. Gegnerische Bohrtürme am Einschlag werden neutral. Wer das Silo erobert, löscht die Ladung.' },
     listen: { t: 'Besonderer Turm: Abhörstation', p: 'Manche Partien haben <i>besondere Türme</i>. Dieser hier ist eine <i>Abhörstation</i>: Er zählt wie ein normaler Bohrturm. Solange du ihn hältst, siehst du rechts die <i>Karten, die der Gegner gerade auf der Hand hat</i>, und eine Meldung, sobald er Truppen schickt.' },
     jammer: { t: 'Besonderer Turm: Störsender', p: 'Manche Partien haben <i>besondere Türme</i>. Dieser hier ist ein <i>Störsender</i>: Er zählt wie ein normaler Bohrturm. Im Kreis um ihn herum sind die Truppen seines Besitzers für den Gegner <i>nur aus nächster Nähe zu sehen</i> – auch Radar und Drohnen helfen dann nicht.' },
+    storm: { t: 'Wetter: Sturm', p: 'Ein <i>Sturm</i> zieht auf. Solange er tobt, bleiben <i>Drohnen, Hubschrauber und Jagdbomber am Boden</i>, fliegende kehren um. Jets und Bomber fliegen weiter, treffen aber schlechter, kleine Boote kommen im Seegang langsamer voran. Die Anzeige oben zeigt, wann er kommt und wie lange er bleibt – jetzt ist die Zeit, auf Bodentruppen und Flak umzustellen.' },
+    fog: { t: 'Wetter: Nebel', p: 'Dichter <i>Nebel</i> zieht auf. Solange er liegt, sehen alle Einheiten und Türme <i>nur noch ganz nah</i> – Artillerie findet kaum Ziele, Truppen können sich heranschleichen. Ein <i>Radarturm</i> sieht durch den Nebel. Die Anzeige oben zeigt, wann er kommt und wie lange er bleibt.' },
     merc: { t: 'Besonderer Turm: Söldnerposten', p: 'Manche Partien haben <i>besondere Türme</i>. Dieser hier ist ein <i>Söldnerposten</i>: Zu Beginn halten ihn <i>graue Söldner</i>, die auf jeden schießen. Besiege sie und nimm den Turm ein – dann schließen sich dir regelmäßig <i>leichte Truppen</i> an (höchstens vier zugleich).' },
   };
   function specialTick() {
@@ -59,10 +61,19 @@ export function createRushControls(G) {
     for (const d of G.derricks) {
       const kind = d.special || null; if (!kind || G.career.specialSeen?.[kind]) continue;
       if (!mem.towers.has(d)) continue; // erst, wenn der Turm wirklich gesehen wurde
-      special = kind; G.setPaused(true); G.jumpTo(d.pos.x, d.pos.z); G.camUserT = performance.now(); G.marker(d.pos, '#8fe0ff');
+      special = kind; G.setPaused(true); G.jumpTo(d.pos.x, d.pos.z); G.camUserT = performance.now(); G.marker(d.pos, '#8fe0ff'); showSpecial(kind); return;
+    }
+  }
+  // Wetter (Sturm, Nebel): einmaliger Hinweis bei der ersten Vorwarnung, gleicher Kasten wie bei den Türmen
+  function weatherHint(kind) {
+    if (special || G.tut || !G.cardMode || G.eco.over || G.rushAim || G.career.specialSeen?.[kind] || !SPECIAL[kind]) return;
+    special = kind; G.setPaused(true); showSpecial(kind);
+  }
+  function showSpecial(kind) {
+    {
       const st = SPECIAL[kind], h = G.$('tutHole'); G.$('tutT').textContent = st.t; G.$('tutP').innerHTML = st.p; G.$('tutN').textContent = ''; G.$('tutOk').hidden = false; G.$('tutOk').textContent = 'Verstanden'; G.$('tutSkip').hidden = true;
       h.classList.add('none'); Object.assign(h.style, { left: '50%', top: '40%', width: '0px', height: '0px' }); const box = G.$('tutBox'); box.style.top = ''; box.style.bottom = '18%';
-      box.hidden = false; h.hidden = false; G.uiSfx('select'); return;
+      box.hidden = false; h.hidden = false; G.uiSfx('select');
     }
   }
   function specialClose() {
@@ -130,5 +141,5 @@ export function createRushControls(G) {
   G.$('cardReroll').addEventListener('click', rerollKey);
   G.$('cardFront').addEventListener('click', () => { G.camUserT = 0; });
 
-  return { specialTick, PC, tutStart, tutTick, tutPlace, tutEnd, stashKey, rushAutoTick, kb, kbShow, kbReset, rushKey, cardPlayed, cardEffect, handCard, stancePress, rerollKey };
+  return { weatherHint, specialTick, PC, tutStart, tutTick, tutPlace, tutEnd, stashKey, rushAutoTick, kb, kbShow, kbReset, rushKey, cardPlayed, cardEffect, handCard, stancePress, rerollKey };
 }

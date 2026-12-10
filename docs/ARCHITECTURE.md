@@ -122,6 +122,10 @@ Seit v316 liegt die Logik der zweiten Welle in **special-towers.js** (`createSpe
 
 Neue Arten: Eintrag in `SPECIALS`, `SPECIAL_LABEL`, `SPECIAL_TOP`, Modell, Wirkung, Hinweistext in `SPECIAL` (rush-controls.js, einmalig über `career.specialSeen[kind]`), Prüfung in `tools/ai-test/specials.py` (Auslosung) bzw. `specials2.py` (Wirkung der zweiten Welle). Grundsatz: möglichst keine aufsummierenden Vorteile (zusätzliche Punkte), sondern taktische.
 
+## Wetter im Rush (seit v318)
+
+`weather.js` (`createWeather(G)`, Instanz `weather` vor `specials` in game.js). Zustand `W = { kind: 'storm' | 'fog', phase, warnAt, onAt, offAt }`, ausgelost in `startCards` über `weather.start()` (nicht im Labor, nicht in der Verteidigung), fortgeschrieben in `weather.step()` nach `cards.tick` (Phasenwechsel → Meldung, nach dem Ende `weatherPlan` mit dem anderen Wetter). Werte in `WEATHER`. Abfragen in game.js nur bei `cardMode`: `weather.grounded(u)` in `startTakeoff`, `weather.accPenalty(u)` in `hitChance`, `weather.speedK(u)` im Bewegungsschritt, `weather.eyes(list)` am Ende von `teamEyes` (begrenzt alle Augen ohne `clear`). Anzeige pro Bild `weather.render(realDt)` in `updateFx`: `#weatherFx` (CSS-Schleier zwischen 3D-Leinwand und Overlay, Klasse `storm`/`fog`, Stärke als `opacity`) und `#rushWeather`. Spielstand: `weather.save()`/`load()`. `force(kind, phase)` für Tests. Unit-Tests, die `teamEyes` oder den Bewegungsschritt ausschneiden, brauchen `cardMode=false` bzw. einen `weather`-Stub.
+
 ## Gegnerkarten im Endbildschirm (seit v313)
 
 `S.teams[team].played` (cards.js, in `applyCard`) zählt eingesetzte Karten je Team, auch Haltungen und Befehle. `renderFoeCards` (game.js) zeigt sie im aufklappbaren `#endFoe`, dazu das ganze KI-Deck (`career.ai`), solange ein Gegner KI ist.

@@ -1,0 +1,68 @@
+# Wetter im Rush (v318): Sturm und Nebel mit Vorwarnung.
+# Prüft: Auslosung zu Partiebeginn (erste Vorwarnung nach 55–85 s, abwechselnd), Vorwarnung mit Anzeige und einmaligem Hinweis,
+# Sturm: leichte Flieger starten nicht und kehren um, Jets/Bomber starten weiter, Trefferchance der Flieger sinkt, kleine Boote langsamer;
+# Nebel: Sicht begrenzt, Radar sieht durch; Ende und nächstes Wetter; Speichern/Laden; Schleier nur im Rush; keine Seitenfehler.
+# Vorher: bash build.sh ; Aufruf: python3 weather.py
+import asyncio, subprocess, time, json
+from playwright.async_api import async_playwright
+JS = r"""async () => { try { const R = {};
+ const seen = { radar: true, radio: true, flak: true, silo: true, listen: true, jammer: true, merc: true, storm: true, fog: true };
+ const fresh = (seed, sp = seen) => { Object.assign(career, { wins: 4, deck: startDeck(), offer: null, tutDone: true, specialSeen: sp }); const r0 = Math.random, g = seeded(seed); Math.random = () => g(); try { startCards(); } finally { Math.random = r0; } };
+ const hold = () => { for (const t of Object.values(cards.state().teams)) { t.nextT = 1e9; t.hand = []; } };
+ const run = sec => { for (let i = 0; i < sec / 0.05; i++) { simStep(0.05); updateFx(0.05, 0.05); } };
+ // 1) Auslosung
+ const plans = []; for (let s = 1; s <= 30; s++) { fresh(400 + s); const w = weather.state(); plans.push([w.kind, Math.round(w.warnAt - simTime)]); }
+ R.plan = { arten: [...new Set(plans.map(p => p[0]))].sort(), minWarn: Math.min(...plans.map(p => p[1])), maxWarn: Math.max(...plans.map(p => p[1])) };
+ // 2) Vorwarnung: Anzeige, Hinweis (einmal), Schleier deutet sich an
+ fresh(77, { ...seen, storm: false }); hold(); params.paused = false; weather.force('storm', 'warn'); updateUi(); weather.render(0.1);
+ const el = document.getElementById('rushWeather'), box = document.getElementById('tutBox');
+ R.warn = { anzeige: !el.hidden && /Sturm in/.test(el.textContent), hinweis: !box.hidden && /Sturm/.test(document.getElementById('tutT').textContent), pausiert: params.paused };
+ document.getElementById('tutOk').click(); R.warn.gemerkt = !!career.specialSeen.storm; params.paused = false;
+ // 3) Sturm: Starts, Umkehr, Treffer, Boote
+ { fresh(78); hold(); params.paused = false; for (const u of units) if (!u.def.building && u.alive) kill(u, true);
+   const field = units.find(u => u.team === ME && u.type === 'airfield'); const mk = type => { const u = spawn(type, ME, field.pos.x, field.pos.z); u.built = 1; u.home = field; u.state = 'parked'; u.fuel = u.def.fuel; return u; };
+   const jabo = mk('plane'), bomber = mk('bomber'), heli = mk('heli'); const flyer = mk('plane'); startTakeoff(flyer); flyer.state = 'fly';
+   const foe = spawn('tank', 'red', field.pos.x + 3, field.pos.z); foe.built = 1; const hc0 = hitChance(bomber, foe, 'bomber'); const ship0 = spawn('speedboat', ME, 0, 0);
+   weather.force('storm', 'on'); simStep(0.05);
+   R.sturm = { jaboStart: startTakeoff(jabo) !== false && jabo.state === 'takeoff', heliStart: startTakeoff(heli) !== false && heli.state === 'takeoff', bomberStart: startTakeoff(bomber) !== false, umkehr: flyer.state === 'rtb',
+     treffer: +(hitChance(bomber, foe, 'bomber') - hc0).toFixed(2), boot: weather.speedK(ship0), panzer: weather.speedK(foe), anzeige: /noch/.test(el.textContent) || (weather.render(0.1), /noch/.test(el.textContent)), schleier: (weather.render(5), document.getElementById('weatherFx').className) };
+   run(36); R.sturm.danach = { phase: weather.state().phase, art: weather.state().kind, jaboStart: startTakeoff(jabo) !== false }; }
+ // 4) Nebel: Sicht, Radar
+ { let s = 7001; do { fresh(s++); } while (!derricks.some(d => d.special === 'radar')); hold(); params.paused = false; for (const u of units) if (!u.def.building && u.alive) kill(u, true);
+   const tank = { type: 'tank', def: TYPES.tank }; const d = derricks.find(d => d.special === 'radar'); d.owner = d.claim = null;
+   let me = null, foe = null; for (let a = 0; a < 24 && !foe; a++) { const p = findTile(d.pos.x + 6 + Math.cos(a) * 3, d.pos.z + Math.sin(a) * 3, k => tileOk(tank, k), 3, false); if (!p) continue; const q = findTile(p[0] + 5, p[1], k => tileOk(tank, k), 2, false);
+     if (q && barrierHit(raised({ x: p[0], y: surfAt(p[0], p[1]), z: p[1] }, .7), raised({ x: q[0], y: surfAt(q[0], q[1]), z: q[1] }, .5)) === null && Math.hypot(q[0] - p[0], q[1] - p[1]) > 4.3) { me = spawn('tank', ME, p[0], p[1]); foe = spawn('tank', 'red', q[0], q[1]); me.built = foe.built = 1; } }
+   if (!foe) throw new Error('kein Testplatz für Nebel');
+   for (const o of derricks) if (o.owner === ME && Math.hypot(o.pos.x - foe.pos.x, o.pos.z - foe.pos.z) < 8) o.owner = o.claim = null;
+   const look = () => { updateFog(true); return !!foe.visNow; };
+   weather.reset(); const klar = look(); weather.force('fog', 'on'); const nebel = look();
+   const r = spot => findTile(spot.x, spot.z, k => tileOk(tank, k), 4, false); d.owner = d.claim = ME; d.prog = 1; const radar = Math.hypot(d.pos.x - foe.pos.x, d.pos.z - foe.pos.z) < 17 ? look() : 'zu weit';
+   weather.render(5); R.nebel = { klar, nebel, radar, schleier: document.getElementById('weatherFx').className, abstand: +hd(me, foe).toFixed(1) }; }
+ // 5) Speichern/Laden
+ { fresh(91); hold(); weather.force('fog', 'warn'); params.paused = true; const w0 = { ...weather.state() }; await store.del('save'); saveGame(); let sv; for (let i = 0; i < 60 && !(sv = await store.get('save')); i++) await new Promise(r => setTimeout(r, 50));
+   startDemo(); const demoLeer = !weather.state(); await continueGame(); const w1 = weather.state(); R.laden = { demoLeer, art: w1?.kind === w0.kind, zeit: Math.abs((w1?.onAt ?? 0) - w0.onAt) < 0.01 }; }
+ // 6) Kommando-Modus: kein Wetter
+ { startDemo(); weather.render(1); R.kommando = { zustand: weather.state(), schleier: document.getElementById('weatherFx').className, anzeige: document.getElementById('rushWeather').hidden }; }
+ return JSON.stringify(R); } catch (e) { return 'ERR ' + e.stack; } }"""
+async def main():
+    srv = subprocess.Popen(['python3','-m','http.server','8754'], cwd='/tmp/pixel-rts-test', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
+    try:
+        async with async_playwright() as p:
+            b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']); pg = await b.new_page(viewport=dict(width=390, height=780)); errs = []
+            pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
+            await pg.goto('http://localhost:8754/index.html'); await pg.wait_for_timeout(1500)
+            r = await pg.evaluate('(s) => __P.ev(s)', JS); print(r, errs[:3])
+            if r.startswith('ERR'): raise SystemExit(1)
+            d = json.loads(r); pl = d['plan']; w = d['warn']; s = d['sturm']; n = d['nebel']
+            checks = {'Auslosung': pl['arten'] == ['fog', 'storm'] and pl['minWarn'] >= 55 and pl['maxWarn'] <= 85,
+                 'Vorwarnung mit Anzeige und Hinweis': w['anzeige'] and w['hinweis'] and w['pausiert'] and w['gemerkt'],
+                 'Sturm: leichte Flieger am Boden': not s['jaboStart'] and not s['heliStart'] and s['umkehr'], 'Sturm: Bomber startet': s['bomberStart'],
+                 'Sturm: Flieger treffen schlechter': s['treffer'] <= -0.1, 'Sturm: Boote langsamer, Panzer nicht': s['boot'] < 1 and s['panzer'] == 1,
+                 'Sturm: Anzeige und Schleier': s['anzeige'] and s['schleier'] == 'storm', 'Sturm endet, Nebel folgt': s['danach']['phase'] == 'idle' and s['danach']['art'] == 'fog' and s['danach']['jaboStart'],
+                 'Nebel: Sicht begrenzt': n['klar'] and not n['nebel'] and n['schleier'] == 'fog', 'Nebel: Radar sieht durch': n['radar'] is True,
+                 'Laden': d['laden']['demoLeer'] and d['laden']['art'] and d['laden']['zeit'], 'Kommando ohne Wetter': d['kommando']['zustand'] is None and d['kommando']['schleier'] == '' and d['kommando']['anzeige'],
+                 'keine Seitenfehler': not errs}
+            bad = [k for k, v in checks.items() if not v]
+            print('FEHLER: ' + ', '.join(bad) if bad else 'Wetter: alle Prüfungen bestanden'); raise SystemExit(1 if bad else 0)
+    finally: srv.terminate()
+asyncio.run(main())
