@@ -579,7 +579,7 @@ function unload(t) {
 let units = [], shots = [], booms = [], decals = [], derricks = [], puffs = [], wrecks = [];
 // Besondere Türme der zweiten Welle (special-towers.js): Logik im Simulationsschritt, Optik pro Bild
 const specials = createSpecialTowers({
-  THREE, TEAM, CARD_CAP, get scene() { return scene; }, get units() { return units; }, get derricks() { return derricks; }, get players() { return players; }, get ME() { return ME; },
+  THREE, TEAM, CARD_CAP, toon: (c, extra) => toon(c, extra), get scene() { return scene; }, get units() { return units; }, get derricks() { return derricks; }, get players() { return players; }, get ME() { return ME; },
   get simTime() { return simTime; }, get simAcc() { return simAcc; }, get params() { return params; }, get eco() { return eco; }, get rushAim() { return rushAim; }, get target() { return target; },
   get camUserT() { return camUserT; }, set camUserT(v) { camUserT = v; },
   allied: (a, b) => allied(a, b), stowed: u => stowed(u), rushProtected: u => rushProtected(u), surfAt: (x, z) => surfAt(x, z), updateMembers: u => updateMembers(u), kill: (u, q) => kill(u, q),

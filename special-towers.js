@@ -116,29 +116,43 @@ export function createSpecialTowers(G) {
     const flame = add(new T3.ConeGeometry(0.2, 0.9, 7), '#ffd04d', -1.15); flame.rotation.x = Math.PI; m.flame = flame;
     g.scale.setScalar(1.25); G.scene.add(g); return g;
   }
-  // Atompilz: Blitz, Feuerball, Druckwelle am Boden, Stiel und Pilzkappe aus Rauchkugeln, die aufsteigen und dunkler werden
+  // Atompilz: Blitz, Feuerball, Druckring und Staubwalze am Boden, dicker Stiel, Pilzkappe in drei Lagen.
+  // Glut innen bleibt einige Sekunden orange, außen wird der Rauch braun-grau, danach verweht alles.
+  const mix = (a, b, f) => { const h = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), A = h(a), B = h(b); f = Math.min(1, Math.max(0, f)); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * f).toString(16).padStart(2, '0')).join(''); };
   function blastParts(b) {
-    const T3 = G.THREE, mk = (geo, c, o = 1) => { const m = new T3.Mesh(geo, new T3.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false })); G.scene.add(m); return m; };
-    const p = { flash: mk(new T3.SphereGeometry(1, 14, 10), '#ffffff'), fire: mk(new T3.IcosahedronGeometry(1, 1), '#ffd24a'), ring: mk(new T3.RingGeometry(0.85, 1, 40), '#fff1c4', 0.8), scorch: mk(new T3.CircleGeometry(1, 24), '#1c1916', 0.7), stem: [], cap: [] };
+    const T3 = G.THREE, mk = (geo, c, o = 1, lit = false) => { const opt = { color: c, transparent: true, opacity: o, depthWrite: false }; const m = new T3.Mesh(geo, lit && G.toon ? G.toon(c, opt) : new T3.MeshBasicMaterial(opt)); G.scene.add(m); return m; };
+    const ball = () => new T3.IcosahedronGeometry(1, 1);
+    const p = { flash: mk(new T3.SphereGeometry(1, 14, 10), '#ffffff'), fire: mk(ball(), '#ffd24a'), ring: mk(new T3.RingGeometry(0.85, 1, 40), '#fff1c4', 0.8), scorch: mk(new T3.CircleGeometry(1, 24), '#1c1916', 0.7), stem: [], cap: [], dust: [] };
     p.ring.rotation.x = p.scorch.rotation.x = -Math.PI / 2; p.ring.material.side = T3.DoubleSide; p.ring.position.set(b.x, b.y + 0.15, b.z); p.scorch.position.set(b.x, b.y + 0.03, b.z); p.scorch.scale.setScalar(0.01);
     p.flash.position.set(b.x, b.y + 1, b.z); p.fire.position.set(b.x, b.y + 0.8, b.z);
-    for (let i = 0; i < 6; i++) p.stem.push(mk(new T3.IcosahedronGeometry(1, 1), '#ff8a3d', 0.95));
-    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, s = mk(new T3.IcosahedronGeometry(1, 1), '#ff9a40', 0.95); s.userData = { a, r: i % 2 ? 1 : 0.65, h: i % 3 * 0.25 }; p.cap.push(s); }
-    p.cap.push(Object.assign(mk(new T3.IcosahedronGeometry(1, 1), '#ffb050', 0.95), { userData: { a: 0, r: 0, h: 0.5 } }));
+    for (let i = 0; i < 9; i++) p.stem.push(Object.assign(mk(ball(), '#ff8a3d', 0.95, true), { userData: { i } }));
+    for (const [n, r, h] of [[14, 1, 0], [10, 0.62, 0.55], [6, 0.3, 1.0]]) for (let i = 0; i < n; i++) p.cap.push(Object.assign(mk(ball(), '#ff9a40', 0.95, true), { userData: { a: i / n * Math.PI * 2 + h, r, h } }));
+    p.cap.push(Object.assign(mk(ball(), '#ffb050', 0.95, true), { userData: { a: 0, r: 0, h: 1.25 } }));
+    for (let i = 0; i < 12; i++) p.dust.push(Object.assign(mk(ball(), '#f0dcb4', 0.75, true), { userData: { a: i / 12 * Math.PI * 2 } }));
     return p;
   }
-  const BLAST_T = 9; // Sekunden Spielzeit bis der Pilz verweht
+  const BLAST_T = 11; // Sekunden Spielzeit bis der Pilz verweht
+  const blastMeshes = p => [p.flash, p.fire, p.ring, p.scorch, ...p.stem, ...p.cap, ...p.dust];
   function blastFx(b, dt) {
     b.t += dt; const t = b.t, p = b.parts ||= blastParts(b), col = (m, c) => m.material.color.set(c);
-    const fade = Math.max(0, 1 - Math.max(0, t - BLAST_T * 0.6) / (BLAST_T * 0.4));
-    p.flash.scale.setScalar(t < 0.6 ? 2 + t * 14 : 0.01); p.flash.material.opacity = Math.max(0, 1 - t / 0.6);
-    const fk = Math.min(1, t / 1.2); p.fire.scale.setScalar(4.2 * Math.sin(fk * Math.PI / 2) * (t < 2 ? 1 : Math.max(0.01, 1 - (t - 2) / 1.5))); p.fire.material.opacity = Math.max(0, 1 - Math.max(0, t - 1.5) / 2); col(p.fire, t < 0.5 ? '#fffbe0' : t < 1.2 ? '#ffd24a' : '#ff7a2a');
+    const fade = Math.max(0, 1 - Math.max(0, t - BLAST_T * 0.62) / (BLAST_T * 0.38));
+    p.flash.scale.setScalar(t < 0.6 ? 2 + t * 16 : 0.01); p.flash.material.opacity = Math.max(0, 1 - t / 0.6);
+    const fk = Math.min(1, t / 1.1); p.fire.scale.setScalar(4.6 * Math.sin(fk * Math.PI / 2) * (t < 1.8 ? 1 : Math.max(0.01, 1 - (t - 1.8) / 1.6))); p.fire.material.opacity = Math.max(0, 1 - Math.max(0, t - 1.6) / 1.8); col(p.fire, t < 0.5 ? '#fffbe0' : t < 1.2 ? '#ffd24a' : '#ff7a2a');
     const rk = Math.min(1, t / 2.2); p.ring.scale.setScalar(1 + rk * SILO.r * 2.6); p.ring.material.opacity = 0.8 * (1 - rk);
     p.scorch.scale.setScalar(Math.min(1, t / 0.8) * SILO.r * 1.1); p.scorch.material.opacity = 0.7 * Math.min(1, 2 * fade + 0.3);
-    const rise = Math.min(1, t / 4.5), top = b.y + 1 + rise * 9, smoke = Math.min(1, Math.max(0, (t - 1.2) / 3)), c = smoke < 0.5 ? '#ff8a3d' : '#8a7f74';
-    p.stem.forEach((s, i) => { const f = (i + 1) / p.stem.length; s.position.set(b.x + Math.sin(t * 0.7 + i) * 0.08, b.y + 0.6 + (top - b.y - 1.2) * f, b.z); s.scale.setScalar((1.25 - f * 0.45) * Math.min(1, t / 1)); s.material.opacity = 0.95 * fade; col(s, i < 2 && smoke < 0.7 ? '#c06a3a' : c); });
-    const capR = 1.6 + rise * 2.6; p.cap.forEach(s => { const { a, r, h } = s.userData, w = t * 0.35 + a; s.position.set(b.x + Math.sin(w) * capR * r, top + h * 1.2 - r * 0.4, b.z + Math.cos(w) * capR * r); s.scale.setScalar((1.3 + rise * 1.4) * (r ? 1 : 1.4) * Math.min(1, t / 1.4)); s.material.opacity = 0.95 * fade; col(s, smoke < 0.35 ? '#ffb050' : smoke < 0.7 ? '#b9714a' : '#8a7f74'); });
-    if (t >= BLAST_T) { for (const m of [p.flash, p.fire, p.ring, p.scorch, ...p.stem, ...p.cap]) { G.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } return false; }
+    const rise = 1 - Math.pow(1 - Math.min(1, t / 5), 2), top = b.y + 2 + rise * 10, glow = Math.min(1, Math.max(0, (t - 2) / 4)); // glow 0 = glühend, 1 = Rauch
+    p.stem.forEach(s => { const { i } = s.userData, f = (i + 0.5) / p.stem.length, wob = Math.sin(t * 0.8 + i * 1.7) * 0.12;
+      s.position.set(b.x + wob, b.y + 0.4 + (top - b.y - 1.6) * f, b.z - wob); s.scale.setScalar((1.9 - f * 0.9) * Math.min(1, t / 0.9));
+      s.material.opacity = 0.95 * fade; col(s, mix(f > 0.5 ? '#ffb050' : '#ff7a2a', '#8c7d70', glow * (1.2 - f * 0.5))); });
+    const capR = 1.8 + rise * 3.0;
+    p.cap.forEach(s => { const { a, r, h } = s.userData, w = t * 0.3 + a;
+      s.position.set(b.x + Math.sin(w) * capR * r, top + h * 1.3 * (0.6 + rise * 0.6) - (r === 1 ? 0.5 : 0), b.z + Math.cos(w) * capR * r);
+      s.scale.setScalar((1.4 + rise * 1.5) * (r === 1 ? 1 : r ? 1.15 : 1.5) * Math.min(1, t / 1.3)); s.material.opacity = 0.95 * fade;
+      col(s, r === 1 ? mix('#ff8a3d', '#7c6e62', glow * 1.1) : mix(h > 0.9 ? '#ffd27a' : '#ffa04a', h > 0.9 ? '#b0a496' : '#958676', glow)); }); // Unterseite glüht am längsten
+    const dk = 1 - Math.pow(1 - Math.min(1, t / 2.8), 2);
+    p.dust.forEach(s => { const { a } = s.userData, R = 0.8 + dk * SILO.r * 1.15; s.position.set(b.x + Math.sin(a + t * 0.05) * R, b.y + 0.35 + dk * 0.3, b.z + Math.cos(a + t * 0.05) * R);
+      s.scale.setScalar((0.6 + dk * 1.0) * Math.min(1, t / 0.4)); s.material.opacity = 0.75 * fade * Math.max(0, 1 - Math.max(0, t - 5) / 5); col(s, mix('#f0dcb4', '#bcae9c', dk)); });
+    if (t >= BLAST_T) { for (const m of blastMeshes(p)) { G.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } return false; }
     return true;
   }
   function fx(dt, realDt) {
@@ -166,7 +180,7 @@ export function createSpecialTowers(G) {
   }
   function reset() {
     for (const m of missiles) if (m.mesh) G.scene.remove(m.mesh);
-    for (const b of blasts) if (b.parts) for (const m of [b.parts.flash, b.parts.fire, b.parts.ring, b.parts.scorch, ...b.parts.stem, ...b.parts.cap]) G.scene.remove(m);
+    for (const b of blasts) if (b.parts) for (const m of blastMeshes(b.parts)) G.scene.remove(m);
     missiles = []; blasts = []; reveals = []; camGlide = null;
   }
   // Spielstand: fliegende Rakete wird nicht gespeichert, das Silo startet nach dem Laden sofort neu

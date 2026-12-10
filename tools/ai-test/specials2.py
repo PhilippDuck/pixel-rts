@@ -32,7 +32,7 @@ JS = r"""async () => { try { const R = {};
    const vorher = ev(sideB); run(SILO_T - 3); const kurzVor = { blau: ev(sideB), rot: ev(sideR) }; run(3.2);
    R.silo = { laden, wechsel, zielMitEigenen, amTrupp, flug, vorherAufgedeckt: vorher, kurzVor, nachher: { blau: ev(sideB), rot: ev(sideR) }, flugNach: specials.state().missiles.length, pilz: specials.state().blasts.length,
      gegnerTot: foes.filter(f => !f.alive).length, eigeneHeil: friend.alive && friend.hp === fr0, hqHeil: hqR.alive && hqR.hp === hq0, turmNeutral: rig.owner === null, ladungNull: d.charge < 0.05 };
-   pin = []; run(10); R.silo.pilzWeg = specials.state().blasts.length === 0; R.silo.aufdeckungWeg = !ev(sideB); }
+   pin = []; run(12); R.silo.pilzWeg = specials.state().blasts.length === 0; R.silo.aufdeckungWeg = !ev(sideB); }
  // 2) Abhörstation
  { const d = find('listen'); hold(); const t = cards.state().teams.red; t.hand = ['tank', 'soldier', 'flak'].filter(id => CARDS[id]); if (t.hand.length < 2) t.hand = Object.keys(CARDS).slice(0, 3);
    const box = document.getElementById('foeHand'), toastEl = document.getElementById('toast');
