@@ -1,7 +1,7 @@
 # Besondere Türme, zweite Welle (Rush, v316): Raketensilo, Abhörstation, Störsender, Söldnerposten.
 # Silo: lädt nur beim Halten, Besitzwechsel löscht die Ladung, Ziel nie bei eigenen Truppen, Einschlag trifft Gegner, verschont HQ,
 # macht gegnerische Türme neutral, Einschlagstelle für beide Seiten aufgedeckt, Atompilz läuft ohne Fehler ab.
-# Abhörstation: gegnerische Hand sichtbar und Meldung bei Truppenkarten nur für den Besitzer. Störsender: Truppen des Besitzers
+# Abhörstation: gegnerische Truppenwahl kurz als Bild nur für den Besitzer, Einsätze immer. Störsender: Truppen des Besitzers
 # im Kreis nur aus der Nähe sichtbar. Söldnerposten: graue Besatzung hält den Turm, bleibt stehen, zählt nirgends mit;
 # nach der Eroberung Nachschub bis zur Obergrenze. Speichern/Laden behält Ladung, Söldner und neutrales Team.
 # Vorher: bash build.sh ; Aufruf: python3 specials2.py
@@ -33,15 +33,16 @@ JS = r"""async () => { try { const R = {};
    R.silo = { laden, wechsel, zielMitEigenen, amTrupp, flug, vorherAufgedeckt: vorher, kurzVor, nachher: { blau: ev(sideB), rot: ev(sideR) }, flugNach: specials.state().missiles.length, pilz: specials.state().blasts.length,
      gegnerTot: foes.filter(f => !f.alive).length, eigeneHeil: friend.alive && friend.hp === fr0, hqHeil: hqR.alive && hqR.hp === hq0, turmNeutral: rig.owner === null, ladungNull: d.charge < 0.05 };
    pin = []; run(12); R.silo.pilzWeg = specials.state().blasts.length === 0; R.silo.aufdeckungWeg = !ev(sideB); }
- // 2) Abhörstation
- { const d = find('listen'); hold(); const t = cards.state().teams.red; t.hand = ['tank', 'soldier', 'flak'].filter(id => CARDS[id]); if (t.hand.length < 2) t.hand = Object.keys(CARDS).slice(0, 3);
-   const box = document.getElementById('foeHand'), toastEl = document.getElementById('toast');
-   d.owner = d.claim = null; updateUi(); const ohne = box.hidden;
-   d.owner = d.claim = 'red'; updateUi(); const gegner = box.hidden;
-   d.owner = d.claim = ME; updateUi(); const mit = { sichtbar: !box.hidden, karten: box.querySelectorAll('img').length };
-   const unitCard = Object.keys(CARDS).find(id => CARDS[id].units && cards.canDeployCard('red', id)); t.hand = [unitCard, unitCard, unitCard]; t.queued = false; toastEl.hidden = true;
-   cards.pick('red', 0, simTime); R.abhoer = { ohne, gegner, mit, meldung: !toastEl.hidden && /Abgehört/.test(toastEl.textContent), karte: unitCard };
-   d.owner = d.claim = 'red'; t.hand = [unitCard, unitCard, unitCard]; toastEl.hidden = true; cards.pick('red', 0, simTime); R.abhoer.ohneMeldung = toastEl.hidden || !/Abgehört/.test(toastEl.textContent); }
+ // 2) Abhörstation (v331): gegnerische Truppenwahl kurz als Bild oben rechts, Einsätze immer
+ { const d = find('listen'); hold(); const t = cards.state().teams.red, box = document.getElementById('foeIntel');
+   const unitCard = Object.keys(CARDS).find(id => CARDS[id].units && cards.canDeployCard('red', id)), order = 'morale';
+   const pickRed = id => { box.innerHTML = ''; t.hand = [id, id, id]; t.queued = false; cards.pick('red', 0, simTime); return { n: box.children.length, txt: box.textContent }; };
+   d.owner = d.claim = null; const ohne = pickRed(unitCard).n === 0;
+   d.owner = d.claim = 'red'; const gegner = pickRed(unitCard).n === 0;
+   d.owner = d.claim = ME; const m = pickRed(unitCard);
+   const useRed = () => { box.innerHTML = ''; t.gear = [{ id: order, c: 1 }]; t.pendingAim = null; cards.useGear('red', 0, simTime); return { n: box.children.length, txt: box.textContent }; }; // Einsatz von der Leiste
+   const einsatz = useRed(); d.owner = d.claim = null; const einsatzOhne = useRed();
+   R.abhoer = { ohne, gegner, mit: { sichtbar: m.n === 1, karten: m.n }, meldung: /Abgehört/.test(m.txt) && m.txt.includes(CARDS[unitCard].name), karte: unitCard, ohneMeldung: ohne && gegner, einsatz: einsatz.n === 1 && einsatzOhne.n === 1 && /Gegner setzt ein/.test(einsatzOhne.txt) }; }
  // 3) Störsender
  { const d = find('jammer'); clearArmy(); hold(); for (const o of derricks) if (o !== d && o.owner === ME && Math.hypot(o.pos.x - d.pos.x, o.pos.z - d.pos.z) < 12) o.owner = o.claim = null;
    const foe = put('tank', 'red', d.pos.x + 3, d.pos.z); let me = null; for (let a = 0; a < 16 && !me; a++) { const p = spot(foe.pos.x + Math.cos(a * 0.4) * 4, foe.pos.z + Math.sin(a * 0.4) * 4, 1); if (p && Math.hypot(p[0] - foe.pos.x, p[1] - foe.pos.z) > 3.5 && barrierHit(raised({ x: p[0], y: surfAt(p[0], p[1]), z: p[1] }, .7), raised(foe.pos, .5)) === null) { me = spawn('tank', ME, p[0], p[1]); me.built = 1; } } if (!me) throw new Error("keine freie Sichtlinie"); /* freie Sichtlinie, gut 4 Felder */ me.stance = foe.stance = 'hold';
@@ -80,7 +81,7 @@ async def main():
                  'Ziel am gegnerischen Trupp': s['amTrupp'], 'Rakete fliegt': s['flug'] == 1 and s['flugNach'] == 0 and s['pilz'] == 1,
                  'Aufdeckung nur kurz vor/nach': not s['vorherAufgedeckt'] and s['kurzVor']['blau'] and s['kurzVor']['rot'] and s['nachher']['blau'] and s['aufdeckungWeg'],
                  'Einschlag wirkt': s['gegnerTot'] >= 2 and s['eigeneHeil'] and s['hqHeil'] and s['turmNeutral'] and s['ladungNull'], 'Pilz verweht': s['pilzWeg'],
-                 'Abhörstation': a['ohne'] and a['gegner'] and a['mit']['sichtbar'] and a['mit']['karten'] >= 2 and a['meldung'] and a['ohneMeldung'],
+                 'Abhörstation': a['ohne'] and a['gegner'] and a['mit']['sichtbar'] and a['meldung'] and a['ohneMeldung'] and a['einsatz'],
                  'Störsender': j['frei'] and not j['gestoert'] and j['nah'] and j['eigenGestoert'],
                  'Söldner Start': m['besitzer'] == 'gray' and m['besatzung'] >= 4 and m['neutral'] and m['nichtInKarten'] and m['endZeilen'] == 2,
                  'Söldner bleiben stehen': m['stehenBleiben'] < 1.5, 'Söldner nach Laden': m['laden']['neutral'] and m['laden']['besatzung'] == m['besatzung'] and m['laden']['besitzer'] == 'gray',

@@ -676,7 +676,7 @@ function addDerrick(x,z,site,water=false,previewOnly=false){
 }
 // ---------- Besondere Türme (Rush): ein ausgeloster Bohrturm in der Mitte, zählt normal und hat eine Fähigkeit ----------
 // Radar: sein Besitzer sieht weit. Funkturm: Karten kommen schneller. Flakturm: schießt selbst auf gegnerische Flieger.
-// Seit v316 (special-towers.js): Raketensilo (Atomrakete), Abhörstation (gegnerische Hand sehen), Störsender (eigene Truppen verborgen), Söldnerposten (neutrale Besatzung, danach Nachschub).
+// Seit v316 (special-towers.js): Raketensilo (Atomrakete), Abhörstation (gegnerische Truppenwahl sehen), Störsender (eigene Truppen verborgen), Söldnerposten (neutrale Besatzung, danach Nachschub).
 const RADAR_SIGHT = 18, RADAR_EYE = 2.6; // Sichtweite in Feldern (sieht auch hinter Häuser und Felsen), Augenhöhe über dem Boden
 const FLAK_TOWER = { range: 8, top: 1.45 }; // Flakturm: Reichweite gegen Flieger, Höhe der Geschütze
 const SPECIALS = ['radar', 'radio', 'flak', 'silo', 'listen', 'jammer', 'merc'], SPECIAL_NONE = 0.3; // 30 % der Partien ohne besonderen Turm
@@ -2553,7 +2553,7 @@ function updateStrikes() {
   }
 }
 const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f && !p.def.hover).length; // Hubschrauber stehen neben dem Hangar und belegen keinen Platz
-const cards = createCardMode({ specialOwner, played: (team, r) => cardPlayed(team, r), used: (team, id) => { if (allied(team, ME)) return; if (!CARDS[id].units) toast(`Gegner setzt ${CARDS[id].name} ein`); else if (specials.listening(ME)) toast(`Abgehört: Gegner schickt ${CARDS[id].name}`); }, /* Truppenkarten nur mit Abhörstation */ units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
+const cards = createCardMode({ specialOwner, played: (team, r) => cardPlayed(team, r), used: (team, id) => { if (allied(team, ME)) return; if (!CARDS[id].units) foeIntel(id, false); else if (specials.listening(ME)) foeIntel(id, true); }, /* Befehle und Einsätze immer, Truppenkarten nur mit Abhörstation */ units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
   rnd: () => rnd(), human, placeBuilding, supplyBuild: cardSupplyBuild, groundSpot: (x, z, type, radius, comp) => freeSpot(x, z, type, radius, false, k => compOf(k) === comp), hasYard: team => units.some(b => b.alive && b.team === team && b.type === 'yard'),
   rigReachable: (d,u) => { const {comp}=seaRegions(2), id=comp[tileAt(u.pos.x,u.pos.z)]; return id>=0 && rigWaters(d,2).has(id); },
   artilleryTargetSafe, seaSpot: rushSeaSpot, launchSpot: rushLaunchSpot, deepWater: (x, z, ship) => { const { comp } = seaRegions(ship.type === 'carrier' ? 3 : 2), id = comp[tileAt(ship.pos.x, ship.pos.z)], k = tileAt(x, z); return id != null && id >= 0 && k >= 0 && comp[k] === id; },
@@ -3117,7 +3117,7 @@ function cardBuildWide(team, type, hq, allowed = () => true) {
 }
 // Bauplatz oder null ohne Bewertung (Verteidigungsmodus)
 function cardBuildSpot(team, type, hq, R, anyZone, allowed) { return cardBuildScan(team, type, hq, R, anyZone, allowed)?.p ?? null; }
-function stopCards() { resetDefenseUi(); clearRushForecast(); rushAutoKey = null; kb.pointing = false; tutEnd(false); $('aimBar').hidden = true; $('cardStash').hidden = true; $('cardGear').hidden = true; rushHist = []; $('cardHist').hidden = true; $('foeHand').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; clearAirStrikes(); rushAim = null; cardMode = false; weather.reset(); cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
+function stopCards() { resetDefenseUi(); clearRushForecast(); rushAutoKey = null; kb.pointing = false; tutEnd(false); $('aimBar').hidden = true; $('cardStash').hidden = true; $('cardGear').hidden = true; $('foeIntel').innerHTML = ''; rushHist = []; $('cardHist').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; clearAirStrikes(); rushAim = null; cardMode = false; weather.reset(); cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';
 const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
@@ -3181,15 +3181,17 @@ function renderGear() {
   const stash = $('cardStash'); el.style.right = `calc(${stash.hidden ? 10 : 68}px + env(safe-area-inset-right))`;
   el.style.bottom = `${innerHeight - $('cards').getBoundingClientRect().top + 8}px`;
 }
-// Abhörstation: Hand des Gegners rechts neben der Karte (nur solange die eigene Seite sie hält)
-function renderFoeHand() {
-  const el = $('foeHand'); if (!el) return; const foe = cardMode && cards.state() && !defenseState() && specials.listening(ME) ? Object.keys(cards.state().teams).find(t => !allied(t, ME)) : null, hand = foe ? cards.team(foe).hand : [];
-  el.hidden = !foe; if (!foe) return; const key = hand.join(',');
-  if (el.dataset.k !== key) el.dataset.k = key, el.innerHTML = '<span>Abgehört</span>' + (hand.length ? hand.map(id => `<div class="rarity-${CARDS[id].rarity} ${isOrderCard(CARDS[id]) ? 'order' : ''}" data-tip="Gegnerische Hand: ${CARDS[id].name}"><img src="${cardImg(CARDS[id])}" alt=""></div>`).join('') : '<i>wählt …</i>');
-  el.style.bottom = `${innerHeight - $('cards').getBoundingClientRect().top + 8}px`;
+// Gegnerische Karten (v331): Einsätze/Befehle immer, Truppenkarten nur mit Abhörstation – kurz als Bild oben rechts unter den Knöpfen
+const FOE_INTEL_MS = 5000, FOE_INTEL_MAX = 3;
+function foeIntel(id, heard) {
+  const el = $('foeIntel'); if (!el || demo || !cardMode || defenseState()) return; const c = CARDS[id];
+  const d = document.createElement('div'); d.className = `rarity-${c.rarity}${heard ? ' heard' : ''}`; d.dataset.id = id;
+  d.innerHTML = `<img src="${cardImg(c)}" alt=""><span><small>${heard ? 'Abgehört' : 'Gegner setzt ein'}</small>${c.name}</span>`;
+  el.prepend(d); while (el.children.length > FOE_INTEL_MAX) el.lastChild.remove();
+  el.style.top = `${$('ctl').getBoundingClientRect().bottom + 8}px`;
+  setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 400); }, FOE_INTEL_MS);
 }
 function renderCardHist() {
-  renderFoeHand();
   const el = $('cardHist'); el.hidden = !cardMode || !rushHist.length; if (el.hidden) return; const key = rushHist.join(',');
   if (el.dataset.k !== key) el.dataset.k = key, el.innerHTML = rushHist.map((id, i) => `<div class="rarity-${CARDS[id].rarity} ${isOrderCard(CARDS[id]) ? 'order' : ''}" style="opacity:${[0.35, 0.65, 1][i + 3 - rushHist.length]}" data-tip="${CARDS[id].name}"><img src="${cardImg(CARDS[id])}" alt=""></div>`).join('');
   el.style.bottom = `${innerHeight - $('cards').getBoundingClientRect().top + 8}px`;
