@@ -11,8 +11,8 @@ const mk = human => createCardMode({ units: () => bases, allied: (a, b) => a ===
   dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z), freeSpot: () => null, autoDropTarget: () => null, lineStrike: () => true, strike: () => {} });
 
 // Deckregeln: Einsätze je einmal, höchstens GEAR_MAX verschiedene
-assert.equal(deckCardCap('napalm'), 1); assert.equal(deckCardCap('heal'), 1); assert.equal(deckCardCap('aim'), 3);
-assert(isGear('napalm') && isGear('heal') && isGear('scout') && !isGear('aim') && !isGear('inf') && !isGear('gather'));
+assert.equal(deckCardCap('napalm'), 1); assert.equal(deckCardCap('heal'), 1); assert.equal(deckCardCap('aim'), 1); assert.equal(deckCardCap('inf'), 4);
+assert(isGear('napalm') && isGear('heal') && isGear('scout') && isGear('aim') && isGear('medic') && !isGear('inf') && !isGear('gather') && !isGear('bunker')); // v326: Kurzzeit-Befehle gehören zur Leiste
 for (const id of Object.keys(CARDS)) if (isGear(id)) assert(GEAR_CD[id] > 0, 'Ladezeit fehlt: ' + id);
 const four = { inf: 2, tank: 2, aa: 2, jabo: 2, napalm: 1, bombrun: 1, smoke: 1, trapline: 1 };
 assert(deckStats(four, 20).errors.some(e => e.includes('Einsätze')));
@@ -44,6 +44,9 @@ assert(Object.keys(auto).filter(isGear).length <= GEAR_MAX && auto.napalm === 1,
   const sv = c.save(); const c2 = mk(['blue']); c2.load(sv); assert.deepEqual(c2.team('blue').gear.map(g => g.id), t.gear.map(g => g.id));
   const old = c.save(); delete old.teams.blue.gear; old.teams.blue.pile.push('napalm'); const c3 = mk(['blue']); c3.load(old);
   assert(c3.team('blue').gear.length && !c3.team('blue').pile.includes('napalm'));
+  // Spielstand von v325: Präzision lag noch im Stapel, Leiste hatte nur Einsätze → wird ergänzt, Ladung bleibt
+  const c4 = mk(['blue']); now = 0; c4.start(['blue', 'red'], { blue: ['inf', 'tank', 'aa', 'aim', 'napalm'], red: ['inf'] }); const v = c4.save(); v.teams.blue.gear = [{ id: 'napalm', c: 0.8 }]; v.teams.blue.pile.push('aim');
+  const c5 = mk(['blue']); c5.load(v); const g5 = c5.team('blue').gear; assert(g5.some(g => g.id === 'aim') && g5.find(g => g.id === 'napalm').c === 0.8 && !c5.team('blue').pile.includes('aim'));
 }
 
 // Rückstand bei den Türmen beschleunigt die Aufladung

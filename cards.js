@@ -936,7 +936,7 @@ export function createCardMode(api) {
     S = JSON.parse(JSON.stringify(d)); S.mission=restoreMission(S.mission); S.frontT = 0;
     for (const [team, t] of Object.entries(S.teams)) {
       t.pile ||= pileOf(t.deck); t.discard ||= []; t.hand ||= []; t.stash ||= [];
-      if (!t.gear) { t.gear = gearOf(t.deck); const out = id => !t.gear.some(g => g.id === id); t.pile = t.pile.filter(out); t.discard = t.discard.filter(out); t.hand = t.hand.filter(out); } // Spielstand vor v325: Einsätze aus dem Stapel auf die Leiste
+      { const old = t.gear || []; t.gear = gearOf(t.deck).map(g => old.find(o => o.id === g.id) || g); const out = id => !t.gear.some(g => g.id === id); t.pile = t.pile.filter(out); t.discard = t.discard.filter(out); if (t.hand.some(id => !out(id))) { t.hand = t.hand.filter(out); t.pre = null; } } // ältere Spielstände: Leiste aus dem Deck neu bestimmen (Ladung bleibt), ihre Karten verlassen den Stapel
       t.pendingGear ??= null; if (t.pendingGear != null && !t.pendingAim) t.pendingGear = null;
       if (!t.rating) t.rating = { picked: 0, used: 0, rerolls: 0, requested: 0, delivered: 0, minPts: t.pts, partial: true };
       if (!S.reservesCards) {

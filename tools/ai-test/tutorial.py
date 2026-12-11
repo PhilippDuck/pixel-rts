@@ -1,4 +1,4 @@
-# Rush-Einführung in der ersten Partie: Schritte, Hervorhebung, Aktionen (Karte wählen, Sammelpunkt, Vorrücken), Abschluss. Vorher: bash build.sh
+# Rush-Einführung in der ersten Partie: Schritte, Hervorhebung, Aktionen (Karte wählen, Sammelpunkt, Vorrücken, Präzision auf der Einsatz-Leiste), Abschluss. Vorher: bash build.sh
 import asyncio, subprocess, time
 from playwright.async_api import async_playwright
 async def main():
@@ -22,7 +22,7 @@ async def main():
             await pg.wait_for_timeout(700); log.append(await st())  # -> Zurück auf Vorrücken
             await pg.click('#cardStance [data-stance="advance"]', force=True); await pg.wait_for_timeout(700); log.append(await st())
             for _ in range(2): await pg.click('#tutOk'); await pg.wait_for_timeout(300)
-            log.append(await st()); await pg.click('#cardStash [data-stash="0"]', force=True); await pg.wait_for_timeout(700); log.append(await st())
+            log.append(await st()); await pg.click('#cardGear [data-gear="0"]', force=True); await pg.wait_for_timeout(700); log.append(await st())
             await pg.click('#tutOk'); await pg.wait_for_timeout(300)
             log.append(await st())
             log.append(await ev("(()=>JSON.stringify({fertig:career.tutDone, laeuft:!params.paused, hand:cards.team('blue').hand.length}))"))
