@@ -600,6 +600,8 @@ const specials = createSpecialTowers({
   allied: (a, b) => allied(a, b), stowed: u => stowed(u), rushProtected: u => rushProtected(u), surfAt: (x, z) => surfAt(x, z), updateMembers: u => updateMembers(u), kill: (u, q) => kill(u, q),
   damageFieldWorks: (x, z, r, d) => damageFieldWorks(x, z, r, d), sfxBoom: (p, s) => sfxBoom(p, s), toast: (m, s) => toast(m, s), puff: (p, c, s, l, vy, g) => puff(p, c, s, l, vy, g),
   freeSpot: (...a) => freeSpot(...a), spawn: (...a) => spawn(...a), visibleAt: p => visibleAt(p), rnd: () => rnd(), addNeutral: () => addNeutral(),
+  shake: (a, d) => camShake(a, d), flash: s => screenFlash(s), sfxSiren: d => sfxSiren(d), sfxIncoming: d => sfxIncoming(d),
+  sfxLaunch: p => sfxLaunch(new THREE.Vector3(p.x, p.y, p.z)), sfxNuke: p => sfxNuke(new THREE.Vector3(p.x, p.y, p.z)),
 });
 const eco = { oil: 150, income: 1, over: false };
 let lastAutoPause = -99, toastT = 0;
@@ -3626,12 +3628,21 @@ const PITCH = THREE.MathUtils.degToRad(60), DIST = 120;
 let yaw = Math.PI / 4, yawTarget = yaw; // 45°-Stufen
 const target = new THREE.Vector3(-17, 0, 0);
 const right = new THREE.Vector3(), up = new THREE.Vector3(), off = new THREE.Vector3(), tmp = new THREE.Vector3();
+// Kamerawackeln (z. B. Atomeinschlag): Stärke in Bildpunkten der Pixelgrafik, klingt über dur Sekunden ab; reine Optik
+let shakeA = 0, shakeT0 = 0, shakeDur = 1;
+const shakeTmp = new THREE.Vector3();
+function camShake(a, dur = 1.5) { const left = shakeNow(); if (a < left) return; shakeA = a; shakeDur = dur; shakeT0 = performance.now(); }
+function shakeNow() { const e = (performance.now() - shakeT0) / 1000; return e >= shakeDur ? 0 : shakeA * (1 - e / shakeDur) ** 2; }
+// Greller Bildschirmblitz (Atomeinschlag); s = Stärke 0..1
+function screenFlash(s = 1) { const f = $('nukeFlash'); if (!f) return; f.style.setProperty('--flash', Math.min(1, s).toFixed(2)); f.hidden = false; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); clearTimeout(screenFlash.t); screenFlash.t = setTimeout(() => { f.hidden = true; f.classList.remove('go'); }, 1700); }
 function updateCamera() {
+  const sa = shakeNow(), e = performance.now() / 1000;
+  const tgt = sa ? shakeTmp.copy(target).addScaledVector(right, (Math.sin(e * 53) + Math.sin(e * 97) * 0.6) * sa * T).addScaledVector(up, (Math.sin(e * 61 + 1) + Math.sin(e * 89) * 0.6) * sa * T) : target;
   off.set(Math.sin(yaw) * Math.cos(PITCH), Math.sin(PITCH), Math.cos(yaw) * Math.cos(PITCH)).multiplyScalar(DIST);
   cam.position.copy(off); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
   right.setFromMatrixColumn(cam.matrixWorld, 0); up.setFromMatrixColumn(cam.matrixWorld, 1);
-  const rx = target.dot(right), uy = target.dot(up), sx = Math.round(rx / T) * T, sy = Math.round(uy / T) * T;
-  cam.position.copy(target).addScaledVector(right, sx - rx).addScaledVector(up, sy - uy).add(off); cam.updateMatrixWorld();
+  const rx = tgt.dot(right), uy = tgt.dot(up), sx = Math.round(rx / T) * T, sy = Math.round(uy / T) * T;
+  cam.position.copy(tgt).addScaledVector(right, sx - rx).addScaledVector(up, sy - uy).add(off); cam.updateMatrixWorld();
   const hw = tW / 2 * T, hh = tH / 2 * T;
   Object.assign(cam, { left: -hw, right: hw, top: hh, bottom: -hh }); cam.updateProjectionMatrix();
   const u = post.uniforms;
@@ -4021,7 +4032,7 @@ function updateUi() {
 }
 
 // ---------- Ton (audio.js) ----------
-const { audio, unlockAudio, audioSleep, sfxShot, sfxBoom, sfxThunder, sfxWork, sfxHit, uiSfx, updateAudio, WORK_SND } = createAudio({
+const { audio, unlockAudio, audioSleep, sfxShot, sfxBoom, sfxThunder, sfxSiren, sfxLaunch, sfxIncoming, sfxNuke, sfxWork, sfxHit, uiSfx, updateAudio, WORK_SND } = createAudio({
   zoom: () => ZOOMS[zi],
   toScreen: pos => toScreen(tmp.copy(pos)),
   units: () => units,

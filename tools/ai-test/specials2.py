@@ -73,7 +73,7 @@ async def main():
             b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']); pg = await b.new_page(viewport=dict(width=390, height=780)); errs = []
             pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
             await pg.goto('http://localhost:8752/index.html'); await pg.wait_for_timeout(1500)
-            r = await pg.evaluate('(s) => __P.ev(s)', JS.replace('SILO_T', '6')); print(r, errs[:3])
+            r = await pg.evaluate('(s) => __P.ev(s)', JS.replace('SILO_T', '11')); print(r, errs[:3])
             if r.startswith('ERR'): raise SystemExit(1)
             d = json.loads(r); s = d['silo']; a = d['abhoer']; j = d['stoer']; m = d['merc']
             checks = {'Silo lädt nur beim Halten': 0.035 < s['laden'] < 0.045 and s['wechsel'] < 0.005, 'Ziel nie bei eigenen Truppen': s['zielMitEigenen'] is None,

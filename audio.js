@@ -147,6 +147,32 @@ export function createAudio(env) {
     noiseBurst(sp, 0.3 * v, 'lowpass', 220, 45, dur * 2.2, 0.04); // Nachgrollen
     for (let i = 0; i < 6 + size * 4; i++) noiseBurst(sp, (0.04 + Math.random() * 0.05) * v, 'highpass', 2500 + Math.random() * 3000, 1500, 0.02 + Math.random() * 0.03, 0.12 + Math.random() * dur * 0.9, 1); // Trümmer
   }
+  // Raketensilo: Luftschutzsirene (auf- und abschwellender Heulton, nicht räumlich – alle sollen sie hören)
+  function sfxSiren(dur = 6, vol = 0.16) {
+    if (!audio.ctx || !audio.on) return; const ctx = audio.ctx, sp = { vol: 1, pan: 0, far: 0.45 }, { g, t } = voice(sp), f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2200; f.connect(g);
+    const per = 2.6, os = [['sawtooth', 1, 1], ['square', 1.006, 0.35]].map(([type, m, v]) => { const o = ctx.createOscillator(), og = ctx.createGain(); o.type = type; og.gain.value = v; o.connect(og).connect(f);
+      o.frequency.setValueAtTime(260 * m, t); for (let x = 0; x < dur; x += per) { o.frequency.linearRampToValueAtTime(820 * m, t + x + per * 0.55); o.frequency.linearRampToValueAtTime(300 * m, t + x + per); } o.start(t); o.stop(t + dur + 0.1); return o; });
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.8); g.gain.setValueAtTime(vol, t + dur - 1.2); g.gain.linearRampToValueAtTime(0.0001, t + dur); return os;
+  }
+  // Raketenstart: tiefes Triebwerksgrollen, das langsam abklingt
+  function sfxLaunch(pos) {
+    if (!audio.ctx || !audio.on) return; const sp = spatial(pos) || { vol: 0.35, pan: 0, far: 0.7 }, v = Math.max(0.35, sp.vol);
+    noiseBurst(sp, 0.7 * v, 'lowpass', 900, 90, 4.5, 0, 0.6); thump(sp, 0.7 * v, 55, 28, 3.2); noiseBurst(sp, 0.25 * v, 'bandpass', 1400, 400, 2.5, 0.1, 0.9);
+  }
+  // Anflug: fallender Pfeifton kurz vor dem Einschlag
+  function sfxIncoming(dur = 1.8) {
+    if (!audio.ctx || !audio.on) return; const ctx = audio.ctx, { g, t } = voice({ vol: 1, pan: 0, far: 0.2 }), o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(2300, t); o.frequency.exponentialRampToValueAtTime(380, t + dur); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.12, t + dur * 0.7); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); o.start(t); o.stop(t + dur + 0.05); noiseBurst({ vol: 1, pan: 0, far: 0.3 }, 0.12, 'bandpass', 3000, 900, dur, 0, 2);
+  }
+  // Atomeinschlag: greller Knall, Unterdruck-Wumms, minutenlang wirkendes Grollen – unabhängig vom Zoom laut
+  function sfxNuke(pos) {
+    if (!audio.ctx || !audio.on) return; const s0 = spatial(pos), near = s0 ? 1 - s0.far * 0.5 : 0.55, sp = { vol: 1, pan: s0?.pan || 0, far: s0 ? s0.far * 0.6 : 0.5 };
+    crack(sp, 0.9 * near); noiseBurst(sp, 1 * near, 'lowpass', 4200, 60, 2.2, 0, 0.5); thump(sp, 1 * near, 48, 14, 2.6); thump(sp, 0.7 * near, 90, 22, 1.4, 'triangle', 0.05);
+    noiseBurst(sp, 0.65, 'lowpass', 300, 35, 6.5, 0.25, 0.7); thump(sp, 0.55, 36, 18, 4.5, 'sine', 0.6); // Druckwelle und langes Nachgrollen
+    for (let i = 0; i < 5; i++) noiseBurst(sp, 0.3 + Math.random() * 0.2, 'lowpass', 240 + Math.random() * 180, 40, 1.2 + Math.random(), 1 + i * (0.6 + Math.random() * 0.5), 0.8);
+    for (let i = 0; i < 18; i++) noiseBurst(sp, (0.05 + Math.random() * 0.06) * near, 'highpass', 2000 + Math.random() * 3000, 1400, 0.03, 0.3 + Math.random() * 2.5, 1); // Trümmerregen
+  }
   // Donner: near 0 = direkt über der Kamera (scharfer Knall, kurz nach dem Blitz), 1 = weit weg (spät, dumpfes Grollen)
   function sfxThunder(near = 0.5) {
     if (!audio.ctx || !audio.on || !canPlay('thunder', 0.8)) return; const sp = { vol: 1, pan: (Math.random() - 0.5) * 0.8, far: 0.3 + near * 0.6 }, d = 0.15 + near * 1.6;
@@ -249,5 +275,5 @@ export function createAudio(env) {
     for (const [kind, vol] of [['rain', rain * zg * 0.32], ['wind', wind * zg * 0.24]]) { const L = audio.loops[kind]; if (!L) continue; if (L.lastVol == null || Math.abs(L.lastVol - vol) > 0.005) { L.g.gain.setTargetAtTime(vol, t, 0.6); L.lastVol = vol; } }
   }
 
-  return { audio, initAudio, unlockAudio, audioSleep, audioWake, syncAudio, spatial, sfxShot, sfxBoom, sfxThunder, sfxWork, sfxHit, uiSfx, updateAudio, WORK_SND };
+  return { audio, initAudio, unlockAudio, audioSleep, audioWake, syncAudio, spatial, sfxShot, sfxBoom, sfxThunder, sfxSiren, sfxLaunch, sfxIncoming, sfxNuke, sfxWork, sfxHit, uiSfx, updateAudio, WORK_SND };
 }

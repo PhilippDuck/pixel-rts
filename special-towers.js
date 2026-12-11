@@ -5,7 +5,8 @@ import { TYPES } from './game-data.js';
 // Raketensilo: lädt, solange ein Team es hält (Besitzwechsel = Ladung weg). Voll: Interkontinentalrakete auf die lohnendste
 // gegnerische Stelle ohne eigene Truppen. Einschlag: schwerer Schaden im Umkreis (nicht am HQ, nicht an festen Rush-Bauten),
 // gegnerische Bohrtürme im Umkreis werden neutral. Die Einschlagstelle ist für alle kurz vorher und nachher aufgedeckt.
-export const SILO = { charge: 50, flight: 6, r: 6, dmg: 520, reveal: 8, before: 3.5, warn: 0.85 };
+// flight: Flugzeit (v324: 6 → 11 s, damit man die Rakete kommen sieht), before: Einschlagstelle so lange vorher aufgedeckt und markiert
+export const SILO = { charge: 50, flight: 11, r: 6, dmg: 520, reveal: 8, before: 5, warn: 0.85, siren: 7, whistle: 1.8 };
 // Störsender: eigene Einheiten im Umkreis sieht der Gegner nur aus nächster Nähe (auch Radar und Drohnen nicht weiter).
 export const JAM = { r: 8, close: 3 };
 // Söldnerposten: startet mit neutraler Besatzung (grau), danach stellt er dem Besitzer regelmäßig leichte Truppen.
@@ -37,7 +38,8 @@ export function createSpecialTowers(G) {
     missiles.push(m); d.charge = 0; d.lidT = t0;
     reveals.push({ x: to.x, z: to.z, r: SILO.r + 4, from: t0 + SILO.flight - SILO.before, until: t0 + SILO.flight + SILO.reveal });
     G.toast(G.allied(team, G.ME) ? 'Rakete gestartet! Einschlag in wenigen Sekunden' : 'Achtung: gegnerische Rakete im Anflug!', G.allied(team, G.ME) ? 'ready' : 'lost');
-    G.sfxBoom(from, 1.4); camGlide = { x: to.x, z: to.z, from: t0 + SILO.flight * 0.45, until: t0 + SILO.flight + 3 };
+    G.sfxLaunch?.(from); G.sfxSiren?.(SILO.siren); G.shake?.(0.6, 2.5); // Start: Triebwerksgrollen, Luftschutzsirene für alle, leichtes Beben
+    camGlide = { x: to.x, z: to.z, from: t0 + SILO.flight * 0.55, until: t0 + SILO.flight + 4 };
   }
   function impact(m) {
     const { x, z } = m.to, R = SILO.r, p = { x, y: G.surfAt(x, z), z };
@@ -48,8 +50,8 @@ export function createSpecialTowers(G) {
     }
     for (const d of G.derricks) if (d.owner && !G.allied(d.owner, m.team) && d.site < 0 && dist(d.pos, p) < R) { const was = d.owner; d.owner = d.claim = null; d.prog = 0; if (was === G.ME) G.toast('Bohrturm durch die Rakete verloren', 'lost'); }
     G.damageFieldWorks(x, z, R, 300);
-    blasts.push({ x, z, y: p.y, t: 0, parts: null }); G.shake?.(1.2);
-    G.sfxBoom(p, 3); setTimeout(() => G.sfxBoom(p, 2.4), 180); setTimeout(() => G.sfxBoom(p, 1.8), 520);
+    blasts.push({ x, z, y: p.y, t: 0, parts: null }); G.shake?.(9, 2.6); G.flash?.(1);
+    if (G.sfxNuke) G.sfxNuke(p); else { G.sfxBoom(p, 3); setTimeout(() => G.sfxBoom(p, 2.4), 180); }
   }
   function siloStep(d, dt) {
     if (!owned(d)) { d.charge = 0; d.chargeBy = null; return; }
@@ -59,8 +61,8 @@ export function createSpecialTowers(G) {
     if (d.charge >= SILO.warn && !d.warned) { d.warned = true; G.toast(G.allied(d.owner, G.ME) ? 'Rakete fast startklar' : 'Gegnerische Rakete fast startklar – Silo einnehmen!', 'select'); }
     if (d.charge >= 1 && (d.retryT = (d.retryT || 0) - dt) <= 0) { d.retryT = 1; const to = nukeTarget(d.owner); if (to) { d.warned = false; launch(d, to); } }
   }
-  function missilePos(m, now) {
-    const k0 = Math.min(1, Math.max(0, (now - m.t0) / m.dur)), k = Math.pow(k0, 1.35), a = (1 - k) * (1 - k), b = 2 * k * (1 - k), c = k * k;
+  function missilePos(m, now) { // k0^1.6: schwerfälliger Start, im Sturzflug schneller
+    const k0 = Math.min(1, Math.max(0, (now - m.t0) / m.dur)), k = Math.pow(k0, 1.6), a = (1 - k) * (1 - k), b = 2 * k * (1 - k), c = k * k;
     const P = { x: a * m.from.x + b * m.ctl.x + c * m.to.x, y: a * m.from.y + b * m.ctl.y + c * (G.surfAt(m.to.x, m.to.z)), z: a * m.from.z + b * m.ctl.z + c * m.to.z };
     const T = { x: 2 * (1 - k) * (m.ctl.x - m.from.x) + 2 * k * (m.to.x - m.ctl.x), y: 2 * (1 - k) * (m.ctl.y - m.from.y) + 2 * k * (G.surfAt(m.to.x, m.to.z) - m.ctl.y), z: 2 * (1 - k) * (m.ctl.z - m.from.z) + 2 * k * (m.to.z - m.ctl.z) };
     return { P, T, k: k0 };
@@ -87,7 +89,10 @@ export function createSpecialTowers(G) {
   // ---------- Simulationsschritt ----------
   function step(dt) {
     for (const d of G.derricks) { if (d.special === 'silo') siloStep(d, dt); else if (d.special === 'merc') mercStep(d, dt); }
-    for (const m of [...missiles]) if (G.simTime - m.t0 >= m.dur) { missiles.splice(missiles.indexOf(m), 1); impact(m); if (m.mesh) { G.scene.remove(m.mesh); m.mesh = null; } }
+    for (const m of [...missiles]) {
+      if (!m.whistled && G.simTime - m.t0 >= m.dur - SILO.whistle) { m.whistled = true; G.sfxIncoming?.(SILO.whistle); } // Pfeifen im Sturzflug
+      if (G.simTime - m.t0 >= m.dur) { missiles.splice(missiles.indexOf(m), 1); impact(m); dropMissile(m); }
+    }
     reveals = reveals.filter(r => G.simTime < r.until);
   }
 
@@ -155,9 +160,20 @@ export function createSpecialTowers(G) {
     if (t >= BLAST_T) { for (const m of blastMeshes(p)) { G.scene.remove(m); m.geometry.dispose(); m.material.dispose(); } return false; }
     return true;
   }
+  function dropMissile(m) { for (const o of [m.mesh, m.mark]) if (o) { G.scene.remove(o); o.traverse?.(c => { c.geometry?.dispose(); c.material?.dispose(); }); } m.mesh = m.mark = null; }
+  // Zielmarkierung am Boden: roter Ring mit Fadenkreuz, pulsiert schneller, je näher der Einschlag
+  function markMesh(m) {
+    const T3 = G.THREE, g = new T3.Group(), mat = () => new T3.MeshBasicMaterial({ color: '#ff3b2e', transparent: true, opacity: 0.7, depthWrite: false, side: T3.DoubleSide });
+    const ring = new T3.Mesh(new T3.RingGeometry(SILO.r - 0.3, SILO.r, 48), mat()), inner = new T3.Mesh(new T3.RingGeometry(1.1, 1.4, 24), mat());
+    for (const o of [ring, inner]) { o.rotation.x = -Math.PI / 2; g.add(o); }
+    for (let i = 0; i < 4; i++) { const b = new T3.Mesh(new T3.PlaneGeometry(0.22, SILO.r * 0.55), mat()); b.rotation.x = -Math.PI / 2; b.rotation.z = i * Math.PI / 2; const a = i * Math.PI / 2; b.position.set(Math.sin(a) * SILO.r * 0.55, 0, Math.cos(a) * SILO.r * 0.55); b.rotation.set(-Math.PI / 2, 0, a); g.add(b); }
+    g.position.set(m.to.x, G.surfAt(m.to.x, m.to.z) + 0.2, m.to.z); g.renderOrder = 5; G.scene.add(g); return g;
+  }
   function fx(dt, realDt) {
     const now = G.simTime + G.simAcc;
     for (const m of missiles) {
+      const left = m.t0 + m.dur - now;
+      if (left <= SILO.before) { m.mark ||= markMesh(m); const pulse = 0.5 + 0.5 * Math.sin(now * (6 + (SILO.before - left) * 3)); m.mark.children.forEach(c => { c.material.opacity = 0.35 + 0.55 * pulse; }); m.mark.rotation.y += realDt * 0.6; m.mark.scale.setScalar(1 + 0.04 * pulse); }
       const { P, T, k } = missilePos(m, now); m.mesh ||= missileMesh(m); m.mesh.visible = true;
       m.mesh.position.set(P.x, P.y, P.z); const L = Math.hypot(T.x, T.y, T.z) || 1; m.mesh.lookAt?.(P.x + T.x / L, P.y + T.y / L, P.z + T.z / L); m.mesh.rotateX?.(Math.PI / 2); // +y der Rakete zeigt in Flugrichtung
       if (m.flame) m.flame.scale.set(1, 0.8 + Math.random() * 0.5, 1);
@@ -179,7 +195,7 @@ export function createSpecialTowers(G) {
     if (d.arm) d.arm.rotation.y += realDt * (own ? 2.2 : 0);
   }
   function reset() {
-    for (const m of missiles) if (m.mesh) G.scene.remove(m.mesh);
+    for (const m of missiles) dropMissile(m);
     for (const b of blasts) if (b.parts) for (const m of blastMeshes(b.parts)) G.scene.remove(m);
     missiles = []; blasts = []; reveals = []; camGlide = null;
   }
