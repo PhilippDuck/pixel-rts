@@ -142,3 +142,9 @@ Flugzeuge halten ihre Reiseflughöhe (`def.alt`, sonst 8), steigen aber vor Berg
 ## Übersetzen (seit v309)
 
 Im Rush gibt es keine Fähren mehr. Bodeneinheiten mit Team dürfen Wasser befahren (`canSwim` in pathfinding.js, `getMap().SWIM` = Kartenmodus); Prüf-Objekte ohne Team bleiben an Land, damit Bauplatz- und Verbindungsprüfungen weiter nur Land meinen. Auf Wasser ist `u.afloat` gesetzt (`setAfloat`, Boot `u.raft`), `domOf(u)` liefert dann 'sea' für die Zielwahl (`canHit`, Zweitwaffen). Wer Bodeneinheiten nach Land filtert (Erobern, Besatzung, Verschanzen), muss `u.afloat` ausschließen. Neue Ziel-/Sammelpunkte für Bodentruppen nie ins Wasser legen (`goalTiles`, Bereichsziele in `findPath` tun das bereits).
+
+## Feldkarten (Minenfeld, Seeminen, Panzersperren)
+    - `fieldPlan(team, kind, a, b)` liefert die Felder; `FIELD_CARDS[kind]` gibt `max` (Anzahl) und `length` (Linienlänge, länger wird gekürzt)
+    - Immer `max` Felder (bzw. Rest bis zur Obergrenze `PION.mineMax`/`seaMineMax`/`trapMax`), gleichmäßig über die gültigen Felder der Linie verteilt; reichen sie nicht, füllen Minen mit Nachbarfeldern nahe der Linie auf (Sperren nicht)
+    - Ungültige Felder werden übersprungen; Seeminen nur in tiefem Wasser (`WD >= 2`, also mindestens zwei Felder vom Ufer)
+    - Fadenkreuz `#kbCross` nur beim Tastatur-Zielen (`rushAim.keyboard` oder `kb.pointing`)

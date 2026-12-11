@@ -100,7 +100,8 @@ export function createRushControls(G) {
   // 1–3 Karten (während die nächste Hand sichtbar ist: Vormerken), 4–8 Haltungen (von links), Umschalt+1–5 Vorrat, X/C/V Einsatz-Leiste, R neu würfeln, F Frontkamera, Pfeile/Enter/Esc zielen
   const kb = { x: 0, y: 0, pointing: false };
   function kbActive() { return G.cardMode && !!G.cards.state() && (!!G.rushAim || kb.pointing); }
-  function kbShow() { const el = G.$('kbCross'), on = kbActive(); el.hidden = !on; if (!on) return; if (!kb.x) kbReset(); el.style.transform = `translate(${kb.x}px, ${kb.y}px)`; }
+  // Fadenkreuz nur zeigen, wenn wirklich mit der Tastatur gezielt wird (Pfeiltaste gedrückt oder Enter-Zeigen), nicht bei jedem Befehl
+  function kbShow() { const el = G.$('kbCross'), on = kbActive() && (kb.pointing || !!G.rushAim?.keyboard); el.hidden = !on; if (!on) return; if (!kb.x) kbReset(); el.style.transform = `translate(${kb.x}px, ${kb.y}px)`; }
   function kbReset() { kb.x = Math.round(innerWidth / 2); kb.y = Math.round((G.$('cards').getBoundingClientRect().top + 80) / 2); }
   function rushKey(e) {
     if (!G.cardMode || !G.cards.state() || G.eco.over || G.tut || e.ctrlKey || e.altKey || e.metaKey) return false;
@@ -108,7 +109,7 @@ export function createRushControls(G) {
     if (kbActive()) {
       const st = e.shiftKey ? 48 : 14, mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[code];
       if (mv) { if (G.rushAim) G.rushAim.keyboard = true; kb.x = Math.max(8, Math.min(innerWidth - 8, kb.x + mv[0])); kb.y = Math.max(8, Math.min(innerHeight - 8, kb.y + mv[1])); kbShow(); return true; }
-      if (code === 'Enter' || code === 'NumpadEnter') { if (kb.pointing && !G.rushAim) kb.pointing = false; G.rushTap(kb.x, kb.y); kbShow(); G.renderCards(true); return true; }
+      if (code === 'Enter' || code === 'NumpadEnter') { if (G.rushAim && !G.rushAim.keyboard) { G.rushAim.keyboard = true; kbShow(); return true; } if (kb.pointing && !G.rushAim) kb.pointing = false; G.rushTap(kb.x, kb.y); kbShow(); G.renderCards(true); return true; }
       if (code === 'Escape') { if (G.rushAim) G.aimCancel(); else { kb.pointing = false; G.renderCards(true); } kbShow(); return true; }
     }
     const dm = /^Digit([1-9])$/.exec(code); if (dm) { const n = +dm[1];

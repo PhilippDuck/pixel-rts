@@ -2344,23 +2344,37 @@ function fieldAvailable(team,kind){
   const cap=kind==='trapline'?PION.trapMax:sea?PION.seaMineMax:PION.mineMax;
   return count<cap&&(!sea||WD.some((d,k)=>d>=2&&d!==255&&TH[k]<0));
 }
+// Feldkarten verteilen immer die volle Anzahl: lange Linie = weiter gestreut, kurze Linie oder Tippen = engmaschig
+// (Minen füllen dann Nachbarfelder um die Linie auf). Ungültige Felder (Wand, Einheit, falsches Gelände, keine Sicht)
+// werden übersprungen statt die ganze Verlegung zu verwerfen; die Teamobergrenze kürzt höchstens auf den Rest.
 function fieldPlan(team,kind,a,b=a){
   const cfg=FIELD_CARDS[kind];if(!cfg||!a||!b||!fieldAvailable(team,kind))return null;
   const sea=kind==='seamines',trap=kind==='trapline',side=players[team]?.side,eyes=teamEyes(side),omni=memories[side]?.omni;
   const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(!Number.isFinite(len))return null;
-  const scale=Math.min(1,cfg.length/(len||1)),steps=Math.max(1,Math.ceil(len*scale/(trap?.25:cfg.spacing))),ks=[];
-  for(let i=0;i<=steps;i++){const t=i/steps*scale,k=tileAt(a.x+dx*t,a.z+dz*t);if(!ks.includes(k))ks.push(k);}
-  if(ks.length>cfg.max)ks.length=cfg.max;
   const count=trap?teamCount(traps,team):mines.filter(m=>!m.dead&&m.team===team&&!!m.sea===sea).length,cap=trap?PION.trapMax:sea?PION.seaMineMax:PION.mineMax;
-  if(count+ks.length>cap)return null;
-  for(const k of ks){
-    if(k<0||WALL[k]||BLOCK[k]||BRIDGE[k]||TRAP[k]||WRECK[k]||(sea?TH[k]>=0||WD[k]<2||WD[k]===255:TH[k]<=0)||trap&&FOREST[k])return null;
+  const want=Math.min(cfg.max,cap-count);if(want<=0)return null;
+  const ok=k=>{
+    if(k<0||WALL[k]||BLOCK[k]||BRIDGE[k]||TRAP[k]||WRECK[k]||(sea?TH[k]>=0||WD[k]<2||WD[k]===255:TH[k]<=0)||trap&&FOREST[k])return false;
     const [x,z]=tileXZ(k);
-    if(!omni&&!eyes.some(e=>Math.hypot(e.pos.x-x,e.pos.z-z)<=e.range))return null;
-    if(derricks.some(d=>Math.hypot(d.pos.x-x,d.pos.z-z)<1.5)||units.some(u=>u.alive&&!stowed(u)&&u.def.dom!=='air'&&Math.hypot(u.pos.x-x,u.pos.z-z)<u.def.r+.65))return null;
-    if(!trap&&mines.some(m=>m.team===team&&!!m.sea===sea&&tileAt(m.x,m.z)===k))return null;
+    if(!omni&&!eyes.some(e=>Math.hypot(e.pos.x-x,e.pos.z-z)<=e.range))return false;
+    if(derricks.some(d=>Math.hypot(d.pos.x-x,d.pos.z-z)<1.5)||units.some(u=>u.alive&&!stowed(u)&&u.def.dom!=='air'&&Math.hypot(u.pos.x-x,u.pos.z-z)<u.def.r+.65))return false;
+    return trap||!mines.some(m=>m.team===team&&!!m.sea===sea&&tileAt(m.x,m.z)===k);
+  };
+  // Felder entlang der Linie (auf cfg.length gekürzt), in Reihenfolge
+  const L=Math.min(len,cfg.length),ux=len?dx/len:0,uz=len?dz/len:0,steps=Math.max(1,Math.ceil(L/.25)),line=[];
+  for(let i=0;i<=steps;i++){const t=i/steps*L,k=tileAt(a.x+ux*t,a.z+uz*t);if(!line.includes(k))line.push(k);}
+  const good=line.filter(ok);let ks;
+  if(good.length>=want)ks=want===1?[good[good.length>>1]]:Array.from({length:want},(_,i)=>good[Math.round(i*(good.length-1)/(want-1))]);
+  else{
+    ks=[...good];
+    if(!trap){ // Minen: engmaschig mit Nachbarfeldern dicht an der Linie auffüllen
+      const seg=(x,z)=>{const t=Math.max(0,Math.min(L,(x-a.x)*ux+(z-a.z)*uz));return Math.hypot(a.x+ux*t-x,a.z+uz*t-z);};
+      const near=[];for(const k0 of line){if(k0<0)continue;const [x0,z0]=tileXZ(k0);for(let oz=-2;oz<=2;oz++)for(let ox=-2;ox<=2;ox++){const k=tileAt(x0+ox,z0+oz);if(k<0||line.includes(k)||near.includes(k))continue;const [x,z]=tileXZ(k);if(seg(x,z)<=2.3&&ok(k))near.push(k);}}
+      near.sort((p,q)=>seg(...tileXZ(p))-seg(...tileXZ(q)));
+      for(const k of near){if(ks.length>=want)break;ks.push(k);}
+    }
   }
-  return ks;
+  return ks.length?ks:null;
 }
 function placeField(team,kind,a,b){
   const ks=fieldPlan(team,kind,a,b);if(!ks?.length)return false;

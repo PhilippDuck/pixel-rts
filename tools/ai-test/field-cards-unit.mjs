@@ -18,24 +18,31 @@ ${code}
 const a={x:4.5,z:4.5},b={x:12.5,z:4.5};
 assert.equal(fieldPlan('blue','trapline',a,b).length,9);
 assert(!fieldAvailable('blue','seamines'));
-WALL[tileAt(8,4)]=1;assert.equal(placeField('blue','trapline',a,b),false);assert.equal(traps.length,0);WALL[tileAt(8,4)]=0;
-sight=2;assert(!fieldPlan('blue','trapline',a,b));sight=50;
+WALL[tileAt(8,4)]=1;assert.equal(fieldPlan('blue','trapline',a,b).length,8);assert(!fieldPlan('blue','trapline',a,b).includes(tileAt(8,4)));WALL[tileAt(8,4)]=0;
+sight=2;assert(fieldPlan('blue','trapline',a,b).every(k=>Math.hypot(tileXZ(k)[0]-5,tileXZ(k)[1]-5)<=2));sight=.1;assert(!fieldPlan('blue','trapline',a,b));sight=50;
 assert(placeField('blue','trapline',a,b));assert.equal(traps.length,9);assert(TRAP[tileAt(8,4)]);
-assert(!placeField('blue','trapline',a,b));assert(!fieldPlan('blue','minefield',a,b));
+assert(!placeField('blue','trapline',a,b));assert(fieldPlan('blue','minefield',a,b).every(k=>!TRAP[k]));
 damageFieldWorks(8.5,4.5,1,130);assert(!TRAP[tileAt(8,4)]);
 const c={x:4.5,z:10.5},d={x:12.5,z:10.5};
-units.push({alive:true,def:TYPES.tank,pos:{x:8.5,z:10.5}});assert(!placeField('blue','minefield',c,d));units.pop();
+units.push({alive:true,def:TYPES.tank,pos:{x:8.5,z:10.5}});assert(!fieldPlan('blue','minefield',c,d).includes(tileAt(8.5,10.5)));assert.equal(fieldPlan('blue','minefield',c,d).length,5);units.pop();
+// immer volle Anzahl: lange Linie gestreut, kurze Linie und Tippen engmaschig um die Linie
+const spread=ks=>{const xs=ks.map(k=>tileXZ(k)[0]);return Math.max(...xs)-Math.min(...xs);};
+const longP=fieldPlan('blue','minefield',c,d),shortP=fieldPlan('blue','minefield',c,{x:6.5,z:10.5}),tapP=fieldPlan('blue','minefield',c,c);
+assert.equal(longP.length,5);assert.equal(shortP.length,5);assert.equal(tapP.length,5);assert.equal(new Set(tapP).size,5);
+assert.equal(spread(longP),8);assert(spread(shortP)<=4);assert(tapP.every(k=>Math.hypot(tileXZ(k)[0]-c.x,tileXZ(k)[1]-c.z)<=2.3));
 assert(placeField('blue','minefield',c,d));assert.equal(mines.length,5);assert(mines.every(m=>m.cardPlaced&&!m.sea));
+// Obergrenze kürzt auf den Rest (12 Landminen): 5 + 5 + 2
+assert(placeField('blue','minefield',{x:4.5,z:14.5},{x:12.5,z:14.5}));assert.equal(fieldPlan('blue','minefield',{x:4.5,z:17.5},{x:12.5,z:17.5}).length,2);
 for(let k=20*N;k<N*N;k++){TH[k]=-1;WD[k]=3;}
 assert(placeField('blue','seamines',{x:5.5,z:22.5},{x:13.5,z:22.5}));assert.equal(mines.filter(m=>m.sea).length,5);
-assert(!placeField('blue','seamines',c,d));assert(!placeField('blue','minefield',{x:5,z:22},{x:9,z:22}));
+assert(!placeField('blue','seamines',c,d));assert(!placeField('blue','minefield',{x:5,z:24},{x:9,z:24}));
 const eng={team:'red',pos:{x:4.5,z:4.5}};assert(clearField(eng));assert.equal(eng.jobs[0].kind,'clear');
 `);
 run(assert,FIELD_CARDS,PION,TYPES);
 assert.match(src,/m\.cardPlaced\?180:o\.def\.hp \* 2/);
 assert.match(src,/cardPlaced:!!m\.cardPlaced/);
 assert.match(src,/placeTrap\(d\.team, d\.k, d\.built,!!d\.cardPlaced,d\.hp\?\?120\)/);
-console.log('Geländekarten: Linienlänge, Begrenzung, falsches Gelände, Sicht, belegte Felder, keine Teilverlegung, Sprengschaden, Pionierräumung und Speichervertrag geprüft.');
+console.log('Geländekarten: Linienlänge, Begrenzung, falsches Gelände, Sicht, belegte Felder, ungültige Felder übersprungen, volle Anzahl gestreut bzw. engmaschig, Obergrenze kürzt, Sprengschaden, Pionierräumung und Speichervertrag geprüft.');
 
 const mineCode=src.slice(src.indexOf('function updateMines()'),src.indexOf('// ---- Panzersperren'));
 const mineDamage=new Function('assert','PION','TYPES',`
