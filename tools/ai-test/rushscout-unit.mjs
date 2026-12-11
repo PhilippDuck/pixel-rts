@@ -20,8 +20,10 @@ const bases=['blue','red'].map((team,i)=>({team,type:'hq',alive:true,def:TYPES.h
 const runs=[];
 const cards=createCardMode({units:()=>bases,allied:(a,b)=>a===b,human:()=>true,rnd:()=>.5,derricks:()=>[],spawn:()=>{throw Error('Erkunden darf keine Einheit erzeugen');},scoutFlight:(team,t,hq,foe)=>{const r=scoutRun(team,t,hq,foe,84,36);runs.push(r);return r;}});
 cards.start(['blue','red'],{blue:['scout'],red:['scout']});
-assert(cards.tutorialStash('blue','scout'));
-assert.deepEqual(cards.useStash('blue',0,3),{id:'scout',order:true});
+// v325: Erkunden liegt als Einsatz auf der Leiste, nicht im Stapel
+assert.deepEqual(cards.team('blue').gear.map(g=>g.id),['scout']);assert(!cards.team('blue').pile.includes('scout'));
+assert.equal(cards.useGear('blue',0,3),null);cards.team('blue').gear[0].c=1;
+assert.deepEqual(cards.useGear('blue',0,3),{id:'scout',order:true,gear:true});assert.equal(cards.team('blue').gear[0].c,0);
 assert.equal(runs.length,1);assert.equal(cards.army('blue').length,0);
 const source=readFileSync(new URL('../../game.js',import.meta.url),'utf8');
 const eyeCode=source.slice(source.indexOf('function teamEyes('),source.indexOf('// U-Boote sind getaucht'));

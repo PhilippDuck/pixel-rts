@@ -50,7 +50,7 @@ export function createGallery(G) {
     G.$('galCollectionTab').textContent=`${ownedCount}/${ids.length}`;
     G.$('galDeckTab').textContent=`${editing?stats.total:G.activeDeckSize()}/${stats.max}`;
     G.$('deckCapacity').textContent=`${stats.total} / ${stats.max} Karten`;
-    G.$('deckUnitCount').textContent=`${stats.troops} Einheiten · ${stats.total-stats.troops} übrige`;
+    G.$('deckUnitCount').textContent=`${stats.troops} Einheiten · ${stats.total-stats.troops} übrige · ${stats.gear}/3 Einsätze`;
     G.$('deckMeterFill').style.width=Math.min(100,stats.total/stats.max*100)+'%';
     G.$('deckMeterFill').classList.toggle('invalid',!!stats.errors.length);
     G.$('deckStatus').textContent=stats.errors.length?`${stats.errors.join(' · ')}. Letztes gültiges Deck bleibt aktiv.`:settings.mode==='manual'?'✓ Automatisch gespeichert · Exemplare direkt wählen':'✓ Automatisch gespeichert · Priorität je Karte wählen';

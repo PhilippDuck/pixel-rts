@@ -85,6 +85,11 @@ export function createRushControls(G) {
   G.$('tutSkip').addEventListener('click', () => tutEnd(true));
   function stashKey(i) { if(G.defenseState())return; if (!G.cardMode || G.rushAim) return; const id = G.cards.team(G.ME)?.stash?.[i]; if (id && !G.cards.canDeployCard(G.ME, id)) return G.toast('Einsatzlimit erreicht', 'error'); const r = G.cards.useStash(G.ME, i, G.simTime); G.renderStash(); if (r) { if (!r.aim) G.uiSfx('ready'); cardEffect(r); } }
   G.$('cardStash').addEventListener('click', e => { const b = e.target.closest('[data-stash]'); if (!b) return; stashKey(+b.dataset.stash); });
+  // Einsatz-Leiste: geladenen Einsatz auslösen (Ziel-Einsätze fragen danach nach dem Ort)
+  function gearKey(i) { if (G.defenseState() || !G.cardMode || G.rushAim) return; const t = G.cards.team(G.ME), g = t?.gear?.[i]; if (!g) return;
+    if (g.c < 1) { G.uiSfx('error'); return; } if (!G.cards.gearReady(G.ME, i)) return G.toast(CARDS[g.id].drop ? 'Armee voll – Einsatz wartet' : 'Einsatz gerade nicht möglich', 'error');
+    if (G.rushAutoHeld) G.setPaused(false); const r = G.cards.useGear(G.ME, i, G.simTime); G.renderStash(); if (r) { G.rushHist = [...G.rushHist, r.id].slice(-3); G.renderCardHist(); if (!r.aim) G.uiSfx('ready'); cardEffect(r); } }
+  G.$('cardGear').addEventListener('click', e => { const b = e.target.closest('[data-gear]'); if (!b) return; gearKey(+b.dataset.gear); });
   // Rush-Autopause: Öffnet sich eine neue Hand und der Spieler hat noch nicht gewählt, hält das Spiel an; mit der Wahl läuft es weiter
   function rushAutoTick() { if(G.defenseState())return;
     if (!G.params.rushAuto || !G.cards.state() || G.eco.over || G.tut || G.rushAim || G.params.paused || !G.cards.team(G.ME)) return;
@@ -92,7 +97,7 @@ export function createRushControls(G) {
     G.rushAutoKey = t.openT; G.setPaused(true, 'Auto-Pause'); G.rushAutoHeld = true; G.renderCards(true);
   }
   // ---------- Rush: Tastatur (PC) ----------
-  // 1–3 Karten (während die nächste Hand sichtbar ist: Vormerken), 4–8 Haltungen (von links), Umschalt+1–5 Vorrat, R neu würfeln, F Frontkamera, Pfeile/Enter/Esc zielen
+  // 1–3 Karten (während die nächste Hand sichtbar ist: Vormerken), 4–8 Haltungen (von links), Umschalt+1–5 Vorrat, X/C/V Einsatz-Leiste, R neu würfeln, F Frontkamera, Pfeile/Enter/Esc zielen
   const kb = { x: 0, y: 0, pointing: false };
   function kbActive() { return G.cardMode && !!G.cards.state() && (!!G.rushAim || kb.pointing); }
   function kbShow() { const el = G.$('kbCross'), on = kbActive(); el.hidden = !on; if (!on) return; if (!kb.x) kbReset(); el.style.transform = `translate(${kb.x}px, ${kb.y}px)`; }
@@ -112,6 +117,7 @@ export function createRushControls(G) {
       if (n <= 3) { if (n <= t.hand.length) handCard(n - 1); } else { const sts = G.cards.stances(G.ME); if (sts[n - 4]) stancePress(sts[n - 4]); }
       return true; }
     if (code === 'KeyR') { if (!G.rushAim) rerollKey(); return true; }
+    const gk = ['KeyX', 'KeyC', 'KeyV'].indexOf(code); if (gk >= 0) { if (!G.rushAim) gearKey(gk); return true; } // Einsatz-Leiste
     if (code === 'KeyF') { G.camUserT = 0; G.uiSfx('select'); return true; }
     if ((code === 'Enter' || code === 'NumpadEnter') && !G.rushAim && ['gather', 'assault'].includes(t.stance)) { kb.pointing = true; kbReset(); kbShow(); G.renderCards(true); return true; }
     return false;
@@ -143,5 +149,5 @@ export function createRushControls(G) {
   G.$('cardReroll').addEventListener('click', rerollKey);
   G.$('cardFront').addEventListener('click', () => { G.camUserT = 0; });
 
-  return { weatherHint, specialTick, PC, tutStart, tutTick, tutPlace, tutEnd, stashKey, rushAutoTick, kb, kbShow, kbReset, rushKey, cardPlayed, cardEffect, handCard, stancePress, rerollKey };
+  return { weatherHint, specialTick, PC, tutStart, tutTick, tutPlace, tutEnd, stashKey, gearKey, rushAutoTick, kb, kbShow, kbReset, rushKey, cardPlayed, cardEffect, handCard, stancePress, rerollKey };
 }

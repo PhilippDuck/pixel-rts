@@ -716,3 +716,17 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
 #nukeFlash.go{animation:nukeFlash 1.6s ease-out both}
 @keyframes nukeFlash{0%{opacity:calc(var(--flash,1)*.95);background:#ffffff}12%{opacity:calc(var(--flash,1)*.8);background:#fff3c0}40%{opacity:calc(var(--flash,1)*.35);background:#ffb060}100%{opacity:0;background:#ff7a2a}}
 @media (prefers-reduced-motion:reduce){#nukeFlash.go{animation-duration:.6s}}
+
+/* Einsatz-Leiste (v325): feste Einsätze mit Ladeanzeige (dunkler Vorhang von oben), voll = leuchtender Rahmen */
+#cardGear{position:fixed;right:calc(68px + env(safe-area-inset-right));display:flex;flex-direction:column-reverse;gap:6px;z-index:6}#cardGear[hidden]{display:none}
+#cardGear button{position:relative;width:52px;height:52px;min-height:0;padding:4px;border:2px solid #4a5a74;border-radius:6px;overflow:hidden;box-shadow:var(--bevel-hi),var(--bevel-lo)}
+#cardGear button img{width:100%;height:100%;image-rendering:pixelated;display:block}
+#cardGear button i{position:absolute;left:0;right:0;top:0;background:rgba(6,10,20,.72);pointer-events:none;transition:height .3s linear}
+#cardGear button b{position:absolute;left:0;right:0;bottom:2px;text-align:center;font-size:13px;font-weight:700;color:#e8eef8;text-shadow:0 0 3px #000,0 0 2px #000;pointer-events:none}
+#cardGear button.ready{border-color:#ffe14d;animation:gearReady 1.2s steps(2) infinite}
+#cardGear button.blocked{border-color:#ff7a5a}
+@keyframes gearReady{50%{box-shadow:0 0 0 2px #ffe14d,0 0 10px #ffe14d}}
+#cardGear .rarity-common{background:#303b4b}#cardGear .rarity-rare{background:#193d70}#cardGear .rarity-epic{background:#48266c}#cardGear .rarity-legendary{background:#644818}
+@media (hover:hover) and (pointer:fine){#cardGear [data-key]::before{left:auto;right:2px}}
+/* Konter-Garantie: Abzeichen auf der Handkarte */
+.card[data-counter]::after{content:attr(data-counter);position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);white-space:nowrap;font-size:10px;font-weight:700;line-height:1.3;color:#10213a;background:#8fe08a;border:1px solid #0d1626;border-radius:4px;padding:0 5px;pointer-events:none;z-index:2}

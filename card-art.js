@@ -1,7 +1,7 @@
 // Kartengrafik für Hand, Sammlung, Booster und Vorrat: Beschreibungstexte, Pixel-Symbole (16×16 bzw. 32×32,
 // als Bild-URL gecacht) und Kartenkacheln. Reine Funktionen bis auf `cardImg`/`cardTile`, die für Einheiten-
 // und Gebäudekarten die 3D-Miniatur `thumb(typ)` aus game.js brauchen (über createCardArt übergeben).
-import { CARDS, TYPES, RUSH_ACTIVE_LIMITS } from './game-data.js';
+import { CARDS, TYPES, RUSH_ACTIVE_LIMITS, GEAR_CD, GEAR_MAX, isGear } from './game-data.js';
 export const RARITIES = { common: 'Gewöhnlich', rare: 'Selten', epic: 'Episch', legendary: 'Legendär' };
 export const cardActiveLimit = c => c.build ? RUSH_ACTIVE_LIMITS[c.build] : c.units?.length === 1 ? RUSH_ACTIVE_LIMITS[c.units[0][0]] : null;
 export function cardDetail(id) {
@@ -10,6 +10,7 @@ export function cardDetail(id) {
   if (c.build === 'supplypost') t = c.desc;
   else if (c.build) t = `${TYPES[c.build].name}: ${TYPES[c.build].info}. Wird am vordersten eigenen Bohrturm gebaut (normale Bauzeit).`;
   const limit = cardActiveLimit(c);
+  if (isGear(id)) t += ` Einsatz-Leiste: wird nicht gezogen, sondern liegt als Knopf bereit und lädt sich in ${GEAR_CD[id] * 2} s (bei 1×) wieder auf. Höchstens ${GEAR_MAX} Einsätze je Deck.`;
   if (limit) t += c.build === 'supplypost' ? ' Maximal 1 aktiver Stützpunkt; ein Neubau ersetzt den bisherigen nach Fertigstellung.' : ` Maximal ${limit} gleichzeitig im Einsatz. Alle lebenden Einheiten zählen, auch geparkte Flugzeuge. Bei erreichtem Limit wird die Karte nicht gezogen.`;
   return `${c.name}\n${RARITIES[c.rarity]} · ${t}${c.slow ? ` Nächste Hand: ${Math.round((c.slow - 1) * 100)} % längere Grundwartezeit.` : ''}`;
 }

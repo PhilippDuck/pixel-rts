@@ -1,11 +1,11 @@
 // Rush: Kartenbesitz bleibt unabhängig von der aktiven Zusammenstellung.
-import { CARDS, TYPES } from './game-data.js';
+import { CARDS, TYPES, GEAR_MAX, isGear } from './game-data.js';
 
 export const deckLimit = stage => stage >= 20 ? 24 : stage >= 10 ? 20 : stage >= 5 ? 16 : 12;
 export const deckCardCap = id => {
   const c = CARDS[id];
   if (!c) return 0;
-  return c.stance ? 1 : Math.min({common:4,rare:3,epic:2,legendary:1}[c.rarity] || 1, c.op || c.buff || c.heal ? 3 : 4);
+  return c.stance || isGear(id) ? 1 : Math.min({common:4,rare:3,epic:2,legendary:1}[c.rarity] || 1, c.op || c.buff || c.heal ? 3 : 4);
 };
 const ids = owned => Object.keys(owned).filter(id => CARDS[id] && !CARDS[id].stance && owned[id]>0);
 const cap = (owned,id) => Math.min(deckCardCap(id), Math.max(0,Math.floor(Number(owned[id])||0)));
@@ -14,14 +14,15 @@ const land = id => !!CARDS[id].units?.some(([type])=>TYPES[type].dom==='ground' 
 export function deckStats(deck, stage) {
   const keys=Object.keys(deck).filter(id=>CARDS[id] && !CARDS[id].stance && deck[id]>0);
   const total=keys.reduce((n,id)=>n+deck[id],0), troops=keys.filter(unit).reduce((n,id)=>n+deck[id],0);
-  const distinct=keys.filter(unit).length, ground=keys.filter(land).length, max=deckLimit(stage);
+  const distinct=keys.filter(unit).length, ground=keys.filter(land).length, max=deckLimit(stage), gear=keys.filter(isGear).length;
   const errors=[];
+  if(gear>GEAR_MAX) errors.push('Höchstens '+GEAR_MAX+' Einsätze');
   if(total<8) errors.push('Mindestens 8 Karten');
   if(total>max) errors.push('Höchstens '+max+' Karten');
   if(troops<Math.ceil(total*.6)) errors.push('Mindestens 60 % Einheitenkarten');
   if(distinct<3) errors.push('Mindestens 3 verschiedene Einheitenkarten');
   if(ground<2) errors.push('Mindestens 2 verschiedene Bodenkampfkarten');
-  return {total,troops,distinct,ground,max,errors};
+  return {total,troops,distinct,ground,max,gear,errors};
 }
 export function manualDeck(owned, counts={}) {
   return Object.fromEntries(ids(owned).map(id=>[id,Math.min(cap(owned,id),Math.max(0,Math.floor(Number(counts[id])||0)))]).filter(([,n])=>n));
@@ -42,6 +43,7 @@ export function autoDeck(owned, priorities={}, stage=1) {
   for(const c of candidates) {
     if(chosen.length>=size)break;
     if(chosen.includes(c))continue;
+    if(isGear(c.id)&&chosen.filter(x=>isGear(x.id)).length>=GEAR_MAX)continue; // Einsatz-Leiste hat nur GEAR_MAX Plätze
     const units=chosen.filter(x=>unit(x.id)).length;
     if(!unit(c.id)&&size-chosen.length<=Math.ceil(size*.6)-units)continue;
     take(c);

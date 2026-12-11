@@ -3115,7 +3115,7 @@ function cardBuildWide(team, type, hq, allowed = () => true) {
 }
 // Bauplatz oder null ohne Bewertung (Verteidigungsmodus)
 function cardBuildSpot(team, type, hq, R, anyZone, allowed) { return cardBuildScan(team, type, hq, R, anyZone, allowed)?.p ?? null; }
-function stopCards() { resetDefenseUi(); clearRushForecast(); rushAutoKey = null; kb.pointing = false; tutEnd(false); $('aimBar').hidden = true; $('cardStash').hidden = true; rushHist = []; $('cardHist').hidden = true; $('foeHand').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; clearAirStrikes(); rushAim = null; cardMode = false; weather.reset(); cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
+function stopCards() { resetDefenseUi(); clearRushForecast(); rushAutoKey = null; kb.pointing = false; tutEnd(false); $('aimBar').hidden = true; $('cardStash').hidden = true; $('cardGear').hidden = true; rushHist = []; $('cardHist').hidden = true; $('foeHand').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; clearAirStrikes(); rushAim = null; cardMode = false; weather.reset(); cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';
 const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
@@ -3138,13 +3138,13 @@ function renderCards(force) {
   renderCardHist(); renderStash();
   const el = $('cards'); if (!cardMode || !cards.state()) { el.hidden = true; return; }
   const t = cards.team(ME); el.hidden = eco.over;
-  const key = t.hand.join(',') + '|' + cards.rerollCost(ME) + '|' + !!t.queued + '|' + t.pre + '|' + t.pile.length; // ohne Punktestand: sonst wird die Hand ständig neu gebaut (stört langes Drücken)
+  const key = t.hand.join(',') + '|' + (t.counter?.id || '') + '|' + cards.rerollCost(ME) + '|' + !!t.queued + '|' + t.pre + '|' + t.pile.length; // ohne Punktestand: sonst wird die Hand ständig neu gebaut (stört langes Drücken)
   const sk = t.stance + '|' + cards.stances(ME).join(',') + '|' + JSON.stringify(t.marks || {}); renderRushMark();
   if (force || sk !== stanceKey) { stanceKey = sk; // Haltung: feste Knöpfe statt Karten
     $('cardStance').innerHTML = cards.stances(ME).map(st => { const c = Object.values(CARDS).find(k => k.stance === st); return `<button data-stance="${st}" data-key="${4 + cards.stances(ME).indexOf(st)}" class="${t.stance === st ? 'on' : ''}" data-tip="${(c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört') + (st === 'gather' || st === 'assault' ? '\nTipp aufs Land: Punkt für die Bodentruppen, Tipp aufs Wasser: Punkt für die Schiffe. Knopf erneut tippen: wieder automatisch.' : '')}"><img src="${symbol(SYMBOL[st])}" alt="">${STANCE_SHORT[st]}${t.marks && (t.marks[st] || t.marks[st + 'Sea']) ? ' •' : ''}</button>`; }).join(''); }
   if (force || key !== cardsKey) { cardsKey = key;
     $('cardHand').classList.toggle('queued', !!t.queued);
-    $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => cardTile(id, `data-card="${i}" data-key="${i + 1}"${t.pre === i ? ' data-pre="1"' : ''}`)).join('')
+    $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => cardTile(id, `data-card="${i}" data-key="${i + 1}"${t.pre === i ? ' data-pre="1"' : ''}${t.counter?.id === id && t.hand.indexOf(id) === i ? ` data-counter="Konter: ${TYPES[t.counter.vs]?.name || ''}"` : ''}`)).join('')
       : '<div class="cardWait">Nächste Karten kommen …</div>';
     const cost = cards.rerollCost(ME); $('cardReroll').hidden = !t.hand.length; const pi = cards.pileInfo(ME); $('cardReroll').innerHTML = `Neu würfeln<small>−${cost} Punkte · Stapel ${pi ? pi.pile : 0}</small>`; 
   }
@@ -3162,8 +3162,21 @@ function renderCards(force) {
 let rushHist = [];
 // Vorrat (rechts): gesammelte Befehle, Einsätze und Stellungen; Antippen löst sie aus
 function renderStash() {
+  renderGear();
   const el = $('cardStash'), t = cardMode && cards.state() && cards.team(ME), st = (t && t.stash) || []; el.hidden = !st.length; if (el.hidden) return;
   const key = st.join(','); if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = st.map((id, i) => `<button data-stash="${i}" data-key="⇧${i + 1}" class="rarity-${CARDS[id].rarity} ${isOrderCard(CARDS[id]) ? 'order' : ''}" data-tip="${cardDetail(id).replace(/"/g, '&quot;')}"><img src="${cardImg(CARDS[id])}" alt=""></button>`).join(''); }
+  el.style.bottom = `${innerHeight - $('cards').getBoundingClientRect().top + 8}px`;
+}
+// Einsatz-Leiste (rechts, links neben dem Vorrat): feste Einsätze mit Ladeanzeige; voll = leuchtet, Antippen löst aus
+const GEAR_KEYS = ['X', 'C', 'V'];
+function renderGear() {
+  const el = $('cardGear'), t = cardMode && !defenseState() && cards.state() && cards.team(ME), gs = (t && t.gear) || []; el.hidden = !gs.length || eco.over; if (el.hidden) return;
+  const key = gs.map(g => g.id).join(','); if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = gs.map((g, i) => `<button data-gear="${i}" data-key="${GEAR_KEYS[i]}" class="rarity-${CARDS[g.id].rarity}"><img src="${cardImg(CARDS[g.id])}" alt=""><i></i><b></b></button>`).join(''); }
+  const sp = GAME_SPEED * (params.speed || 1);
+  gs.forEach((g, i) => { const b = el.children[i]; if (!b) return; const ready = cards.gearReady(ME, i), full = g.c >= 1, left = Math.ceil((1 - g.c) * cards.gearTime(g.id) / sp);
+    b.classList.toggle('ready', ready); b.classList.toggle('blocked', full && !ready); b.children[1].style.height = `${Math.round((1 - g.c) * 100)}%`; b.children[2].textContent = full ? '' : `${left}`;
+    b.dataset.tip = `${cardDetail(g.id)}\n${full ? (ready ? 'Bereit – antippen zum Auslösen.' : 'Geladen, gerade nicht einsetzbar.') : `Lädt noch etwa ${left} s.`} Liegst du bei den Bohrtürmen hinten, lädt es schneller.`; });
+  const stash = $('cardStash'); el.style.right = `calc(${stash.hidden ? 10 : 68}px + env(safe-area-inset-right))`;
   el.style.bottom = `${innerHeight - $('cards').getBoundingClientRect().top + 8}px`;
 }
 // Abhörstation: Hand des Gegners rechts neben der Karte (nur solange die eigene Seite sie hält)
@@ -3830,7 +3843,7 @@ function aimCancel() {
   rushAim = null; $('aimBar').hidden = true; kb.pointing = false; kbShow();
   if (resume && !tut) setPaused(false);
   renderStash(); renderCards(true); uiSfx('select');
-  toast(where === 'stash' ? 'Einsatz abgebrochen – Karte wieder im Vorrat.' : where === 'discard' ? 'Einsatz abgebrochen – Karte zurück im Stapel.' : 'Einsatz abgebrochen.');
+  toast(where === 'gear' ? 'Einsatz abgebrochen – wieder geladen.' : where === 'stash' ? 'Einsatz abgebrochen – Karte wieder im Vorrat.' : where === 'discard' ? 'Einsatz abgebrochen – Karte zurück im Stapel.' : 'Einsatz abgebrochen.');
 }
 function aimRender() {
   if (!rushAim) { $('aimBar').hidden = true; return; } const k = rushAim.kind, b = rushAim.build, coast = b && !TYPES[b].hits.includes('ground') && !TYPES[b].hits.includes('air');
@@ -4083,12 +4096,12 @@ let tipAt = () => false;
   tipAt = el => { const t = textOf(el); if (!t) return false; const [a, ...r] = t.split('\n'); tip.innerHTML = oilHtml(a) + (r.length ? `<br><span class="tipc">${oilHtml(r.join(' '))}</span>` : ''); tip.classList.toggle('long', el.matches('.tinfo')); tip.hidden = false;
     const rr = tip.getBoundingClientRect(), br = el.getBoundingClientRect(); tip.style.left = Math.max(4, Math.min(innerWidth - rr.width - 4, br.left + br.width / 2 - rr.width / 2)) + 'px'; tip.style.top = Math.max(4, br.top - rr.height - 8) + 'px'; uiSfx('select'); return true; };
   const lpClear = () => { clearTimeout(lpT); lpT = 0; };
-  document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; lpClear(); lpShown = false; const el = e.target.closest?.('[data-tip]'); if (!el || !el.closest('#cmd,#build,#cards,#defenseHand,#gallery,#endReward,#endFoe,#cardStash')) return; lpDown = [e.clientX, e.clientY];
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; lpClear(); lpShown = false; const el = e.target.closest?.('[data-tip]'); if (!el || !el.closest('#cmd,#build,#cards,#defenseHand,#gallery,#endReward,#endFoe,#cardStash,#cardGear')) return; lpDown = [e.clientX, e.clientY];
     lpT = setTimeout(() => { if (tipAt(el)) { lpShown = true; clearTimeout(lpHide); } }, 420); }, true);
   document.addEventListener('pointermove', e => { if (lpT && lpDown && Math.hypot(e.clientX - lpDown[0], e.clientY - lpDown[1]) > 10) lpClear(); }, true);
   for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { lpClear(); if (lpShown) { clearTimeout(lpHide); lpHide = setTimeout(hide, 6000); } }, true); // bleibt nach dem Loslassen stehen, bis wieder getippt wird (höchstens 6 s)
   document.addEventListener('click', e => { if (lpShown) { lpShown = false; e.preventDefault(); e.stopPropagation(); } }, true);
-  document.addEventListener('contextmenu', e => { if (e.target.closest?.('#cmd,#build,#cards,#defenseHand,#gallery,#endReward,#endFoe,#cardStash')) e.preventDefault(); }, true);
+  document.addEventListener('contextmenu', e => { if (e.target.closest?.('#cmd,#build,#cards,#defenseHand,#gallery,#endReward,#endFoe,#cardStash,#cardGear')) e.preventDefault(); }, true);
   // eingebaute title-Tooltips (verzögert) komplett abschalten: jedes title wird sofort nach data-tip verschoben, auch bei späteren Änderungen
   const strip = el => { if (el.nodeType === 1) { if (el.hasAttribute('title')) { el.dataset.tip = el.getAttribute('title'); el.removeAttribute('title'); } for (const c of el.querySelectorAll('[title]')) { c.dataset.tip = c.getAttribute('title'); c.removeAttribute('title'); } } };
   strip(document.body);

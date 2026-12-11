@@ -1,6 +1,6 @@
 // Kartenmodus „Frontlinie“ (Auto-Battler): Der Spieler wählt nur Karten, Einheiten kämpfen selbst.
 // Siegpunkte statt Öl: Wer weniger Bohrtürme hält, verliert laufend Punkte. Alle Zeiten in Spielzeit-Sekunden (1× = halbes Tempo).
-import { TYPES, MULT, CARDS, FIELD_CARDS, RUSH_ACTIVE_LIMITS, SUPPLY, BUFF_TIME, CARGO, SLOT } from './game-data.js';
+import { TYPES, MULT, CARDS, FIELD_CARDS, RUSH_ACTIVE_LIMITS, SUPPLY, BUFF_TIME, CARGO, SLOT, GEAR_MAX, GEAR_CD, GEAR_START, GEAR_CATCHUP, isGear } from './game-data.js';
 import {missionRules,restoreMission} from './missions/index.js';
 import {CARD_POINTS,RUSH_ZONE,towerCounts as countTowers,behind as towerDeficit} from './missions/conquest.js';
 export {CARD_POINTS,CARD_DRAIN,CARD_OVERTIME,RUSH_ZONE} from './missions/conquest.js';
@@ -106,7 +106,7 @@ export function createCardMode(api) {
     const sc = opts.scale ?? 1, difficulty = opts.difficulty || {}; // größere Karten (höhere Stufe) = mehr Siegpunkte, späterer Nachspielzeit-Beginn, höherer Abwarte-Deckel
     const mission=missionRules(opts.mission??'conquest');
     S = { mission:mission.setup(opts), teams: {}, reservesCards: true, stage: opts.stage ?? null, frontT: 0, islands: !!opts.islands, scale: sc, startPts: mission.startPoints(sc) };
-    for (const t of teams) S.teams[t] = { cardTempo: api.human(t) ? 1 : (difficulty.aiTempo ?? 1), pointDrain: api.human(t) ? (difficulty.playerDrain ?? 1) : 1, pts: S.startPts, deck: decks[t].slice(), pile: pileOf(decks[t].slice()), discard: [], hand: [], stash: [], pendingAim: null, nextT: api.human(t) ? 1 : (difficulty.aiStart ?? 1), openT: 0, rerolls: 0, aiT: 0, obj: null, skill: skill[t] ?? 0.3, stance: 'advance', stanceT: 0, buffs: {} };
+    for (const t of teams) S.teams[t] = { cardTempo: api.human(t) ? 1 : (difficulty.aiTempo ?? 1), pointDrain: api.human(t) ? (difficulty.playerDrain ?? 1) : 1, pts: S.startPts, deck: decks[t].slice(), gear: gearOf(decks[t]), pile: pileOf(decks[t].slice()), discard: [], hand: [], stash: [], pendingAim: null, pendingGear: null, nextT: api.human(t) ? 1 : (difficulty.aiStart ?? 1), openT: 0, rerolls: 0, aiT: 0, obj: null, skill: skill[t] ?? 0.3, stance: 'advance', stanceT: 0, buffs: {} };
   }
   // 3 verschiedene Karten aus dem Deck (bei kleinem Deck auch doppelt)
   // Hand: 2 Einheitenkarten (Truppen) + 1 beliebige weitere (höchstens eine Befehlskarte); kleine Decks dürfen doppeln
@@ -128,11 +128,58 @@ export function createCardMode(api) {
     const take = troop => { for (let r = 0; r < 2; r++) { const i = t.pile.findIndex(id => fits(id, troop)); if (i >= 0) return t.pile.splice(i, 1)[0]; if (!t.discard.length) break; t.pile.push(...shuffle(t.discard)); t.discard = []; } return null; };
     while (hand.length < 2) { const id = take(true); if (!id) break; hand.push(id); }
     while (hand.length < 3) { const id = take(false); if (!id) break; hand.push(id); }
+    t.counter = counterGuarantee(team, t, hand, id => usable(id) && canDeployCard(team, id) && !reserved(t, id), clash);
     if (!hand.length && t.nextT <= now) t.nextT = now + 1; // Keine Karten aus dem Deck erfinden, falls alle Exemplare blockiert sind.
     t.hand = hand; t.openT = now; t.banked = 0;
   }
+  // ---------- Konter-Garantie ----------
+  // Häufigste gesehene gegnerische Einheit (nach Wert); erst ab zwei gesehenen Einheiten
+  function topThreat(team) {
+    const seen = api.seenTypes(team) || {}; let best = null, bv = 0, n = 0;
+    for (const [k, c] of Object.entries(seen)) { if (!TYPES[k] || TYPES[k].building || !c) continue; n += c; const v = (TYPES[k].cost || 80) * c; if (v > bv) { bv = v; best = k; } }
+    return n >= 2 ? best : null;
+  }
+  const counterValue = (id, foe) => Math.max(0, ...(CARDS[id].units || []).map(([u]) => TYPES[u].dmg > 0 ? MULT[u]?.[foe] ?? 1 : 0));
+  // Hat die Hand nichts gegen die Hauptbedrohung, wird die schwächste Einheitenkarte gegen einen passenden Konter aus Stapel oder Ablage getauscht
+  function counterGuarantee(team, t, hand, ok, clash) {
+    const foe = topThreat(team); if (!foe || !hand.length) return null;
+    const isCounter = id => counterValue(id, foe) >= 1.5, have = hand.find(isCounter); if (have) return { id: have, vs: foe };
+    const slots = hand.map((id, i) => [i, CARDS[id].units ? counterValue(id, foe) : Infinity]).filter(([, v]) => v < Infinity).sort((a, b) => a[1] - b[1]); if (!slots.length) return null;
+    const [slot] = slots[0], rest = hand.filter((_, i) => i !== slot);
+    for (const src of [t.pile, t.discard]) {
+      const cands = src.map((id, j) => [id, j]).filter(([id]) => isCounter(id) && ok(id) && !rest.includes(id) && !clash(id, rest)).sort((a, b) => counterValue(b[0], foe) - counterValue(a[0], foe));
+      if (!cands.length) continue; const [id, j] = cands[0]; src.splice(j, 1); t.pile.push(hand[slot]); hand[slot] = id; return { id, vs: foe };
+    }
+    return null;
+  }
   const reserved = (t, id) => t.pendingAim === id || (t.stash || []).includes(id);
-  const pileOf = deck => shuffle(deck.filter(id => !CARDS[id].stance)); // Haltungen sind feste Knöpfe, keine Stapelkarten
+  const pileOf = deck => shuffle(deck.filter(id => !CARDS[id].stance && !inGear(deck, id))); // Haltungen und Einsätze der Leiste sind feste Knöpfe, keine Stapelkarten
+  // ---------- Einsatz-Leiste ----------
+  // Bis zu GEAR_MAX verschiedene Einsätze aus dem Deck (häufigste zuerst) liegen als Knöpfe bereit und laden sich auf (c 0…1).
+  function gearIds(deck) { const n = {}; for (const id of deck) if (isGear(id)) n[id] = (n[id] || 0) + 1; return Object.keys(n).sort((a, b) => n[b] - n[a]).slice(0, GEAR_MAX); }
+  const inGear = (deck, id) => isGear(id) && gearIds(deck).includes(id);
+  const gearOf = deck => gearIds(deck).map(id => ({ id, c: GEAR_START }));
+  const gearTime = id => GEAR_CD[id] ?? 50;
+  // Auslösbar: voll geladen, kein anderes Ziel offen, Einsatz gerade möglich (Fallschirm braucht freie Plätze)
+  function gearReady(team, i) {
+    const t = T(team), g = t?.gear?.[i]; if (!g || g.c < 1 || t.pendingAim) return false; const card = CARDS[g.id];
+    return canDeployCard(team, g.id) && !(card.drop && slotsFree(team) < card.drop.length);
+  }
+  function useGear(team, i, now) {
+    if (!gearReady(team, i)) return null; const t = T(team), g = t.gear[i]; g.c = 0; g.fullT = null;
+    const result = applyCard(team, g.id, now); if (result?.aim) { t.pendingAim = g.id; t.pendingGear = i; }
+    return result && { ...result, gear: true };
+  }
+  function gearTick(team, t, dt, now) {
+    if (!t.gear?.length) return; const k = 1 + GEAR_CATCHUP * behind(team);
+    for (const [i, g] of t.gear.entries()) { if (t.pendingGear === i && t.pendingAim) continue; if (g.c < 1) { g.c = Math.min(1, g.c + dt * k / gearTime(g.id)); if (g.c >= 1) g.fullT = now; } }
+  }
+  // KI: Einsatz zünden, sobald er sich lohnt; liegt er schon lange voll, reicht ein kleinerer Nutzen (Ladung soll nicht verfallen)
+  function aiUseGear(team, now) {
+    const t = T(team); if (!t.gear?.length || t.pendingAim) return;
+    let best = -1, bv = 0; t.gear.forEach((g, i) => { if (!gearReady(team, i)) return; const v = valueNow(team, g.id), need = now - (g.fullT ?? now) > 25 ? USE_AT * 0.4 : USE_AT; if (v >= need && v > bv) { bv = v; best = i; } });
+    if (best >= 0) { const r = useGear(team, best, now); if (r) api.played?.(team, r); }
+  }
   function pileInfo(team) { const t = T(team); return t ? { pile: t.pile.length, discard: t.discard.length } : null; }
   function towerCounts(){return countTowers(api.derricks());}
   // Aufholen: wie viele Türme fehlen im Vergleich zum stärksten Gegner?
@@ -204,13 +251,14 @@ export function createCardMode(api) {
   }
   function completeAim(team) {
     const t = T(team); if (!t?.pendingAim) return;
-    t.discard.push(t.pendingAim); t.pendingAim = null;
+    if (t.pendingGear != null) t.pendingGear = null; else t.discard.push(t.pendingAim); t.pendingAim = null;
   }
   // Abbruch vor tatsächlichem Einsatz: das reservierte Exemplar bleibt erhalten.
   function cancelAim(team) {
     const t = T(team); if (!t?.pendingAim) return null;
     const id = t.pendingAim; t.pendingAim = null;
     if (api.human(team)) { const r = rating(team); r.used = Math.max(0, r.used - 1); }
+    if (t.pendingGear != null) { const g = t.gear?.[t.pendingGear]; if (g) { g.c = 1; g.fullT = api.now(); } t.pendingGear = null; return 'gear'; } // Einsatz-Leiste: Ladung zurück
     t.stash ||= [];
     if (t.stash.length < STASH_MAX && !t.stash.includes(id)) { t.stash.push(id); return 'stash'; }
     t.discard.push(id); return 'discard';
@@ -852,7 +900,8 @@ export function createCardMode(api) {
       if (!api.human(team) && t.stance === 'retreat' && now - t.stanceT > 40) t.stance = 'gather'; // KI: Rückzug ist nur kurz
       if (!api.human(team) && now >= (t.stanceAt || 0)) { t.stanceAt = now + 6 - 3 * t.skill; if (now - t.stanceT > 10) aiStance(team, now); }
       if (t.hand.length && !api.human(team) && now - t.openT > (t.aiT ||= (1 + api.rnd() * 3) * (1.3 - t.skill))) { pick(team, aiChoose(team), now); t.aiT = 0; }
-      if (!api.human(team) && now >= (t.useAt || 0)) { t.useAt = now + 2 - t.skill; aiUseStash(team, now); }
+      gearTick(team, t, dt, now);
+      if (!api.human(team) && now >= (t.useAt || 0)) { t.useAt = now + 2 - t.skill; aiUseStash(team, now); aiUseGear(team, now); }
     }
     const result=rules().tick(dt,S,missionWorld(),now);
     for(const [team,t] of Object.entries(S.teams))if(api.human(team)){const r=rating(team);r.minPts=Math.min(r.minPts,t.pts);}
@@ -887,6 +936,8 @@ export function createCardMode(api) {
     S = JSON.parse(JSON.stringify(d)); S.mission=restoreMission(S.mission); S.frontT = 0;
     for (const [team, t] of Object.entries(S.teams)) {
       t.pile ||= pileOf(t.deck); t.discard ||= []; t.hand ||= []; t.stash ||= [];
+      if (!t.gear) { t.gear = gearOf(t.deck); const out = id => !t.gear.some(g => g.id === id); t.pile = t.pile.filter(out); t.discard = t.discard.filter(out); t.hand = t.hand.filter(out); } // Spielstand vor v325: Einsätze aus dem Stapel auf die Leiste
+      t.pendingGear ??= null; if (t.pendingGear != null && !t.pendingAim) t.pendingGear = null;
       if (!t.rating) t.rating = { picked: 0, used: 0, rerolls: 0, requested: 0, delivered: 0, minPts: t.pts, partial: true };
       if (!S.reservesCards) {
         // Alte Spielstände hatten Vorratskarten zusätzlich im Nachziehkreislauf.
@@ -910,5 +961,5 @@ export function createCardMode(api) {
     }
     S.reservesCards = true;
   }
-  return { capture, hqOutcome, missionLabel:()=>rules().objectiveLabel, healAll, noteDelivery, endForecast, canDeployCard, completeAim, cancelAim, tutorialStash, labGrant, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, buildCard, autoLine, pileInfo, setMark, save, load, start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
+  return { capture, hqOutcome, missionLabel:()=>rules().objectiveLabel, healAll, noteDelivery, endForecast, canDeployCard, completeAim, cancelAim, tutorialStash, labGrant, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, useGear, gearReady, gearTime, buildCard, autoLine, pileInfo, setMark, save, load, start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
 }
