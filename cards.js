@@ -149,7 +149,9 @@ export function createCardMode(api) {
     let best = null, bv = 0; for (const [k, v] of Object.entries(score)) if (v > bv) { bv = v; best = k; } return best;
   }
   // Kontergüte einer Karte gegen einen Typ: bester Schadensfaktor (MULT) ihrer bewaffneten Einheiten bzw. ihrer Stellung
-  const counterValue = (id, foe) => { const c = CARDS[id], types = c.units ? c.units.map(([u]) => u) : c.build ? [c.build] : []; return Math.max(0, ...types.map(u => TYPES[u].dmg > 0 && TYPES[u].hits?.includes(TYPES[foe].dom) ? MULT[u]?.[foe] ?? 1 : 0)); };
+  // Torpedos (U-Boot) rechnen nicht über MULT: ein Treffer nimmt großen Schiffen 55 %, kleinen alles – gegen Überwasserschiffe daher ein starker Konter
+  const unitCounter = (u, foe) => { const d = TYPES[u], f = TYPES[foe]; if (!(d.dmg > 0) || !d.hits?.includes(f.dom)) return 0; if (u === 'sub') return f.dom === 'sea' && foe !== 'sub' ? 2 : 0; return MULT[u]?.[foe] ?? 1; };
+  const counterValue = (id, foe) => { const c = CARDS[id], types = c.units ? c.units.map(([u]) => u) : c.build ? [c.build] : []; return Math.max(0, ...types.map(u => unitCounter(u, foe))); };
   const STRONG = 1.5, WEAK = 1.15; // starker Konter; ohne starken im Deck reicht der beste spürbar überlegene
   // Hat die Hand keinen starken Konter gegen die Hauptbedrohung, wird eine Karte gegen den besten passenden aus Stapel oder Ablage getauscht:
   // Einheitenkarte ersetzt die schwächste Einheitenkarte, Stellung ersetzt die dritte (freie) Karte – die Hand bleibt bei zwei Einheiten.

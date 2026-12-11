@@ -10,6 +10,8 @@ const mk = human => createCardMode({ units: () => bases, allied: (a, b) => a ===
   derricks: () => derricks, seenTypes: () => seen, seenFoes: () => [], hasYard: () => false, spawn: () => null, noteBuilt: () => {}, used: () => {}, played: () => {}, specialOwner: () => null, over: () => false,
   dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z), freeSpot: () => null, autoDropTarget: () => null, lineStrike: () => true, strike: () => {} });
 
+const createCardModeWithYard = () => createCardMode({ units: () => bases, allied: (a, b) => a === b, human: t => t === 'blue', rnd: () => 0.3, now: () => now, derricks: () => [], seenTypes: () => seen, seenFoes: () => [], hasYard: () => true, spawn: () => null, noteBuilt: () => {}, used: () => {}, played: () => {}, specialOwner: () => null, over: () => false, dist: (a, b) => Math.hypot(a.x - b.x, a.z - b.z) });
+
 // Deckregeln: Einsätze je einmal, höchstens GEAR_MAX verschiedene
 assert.equal(deckCardCap('napalm'), 1); assert.equal(deckCardCap('heal'), 1); assert.equal(deckCardCap('aim'), 1); assert.equal(deckCardCap('inf'), 4);
 assert(isGear('napalm') && isGear('heal') && isGear('scout') && isGear('aim') && isGear('medic') && !isGear('inf') && !isGear('gather') && !isGear('bunker')); // v326: Kurzzeit-Befehle gehören zur Leiste
@@ -89,8 +91,13 @@ assert(Object.keys(auto).filter(isGear).length <= GEAR_MAX && auto.napalm === 1,
   c.noteDamage('blue', 'tank', 60, 0); c.noteDamage('blue', 'cruiser', 400, 0);
   assert.equal(c.topThreat('blue'), 'cruiser');
   const t = c.team('blue'); t.hand = []; t.nextT = 0; now = 1; c.tick(0.05, now);
-  assert.equal(t.counter?.vs, 'cruiser'); assert.equal(t.counter?.id, 'coastgun', 'Küstenstellung als Konter gegen den Kreuzer: ' + t.hand);
-  assert.equal(t.hand.filter(id => CARDS[id].units).length, 2, 'Hand behält zwei Einheitenkarten');
+  assert.equal(t.counter?.vs, 'cruiser'); assert(['jabo', 'coastgun'].includes(t.counter?.id), 'Jagdbomber oder Küstenstellung gegen den Kreuzer: ' + t.hand);
+  assert(t.hand.filter(id => CARDS[id].units).length >= 2, 'Hand behält zwei Einheitenkarten');
+  // ohne Jagdbomber im Deck: Küstenstellung ersetzt die dritte Karte; mit Werft: U-Boot (Torpedos) als Konter
+  { const c3 = mk(['blue']); now = 0; c3.start(['blue', 'red'], { blue: ['inf', 'inf', 'aa', 'aa', 'atinf', 'coastgun'], red: ['inf'] }); c3.noteDamage('blue', 'cruiser', 400, 0);
+    const t3 = c3.team('blue'); t3.hand = []; t3.nextT = 0; c3.tick(0.05, 1); assert.equal(t3.counter?.id, 'coastgun', 'Küstenstellung: ' + t3.hand); assert.equal(t3.hand.filter(id => CARDS[id].units).length, 2); }
+  { const c4 = createCardModeWithYard(); now = 0; c4.start(['blue', 'red'], { blue: ['inf', 'inf', 'aa', 'aa', 'atinf', 'sub'], red: ['inf'] }); c4.noteDamage('blue', 'cruiser', 400, 0);
+    const t4 = c4.team('blue'); t4.hand = []; t4.nextT = 0; c4.tick(0.05, 1); assert.equal(t4.counter?.id, 'sub', 'U-Boot gegen den Kreuzer: ' + t4.hand); }
   // Schaden klingt ab: nach einigen Minuten ohne neue Treffer zählen wieder die gesehenen Panzer
   now = 400; assert.equal(c.topThreat('blue'), 'tank');
   // Spielstand behält die Schadensbilanz
