@@ -7,11 +7,11 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path(__file__).resolve().parent
 BG = (5, 10, 37, 255)
 brand = Image.open(SOURCE / 'brand-source.png').convert('RGBA')
-brand.resize((512, 512), Image.Resampling.LANCZOS).save(ROOT / 'brand.png', optimize=True)
+brand.resize((512, 512), Image.Resampling.NEAREST).save(ROOT / 'brand.png', optimize=True)
 
 def icon(size, span):
     im = Image.new('RGBA', (size, size), BG)
-    logo = brand.resize((span, span), Image.Resampling.LANCZOS)
+    logo = brand.resize((span, span), Image.Resampling.NEAREST)
     im.alpha_composite(logo, ((size-span)//2, (size-span)//2))
     return im.convert('RGB')
 

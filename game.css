@@ -704,13 +704,9 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
 /* Ein gemeinsamer Schriftzug statt getrenntem Symbol und Titel. */
 .logo.titleBrand{position:relative;display:flex;justify-content:center;align-items:center;width:100%;margin:0}
 .titleBrand img{display:block;width:100%;max-width:320px;height:auto;object-fit:contain}
-/* Die Alphamaske des Schriftzugs übernimmt exakt die dominanten PF-Logofarben.
-   Der transparente PNG-Schriftzug bleibt als Fallback für ältere Browser erhalten. */
-@supports ((mask-image:url("./wordmark.png")) or (-webkit-mask-image:url("./wordmark.png"))){
-  .titleBrand img{opacity:0}
-  .titleBrand::after{content:"";position:absolute;inset:0;width:min(320px,100%);margin-inline:auto;background:linear-gradient(113deg,#0085f7 50.75%,#fc7601 50.75%);-webkit-mask:url("./wordmark.png") center/contain no-repeat;mask:url("./wordmark.png") center/contain no-repeat;pointer-events:none}
-}
-@media(max-height:520px){.titleBrand img{max-width:260px}.titleBrand::after{width:min(260px,100%);margin-inline:auto}}
+/* Die tatsächlichen Pixelstufen und Markenfarben kommen direkt aus dem PNG. */
+.titleBrand img{image-rendering:pixelated}
+@media(max-height:520px){.titleBrand img{max-width:260px}}
 #tCards:not(.primary){color:#f4f7fb}
 #tCards,#tContinue{justify-content:center;text-align:center}
 
