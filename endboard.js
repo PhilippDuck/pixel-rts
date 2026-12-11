@@ -41,13 +41,13 @@ export function createEndBoard(G) {
   // Teilbild: Titel, Karte, Tabelle in Kurzform, Graph
   function shareImage() {
     const cv = document.createElement('canvas'), ids = endRows(); cv.width = 1080; cv.height = 300 + ids.length * 44 + 330; const c = cv.getContext('2d');
-    c.fillStyle = '#16253f'; c.fillRect(0, 0, cv.width, cv.height); c.strokeStyle = '#fc6b01'; c.lineWidth = 8; c.strokeRect(4, 4, cv.width - 8, cv.height - 8);
+    c.fillStyle = '#16253f'; c.fillRect(0, 0, cv.width, cv.height); c.strokeStyle = '#ffe14d'; c.lineWidth = 8; c.strokeRect(4, 4, cv.width - 8, cv.height - 8);
     c.font = '600 64px "Silkscreen", "Pixelify Sans", sans-serif'; c.textAlign = 'center'; c.fillStyle = G.stats.win ? '#0c4a14' : '#5a0a0a'; c.fillText(G.stats.win ? 'Sieg!' : 'Niederlage', cv.width / 2 + 5, 105); c.fillStyle = G.stats.win ? '#4dff6a' : '#ff3b3b'; c.fillText(G.stats.win ? 'Sieg!' : 'Niederlage', cv.width / 2, 100);
     c.fillStyle = '#f4f7fb'; c.font = '28px "Silkscreen", "Pixelify Sans", sans-serif'; c.fillText(`Pixelfront · ${MAP_NAMES[G.mapInfo.type]} ${G.W}×${G.D} · Seed ${G.mapOpts.seed}`, cv.width / 2, 160);
     c.fillStyle = '#c9d3e0'; c.font = '24px "Silkscreen", "Pixelify Sans", sans-serif'; c.fillText(`Dauer ${fmtT(G.simTime)}`, cv.width / 2, 200);
     c.textAlign = 'left'; c.font = '26px "Silkscreen", "Pixelify Sans", sans-serif'; let y = 260;
     for (const id of ids) { const s = G.stT(id); c.fillStyle = TEAM[id].main; c.fillRect(60, y - 14, 20, 20); c.fillStyle = '#f4f7fb'; c.fillText(teamLabel(id), 96, y + 2);
-      c.textAlign = 'right'; c.fillStyle = '#fc6b01'; c.fillText(`${scoreOf(id).toLocaleString('de-DE')} P`, 1020, y + 2); c.fillStyle = '#c9d3e0'; c.fillText(`${s.killN + s.killB} zerstört · ${s.lostN} verloren`, 840, y + 2); c.textAlign = 'left'; y += 44; }
+      c.textAlign = 'right'; c.fillStyle = '#ffe14d'; c.fillText(`${scoreOf(id).toLocaleString('de-DE')} P`, 1020, y + 2); c.fillStyle = '#c9d3e0'; c.fillText(`${s.killN + s.killB} zerstört · ${s.lostN} verloren`, 840, y + 2); c.textAlign = 'left'; y += 44; }
     drawGraph(c, 40, y + 10, 1000, 300, endGraphKey);
     return cv;
   }
