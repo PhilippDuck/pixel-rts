@@ -45,7 +45,7 @@ Pixelfront (bis v137 „Pixel-RTS“) ist ein Echtzeitstrategiespiel im 3D-Pixel
 | `math.js` | Seeded Zufall, Rauschen, Heap und allgemeine Rechenhilfen |
 | `storage.js` | IndexedDB und localStorage für Spielstände |
 | `sw.js` | Service Worker, cacht App-Module und Three.js vom CDN |
-| `manifest.json`, `icon-*.png` | PWA-Manifest und Icons |
+| `manifest.json`, `icon-*.png`, `brand.png` | PWA-Manifest, Icons und gemeinsames Spiellogo |
 | `tools/ai-test/` | Tests (Node-Unit-Tests `*-unit.mjs`, Browser-Tests `*.py`), `build.sh` für die Testkopie |
 | `docs/ARCHITECTURE.md` | Abschnitte von game.js, Zustände und Mechaniken im Detail (Nachschlagewerk) |
 | `docs/CHANGELOG.md` | Versionshistorie mit Funktionsnamen und Testergebnissen |

@@ -2693,14 +2693,14 @@ let lastPack = null; // zuletzt geöffneter Booster (für die Anzeige im Endfens
 const packLabel = p => p.kind === 'new' ? 'neu' : `×${career.deck[p.id] || 0} → ×${(career.deck[p.id] || 0) + 1}`;
 function rewardHtml(showReceived = true) {
   const o = packOffer();
-  const button = o ? `<button class="packBtn" data-reward="open"><span class="pbIco"><img src="${symbol('rushTank')}" alt=""></span><span><b>Booster öffnen</b><small>${o.pack.length} Karten${o.pack.some(p => p.kind === 'new') ? ' · ' + o.pack.filter(p=>p.kind==='new').length + ' davon neu' : ''}${career.rewardQueue.length ? ' · ' + career.rewardQueue.length + ' weitere Booster warten' : ''}</small>${(o.stars || 1) > 1 ? '<small class="rewardBonus">' + bonusText(o.stars) + '</small>' : ''}</span></button>` : '';
+  const button = o ? `<button class="packBtn" data-reward="open"><span class="pbIco"><img src="./brand.png" alt=""></span><span><b>Booster öffnen</b><small>${o.pack.length} Karten${o.pack.some(p => p.kind === 'new') ? ' · ' + o.pack.filter(p=>p.kind==='new').length + ' davon neu' : ''}${career.rewardQueue.length ? ' · ' + career.rewardQueue.length + ' weitere Booster warten' : ''}</small>${(o.stars || 1) > 1 ? '<small class="rewardBonus">' + bonusText(o.stars) + '</small>' : ''}</span></button>` : '';
   const received = showReceived && lastPack ? `<b class="rt">Neu in deiner Sammlung:</b><div class="rgrid rgot">${lastPack.map(p => cardTile(p.id, '', false, p.label, true)).join('')}</div>` : '';
   return button + received;
 }
 function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = (stats.win ? rewardHtml() : '') || `<span class="rt">Keine Belohnung – gewinne, um deine Sammlung auszubauen.</span>`; el.insertAdjacentHTML('beforeend', `<span class="rt rinfo">Stufe ${career.wins + 1} · Deck ${activeDeckSize()} Karten</span>`); }
 function takeReward(key) {
   if (key !== 'open') return; const o = packOffer(); if (!o) return;
-  openPack({ pack: o.pack.map(p => ({ ...p, rarity: CARDS[p.id].rarity, label: packLabel(p) })), tile: (id, label) => cardTile(id, '', false, label, true), detail: id => cardDetail(id).split('\n').slice(1).join('\n'), packImg: symbol('rushTank'), sfx: uiSfx, effects: params.graphics,
+  openPack({ pack: o.pack.map(p => ({ ...p, rarity: CARDS[p.id].rarity, label: packLabel(p) })), tile: (id, label) => cardTile(id, '', false, label, true), detail: id => cardDetail(id).split('\n').slice(1).join('\n'), packImg: './brand.png', sfx: uiSfx, effects: params.graphics,
     onDone: action => {
       const got = [];
       o.pack.forEach(p => { const label = packLabel(p); if (p.kind === 'new') career.deck[p.id] = Math.max(1, career.deck[p.id] || 0); else if ((career.deck[p.id] || 0) < cardCap(p.id)) career.deck[p.id]++; else return; got.push({ id: p.id, label }); });
@@ -4485,7 +4485,7 @@ function setContinueAvailable(available, mapName = '') {
   $('tCards').classList.toggle('primary', !available);
   $('tSaveInfo').textContent = available ? cleanMapName(mapName) : '';
 }
-$('titleBrandIcon').src = symbol('rushTank');
+$('titleBrandIcon').src = './brand.png';
 // Titel: Rush zeigt die nächste Stufe, die Sammlung den Stand
 // Titel: Symbole in den Modus-Knöpfen, Info-Knöpfe (Tippen zeigt das Infofenster, Maus: Überfahren)
 for (const [id, sym] of [['tNew', 'base'], ['tDeck','cards']]) $(id).insertAdjacentHTML('afterbegin', `<img class="tico" src="${symbol(sym)}" alt="">`);

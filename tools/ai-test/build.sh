@@ -3,7 +3,7 @@
 # und hängt die Hilfsfunktion window.__P.ev an, mit der Playwright Skripte im Modulbereich ausführt.
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$HERE/../.."; OUT="${OUT:-/tmp/pixel-rts-test}"
-mkdir -p "$OUT"; cp "$ROOT"/*.js "$ROOT"/*.css "$ROOT"/index.html "$OUT"/; cp "$HERE/three-mock.js" "$OUT"/; mkdir -p "$OUT/terrain"; cp "$ROOT"/terrain/*.js "$OUT/terrain/"
+mkdir -p "$OUT"; cp "$ROOT"/*.js "$ROOT"/*.css "$ROOT"/index.html "$OUT"/; cp "$ROOT/brand.png" "$OUT/"; cp "$HERE/three-mock.js" "$OUT"/; mkdir -p "$OUT/terrain"; cp "$ROOT"/terrain/*.js "$OUT/terrain/"
 mkdir -p "$OUT/missions"; cp "$ROOT"/missions/*.js "$OUT/missions/"
 python3 - "$OUT" <<'PY'
 import sys
