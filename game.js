@@ -3169,14 +3169,14 @@ function renderStash() {
   const key = st.join(','); if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = st.map((id, i) => `<button data-stash="${i}" data-key="⇧${i + 1}" class="rarity-${CARDS[id].rarity} ${isOrderCard(CARDS[id]) ? 'order' : ''}" data-tip="${cardDetail(id).replace(/"/g, '&quot;')}"><img src="${cardImg(CARDS[id])}" alt=""></button>`).join(''); }
   el.style.bottom = `${innerHeight - $('cards').getBoundingClientRect().top + 8}px`;
 }
-// Einsatz-Leiste (rechts, links neben dem Vorrat): feste Einsätze mit Ladeanzeige; voll = leuchtet, Antippen löst aus
+// Einsatz-Leiste (rechts, links neben dem Vorrat): feste Einsätze mit Ladeanzeige (dunkler Vorhang); voll = gelber Rahmen, Antippen löst aus
 const GEAR_KEYS = ['X', 'C', 'V'];
 function renderGear() {
   const el = $('cardGear'), t = cardMode && !defenseState() && cards.state() && cards.team(ME), gs = (t && t.gear) || []; el.hidden = !gs.length || eco.over; if (el.hidden) return;
-  const key = gs.map(g => g.id).join(','); if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = gs.map((g, i) => `<button data-gear="${i}" data-key="${GEAR_KEYS[i]}" class="rarity-${CARDS[g.id].rarity}"><img src="${cardImg(CARDS[g.id])}" alt=""><i></i><b></b></button>`).join(''); }
+  const key = gs.map(g => g.id).join(','); if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = gs.map((g, i) => `<button data-gear="${i}" data-key="${GEAR_KEYS[i]}" class="rarity-${CARDS[g.id].rarity}"><img src="${cardImg(CARDS[g.id])}" alt=""><i></i></button>`).join(''); }
   const sp = GAME_SPEED * (params.speed || 1);
   gs.forEach((g, i) => { const b = el.children[i]; if (!b) return; const ready = cards.gearReady(ME, i), full = g.c >= 1, left = Math.ceil((1 - g.c) * cards.gearTime(g.id) / sp);
-    b.classList.toggle('ready', ready); b.classList.toggle('blocked', full && !ready); b.children[1].style.height = `${Math.round((1 - g.c) * 100)}%`; b.children[2].textContent = full ? '' : `${left}`;
+    b.classList.toggle('ready', ready); b.classList.toggle('blocked', full && !ready); b.children[1].style.height = `${Math.round((1 - g.c) * 100)}%`;
     b.dataset.tip = `${cardDetail(g.id)}\n${full ? (ready ? 'Bereit – antippen zum Auslösen.' : 'Geladen, gerade nicht einsetzbar.') : `Lädt noch etwa ${left} s.`} Liegst du bei den Bohrtürmen hinten, lädt es schneller.`; });
   const stash = $('cardStash'); el.style.right = `calc(${stash.hidden ? 10 : 68}px + env(safe-area-inset-right))`;
   el.style.bottom = `${innerHeight - $('cards').getBoundingClientRect().top + 8}px`;
