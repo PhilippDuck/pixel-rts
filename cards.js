@@ -148,9 +148,13 @@ export function createCardMode(api) {
     if (n < 2 && !Object.keys(hurt).length) return null;
     let best = null, bv = 0; for (const [k, v] of Object.entries(score)) if (v > bv) { bv = v; best = k; } return best;
   }
-  // Kontergüte einer Karte gegen einen Typ: bester Schadensfaktor (MULT) ihrer bewaffneten Einheiten bzw. ihrer Stellung
+  // Kontergüte einer Karte gegen einen Typ: beste Kontergüte (unitCounter) ihrer bewaffneten Einheiten bzw. ihrer Stellung
   // Torpedos (U-Boot) rechnen nicht über MULT: ein Treffer nimmt großen Schiffen 55 %, kleinen alles – gegen Überwasserschiffe daher ein starker Konter
-  const unitCounter = (u, foe) => { const d = TYPES[u], f = TYPES[foe]; if (!(d.dmg > 0) || !d.hits?.includes(f.dom)) return 0; if (u === 'sub') return f.dom === 'sea' && foe !== 'sub' ? 2 : 0; return MULT[u]?.[foe] ?? 1; };
+  const hitsDom = (a, b) => TYPES[a].dmg > 0 && !!TYPES[a].hits?.includes(TYPES[b].dom);
+  const dmgFactor = (a, b) => !hitsDom(a, b) ? 0 : a === 'sub' ? (TYPES[b].dom === 'sea' && b !== 'sub' ? 2 : 0) : MULT[a]?.[b] ?? 1;
+  // v332: beide Richtungen – eigener Schadensfaktor geteilt durch die Wurzel des gegnerischen (mind. 0,5, wenn er nicht zurückschießen kann).
+  // Ohne eigenen Bonusschaden (Faktor ≤ 1) ist eine Einheit kein Konter. Panzer → Panzerjäger: 1,8 / √3,2 ≈ 1,0 (kein Konter), Panzerjäger → Panzer ≈ 2,4.
+  const unitCounter = (u, foe) => { const m = dmgFactor(u, foe); if (!m) return 0; const v = m / Math.sqrt(Math.max(0.5, dmgFactor(foe, u))); return m <= 1 ? Math.min(1, v) : v; };
   const counterValue = (id, foe) => { const c = CARDS[id], types = c.units ? c.units.map(([u]) => u) : c.build ? [c.build] : []; return Math.max(0, ...types.map(u => unitCounter(u, foe))); };
   const STRONG = 1.5, WEAK = 1.15; // starker Konter; ohne starken im Deck reicht der beste spürbar überlegene
   // Hat die Hand keinen starken Konter gegen die Hauptbedrohung, wird eine Karte gegen den besten passenden aus Stapel oder Ablage getauscht:

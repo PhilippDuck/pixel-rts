@@ -103,4 +103,11 @@ assert(Object.keys(auto).filter(isGear).length <= GEAR_MAX && auto.napalm === 1,
   // Spielstand behält die Schadensbilanz
   now = 1; const c2 = mk(['blue']); c2.load(c.save()); assert.equal(c2.topThreat('blue'), 'cruiser');
 }
+// v332: Konter berücksichtigt beide Richtungen – gegen Panzerjäger ist der Panzer kein Konter, Infanterie schon
+{
+  seen = {}; derricks = []; const c = mk(['blue']); now = 0;
+  c.start(['blue', 'red'], { blue: ['tank', 'tank', 'aa', 'aa', 'inf', 'jabo'], red: ['inf'] }); c.noteDamage('blue', 'atinf', 300, 0);
+  for (let i = 0; i < 8; i++) { const t = c.team('blue'); t.discard.push(...t.hand); t.hand = []; t.nextT = 0; now += 1; c.tick(0.05, now); assert.equal(t.counter?.vs, 'atinf', 'Runde ' + i + ' Hand ' + t.hand + ' Stapel ' + t.pile + ' Ablage ' + t.discard);
+    assert.equal(t.counter?.id, 'inf', 'Konter gegen Panzerjäger muss Infanterie sein: ' + t.hand); }
+}
 console.log('Einsatz-Leiste und Konter-Garantie: Deckregeln, Aufladung, Aufholen, Zielabbruch, Spielstand, KI-Nutzung, Konter in jeder Hand und Bedrohung nach Schaden geprüft.');
