@@ -133,24 +133,40 @@ export function createCardMode(api) {
     t.hand = hand; t.openT = now; t.banked = 0;
   }
   // ---------- Konter-Garantie ----------
-  // Häufigste gesehene gegnerische Einheit (nach Wert); erst ab zwei gesehenen Einheiten
-  function topThreat(team) {
-    const seen = api.seenTypes(team) || {}; let best = null, bv = 0, n = 0;
-    for (const [k, c] of Object.entries(seen)) { if (!TYPES[k] || TYPES[k].building || !c) continue; n += c; const v = (TYPES[k].cost || 80) * c; if (v > bv) { bv = v; best = k; } }
-    return n >= 2 ? best : null;
+  // Gefährlichste gegnerische Einheit: vor allem, wer zuletzt am meisten Wert vernichtet hat (Schaden klingt mit Halbwertszeit HURT_HALF ab),
+  // dazu ein kleiner Anteil für gesehene Truppen (Wert), damit es auch vor dem ersten Gefecht einen Vorschlag gibt (ab zwei gesehenen Einheiten).
+  const HURT_HALF = 45, SEEN_WEIGHT = 0.15;
+  function noteDamage(team, type, value, now) {
+    const t = S?.teams[team]; if (!t || !TYPES[type] || !(value > 0)) return; const h = (t.hurt ||= {}), e = h[type];
+    h[type] = { v: (e ? e.v * 0.5 ** ((now - e.t) / HURT_HALF) : 0) + value, t: now };
   }
-  const counterValue = (id, foe) => Math.max(0, ...(CARDS[id].units || []).map(([u]) => TYPES[u].dmg > 0 ? MULT[u]?.[foe] ?? 1 : 0));
-  // Hat die Hand nichts gegen die Hauptbedrohung, wird die schwächste Einheitenkarte gegen einen passenden Konter aus Stapel oder Ablage getauscht
+  function hurtBy(team, now = api.now?.() ?? 0) { const h = S?.teams[team]?.hurt || {}, o = {}; for (const [k, e] of Object.entries(h)) { const v = e.v * 0.5 ** (Math.max(0, now - e.t) / HURT_HALF); if (v >= 1) o[k] = v; } return o; }
+  function topThreat(team) {
+    const seen = api.seenTypes(team) || {}, hurt = hurtBy(team), score = {}; let n = 0;
+    for (const [k, c] of Object.entries(seen)) { if (!TYPES[k] || TYPES[k].building || !c) continue; n += c; score[k] = (score[k] || 0) + (TYPES[k].cost || 80) * c * SEEN_WEIGHT; }
+    for (const [k, v] of Object.entries(hurt)) if (!TYPES[k]?.building) score[k] = (score[k] || 0) + v;
+    if (n < 2 && !Object.keys(hurt).length) return null;
+    let best = null, bv = 0; for (const [k, v] of Object.entries(score)) if (v > bv) { bv = v; best = k; } return best;
+  }
+  // Kontergüte einer Karte gegen einen Typ: bester Schadensfaktor (MULT) ihrer bewaffneten Einheiten bzw. ihrer Stellung
+  const counterValue = (id, foe) => { const c = CARDS[id], types = c.units ? c.units.map(([u]) => u) : c.build ? [c.build] : []; return Math.max(0, ...types.map(u => TYPES[u].dmg > 0 && TYPES[u].hits?.includes(TYPES[foe].dom) ? MULT[u]?.[foe] ?? 1 : 0)); };
+  const STRONG = 1.5, WEAK = 1.15; // starker Konter; ohne starken im Deck reicht der beste spürbar überlegene
+  // Hat die Hand keinen starken Konter gegen die Hauptbedrohung, wird eine Karte gegen den besten passenden aus Stapel oder Ablage getauscht:
+  // Einheitenkarte ersetzt die schwächste Einheitenkarte, Stellung ersetzt die dritte (freie) Karte – die Hand bleibt bei zwei Einheiten.
   function counterGuarantee(team, t, hand, ok, clash) {
     const foe = topThreat(team); if (!foe || !hand.length) return null;
-    const isCounter = id => counterValue(id, foe) >= 1.5, have = hand.find(isCounter); if (have) return { id: have, vs: foe };
-    const slots = hand.map((id, i) => [i, CARDS[id].units ? counterValue(id, foe) : Infinity]).filter(([, v]) => v < Infinity).sort((a, b) => a[1] - b[1]); if (!slots.length) return null;
-    const [slot] = slots[0], rest = hand.filter((_, i) => i !== slot);
-    for (const src of [t.pile, t.discard]) {
-      const cands = src.map((id, j) => [id, j]).filter(([id]) => isCounter(id) && ok(id) && !rest.includes(id) && !clash(id, rest)).sort((a, b) => counterValue(b[0], foe) - counterValue(a[0], foe));
-      if (!cands.length) continue; const [id, j] = cands[0]; src.splice(j, 1); t.pile.push(hand[slot]); hand[slot] = id; return { id, vs: foe };
+    const val = id => counterValue(id, foe), best = hand.reduce((b, id) => val(id) > val(b) ? id : b, hand[0]);
+    if (val(best) >= STRONG) return { id: best, vs: foe };
+    let pick = null;
+    for (const src of [t.pile, t.discard]) for (const [j, id] of src.entries()) {
+      const v = val(id); if (v < WEAK || v <= val(best) || !ok(id) || (pick && v <= pick.v)) continue;
+      const slots = hand.map((h, i) => i).filter(i => CARDS[id].units ? !!CARDS[hand[i]].units : !CARDS[hand[i]].units || hand.filter(h => CARDS[h].units).length > 2);
+      const slot = slots.sort((a, b) => val(hand[a]) - val(hand[b]))[0]; if (slot == null) continue;
+      const rest = hand.filter((_, i) => i !== slot); if (rest.includes(id) || clash(id, rest)) continue;
+      pick = { id, j, v, src, slot };
     }
-    return null;
+    if (pick) { pick.src.splice(pick.j, 1); t.pile.push(hand[pick.slot]); hand[pick.slot] = pick.id; return { id: pick.id, vs: foe }; }
+    return val(best) >= WEAK ? { id: best, vs: foe } : null;
   }
   const reserved = (t, id) => t.pendingAim === id || (t.stash || []).includes(id);
   const pileOf = deck => shuffle(deck.filter(id => !CARDS[id].stance && !inGear(deck, id))); // Haltungen und Einsätze der Leiste sind feste Knöpfe, keine Stapelkarten
@@ -961,5 +977,5 @@ export function createCardMode(api) {
     }
     S.reservesCards = true;
   }
-  return { capture, hqOutcome, missionLabel:()=>rules().objectiveLabel, healAll, noteDelivery, endForecast, canDeployCard, completeAim, cancelAim, tutorialStash, labGrant, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, useGear, gearReady, gearTime, buildCard, autoLine, pileInfo, setMark, save, load, start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
+  return { capture, hqOutcome, missionLabel:()=>rules().objectiveLabel, healAll, noteDelivery, endForecast, canDeployCard, completeAim, cancelAim, tutorialStash, labGrant, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, useGear, gearReady, gearTime, noteDamage, hurtBy, topThreat, buildCard, autoLine, pileInfo, setMark, save, load, start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
 }

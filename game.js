@@ -936,6 +936,8 @@ function heightEdge(u, t) { const a = groundH(u), b = groundH(t); if (a === null
 // Sehr hoch fliegende Ziele (Aufklärungsdrohne): Flak erreicht sie nur auf HIGH_RANGE der Reichweite und trifft um HIGH_ACC seltener
 const HIGH_RANGE = 0.7, HIGH_ACC = 0.3;
 const buff = (team, k) => cardMode && cards.buffOn(team, k); // Kurzzeit-Befehl im Kartenmodus aktiv?
+// Konter-Garantie (v327): vernichteten Wert je Angreifer-Einheitentyp mitzählen (verlorene LP anteilig zu den Kosten des Opfers)
+function noteHurt(v, s, hp0) { if (!cardMode || !s.by || allied(v.team, s.team)) return; const lost = Math.min(hp0, hp0 - v.hp); if (lost > 0) cards.noteDamage(v.team, s.by, lost / v.def.hp * (v.def.cost || 80), simTime); }
 const baseRangeAgainst = (u, t) => t.def.dom === 'air' ? (u.def.rangeAir ?? u.def.range) : u.def.range;
 const effRange = (u, t) => baseRangeAgainst(u, t) * (buff(u.team, 'range') ? 1.3 : 1) * (heightEdge(u, t) > 0 ? 1.25 : 1) * (t.def.high && u.def.dom !== 'air' && u.type !== 'sam' ? HIGH_RANGE : 1); // Jets und Raketen-Flak erreichen hoch fliegende Ziele voll
 // Im Baubereich einer gegnerischen Basis kann man sich nicht eingraben (dort liegt man unter ihrem Feuer)
@@ -989,7 +991,7 @@ function fire(u, t, w = null) {
     const m = new THREE.Mesh(shotGeo(key in SHOT ? key : 'tank'), shotMat(sp.color)); m.position.copy(from); m.visible = false; scene.add(m);
     const off = n ? new THREE.Vector3((Math.random() - 0.5) * 2 * sp.spread, (Math.random() - 0.5) * sp.spread, (Math.random() - 0.5) * 2 * sp.spread) : new THREE.Vector3();
     if (!hit) { const a = Math.random() * 6.283, r = 0.7 + t.def.r * 0.8 + Math.random() * 0.8; off.x += Math.cos(a) * r; off.z += Math.sin(a) * r; if (t.def.dom === 'air') off.y += (Math.random() - 0.3) * 1.2; else off.y -= 0.3; } // daneben
-    shots.push({ m, from: from.clone(), dir, team: u.team, t: 0, delay: n * (sp.stagger || 0), started: false, vis, dur: sp.bombDrop ? Math.max(1.5, Math.hypot(dist, from.y - t.pos.y - 0.3) / sp.speed) : Math.max(0.15, dist / sp.speed), arc: sp.arc * Math.min(1, dist / 6), off, sp, target: t, dmg: n ? 0 : dmg, trailT: 0, side: Math.random() < 0.5 ? -1 : 1, splash: !n && sp.splash ? { key, per, r: sp.splash } : null });
+    shots.push({ m, from: from.clone(), dir, team: u.team, by: u.type, t: 0, delay: n * (sp.stagger || 0), started: false, vis, dur: sp.bombDrop ? Math.max(1.5, Math.hypot(dist, from.y - t.pos.y - 0.3) / sp.speed) : Math.max(0.15, dist / sp.speed), arc: sp.arc * Math.min(1, dist / 6), off, sp, target: t, dmg: n ? 0 : dmg, trailT: 0, side: Math.random() < 0.5 ? -1 : 1, splash: !n && sp.splash ? { key, per, r: sp.splash } : null });
   }
   if (w) { u.cd2 = w.cd * (0.8 + rnd() * 0.4) * (u.starved ? 2 : 1); return; }
   if (u.def.bombs) { u.ammo = (u.ammo ?? u.def.bombs) - 1; if (u.ammo < 1 || (cardMode && u.riskBomb)) { const risky = u.riskBomb; u.riskBomb = false; u.attack = null; returnToBase(u); if (u.team === ME) toast(risky ? 'Bomber: Bombe abgeworfen – Rückflug aus der Feuerzone' : `${u.def.name}: Bomben abgeworfen – fliegt zum Nachladen`); } }
@@ -1010,7 +1012,7 @@ function fireShell(u, x, z, w, delay, quiet) {
   if (!quiet && (allied(u.team, ME) || u.shown || demo)) sfxShot(u); u.firedAt = performance.now(); u.shotT = simTime;
   const dx = px - u.pos.x, dz = pz - u.pos.z, l = Math.hypot(dx, dz) || 1, dir = new THREE.Vector3(dx / l, 0, dz / l), vis = allied(u.team, ME) || visibleAt(from);
   const m = new THREE.Mesh(shotGeo(key), shotMat(sp.color)); m.position.copy(from); m.visible = false; scene.add(m);
-  shots.push({ m, from, dir, team: u.team, t: 0, delay, started: false, vis, dur: Math.max(0.8, dist / sp.speed), arc: sp.arc * Math.min(1, 0.4 + dist / 24), off: new THREE.Vector3(), sp, target: pt, dmg: 0, trailT: 0, splash: { key, per: (w || u.def).dmg * DMG_SCALE, r: sp.splash, ff: true } });
+  shots.push({ m, from, dir, team: u.team, by: u.type, t: 0, delay, started: false, vis, dur: Math.max(0.8, dist / sp.speed), arc: sp.arc * Math.min(1, 0.4 + dist / 24), off: new THREE.Vector3(), sp, target: pt, dmg: 0, trailT: 0, splash: { key, per: (w || u.def).dmg * DMG_SCALE, r: sp.splash, ff: true } });
   if (quiet) return; const su = w ? SUPPLY[u.type] : SUPPLY[u.type] || SUPPLY.arty; if (!demo && !cardMode) { if (u.sup <= 0) u.dry = true; u.sup = Math.max(0, u.sup - su.shot); }
   const cdv = (w || u.def).cd * (0.9 + rnd() * 0.2) * (buff(u.team, 'rapid') ? 0.6 : 1) * (u.starved ? 2 : 1) * (u.sup <= 0 ? 2.5 : 1); if (w) u.cdB = cdv; else u.cd = cdv;
 }
@@ -1249,12 +1251,12 @@ function updateUnits(dt, time) {
       // Sprenggranate: Splitter treffen alle Gegner im Umkreis des Einschlags (halber Schaden), auch bei Fehlschuss
       if (s.splash && !demo) { const ff = s.splash.ff; for (const v of units) if (v.alive && !rushProtected(v) && v !== (s.dmg ? s.target : null) && (ff || !v.def.building) && v.def.dom !== 'air' && v.state !== 'cargo' && !stowed(v) && !submerged(v) && (ff || !allied(v.team, s.team))) {
         const dd = Math.hypot(v.pos.x - to.x, v.pos.z - to.z); if (dd >= s.splash.r + (ff && v.def.building ? v.def.r : 0) || barrierHit(raised(to,.15),raised(v.pos,.3))!==null) continue;
-        v.lastBy = s.team; v.hp -= defenseDamage(v) * s.splash.per * (MULT[s.splash.key]?.[v.type] ?? 1) * (ff ? Math.max(0.25, 1 - dd / s.splash.r * 0.75) : 0.5); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); }
+        v.lastBy = s.team; const hp0 = v.hp; v.hp -= defenseDamage(v) * s.splash.per * (MULT[s.splash.key]?.[v.type] ?? 1) * (ff ? Math.max(0.25, 1 - dd / s.splash.r * 0.75) : 0.5); noteHurt(v, s, hp0); v.hitAt = simTime; updateMembers(v); if (v.hp <= 0) kill(v); }
         if (ff && s.m.visible) { boom(to, s.sp.boom, false); sfxHit(to, true); }
         if (ff) for (const [cid, c] of Object.entries(controllers)) if (!allied(cid, s.team)) c.noteShell(to.x, to.z, s.dir.x, s.dir.z);
         if (!demo) damageBridges(to.x, to.z, s.splash.r, s.splash.per * (ff ? 1 : 0.5)); }
       if (!s.dmg || submerged(s.target)) { if (!s.sp.bombDrop && s.m.visible && s.target.alive) { impactFx(s.sp, to, onWater); if (s.sp.missBoom) boom(to, s.sp.missBoom, false); } continue; } // Rakete daneben: kleine Explosion // abgetaucht, bevor das Geschoss ankam
-      if (s.target.alive) { if (!rushProtected(s.target) && !(demo && s.target.def.building)) { s.target.lastBy = s.team; s.target.hp -= s.dmg * defenseDamage(s.target); s.target.hitAt = simTime; updateMembers(s.target); } if (!s.sp.bombDrop && visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
+      if (s.target.alive) { if (!rushProtected(s.target) && !(demo && s.target.def.building)) { s.target.lastBy = s.team; const hp0 = s.target.hp; s.target.hp -= s.dmg * defenseDamage(s.target); noteHurt(s.target, s, hp0); s.target.hitAt = simTime; updateMembers(s.target); } if (!s.sp.bombDrop && visibleAt(to)) { boom(to, s.sp.boom, false); impactFx(s.sp, to, onWater); sfxHit(to, s.target.def.veh || s.target.def.dom !== 'ground' || s.target.def.building); } if (s.target.hp <= 0) kill(s.target); } }
   }
   shots = shots.filter(s => !s.done);
   updateWrecks(dt);

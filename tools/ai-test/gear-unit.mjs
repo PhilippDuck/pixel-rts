@@ -81,4 +81,19 @@ assert(Object.keys(auto).filter(isGear).length <= GEAR_MAX && auto.napalm === 1,
   seen = {}; const c = mk(['blue']); now = 0; c.start(['blue', 'red'], { blue: ['inf', 'tank', 'aa', 'atinf'], red: ['inf'] }); now = 2; c.tick(0.05, now);
   assert.equal(c.team('blue').counter, null);
 }
-console.log('Einsatz-Leiste und Konter-Garantie: Deckregeln, Aufladung, Aufholen, Zielabbruch, Spielstand, KI-Nutzung und Konter in jeder Hand geprüft.');
+// v327: Bedrohung nach angerichtetem Schaden – fünf Panzer gesehen, aber der Kreuzer vernichtet den meisten Wert
+{
+  seen = { tank: 5, cruiser: 1 }; derricks = []; const c = mk(['blue']); now = 0;
+  c.start(['blue', 'red'], { blue: ['inf', 'inf', 'aa', 'aa', 'atinf', 'coastgun', 'jabo'], red: ['inf'] });
+  assert.equal(c.topThreat('blue'), 'tank', 'ohne Gefecht zählt der gesehene Wert');
+  c.noteDamage('blue', 'tank', 60, 0); c.noteDamage('blue', 'cruiser', 400, 0);
+  assert.equal(c.topThreat('blue'), 'cruiser');
+  const t = c.team('blue'); t.hand = []; t.nextT = 0; now = 1; c.tick(0.05, now);
+  assert.equal(t.counter?.vs, 'cruiser'); assert.equal(t.counter?.id, 'coastgun', 'Küstenstellung als Konter gegen den Kreuzer: ' + t.hand);
+  assert.equal(t.hand.filter(id => CARDS[id].units).length, 2, 'Hand behält zwei Einheitenkarten');
+  // Schaden klingt ab: nach einigen Minuten ohne neue Treffer zählen wieder die gesehenen Panzer
+  now = 400; assert.equal(c.topThreat('blue'), 'tank');
+  // Spielstand behält die Schadensbilanz
+  now = 1; const c2 = mk(['blue']); c2.load(c.save()); assert.equal(c2.topThreat('blue'), 'cruiser');
+}
+console.log('Einsatz-Leiste und Konter-Garantie: Deckregeln, Aufladung, Aufholen, Zielabbruch, Spielstand, KI-Nutzung, Konter in jeder Hand und Bedrohung nach Schaden geprüft.');
