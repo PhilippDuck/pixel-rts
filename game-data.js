@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '337';
+export const VERSION = '338';
 // Rush: Fahrzeugtempo im Wald relativ zum freien Gelände.
 export const FOREST_VEHICLE_SPEED = 0.05;
 export const SIGHT = { tank: 7, ifv: 7, soldier: 6, sniper: 12, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, supplypost: 6, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };

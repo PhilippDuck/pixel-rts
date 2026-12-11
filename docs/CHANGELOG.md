@@ -325,3 +325,5 @@ Je Version die Änderung mit den wichtigsten Funktions- und Feldnamen und den Te
 - v336 Akzentfarbe zurück auf Gelb (`--accent` #ffe14d, `--accent-hi` #ffd166), Orange gefiel weniger. Blau als `--primary` bleibt. Teilen-Bild wieder mit gelbem Rahmen. 36 Unit-Tests ok.
 
 - v337 Lautstärke-Regler 0–150 % (Schritte 10 %) in den Einstellungen und im Spielmenü, direkt unter „Ton“. `setVolume` in audio.js setzt `audio.master` weich nach (gehörrichtige Kurve, 100 % = bisherige Lautstärke), gespeichert als `vol` in `pixelrts-settings`; beim Schieben kurzer Klick als Hörprobe, Regler über 0 schaltet einen ausgeschalteten Ton wieder ein. 36 Unit-Tests ok, smoke.py Handy und Desktop ohne Seitenfehler, Speichern/Neuladen geprüft.
+
+- v338 Booster-Verpackung (`.pk-pack`) passend zum blau-orangen Logo: dunkelblauer Grund mit Lichtfleck hinter dem Logo und feinen Diagonalstreifen statt Gelb-Orange-Verlauf, Schriftzug gelb, Untertitel hell, Logo größer (100 px) mit leichtem Schein, Falzkanten gelb/dunkel gezahnt. Gelber Rahmen und Glühen bleiben. 36 Unit-Tests ok.
