@@ -7,13 +7,16 @@
 //   onHidden()    App geht in den Hintergrund (Spiel ggf. anhalten)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function createAudio(env) {
-  const audio = { ctx: null, master: null, reverb: null, noise: null, loops: {}, on: true, last: {} };
+  const audio = { ctx: null, master: null, reverb: null, noise: null, loops: {}, on: true, vol: 100, last: {} };
+  // Lautstärke-Regler 0–150 %: gehörrichtige Kurve, 100 % = bisherige Grundlautstärke
+  const masterGain = () => 0.75 * Math.pow(clamp(audio.vol, 0, 150) / 100, 1.6);
+  function setVolume(v) { audio.vol = clamp(Math.round(+v) || 0, 0, 150); if (audio.master) audio.master.gain.setTargetAtTime(masterGain(), audio.ctx.currentTime, 0.03); }
   function initAudio() {
     if (audio.ctx) { if (audio.ctx.state === 'suspended') audio.ctx.resume().catch(() => {}); return; }
     try {
       const ctx = new (window.AudioContext || window.webkitAudioContext)(); audio.ctx = ctx; const sr = ctx.sampleRate;
       const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.25;
-      audio.master = ctx.createGain(); audio.master.gain.value = 0.75; audio.master.connect(comp).connect(ctx.destination);
+      audio.master = ctx.createGain(); audio.master.gain.value = masterGain(); audio.master.connect(comp).connect(ctx.destination);
       const b = ctx.createBuffer(1, sr * 2, sr), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; audio.noise = b;
       // Hall: Impulsantwort aus abklingendem, nach hinten dumpfer werdendem Stereo-Rauschen (wie Echo über offenem Gelände)
       const len = Math.floor(sr * 1.8), ir = ctx.createBuffer(2, len, sr);
@@ -275,5 +278,5 @@ export function createAudio(env) {
     for (const [kind, vol] of [['rain', rain * zg * 0.32], ['wind', wind * zg * 0.24]]) { const L = audio.loops[kind]; if (!L) continue; if (L.lastVol == null || Math.abs(L.lastVol - vol) > 0.005) { L.g.gain.setTargetAtTime(vol, t, 0.6); L.lastVol = vol; } }
   }
 
-  return { audio, initAudio, unlockAudio, audioSleep, audioWake, syncAudio, spatial, sfxShot, sfxBoom, sfxThunder, sfxSiren, sfxLaunch, sfxIncoming, sfxNuke, sfxWork, sfxHit, uiSfx, updateAudio, WORK_SND };
+  return { audio, setVolume, initAudio, unlockAudio, audioSleep, audioWake, syncAudio, spatial, sfxShot, sfxBoom, sfxThunder, sfxSiren, sfxLaunch, sfxIncoming, sfxNuke, sfxWork, sfxHit, uiSfx, updateAudio, WORK_SND };
 }

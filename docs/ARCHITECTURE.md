@@ -99,7 +99,7 @@ Abschnitte sind mit `// ---------- Name ----------` markiert und stehen in diese
     - Ende-Board (seit v304 `endboard.js`, `createEndBoard`): `renderEnd`, Verlaufsgraph, Teilen-Bild, Nachspiel-Link `readReplayLink`
     - Spielstand in IndexedDB über `store`, mit Fallback auf localStorage
     - Der Titelbildschirm zeigt ein Demo-Gefecht (`startDemo`, `demoTick`)
-    - Einstellungen liegen in localStorage unter `pixelrts-settings`
+    - Einstellungen liegen in localStorage unter `pixelrts-settings`; `vol` (0–150, Lautstärke-Regler, `setVolume` in audio.js, Kurve `0,75·(vol/100)^1,6` auf `audio.master`)
 
 ## Rush-Basis (seit v307)
 

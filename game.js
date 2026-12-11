@@ -4049,7 +4049,7 @@ function updateUi() {
 }
 
 // ---------- Ton (audio.js) ----------
-const { audio, unlockAudio, audioSleep, sfxShot, sfxBoom, sfxThunder, sfxSiren, sfxLaunch, sfxIncoming, sfxNuke, sfxWork, sfxHit, uiSfx, updateAudio, WORK_SND } = createAudio({
+const { audio, setVolume, unlockAudio, audioSleep, sfxShot, sfxBoom, sfxThunder, sfxSiren, sfxLaunch, sfxIncoming, sfxNuke, sfxWork, sfxHit, uiSfx, updateAudio, WORK_SND } = createAudio({
   zoom: () => ZOOMS[zi],
   toScreen: pos => toScreen(tmp.copy(pos)),
   units: () => units,
@@ -4507,8 +4507,8 @@ function demoCam(dt) {
   target.lerp(tmp, Math.min(1, dt * 0.5));
 }
 // Einstellungen (dauerhaft in localStorage)
-function loadSettings() { try { const s = JSON.parse(localStorage.getItem('pixelrts-settings') || '{}'); if (isGraphicsProfile(s.graphics)) params.graphics = s.graphics; if (s.sound === false) audio.on = false; if (s.autoPause === true) params.autoPause = true; if (s.rushAuto === false) params.rushAuto = false; if (s.pixel === false) params.pixLvl = 0; if (AI_LEVELS[s.ai]) mapOpts.ai = s.ai; if (Number.isInteger(s.pixLvl) && s.pixLvl >= 0 && s.pixLvl < PX_LEVELS.length) params.pixLvl = s.pixLvl; } catch (_) {} syncSettings(); }
-function saveSettings() { try { localStorage.setItem('pixelrts-settings', JSON.stringify({ graphics: params.graphics, sound: audio.on, autoPause: params.autoPause, rushAuto: params.rushAuto, pixLvl: params.pixLvl, ai: mapOpts.ai })); } catch (_) {} syncSettings(); }
+function loadSettings() { try { const s = JSON.parse(localStorage.getItem('pixelrts-settings') || '{}'); if (isGraphicsProfile(s.graphics)) params.graphics = s.graphics; if (s.sound === false) audio.on = false; if (Number.isFinite(s.vol)) setVolume(s.vol); if (s.autoPause === true) params.autoPause = true; if (s.rushAuto === false) params.rushAuto = false; if (s.pixel === false) params.pixLvl = 0; if (AI_LEVELS[s.ai]) mapOpts.ai = s.ai; if (Number.isInteger(s.pixLvl) && s.pixLvl >= 0 && s.pixLvl < PX_LEVELS.length) params.pixLvl = s.pixLvl; } catch (_) {} syncSettings(); }
+function saveSettings() { try { localStorage.setItem('pixelrts-settings', JSON.stringify({ graphics: params.graphics, sound: audio.on, vol: audio.vol, autoPause: params.autoPause, rushAuto: params.rushAuto, pixLvl: params.pixLvl, ai: mapOpts.ai })); } catch (_) {} syncSettings(); }
 // Pointerup statt Click: iOS fasst schnelle Taps auf Kleintext sonst gelegentlich zusammen.
 const devTap = createDevTapCounter(() => { if (mode === 'title') terrainLab.open(); else cycleDevView(); });
 for (const el of document.querySelectorAll('.version')) {
@@ -4521,7 +4521,7 @@ function syncMatchOptions() {
   $('tAuto').setAttribute('aria-pressed', cardMode ? params.rushAuto : params.autoPause);
 }
 function syncSettings() { for (const id of ['sGraphics', 'tGraphics']) $(id).value = params.graphics; document.querySelectorAll('[data-version]').forEach(el => { el.textContent = VERSION; }); for (const id of ['sSound', 'tSound', 'tMute']) $(id).setAttribute('aria-pressed', audio.on);
-  $('tMute').innerHTML = `<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M2 6 H5 L9 2.5 V13.5 L5 10 H2 Z" fill="currentColor"/>${audio.on ? '<path d="M11 5.5 Q13 8 11 10.5 M12.5 3.5 Q16 8 12.5 12.5" stroke="currentColor" stroke-width="1.5" fill="none"/>' : '<path d="M11 5.5 L15 10.5 M15 5.5 L11 10.5" stroke="currentColor" stroke-width="1.6"/>'}</svg>`; $('tMute').setAttribute('aria-label', audio.on ? 'Ton ausschalten' : 'Ton einschalten'); $('sAuto').setAttribute('aria-pressed', params.autoPause); syncMatchOptions(); $('sRushAuto').setAttribute('aria-pressed', params.rushAuto); for (const id of ['sPixel', 'tPixel']) { const el = $(id); el.value = params.pixLvl; el.setAttribute('aria-valuetext', PX_NAMES[params.pixLvl]); el.nextElementSibling.textContent = PX_NAMES[params.pixLvl]; } }
+  $('tMute').innerHTML = `<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M2 6 H5 L9 2.5 V13.5 L5 10 H2 Z" fill="currentColor"/>${audio.on ? '<path d="M11 5.5 Q13 8 11 10.5 M12.5 3.5 Q16 8 12.5 12.5" stroke="currentColor" stroke-width="1.5" fill="none"/>' : '<path d="M11 5.5 L15 10.5 M15 5.5 L11 10.5" stroke="currentColor" stroke-width="1.6"/>'}</svg>`; $('tMute').setAttribute('aria-label', audio.on ? 'Ton ausschalten' : 'Ton einschalten'); $('sAuto').setAttribute('aria-pressed', params.autoPause); syncMatchOptions(); $('sRushAuto').setAttribute('aria-pressed', params.rushAuto); for (const id of ['sVol', 'tVol']) { const el = $(id), t = `${audio.vol} %`; el.value = audio.vol; el.setAttribute('aria-valuetext', t); el.nextElementSibling.textContent = t; } for (const id of ['sPixel', 'tPixel']) { const el = $(id); el.value = params.pixLvl; el.setAttribute('aria-valuetext', PX_NAMES[params.pixLvl]); el.nextElementSibling.textContent = PX_NAMES[params.pixLvl]; } }
 $('tNew').addEventListener('click', () => { $('titleScr').hidden = true; demo = false; mode = 'map'; openMenu(); });
 $('tContinue').addEventListener('click', continueGame);
 $('tSettings').addEventListener('click', () => { $('mainBox').hidden = true; $('settingsBox').hidden = false; });
@@ -4554,6 +4554,9 @@ function setGraphics(id) {
 }
 for (const id of ['sGraphics', 'tGraphics']) { $(id).addEventListener('change', e => setGraphics(e.target.value)); $(id).addEventListener('keydown', e => e.stopPropagation()); $(id).addEventListener('pointerdown', e => e.stopPropagation()); }
 function setPixel(v) { v = THREE.MathUtils.clamp(Math.round(+v), 0, PX_LEVELS.length - 1); if (v === params.pixLvl) return; params.pixLvl = v; saveSettings(); setZoom(zi, true); }
+// Lautstärke: live anpassen, kurzer Klick als Hörprobe; Regler über 0 schaltet den Ton wieder ein
+function setVol(v) { setVolume(v); if (audio.vol > 0 && !audio.on) { audio.on = true; unlockAudio(); } saveSettings(); uiSfx('select'); }
+for (const id of ['sVol', 'tVol']) { $(id).addEventListener('input', e => setVol(e.target.value)); $(id).addEventListener('pointerdown', e => e.stopPropagation()); $(id).addEventListener('keydown', e => e.stopPropagation()); }
 for (const id of ['sPixel', 'tPixel']) { $(id).addEventListener('input', e => setPixel(e.target.value)); $(id).addEventListener('pointerdown', e => e.stopPropagation()); $(id).addEventListener('keydown', e => e.stopPropagation()); }
 $('sAuto').addEventListener('click', () => { params.autoPause = !params.autoPause; saveSettings(); });
 $('sRushAuto').addEventListener('click', () => { params.rushAuto = !params.rushAuto; saveSettings(); });
