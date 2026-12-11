@@ -17,7 +17,7 @@ assert(pixels.every(([x, y, w, h]) => x % 4 === 0 && y % 4 === 0 && w === 4 && h
 assert(pixels.some(p => p[4] === '#1899f5'));
 assert(pixels.some(p => p[4] === '#ff7418'));
 assert.match(game, /packImg: '\.\/brand\.png'/);
-assert.match(game, /titleBrandIcon'\)\.src = '\.\/brand\.png'/);
+assert.match(game, /titleBrandIcon'\)\.src = '\.\/wordmark\.png'/);
 assert.equal(readFileSync(new URL('../../brand.png', import.meta.url)).subarray(1,4).toString(), 'PNG');
 assert.match(booster, /class="pk-back"><img src="\$\{packImg\}"/);
 assert.match(art, /rush: 'bolt'/);

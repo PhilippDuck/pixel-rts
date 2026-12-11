@@ -4487,7 +4487,7 @@ function setContinueAvailable(available, mapName = '') {
   $('tCards').classList.toggle('primary', !available);
   $('tSaveInfo').textContent = available ? cleanMapName(mapName) : '';
 }
-$('titleBrandIcon').src = './brand.png';
+$('titleBrandIcon').src = './wordmark.png';
 // Titel: Rush zeigt die nächste Stufe, die Sammlung den Stand
 // Titel: Symbole in den Modus-Knöpfen, Info-Knöpfe (Tippen zeigt das Infofenster, Maus: Überfahren)
 for (const [id, sym] of [['tNew', 'base'], ['tDeck','cards']]) $(id).insertAdjacentHTML('afterbegin', `<img class="tico" src="${symbol(sym)}" alt="">`);

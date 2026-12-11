@@ -9,6 +9,10 @@ const set=new Function('$',code+';return setContinueAvailable;')(id=>els[id]);
 set(true,'Rush · Stufe 4');assert.equal(els.tContinue.hidden,false);assert.equal(els.tCards.classList.primary,false);assert.equal(els.tSaveInfo.textContent,'Stufe 4');
 set(false);assert.equal(els.tContinue.hidden,true);assert.equal(els.tCards.classList.primary,true);
 assert(!html.includes('id="tGallery"'));assert(!html.includes('id="tContIco"'));assert(html.includes('id="titleBrandIcon"'));
+assert.match(html, /<h1 class="logo titleBrand"><img id="titleBrandIcon" src="\.\/wordmark\.png" alt="Pixel Front"><\/h1>/);
+const wordmark=readFileSync(new URL('../../wordmark.png',import.meta.url));
+assert(wordmark.readUInt32BE(16)>wordmark.readUInt32BE(20)*4);
+assert.equal(wordmark[25],6); // PNG mit Alphakanal
 assert.match(game,/\$\('tDeck'\).addEventListener\('click',\(\)=>openCollection\(\)\)/);
 assert.match(html,/data-view="collection"/);assert.match(html,/data-view="deck"/);
 assert.match(html,/id="sTut">Einführung wiederholen/);assert.match(html,/id="sReset">Spiel zurücksetzen/);
