@@ -355,3 +355,5 @@ Je Version die Änderung mit den wichtigsten Funktions- und Feldnamen und den Te
 - v351 Symbol „Marschtempo“ (`MOD_GLYPH.march`) ist jetzt ein grüner Pfeil nach rechts statt Doppelwinkel. 37 Unit-Tests ok.
 
 - v352 Infanterie (`soldier`) gegen Panzerung fast wirkungslos: `MULT.soldier` tank/engtank 0,08 (vorher 0,35/1), ifv 0,25 (0,6), Zerstörer/Träger 0,15 (0,4); Flak bleibt mit 1,7 Ziel der Infanterie (Schere-Stein-Papier). Fix: Start-Gebäude im Rush (Werft, Flugplatz) blieben im gestauchten Baustellen-Zustand (`g.scale.y` 0,15), weil `built` direkt auf 1 gesetzt wurde – jetzt in `startCards` auf volle Höhe. rushbalance-unit angepasst, 37 Unit-Tests, smoke.py, regress.py 7/7 ok.
+
+- v353 Flak-Panzer wird Flak-Wagen (`aa`): neues Modell (Lastwagen mit Führerhaus, Rädern, offener Zwillingsflak mit kleinem Schild und zwei Mann Besatzung auf der Ladefläche; `tur` bleibt), Name und Texte überall angepasst. Panzer gegen Flak-Wagen 2,0 (vorher 1,5); Infanterie bleibt stark dagegen – begründet durch die ungeschützte Besatzung. 37 Unit-Tests, smoke.py ok; regress.py 7/7 (pangaea-normal im ersten Lauf knapp über der Zeit, Wiederholung ok bei t=599).

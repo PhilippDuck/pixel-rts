@@ -23,7 +23,7 @@ export function createRushControls(G) {
   ];
   // Schere-Stein-Papier als Kreis: jede Einheit schlägt die, auf die ihr Pfeil zeigt (Uhrzeigersinn)
   function rpsHtml() {
-    const U = [['tank', 'Panzer', 50, 8], ['soldier', 'Infanterie', 92, 50], ['aa', 'Flak-Panzer', 50, 92], ['plane', 'Jagdbomber', 8, 50]];
+    const U = [['tank', 'Panzer', 50, 8], ['soldier', 'Infanterie', 92, 50], ['aa', 'Flak-Wagen', 50, 92], ['plane', 'Jagdbomber', 8, 50]];
     // Viertelbögen zwischen den Einheiten (Mittelpunkt 50/50, Radius 42), Spitze am Ende
     const arc = (a0, a1) => { const p = a => [50 + 42 * Math.cos(a * Math.PI / 180), 50 + 42 * Math.sin(a * Math.PI / 180)], [x0, y0] = p(a0), [x1, y1] = p(a1); return `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)}A42 42 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}" marker-end="url(#rpsHead)"/>`; };
     const arrows = [[-90, 0], [0, 90], [90, 180], [180, 270]].map(([a, b]) => arc(a + 24, b - 26)).join('');

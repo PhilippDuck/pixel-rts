@@ -346,7 +346,7 @@ export function createController(player, memory, roster) {
   // Aufklärung: Jet (bevorzugt) oder Trupp erkundet unbekannte oder lange nicht gesehene Gegenden nahe den möglichen Startplätzen
   function scoutTick() {
     // Späher: Platz 1 immer, Platz 2 zusätzlich solange mindestens 3 Bohrtürme unbekannt sind (andere Richtung)
-    // Gefahr für Späher-Jets: bekannte Flugabwehr (Bedrohungskarte 'air': HQ-Flak, Flak-Stellungen, Flak-Panzer, Zerstörer) und, solange kein gegnerisches HQ
+    // Gefahr für Späher-Jets: bekannte Flugabwehr (Bedrohungskarte 'air': HQ-Flak, Flak-Stellungen, Flak-Wagen, Zerstörer) und, solange kein gegnerisches HQ
     // gesehen ist, die noch unerkundeten möglichen Startplätze (dort steht vermutlich ein HQ mit Flak) – mit Sichtabstand, damit der Jet das HQ trotzdem entdeckt
     const tmA = threatMap('air'), gzs = hqSeen() ? [] : guesses.filter(([x, z]) => { const c = icell(x, z); return c >= 0 && memory.exploredAt[c] < 0; });
     const danger = (x, z) => threatAt(tmA, x, z) > 0.05 || gzs.some(([gx, gz]) => Math.hypot(gx - x, gz - z) < 9.5);
@@ -631,7 +631,7 @@ export function createController(player, memory, roster) {
     }
     // Gebäude
     const early = clamp01(1 - simTime / 120); // in den ersten zwei Minuten haben Sicht und Einkommen Vorrang
-    // Produktionsgebäude nur, wenn ihre Einheiten gebraucht werden: Wert = Wunsch nach Panzern bzw. Flak-Panzern (so, als gäbe es die Fabrik schon).
+    // Produktionsgebäude nur, wenn ihre Einheiten gebraucht werden: Wert = Wunsch nach Panzern bzw. Flak-Wagen (so, als gäbe es die Fabrik schon).
     // Vorher pauschal 0,85 auf Landkarten – die KI kaufte die Fabrik nach 3 s und baute minutenlang keinen Panzer (200 Öl fehlten für die Expansion).
     if (!S.fac) { const want = Math.max(fight('tank') * groundUse * seaFirst + NE.security * 0.5, fight('aa') * groundUse * seaFirst + NE.air * 0.7, fails() >= 1 ? 0.35 : 0);
       if (want >= 0.3 || simTime > 150 || surplus > 0.3) build('factory', (want * 0.9 + surplus * 0.3 + (simTime > 150 ? 0.1 : 0)) * (S.land ? 1 : 0.6) * (1 - 0.5 * NE.income * early), 'Panzerfabrik'); }

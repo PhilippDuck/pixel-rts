@@ -1,4 +1,4 @@
-# Jagdbomber und Flak-Gürtel im Rush: (A) beschädigte Jabos hinter 12 Flak-Panzern fliegen heim,
+# Jagdbomber und Flak-Gürtel im Rush: (A) beschädigte Jabos hinter 12 Flak-Wagenn fliegen heim,
 # (B) volle Jabos starten vom Flugplatz zur Front. Gemessen: Überlebende und Zeit in Flak-Reichweite.
 # Vorher: bash build.sh ; Aufruf: python3 air-detour.py
 import asyncio, subprocess, time

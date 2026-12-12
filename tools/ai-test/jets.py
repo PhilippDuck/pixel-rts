@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Jet-Verluste unter Flak: Blau bekommt 4 Flak-Panzer ums HQ und 3 Flak-Stellungen Richtung Mitte; gemessen werden rote Jet-Verluste (jetL, davon Späher scoutL;
+"""Jet-Verluste unter Flak: Blau bekommt 4 Flak-Wagen ums HQ und 3 Flak-Stellungen Richtung Mitte; gemessen werden rote Jet-Verluste (jetL, davon Späher scoutL;
 gekauft − alive), Zeit bis alle Bohrtürme bis auf einen bekannt sind, und ob das blaue HQ gesehen wurde. 8 Karten nacheinander. Ruft updateFog() auf (sonst sieht und beschießt Blau nichts).
 Aufruf (nach build.sh): jets.py <sekunden>"""
 import asyncio, subprocess, time, sys, json

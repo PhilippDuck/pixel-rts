@@ -12,7 +12,7 @@ Pixelfront (bis v137 „Pixel-RTS“) ist ein Echtzeitstrategiespiel im 3D-Pixel
 **Designziele**
 - Kurze Runden, bewusst nicht hektisch
 - Aktive Pause, später ein Roguelike-Modus
-- Schere-Stein-Papier: Panzer → Infanterie → Flak-Panzer → Jets → Panzer
+- Schere-Stein-Papier: Panzer → Infanterie → Flak-Wagen → Jets → Panzer
 - Angreifen soll schwerer sein als Verteidigen
 
 ## Dateien

@@ -414,8 +414,16 @@ const MODELS = {
   engtank(t) { const g = new THREE.Group(); part(g, B(0.66, 0.26, 1.05), TEAM[t].dark, 0, 0.17); for (const s of [-1, 1]) part(g, B(0.17, 0.2, 1.1), '#2d2f33', s * 0.36, 0.1);
     part(g, B(0.82, 0.24, 0.08), '#c9a227', 0, 0.16, 0.6); part(g, B(0.44, 0.22, 0.4), TEAM[t].main, 0, 0.41, 0.05);
     const tur = new THREE.Group(); tur.position.set(0, 0.38, -0.3); g.add(tur); part(tur, B(0.12, 0.12, 0.12), '#c9a227', 0, 0.06); const arm = part(tur, B(0.07, 0.07, 0.6), '#c9a227', 0, 0.24, -0.1); arm.rotation.x = 0.7; return { g, tur }; },
-  aa(t) { const g = new THREE.Group(); part(g, B(0.6, 0.24, 0.95), TEAM[t].dark, 0, 0.17); for (const s of [-1, 1]) part(g, B(0.15, 0.2, 1.0), '#2d2f33', s * 0.32, 0.1);
-    const tur = new THREE.Group(); tur.position.y = 0.29; g.add(tur); part(tur, B(0.38, 0.18, 0.38), TEAM[t].main, 0, 0.09); for (const s of [-1, 1]) { const b = part(tur, barrel(0.55, 0.035), '#3a3d42', s * 0.1, 0.16, 0.05); b.rotation.x = -0.65; } return { g, tur }; },
+  // Flak-Wagen: Lastwagen mit offener Zwillingsflak auf der Ladefläche, Besatzung ungeschützt (darum verwundbar für Infanterie und Panzer)
+  aa(t) { const g = new THREE.Group();
+    part(g, B(0.5, 0.1, 1.05), '#3a3d42', 0, 0.16, -0.02); for (const s of [-1, 1]) for (const z of [0.36, -0.12, -0.36]) part(g, B(0.1, 0.2, 0.2), '#24272c', s * 0.28, 0.1, z); // Rahmen, Räder
+    part(g, B(0.46, 0.28, 0.3), TEAM[t].main, 0, 0.35, 0.38); part(g, B(0.4, 0.1, 0.02), '#9fd3ff', 0, 0.42, 0.535); part(g, B(0.46, 0.04, 0.3), TEAM[t].dark, 0, 0.5, 0.38); // Führerhaus mit Scheibe
+    part(g, B(0.56, 0.05, 0.66), TEAM[t].dark, 0, 0.24, -0.18); for (const s of [-1, 1]) part(g, B(0.03, 0.08, 0.66), TEAM[t].dark, s * 0.27, 0.3, -0.18); // Ladefläche mit Bordwand
+    const tur = new THREE.Group(); tur.position.set(0, 0.27, -0.2); g.add(tur);
+    part(tur, B(0.2, 0.08, 0.2), '#4a4f56', 0, 0.04); part(tur, B(0.3, 0.16, 0.03), '#6d7782', 0, 0.16, 0.09); // Lafette, kleiner Schutzschild
+    for (const s of [-1, 1]) { const b = part(tur, barrel(0.5, 0.03), '#2d2f33', s * 0.07, 0.17, 0.08); b.rotation.x = -0.6; }
+    for (const s of [-1, 1]) { part(tur, B(0.09, 0.15, 0.08), '#5c6b45', s * 0.17, 0.12, -0.12); part(tur, B(0.09, 0.05, 0.09), '#3f4a30', s * 0.17, 0.22, -0.12); } // Besatzung mit Helm
+    return { g, tur }; },
   factory(t) { const g = new THREE.Group(); part(g, B(2.1, 0.7, 1.7), '#9aa0a8', 0, 0.35); for (const i of [-1, 0, 1]) { const r = part(g, B(0.66, 0.22, 1.7), i ? TEAM[t].dark : '#7d848c', i * 0.7, 0.81); r.rotation.z = 0.35; }
     part(g, B(0.24, 1.0, 0.24), '#5b5049', 0.75, 1.0, -0.55); part(g, B(0.7, 0.45, 0.06), '#3a3d42', 0, 0.23, 0.86); return { g }; },
   airfield(t) { const g = new THREE.Group(); part(g, B(2.6, 0.08, 1.1), '#55595f', 0, 0.04, 0.45); for (let i = -2; i <= 2; i++) part(g, B(0.32, 0.012, 0.07), '#e8e0c0', i * 0.5, 0.086, 0.45);
