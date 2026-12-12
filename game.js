@@ -423,8 +423,23 @@ const MODELS = {
     part(g, B(0.24, 0.8, 0.24), '#a7b0ba', 0.85, 0.4, -0.8); part(g, B(0.36, 0.16, 0.36), '#cfe8ff', 0.85, 0.88, -0.8); part(g, B(0.04, 0.4, 0.04), '#3a3d42', 1.05, 1.15, -0.8); return { g }; },
   outpost(t) { const g = new THREE.Group(); part(g, B(1.4, 0.25, 1.4), '#8f8676', 0, 0.12); for (const [x, z] of [[-0.55, 0], [0.55, 0], [0, -0.55], [0, 0.55]]) part(g, B(x ? 0.25 : 1.1, 0.22, z ? 0.25 : 1.1), '#b8a77e', x, 0.36, z);
     part(g, B(0.5, 0.9, 0.5), '#9a8f7e', 0, 0.7, 0); part(g, B(0.7, 0.1, 0.7), TEAM[t].dark, 0, 1.2, 0); part(g, B(0.04, 0.7, 0.04), '#3a3d42', 0.25, 1.55, 0.25); part(g, B(0.32, 0.2, 0.03), TEAM[t].main, 0.42, 1.8, 0.25); return { g }; },
-  yard(t) { const g = new THREE.Group(); part(g, B(2.0, 0.22, 2.0), '#8a6a48', 0, 0.11); for (let i = -2; i <= 2; i++) part(g, B(0.04, 0.01, 2.0), '#6b5238', i * 0.4, 0.225);
-    part(g, B(0.6, 0.6, 0.6), '#a7b0ba', -0.55, 0.52, -0.55); part(g, B(0.12, 1.7, 0.12), TEAM[t].main, 0.6, 1.07, 0.6); part(g, B(1.3, 0.1, 0.1), TEAM[t].main, 0.15, 1.9, 0.6); part(g, B(0.03, 0.6, 0.03), '#3a3d42', -0.35, 1.55, 0.6); return { g }; },
+  // Werft: Kai an Land, Trockendock zur Wasserseite (lokal +z, siehe yardDock), Portalkran über dem Dock, Rumpf im Bau (yardFx)
+  yard(t) { const g = new THREE.Group(), C = '#9ca1a7', D = '#6f757c';
+    part(g, B(2.5, 0.24, 2.3), C, 0, 0.12, -0.1); part(g, B(2.5, 0.03, 0.09), '#e8c23a', 0, 0.255, 1.0); // Kaifläche mit gelber Kante
+    for (const x of [-0.95, 0.95]) part(g, B(0.08, 0.01, 2.0), '#7f858c', x, 0.245, -0.1);
+    part(g, B(1.05, 0.72, 0.85), '#b4bcc5', -0.62, 0.6, -0.62); part(g, B(1.12, 0.09, 0.92), TEAM[t].main, -0.62, 1.0, -0.62); part(g, B(0.42, 0.42, 0.02), '#3c4148', -0.62, 0.45, -0.185); // Halle
+    for (let i = 0; i < 3; i++) part(g, B(0.3, 0.22, 0.3), ['#c98a3a', '#5f86b8', '#7aa05a'][i], 0.45 + (i % 2) * 0.34, 0.35 + (i > 1 ? 0.22 : 0), -0.75 + (i > 1 ? 0 : 0)); // Lagerkisten
+    const piers = []; for (const x of [-0.66, 0.66]) { const pr = part(g, B(0.28, 1, 2.2), C, x, 0, 2.1); piers.push(pr); for (const z of [1.3, 2.1, 2.9]) part(g, B(0.08, 0.1, 0.08), '#3a3d42', x + Math.sign(x) * 0.06, 0.3, z); } // Dockmauern (Höhe in yardFit)
+    const gate = part(g, B(1.04, 1, 0.12), D, 0, 0, 3.14); piers.push(gate);
+    for (const x of [-0.66, 0.66]) for (const z of [1.25, 2.95]) part(g, B(0.1, 1.55, 0.1), TEAM[t].dark, x, 1.02, z); // Kranstützen
+    for (const x of [-0.66, 0.66]) part(g, B(0.1, 0.1, 1.85), TEAM[t].dark, x, 1.82, 2.1);
+    const crane = new THREE.Group(); crane.position.set(0, 1.82, 1.4); g.add(crane); part(crane, B(1.5, 0.13, 0.16), TEAM[t].main, 0, 0.04); part(crane, B(0.26, 0.16, 0.24), '#e8c23a', 0, -0.08);
+    const hook = part(crane, B(0.02, 1, 0.02), '#2d2f33', 0, -0.6); part(crane, B(0.1, 0.08, 0.1), '#2d2f33', 0, -1.12);
+    const hull = new THREE.Group(); hull.position.set(0, 0, 2.1); g.add(hull); hull.visible = false;
+    const keel = part(hull, B(0.46, 0.12, 1.7), '#5d656e', 0, 0.06); const ribs = []; for (let i = 0; i < 6; i++) { const r = part(hull, B(0.62, 0.34, 0.05), '#8c97a3', 0, 0.22, -0.72 + i * 0.29); ribs.push(r); }
+    const plates = part(hull, B(0.6, 0.3, 1.55), '#8c97a3', 0, 0.23, 0); const deck = part(hull, B(0.56, 0.04, 1.4), TEAM[t].main, 0, 0.4, -0.05); const bowP = part(hull, bow(0.6, 0.3, 0.45), '#8c97a3', 0, 0.08, 0.98);
+    const spark = new THREE.Mesh(B(0.07, 0.07, 0.07), new THREE.MeshBasicMaterial({ color: '#fff3a8' })); spark.visible = false; hull.add(spark);
+    g.userData.yard = { crane, hook, hull, keel, ribs, plates, deck, bowP, spark, piers }; return { g }; },
   destroyer(t) { const g = new THREE.Group(); part(g, B(0.7, 0.32, 2.6), '#8c97a3', 0, 0.1); part(g, bow(0.7, 0.32, 0.8), '#8c97a3', 0, 0.1, 1.7); part(g, B(0.3, 0.02, 1.4), TEAM[t].main, 0, 0.27, -0.3); part(g, B(0.42, 0.32, 0.6), '#b9c2cc', 0, 0.42, -0.2);
     const tur = new THREE.Group(); tur.position.set(0, 0.27, 0.8); g.add(tur); part(tur, B(0.24, 0.12, 0.28), '#6d7782', 0, 0.06); part(tur, barrel(0.45, 0.035), '#3a3d42', 0, 0.07, 0.1);
     const tur2 = new THREE.Group(); tur2.position.set(0, 0.27, -0.95); g.add(tur2); part(tur2, B(0.22, 0.08, 0.22), '#6d7782', 0, 0.04); part(tur2, B(0.14, 0.1, 0.14), TEAM[t].main, 0, 0.13); for (const x of [-0.045, 0.045]) part(tur2, barrel(0.3, 0.02), '#3a3d42', x, 0.14, 0.05); return { g, tur, tur2 }; },
@@ -1420,6 +1435,13 @@ const seenBy = (u, f) => defenseState()?.phase==='battle' ? true : demo ? !(inCo
 function freeSpot(x, z, type, maxR = 20, fallback = true, allowed = () => true) { const u = { type, def: TYPES[type] }, gap = u.def.dom === 'sea' ? 3 : 0.9; return findTile(x, z, k => tileOk(u, k) && allowed(k) && !units.some(o => o.def.dom === u.def.dom && Math.hypot(o.pos.x - tc(k % N), o.pos.z - tc((k / N) | 0)) < Math.max(gap, o.def.r + 0.5)), maxR, fallback); }
 // ---------- Gebäude und Produktion ----------
 let placing = null, rallyPlacing = null, bombPlacing = false, cmdFor = null;
+// Werft: Richtung zum Wasser (dx, dz) – die Reihe direkt vor der Bauflächen-Kante und zwei Felder weiter müssen Wasser sein (Trockendock), sonst null
+function yardDock(x, z) { let best = null, bs = 0;
+  for (const [dx, dz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { let ok = true, sc = 0;
+    for (let d = 2; d <= 4 && ok; d++) for (let l = -1; l <= 1; l++) { const k = tileAt(x + dx * d + dz * l, z + dz * d + dx * l), w = k >= 0 && TH[k] < 0 && !BRIDGE[k]; if (d <= 3 && !w) { ok = false; break; } if (w) sc += 1 + (WD[k] >= 2 ? 1 : 0); }
+    if (ok && sc > bs) { bs = sc; best = [dx, dz]; } }
+  return best; }
+const yardHeading = d => Math.atan2(d[0], d[1]);
 const nearSea = (x, z) => { for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) { const k = tileAt(x + di, z + dj); if (k >= 0 && TH[k] < 0 && WD[k] >= 2) return true; } return false; };
 // Landzusammenhang (Bodentruppen, inkl. Brücken), neu berechnet nach jeder Geländeänderung
 let landComp = null, landVer = 0, landCompVer = -1;
@@ -1446,7 +1468,7 @@ function canPlace(team, type, x, z, bases) {
   const small = t => t === 'bunker' || t === 'cannon' || t === 'flak';
   if (units.some(u => u.def.building && Math.hypot(u.pos.x - x, u.pos.z - z) < (small(type) && small(u.type) ? 2 : small(type) || small(u.type) ? 2.6 : 3.2))) return 'Zu nah an einem Gebäude';
   if (derricks.some(d => Math.hypot(d.pos.x - x, d.pos.z - z) < 2.5)) return 'Zu nah am Bohrturm';
-  if (type === 'yard' && !nearSea(x, z)) return 'Die Werft muss an die Küste';
+  if (type === 'yard' && (!nearSea(x, z) || !yardDock(x, z))) return 'Die Werft muss direkt ans Wasser (Platz für das Dock)';
   return null;
 }
 // Planieren: Gelände unter dem Gebäude (3×3) wird eingeebnet, Ränder laufen in Rampen aus (nie neue Klippen für Bodentruppen)
@@ -1462,7 +1484,7 @@ function levelTerrain(x, z) {
   let changed = false; for (const [k, was] of old) if (TH[k] !== was) { terrainEdits.set(k, TH[k]); changed = true; }
   terrainFlat.push([ci - 1, cj - 1]); buildVH(); terrainDirty = true;
 }
-function placeBuilding(team, type, x, z) { if (!demo) { const s = stT(team); s.bldN++; s.builtV += TYPES[type].cost; } levelTerrain(x, z); const b = spawn(type, team, x, z, 0); b.built = 0; b.g.scale.y = 0.15; if (!allied(team, ME)) b.g.visible = false; return b; }
+function placeBuilding(team, type, x, z) { if (!demo) { const s = stT(team); s.bldN++; s.builtV += TYPES[type].cost; } levelTerrain(x, z); const dk = type === 'yard' ? yardDock(x, z) : null, b = spawn(type, team, x, z, dk ? yardHeading(dk) : 0); b.built = 0; b.g.scale.y = 0.15; if (!allied(team, ME)) b.g.visible = false; return b; }
 // Bebaubare Felder beim Platzieren blau umrandet markieren (eigene Ebene, ohne Kantenerkennung)
 const placeGeo = new THREE.PlaneGeometry(0.9, 0.9); placeGeo.rotateX(-Math.PI / 2);
 // Kachelrahmen mit hellem Rand und blauer Füllung: hebt sich von Gras, Sand und Fels ab
@@ -1728,7 +1750,8 @@ function updateWaitList() {
 }
 function produce(b, type) {
   const def = TYPES[type];
-  const p = def.dom === 'air' ? [b.pos.x, b.pos.z] : freeSpot(b.pos.x, b.pos.z + (def.dom === 'ground' ? 2 : 0), type, def.dom === 'sea' ? 12 : 8, false);
+  const dock = def.dom === 'sea' && b.type === 'yard' ? [Math.round(Math.sin(b.heading)) * 4, Math.round(Math.cos(b.heading)) * 4] : [0, 0]; // Schiffe laufen aus dem Dock aus
+  const p = def.dom === 'air' ? [b.pos.x, b.pos.z] : freeSpot(b.pos.x + dock[0], b.pos.z + dock[1] + (def.dom === 'ground' ? 2 : 0), type, def.dom === 'sea' ? 12 : 8, false);
   if (!p) return null;
   const u = spawn(type, b.team, p[0], p[1]); if (!demo) { const s = stT(b.team); s.builtN++; s.builtV += def.cost; } if (!allied(b.team, ME)) u.g.visible = false; if (b.team === ME) uiSfx('ready');
   if (def.dom === 'air') { if (b.type === 'carrier') u.anchorUnit = b; else u.anchor.set(b.pos.x, 0, b.pos.z); if (HANGAR[b.type]) { u.home = b; u.state = 'parked'; if (b.team === ME) toast(`${def.name} im Hangar bereit – „Starten“ am ${b.type === 'carrier' ? 'Träger' : 'Flugplatz'}`); } }
@@ -2230,7 +2253,29 @@ function renderInterp(f) {
   renderAirStrikes(simTime - (1 - f) * SIM_DT);
 }
 // Effekte pro Bild: dt = Spielzeit (0 in der Pause), realDt = echte Zeit (Wegmarken laufen auch in der Pause aus)
+// Werft: Dockmauern bis ins Wasser, Rumpf im Dock wächst, solange ein Schiff in Arbeit ist (Kommando: Bauauftrag; Rush: vorgemerkte Schiffskarte)
+function yardWork(b) {
+  if (!cardMode) { const ty = b.queue?.[0]; return ty && TYPES[ty].dom === 'sea' ? Math.min(1, b.prodT / TYPES[ty].bt) : null; }
+  const t = cards.state() && cards.team(b.team); if (!t || !t.queued || t.pre == null) return null;
+  const c = CARDS[t.hand[t.pre]]; if (!c?.units?.some(([ty]) => TYPES[ty]?.dom === 'sea')) return null;
+  return Math.max(0, Math.min(1, 1 - (t.nextT - simTime) / (t.waitLen || CARD_EVERY)));
+}
+function yardFx(realDt) {
+  for (const b of units) { const Y = b.alive && b.type === 'yard' && b.g.userData.yard; if (!Y) continue;
+    if (!Y.dir) { Y.dir = true; const dk = yardDock(b.pos.x, b.pos.z); if (dk) { b.heading = yardHeading(dk); b.g.rotation.y = b.heading; } } // auch alte Spielstände: Dock zum Wasser drehen
+    if (Y.fitY !== b.pos.y) { Y.fitY = b.pos.y; const top = 0.27, bot = -b.pos.y - 0.45, h = top - bot; for (const p of Y.piers) { p.scale.y = h; p.position.y = (top + bot) / 2; } Y.hull.position.y = -b.pos.y + 0.02; }
+    const p = b.built >= 1 ? yardWork(b) : null, on = p != null; Y.hull.visible = on;
+    const cz = on ? 2.1 + Math.sin(time * 0.9) * 0.6 : 1.4; Y.crane.position.z += (cz - Y.crane.position.z) * Math.min(1, realDt * 2);
+    const hl = on ? 0.55 + Math.sin(time * 1.7) * 0.2 : 0.4; Y.hook.scale.y = hl * 2; Y.hook.position.y = -0.1 - hl;
+    if (!on) { Y.spark.visible = false; continue; }
+    const n = Math.ceil(p * 8); Y.ribs.forEach((r, i) => { r.visible = i < n; }); // erst Spanten, dann Beplankung, zuletzt Deck und Bug
+    Y.plates.visible = p > 0.45; Y.plates.scale.z = Math.min(1, Math.max(0.05, (p - 0.45) / 0.35)); Y.plates.position.z = -0.775 + 0.775 * Y.plates.scale.z;
+    Y.deck.visible = Y.bowP.visible = p > 0.8; Y.keel.visible = true;
+    Y.spark.visible = Math.sin(time * 23 + b.pos.x) > 0.2; if (Y.spark.visible) Y.spark.position.set((Math.random() - 0.5) * 0.5, 0.42, -0.7 + Math.random() * 1.4 * Math.max(0.2, p));
+  }
+}
 function updateFx(dt, realDt) {
+  yardFx(realDt);
   for (const b of booms) {
     b.t += (b.marker ? realDt : dt) / b.dur; const k = Math.min(1, b.t);
     b.m.scale.setScalar(b.size * Math.sin(k * Math.PI * 0.5) * (1 - k * 0.3)); b.m.material.opacity = 1 - k * k;
@@ -3092,7 +3137,8 @@ function rushHarborWaters(need) {
   return targets;
 }
 function rushLaunchSpot(x, z, type) {
-  const need = type === 'carrier' ? 3 : 2, { comp } = seaRegions(need);
+  const need = type === 'carrier' ? 3 : 2, { comp } = seaRegions(need), yd = units.find(b => b.alive && b.type === 'yard' && b.pos.x === x && b.pos.z === z);
+  if (yd) { const hx = Math.round(Math.sin(yd.heading)), hz = Math.round(Math.cos(yd.heading)); x += hx * 4; z += hz * 4; } // vor der Dockausfahrt
   const targets = rushHarborWaters(need);
   const harbor = findTile(x, z, k => targets.has(comp[k]), 18, false);
   if (!harbor) return null;

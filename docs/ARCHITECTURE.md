@@ -154,3 +154,9 @@ Im Rush gibt es keine Fähren mehr. Bodeneinheiten mit Team dürfen Wasser befah
     - `rollSpecial(stage)`: noch nicht eingeführter, freigeschalteter Turm kommt sicher (`career.introNow`), sonst Zufall wie bisher (30 % keiner)
     - `weather.start({ allow, seen, intro })`: nur freigeschaltete Arten des Bioms; nicht eingeführte Art sicher, außer die Partie führt schon einen Turm ein (`intro: false`)
     - `career.seen`: eingeführte Türme und Wetterarten; `GEAR_PACKS`: so viele erste Booster enthalten sicher einen neuen Einsatz (booster-rewards.js)
+
+## Werft (Dock)
+    - `yardDock(x, z)` → Wasserseite `[dx, dz]` oder null; Pflicht beim Platzieren, `yardHeading` dreht das Modell (lokal +z = Wasser)
+    - Modell `MODELS.yard`: Teile für die Animation in `g.userData.yard` (Kran, Haken, Rumpf mit Spanten/Beplankung/Deck, Funken, Dockmauern)
+    - `yardWork(b)` 0…1 oder null: Kommando `b.queue[0]` (Schiff) mit `prodT`; Rush vorgemerkte Schiffskarte (`t.pre`) bis `t.nextT`. `yardFx` zeigt den Rumpf
+    - Schiffe entstehen vor der Dockausfahrt (`rushLaunchSpot`, `produce`)
