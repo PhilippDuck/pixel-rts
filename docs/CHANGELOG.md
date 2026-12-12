@@ -343,3 +343,5 @@ Je Version die Änderung mit den wichtigsten Funktions- und Feldnamen und den Te
 - v345 Kartenart auf einen Blick: `cardTile` (card-art.js) setzt `kind-unit` / `kind-build` / `kind-order` (`cardKind`) und ein farbiges Band unten mit Pixel-Symbol – Einheit oliv mit Helm, Stellung braun mit Bunker, Befehl blau (`--primary`) mit Fadenkreuz. Befehlskarten zusätzlich mit Lagekarten-Raster im Hintergrund. Beim Booster-Aufdecken großes Band; in der Hand im Spiel nur ein kleines Symbol oben rechts. 37 Unit-Tests ok, smoke.py ohne Seitenfehler.
 
 - v346 Einführung: neuer Schritt „Wer schlägt wen?“ direkt nach der ersten Kartenwahl (`rpsHtml` in rush-controls.js): Kreis mit Panzer → Infanterie → Flak-Panzer → Jagdbomber → Panzer, gebogene Pfeile (SVG) und Einheitenbildern (`G.thumb`), dazu kurzer Text zu Kontern. tutorial.py angepasst (13 Schritte), 37 Unit-Tests ok, smoke.py ohne Seitenfehler.
+
+- v347 Einführungsschritt „Wer schlägt wen?“: Text allgemeiner (Prinzip Stärke/Schwäche und Konter, Kreis nur als Beispiel der Starteinheiten), Hinweis zur Flak entfernt. 37 Unit-Tests ok.

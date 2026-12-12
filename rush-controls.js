@@ -30,7 +30,7 @@ export function createRushControls(G) {
     const img = t => { const s = G.thumb?.(t); return s ? `<img src="${s}" alt="">` : ''; };
     return `<span class="rps"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><marker id="rpsHead" viewBox="0 0 6 6" refX="4" refY="3" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L6 3L0 6z" fill="var(--accent)"/></marker></defs><g fill="none" stroke="var(--accent)" stroke-width="2.4">${arrows}</g></svg>`
       + U.map(([t, n, x, y]) => `<span class="rpsU" style="left:${x}%;top:${y}%">${img(t)}<b>${n}</b></span>`).join('') + `<span class="rpsC">schlägt</span></span>`
-      + 'Jede Einheit ist stark gegen die, auf die ihr Pfeil zeigt, und schwach gegen die davor. Mischst du deine Armee und spielst passende <i>Konter</i>, gewinnst du die Gefechte. Die Flak trifft nur Flieger.';
+      + 'Wie bei Schere, Stein, Papier hat jede Einheit eine Schwäche und eine Stärke – das Beispiel zeigt die Starteinheiten. Achte darauf, was der Gegner schickt, und antworte mit dem passenden <i>Konter</i>. Eine gemischte Armee ist schwerer zu schlagen.';
   }
   function tutStart() { G.tut = { i: -1, waitHand: true }; }
   function tutTick() {
