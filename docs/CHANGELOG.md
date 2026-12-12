@@ -351,3 +351,5 @@ Je Version die Änderung mit den wichtigsten Funktions- und Feldnamen und den Te
 - v349 Werft-Ausrichtung auch ohne volles Dock: `yardFace(x, z)` nimmt `yardDock` oder die Achsenrichtung mit dem nächsten Wasser (bis 10 Felder). Werften aus Spielständen vor v348 stehen oft weiter vom Ufer weg, `yardDock` fand dort keine Seite und ließ sie auf 0° stehen (Dock zeigte parallel zur Küste); jetzt drehen sie sich zum nächsten Wasser. 37 Unit-Tests ok, smoke.py ohne Seitenfehler.
 
 - v350 Flugzeugträger-Modell aufgewertet (`MODELS.carrier`, gleiche Maße und Deckhöhe): rote Wasserlinie, Seitenwülste, Flugdeck mit gestrichelter Mittellinie, Deckrändern, Fangseilen, Katapulten, zwei Aufzügen und Teamzeichen; Insel mit Brücke und Fensterband, Schornstein, Mast und drehendem Radar (`g.userData.spin`, gedreht in `yardFx`), drei Nahbereichsgeschütze, Schlepper an Deck. 37 Unit-Tests ok, smoke.py ohne Seitenfehler.
+
+- v351 Symbol „Marschtempo“ (`MOD_GLYPH.march`) ist jetzt ein grüner Pfeil nach rechts statt Doppelwinkel. 37 Unit-Tests ok.
