@@ -29,6 +29,7 @@ Pixelfront (bis v137 „Pixel-RTS“) ist ein Echtzeitstrategiespiel im 3D-Pixel
 | `ai.js` | KI-Controller des Kommando-Modus `createController` (Strategie, Basisbau, Operationen, Aufklärung) |
 | `audio.js` | Ton: prozedurales WebAudio, Effekte, Motorgeräusche, Oberflächenklänge (`createAudio`) |
 | `overlay.js` | 2D-Overlay: Symbole, Lebensbalken, Wegpunkte, Auswahlrahmen, KI-Debug (`createOverlay`) |
+| `orders/` | Transparente Befehlssymbole (64×64 PNG), in sw.js für den Offlinebetrieb gelistet |
 | `card-art.js` | Kartengrafik: Pixel-Symbole, Kartentexte, Seltenheiten, Kartenkacheln (`createCardArt`) |
 | `gallery.js` | Kartensammlung und Deckbau (`createGallery`) |
 | `rush-controls.js` | Rush-Bedienung: Einführung, Tastatur, Vorrat, Auto-Pause, Hand/Haltungen antippen, Kartenwirkung (`createRushControls`) |
