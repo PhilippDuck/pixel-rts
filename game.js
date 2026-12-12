@@ -1442,6 +1442,10 @@ function yardDock(x, z) { let best = null, bs = 0;
     if (ok && sc > bs) { bs = sc; best = [dx, dz]; } }
   return best; }
 const yardHeading = d => Math.atan2(d[0], d[1]);
+// Ausrichtung auch ohne volles Dock (Werften aus älteren Spielständen): Richtung mit dem nächsten Wasser entlang der Achse
+function yardFace(x, z) { const d = yardDock(x, z); if (d) return d; let best = null, bd = Infinity;
+  for (const [dx, dz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) for (let s = 2; s <= 10; s++) { let w = 0; for (let l = -1; l <= 1; l++) { const k = tileAt(x + dx * s + dz * l, z + dz * s + dx * l); if (k >= 0 && TH[k] < 0) w++; } if (w) { const sc = s - w * 0.1; if (sc < bd) { bd = sc; best = [dx, dz]; } break; } }
+  return best; }
 const nearSea = (x, z) => { for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) { const k = tileAt(x + di, z + dj); if (k >= 0 && TH[k] < 0 && WD[k] >= 2) return true; } return false; };
 // Landzusammenhang (Bodentruppen, inkl. Brücken), neu berechnet nach jeder Geländeänderung
 let landComp = null, landVer = 0, landCompVer = -1;
@@ -1484,7 +1488,7 @@ function levelTerrain(x, z) {
   let changed = false; for (const [k, was] of old) if (TH[k] !== was) { terrainEdits.set(k, TH[k]); changed = true; }
   terrainFlat.push([ci - 1, cj - 1]); buildVH(); terrainDirty = true;
 }
-function placeBuilding(team, type, x, z) { if (!demo) { const s = stT(team); s.bldN++; s.builtV += TYPES[type].cost; } levelTerrain(x, z); const dk = type === 'yard' ? yardDock(x, z) : null, b = spawn(type, team, x, z, dk ? yardHeading(dk) : 0); b.built = 0; b.g.scale.y = 0.15; if (!allied(team, ME)) b.g.visible = false; return b; }
+function placeBuilding(team, type, x, z) { if (!demo) { const s = stT(team); s.bldN++; s.builtV += TYPES[type].cost; } levelTerrain(x, z); const dk = type === 'yard' ? yardFace(x, z) : null, b = spawn(type, team, x, z, dk ? yardHeading(dk) : 0); b.built = 0; b.g.scale.y = 0.15; if (!allied(team, ME)) b.g.visible = false; return b; }
 // Bebaubare Felder beim Platzieren blau umrandet markieren (eigene Ebene, ohne Kantenerkennung)
 const placeGeo = new THREE.PlaneGeometry(0.9, 0.9); placeGeo.rotateX(-Math.PI / 2);
 // Kachelrahmen mit hellem Rand und blauer Füllung: hebt sich von Gras, Sand und Fels ab
@@ -2262,7 +2266,7 @@ function yardWork(b) {
 }
 function yardFx(realDt) {
   for (const b of units) { const Y = b.alive && b.type === 'yard' && b.g.userData.yard; if (!Y) continue;
-    if (!Y.dir) { Y.dir = true; const dk = yardDock(b.pos.x, b.pos.z); if (dk) { b.heading = yardHeading(dk); b.g.rotation.y = b.heading; } } // auch alte Spielstände: Dock zum Wasser drehen
+    if (!Y.dir) { Y.dir = true; const dk = yardFace(b.pos.x, b.pos.z); if (dk) { b.heading = yardHeading(dk); b.g.rotation.y = b.heading; } } // auch alte Spielstände: Dock zum Wasser drehen
     if (Y.fitY !== b.pos.y) { Y.fitY = b.pos.y; const top = 0.27, bot = -b.pos.y - 0.45, h = top - bot; for (const p of Y.piers) { p.scale.y = h; p.position.y = (top + bot) / 2; } Y.hull.position.y = -b.pos.y + 0.02; }
     const p = b.built >= 1 ? yardWork(b) : null, on = p != null; Y.hull.visible = on;
     const cz = on ? 2.1 + Math.sin(time * 0.9) * 0.6 : 1.4; Y.crane.position.z += (cz - Y.crane.position.z) * Math.min(1, realDt * 2);
