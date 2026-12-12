@@ -353,3 +353,5 @@ Je Version die Änderung mit den wichtigsten Funktions- und Feldnamen und den Te
 - v350 Flugzeugträger-Modell aufgewertet (`MODELS.carrier`, gleiche Maße und Deckhöhe): rote Wasserlinie, Seitenwülste, Flugdeck mit gestrichelter Mittellinie, Deckrändern, Fangseilen, Katapulten, zwei Aufzügen und Teamzeichen; Insel mit Brücke und Fensterband, Schornstein, Mast und drehendem Radar (`g.userData.spin`, gedreht in `yardFx`), drei Nahbereichsgeschütze, Schlepper an Deck. 37 Unit-Tests ok, smoke.py ohne Seitenfehler.
 
 - v351 Symbol „Marschtempo“ (`MOD_GLYPH.march`) ist jetzt ein grüner Pfeil nach rechts statt Doppelwinkel. 37 Unit-Tests ok.
+
+- v352 Infanterie (`soldier`) gegen Panzerung fast wirkungslos: `MULT.soldier` tank/engtank 0,08 (vorher 0,35/1), ifv 0,25 (0,6), Zerstörer/Träger 0,15 (0,4); Flak bleibt mit 1,7 Ziel der Infanterie (Schere-Stein-Papier). Fix: Start-Gebäude im Rush (Werft, Flugplatz) blieben im gestauchten Baustellen-Zustand (`g.scale.y` 0,15), weil `built` direkt auf 1 gesetzt wurde – jetzt in `startCards` auf volle Höhe. rushbalance-unit angepasst, 37 Unit-Tests, smoke.py, regress.py 7/7 ok.

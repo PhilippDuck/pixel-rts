@@ -3102,6 +3102,7 @@ function startCards(seed, test = null) {
     for(const team of Object.keys(players)){const home=defenseHome(team),p=cardBuildSpot(team,'airfield',home,16,true,(x,z)=>defenseZone({x,z},team));if(!p)throw Error('Kein Platz für einen Flugplatz – bitte anderen Seed wählen.');const f=placeBuilding(team,'airfield',p[0],p[1]);f.built=1;}}
   if(!defending)for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && cardBuildWide(team, 'airfield', hq); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; }
     const y = test?.battle.mission==='defense'?null:hq && cardYardSpot(team, hq); if (y) { const b = placeBuilding(team, 'yard', y[0], y[1]); b.built = 1; } }
+  for (const u of units) if (u.def.building && u.built >= 1) u.g.scale.y = 1; // fertig gesetzte Start-Gebäude (Werft, Flugplatz) nicht im gestauchten Baustellen-Zustand lassen
   if (!defending && !test && mapOpts.special && !pickSpecial(mapOpts.special)) career.introNow = null; // besonderer Turm in der Mitte (ab Stufe 3 freigeschaltet, siehe rollSpecial)
   if (!defending && !test) { // Wetter mit Vorwarnung, erst ab WEATHER_UNLOCK; neue Wetterart nur, wenn diese Partie keinen neuen Turm einführt
     const st = career.wins + 1, intro = weather.start({ allow: unlockedAt(WEATHER_UNLOCK, st), seen: career.seen, intro: !career.introNow });

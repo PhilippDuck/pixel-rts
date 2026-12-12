@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '351';
+export const VERSION = '352';
 // Rush: Fahrzeugtempo im Wald relativ zum freien Gelände.
 export const FOREST_VEHICLE_SPEED = 0.05;
 export const SIGHT = { tank: 7, ifv: 7, soldier: 6, sniper: 12, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, supplypost: 6, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
@@ -79,9 +79,10 @@ export const ZONE = 10, REACH = 16;
 
 export const DMG_SCALE = 0.4;
 
+// Infanterie: Gewehre kratzen Panzerung kaum an (tank/engtank 0,08, ifv 0,25, Schiffe 0,15 seit v352); die Flak bleibt leicht gepanzert (Schere-Stein-Papier)
 export const MULT = {
   sniper: { soldier: 1.5, atinf: 1.5, sniper: 1.5 },
-  soldier: { ifv: 0.6, atinf: 1.2, sam: 1.6, mrls: 1.4, medtruck: 1.4, aa: 1.7, soldier: 1, tank: 0.35, destroyer: 0.4, carrier: 0.4, hq: 0.6, factory: 0.6, yard: 0.6, airfield: 0.6, bunker: 0.3, flak: 1.0, outpost: 0.6 },
+  soldier: { ifv: 0.25, engtank: 0.08, atinf: 1.2, sam: 1.6, mrls: 1.4, medtruck: 1.4, aa: 1.7, soldier: 1, tank: 0.08, destroyer: 0.15, carrier: 0.15, hq: 0.6, factory: 0.6, yard: 0.6, airfield: 0.6, bunker: 0.3, flak: 1.0, outpost: 0.6 },
   tank: { sniper: 2.4, ifv: 1.6, lcraft: 1.2, coastgun: 1.2, atinf: 1.8, sam: 1.5, mrls: 1.5, medtruck: 1.5, soldier: 2.4, aa: 1.5, tank: 1, destroyer: 0.8, carrier: 0.8, transport: 0.9, hq: 1.5, factory: 1.5, yard: 1.5, airfield: 1.5, bunker: 1.2, flak: 1.5, outpost: 1.5 },
   ifv: { sniper: 2.8, soldier: 2.8, atinf: 2.5, aa: 1.4, sam: 1.4, medtruck: 1.4, mrls: 1.4, pioneer: 1.4, ifv: 1, engtank: 0.6, tank: 0.4, hq: 0.5, factory: 0.5, yard: 0.5, airfield: 0.5, bunker: 0.5, cannon: 0.5, flak: 0.5, outpost: 0.5, supplypost: 0.5, coastgun: 0.5 },
   aa: { ifv: 0.4, heli: 2.2, atinf: 0.5, sam: 0.5, mrls: 0.5, medtruck: 0.5, plane: 2.0, fighter: 1.7, bomber: 1.4, drone: 1.0, soldier: 0.4, tank: 0.4, aa: 0.5, destroyer: 0.3, carrier: 0.3, hq: 0.3, factory: 0.3, yard: 0.3, airfield: 0.3, bunker: 0.2, flak: 0.3, outpost: 0.3 },
