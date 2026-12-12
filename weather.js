@@ -54,15 +54,24 @@ export function weatherPhase(w, now) { return !w ? 'idle' : now >= w.offAt ? 'ov
 export function createWeather(G) {
   let W = null, shown = { kind: null, phase: null, key: '' }, fxK = 0;
   const active = kind => !!W && W.phase === 'on' && (!kind || W.kind === kind);
-  const kinds = () => WEATHER_KINDS[G.biome?.()] || WEATHER_KINDS.default;
+  const biomeKinds = () => WEATHER_KINDS[G.biome?.()] || WEATHER_KINDS.default;
+  // allow: in der Karriere freigeschaltete Wetterarten (null = alle des Bioms); bleibt im Wetterzustand, damit Folgewetter und Spielstände sie behalten
+  const kinds = (allow = W?.allow) => { const b = biomeKinds(), k = allow ? b.filter(x => allow.includes(x)) : b; return k.length ? k : null; };
   function place(w) { // Wirbelsturm: Aufsetzpunkt auf Land, nicht zu nah an einem HQ; Richtung zufällig
     if (w?.kind !== 'tornado') return w; const ext = G.extent(), T = WEATHER.tornado;
     for (let i = 0; i < 60; i++) { const x = ext.x0 + 6 + G.rnd() * (ext.x1 - ext.x0 - 12), z = ext.z0 + 4 + G.rnd() * (ext.z1 - ext.z0 - 8);
       if (G.isLand?.(x, z) === false || (G.hqs?.() || []).some(h => Math.hypot(h.pos.x - x, h.pos.z - z) < T.keepOut)) continue; w.x = x; w.z = z; break; }
     if (w.x == null) { w.x = (ext.x0 + ext.x1) / 2; w.z = (ext.z0 + ext.z1) / 2; } w.h = G.rnd() * Math.PI * 2; return w;
   }
-  const plan = last => place(weatherPlan(G.simTime, G.rnd, last, kinds()));
-  function start() { W = G.rnd() < WEATHER.chance ? plan(null) : { kind: null, none: true, phase: 'idle' }; } // none: diese Partie bleibt ohne Wetter
+  const plan = (last, allow = W?.allow ?? null, force = null) => { const k = force ? [force] : kinds(allow); if (!k) return { kind: null, none: true, phase: 'idle', allow }; const w = place(weatherPlan(G.simTime, G.rnd, last, k)); w.allow = allow; return w; };
+  // Neue Partie. opts.allow: freigeschaltete Arten, opts.seen: schon eingeführte, opts.intro: neue Art darf eingeführt werden.
+  // Ist eine freigeschaltete, noch nie erlebte Art im Biom möglich, kommt sie sicher (Einführung); sonst mit WEATHER.chance. Gibt die eingeführte Art zurück.
+  function start(opts = {}) {
+    const allow = opts.allow ?? null, avail = kinds(allow) || [], fresh = opts.intro === false ? [] : avail.filter(k => !(opts.seen || []).includes(k));
+    if (fresh.length) { W = plan(null, allow, fresh[0]); return fresh[0]; }
+    W = avail.length && G.rnd() < WEATHER.chance ? plan(null, allow) : { kind: null, none: true, phase: 'idle', allow }; // none: diese Partie bleibt ohne Wetter
+    return null;
+  }
   function reset() { W = null; G.$('weatherFx')?.classList.remove('storm', 'fog', 'on'); const el = G.$('rushWeather'); if (el) el.hidden = true; fxK = 0; }
   function announce(phase) {
     const n = WEATHER_NAME[W.kind];

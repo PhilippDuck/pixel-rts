@@ -1,4 +1,4 @@
-import { CARDS, CARD_UNLOCKS } from './game-data.js';
+import { CARDS, CARD_UNLOCKS, GEAR_PACKS, isGear } from './game-data.js';
 import { deckCardCap } from './deck.js';
 
 const rarityRank=id=>['common','rare','epic','legendary'].indexOf(CARDS[id].rarity);
@@ -39,11 +39,14 @@ export function packFor(deck,pity,wins,stars=1,random=Math.random) {
   const guaranteed=add(units,'new',due)||add(units,'new')||add(fresh,'new',due)||add(fresh,'new');
   // Zwei Verstärkungen reservieren, sofern noch Exemplare unter dem Besitzlimit liegen.
   for(let i=0;i<2;i++)if(!add(known,'more',outstanding()))add(known,'more');
+  // Erste Booster (Siege 1–GEAR_PACKS): sicher ein neuer Einsatz, damit die drei Plätze der Einsatz-Leiste schnell gefüllt sind
+  const gearNew=()=>fresh.filter(isGear);
+  const gearSlot=wins<=GEAR_PACKS&&!pack.some(p=>isGear(p.id))&&(add(gearNew(),'new',outstanding())||add(gearNew(),'new'));
   // Flexibler Platz: 50 % neue Karte, sonst bekannte Karte; Seltenheitsgarantie hat hier Vorrang.
   const preferNew=random()<.5;
   const flexible=(rank)=>preferNew?(add(fresh,'new',rank)||add(known,'more',rank)):(add(known,'more',rank)||add(fresh,'new',rank));
   const rank=outstanding();
-  if(!flexible(rank)){
+  if(!gearSlot&&!flexible(rank)){
     if(rank===3&&(pity.epic||0)>=4&&!pack.some(p=>rarityRank(p.id)>=2)) {
       if(!flexible(2))flexible(0);
     }else flexible(0);

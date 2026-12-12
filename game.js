@@ -5,7 +5,7 @@ import { planOilSpots, planBridgeTiles, planFrontBridges, assignStarts } from '.
 import { traceBarrier, makeBarrierHeights } from './terrain/occlusion.js';
 import { generateTerrain, VOID } from './terrain/generator.js';
 import { setupTerrainLab, createDevTapCounter } from './terrain/lab.js';
-import { FIELD_CARDS, CARDS, RUSH_ACTIVE_LIMITS, CARD_START, CARD_UNLOCKS, STANCES, PION, VERSION, FOREST_VEHICLE_SPEED, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
+import { SPECIAL_UNLOCK, WEATHER_UNLOCK, unlockedAt, FIELD_CARDS, CARDS, RUSH_ACTIVE_LIMITS, CARD_START, CARD_UNLOCKS, STANCES, PION, VERSION, FOREST_VEHICLE_SPEED, TEAM, colorNames, TYPES, SHOT, PRODUCE, BUILD, UPGRADE, UPKEEP, STARVE, SUPPLY, ACC, CARGO, SLOT, ZONE, REACH, DMG_SCALE, MULT, HANGAR, AI_LEVELS, SIGHT, MAP_NAMES } from './game-data.js';
 import { hash, vnoise, fbm, smooth, seeded, N4 } from './math.js';
 import { createAircraftSystem, scoutRun, airRunPosition, skyFloor } from './aircraft.js';
 import { createAudio } from './audio.js';
@@ -682,10 +682,13 @@ const FLAK_TOWER = { range: 8, top: 1.45 }; // Flakturm: Reichweite gegen Fliege
 const SPECIALS = ['radar', 'radio', 'flak', 'silo', 'listen', 'jammer', 'merc'], SPECIAL_NONE = 0.3; // 30 % der Partien ohne besonderen Turm
 const SPECIAL_LABEL = { radar: 'Radar', radio: 'Funk', flak: 'Flak', silo: 'Silo', listen: 'Abhör', jammer: 'Störer', merc: 'Söldner' }, SPECIAL_TOP = { radar: 3.3, radio: 3.3, flak: 2.2, silo: 1.2, listen: 2.5, jammer: 2.3, merc: 2.7 };
 const SPECIAL_MODEL = { flak: 'flaktower' };
-// Neue Partie: Kein Turm oder einer der besonderen Türme, nie zweimal derselbe hintereinander
-function rollSpecial() {
-  if (Math.random() < SPECIAL_NONE) return null;
-  const pool = SPECIALS.filter(k => k !== career.lastSpecial), k = pool[Math.floor(Math.random() * pool.length)];
+// Neue Partie: nur in der Karriere freigeschaltete Türme (SPECIAL_UNLOCK). Ein neu freigeschalteter Turm kommt in der
+// nächsten Partie sicher (Einführung, career.seen); sonst kein Turm oder ein freigeschalteter, nie zweimal derselbe hintereinander
+function rollSpecial(stage = career.wins + 1) {
+  const open = SPECIALS.filter(k => unlockedAt(SPECIAL_UNLOCK, stage).includes(k)), fresh = open.find(k => !career.seen.includes(k));
+  if (fresh) { career.lastSpecial = fresh; career.introNow = fresh; return fresh; }
+  if (!open.length || Math.random() < SPECIAL_NONE) return null;
+  const pool = open.length > 1 ? open.filter(k => k !== career.lastSpecial) : open, k = pool[Math.floor(Math.random() * pool.length)];
   career.lastSpecial = k; return k;
 }
 function makeSpecial(d, kind) {
@@ -2582,6 +2585,8 @@ const CAREER_KEY = 'pixelrts-career-2'; // v2: Kartenstapel mit Kopien – alte 
 try { if (localStorage.getItem('pixelrts-career')) { localStorage.removeItem('pixelrts-career'); store.get('save').then(sv => { if (sv && sv.rush) store.del('save'); }); } } catch {}
 const career = (() => { try { return JSON.parse(localStorage.getItem(CAREER_KEY)) || {}; } catch { return {}; } })();
 career.wins ??= 0; career.games ??= 0; career.offer ??= null;
+// Bereits eingeführte Türme/Wetter; alte Karrieren: alles bis zur erreichten Stufe gilt als bekannt (keine Einführungswelle)
+career.seen ??= [...unlockedAt(SPECIAL_UNLOCK, career.wins), ...unlockedAt(WEATHER_UNLOCK, career.wins)];
 // Stapel = Anzahl je Karte. Start: Einheiten 2×, Befehle/Haltungen 1×. Neue Kopien sind nach Seltenheit begrenzt.
 const startDeck = () => Object.fromEntries(CARD_START.map(id => [id, CARDS[id].units ? 2 : 1]));
 career.deck ??= startDeck(); career.ai ??= startDeck();
@@ -3027,8 +3032,12 @@ function startCards(seed, test = null) {
     for(const team of Object.keys(players)){const home=defenseHome(team),p=cardBuildSpot(team,'airfield',home,16,true,(x,z)=>defenseZone({x,z},team));if(!p)throw Error('Kein Platz für einen Flugplatz – bitte anderen Seed wählen.');const f=placeBuilding(team,'airfield',p[0],p[1]);f.built=1;}}
   if(!defending)for (const team of ['blue', 'red']) { const hq = units.find(u => u.team === team && u.type === 'hq'), p = hq && cardBuildWide(team, 'airfield', hq); if (p) { const f = placeBuilding(team, 'airfield', p[0], p[1]); f.built = 1; }
     const y = test?.battle.mission==='defense'?null:hq && cardYardSpot(team, hq); if (y) { const b = placeBuilding(team, 'yard', y[0], y[1]); b.built = 1; } }
-  if (!defending && !test) weather.start(); // Wetter mit Vorwarnung (Sturm, Nebel)
-  if (!defending && !test && mapOpts.special) pickSpecial(mapOpts.special); // in etwa 70 % der Partien ein besonderer Turm in der Mitte
+  if (!defending && !test && mapOpts.special && !pickSpecial(mapOpts.special)) career.introNow = null; // besonderer Turm in der Mitte (ab Stufe 3 freigeschaltet, siehe rollSpecial)
+  if (!defending && !test) { // Wetter mit Vorwarnung, erst ab WEATHER_UNLOCK; neue Wetterart nur, wenn diese Partie keinen neuen Turm einführt
+    const st = career.wins + 1, intro = weather.start({ allow: unlockedAt(WEATHER_UNLOCK, st), seen: career.seen, intro: !career.introNow });
+    for (const k of [career.introNow, intro]) if (k && !career.seen.includes(k)) career.seen.push(k);
+    career.introNow = null; saveCareer();
+  }
   const stage=test?test.battle.stage:career.wins+1;
   const difficulty = rushDifficulty(stage-1);
   cards.start(['blue', 'red'], { blue: test ? test.decks.blue : playerDeck(), red: test ? test.decks.red : aiDeck() }, { red: difficulty.skill }, { islands: isl, scale: mapOpts.size / 84, difficulty, stage, mission:test?.battle.mission??'conquest',seed:mapOpts.seed });

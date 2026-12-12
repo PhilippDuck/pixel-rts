@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '342';
+export const VERSION = '343';
 // Rush: Fahrzeugtempo im Wald relativ zum freien Gelände.
 export const FOREST_VEHICLE_SPEED = 0.05;
 export const SIGHT = { tank: 7, ifv: 7, soldier: 6, sniper: 12, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, supplypost: 6, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
@@ -214,6 +214,13 @@ export const CARD_START = ['inf', 'tank', 'aa', 'jabo', 'boats', 'gather', 'assa
 export const CARD_UNLOCKS = ['atinf', 'ifv', 'sniper', 'napalm', 'sam', 'lcraft', 'medtruck', 'coastgun', 'bombrun', 'heli', 'engtank', 'trapline', 'minefield', 'seamines', 'airdrop', 'tankdrop', 'airassault', 'aadrop', 'airbridge', 'mrls', 'jet', 'rush', 'destroyer', 'arty', 'hold', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'carrier', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'supplypost', 'morale', 'heal'];
 // Einsatz-Leiste (v325, v326 auch Kurzzeit-Befehle): Einsätze (op), Kurzzeit-Befehle (buff) und Feldlazarett werden nicht gezogen, sondern stehen als feste Knöpfe bereit und laden sich auf.
 // Im Deck höchstens GEAR_MAX verschiedene Einsätze, je eines. Werte = Ladezeit in Spielzeit-Sekunden (bei 1× doppelt so lang in echter Zeit).
+// Karriere: ab welcher Stufe besondere Türme und Wetter vorkommen. Beim ersten Mal kommen sie sicher (Einführung),
+// höchstens eine neue Mechanik pro Partie; dazwischen Pausen, damit die Neuerungen nicht auf einmal kommen.
+export const SPECIAL_UNLOCK = { radar: 3, flak: 5, radio: 8, merc: 10, listen: 13, jammer: 15, silo: 18 };
+export const WEATHER_UNLOCK = { storm: 7, sand: 7, fog: 11, tornado: 16 };
+export const unlockedAt = (table, stage) => Object.keys(table).filter(k => stage >= table[k]);
+// Die ersten Booster (Siege 1–3) enthalten immer einen neuen Einsatz, damit die Einsatz-Leiste schnell voll wird
+export const GEAR_PACKS = 3;
 export const GEAR_MAX = 3, GEAR_START = 0.4, GEAR_CATCHUP = 0.15; // Startladung; je Bohrturm Rückstand +15 % Ladetempo
 export const GEAR_CD = { napalm: 40, bombrun: 55, smoke: 30, trapline: 35, minefield: 40, seamines: 40, airdrop: 60, tankdrop: 50, airassault: 40, aadrop: 45, airbridge: 90, scout: 30, barrage: 45, jam: 50, morale: 70, heal: 80,
   aim: 35, reach: 35, rush: 30, armor: 40, rapid: 35, medic: 40 };

@@ -148,3 +148,9 @@ Im Rush gibt es keine Fähren mehr. Bodeneinheiten mit Team dürfen Wasser befah
     - Immer `max` Felder (bzw. Rest bis zur Obergrenze `PION.mineMax`/`seaMineMax`/`trapMax`), gleichmäßig über die gültigen Felder der Linie verteilt; reichen sie nicht, füllen Minen mit Nachbarfeldern nahe der Linie auf (Sperren nicht)
     - Ungültige Felder werden übersprungen; Seeminen nur in tiefem Wasser (`WD >= 2`, also mindestens zwei Felder vom Ufer)
     - Fadenkreuz `#kbCross` nur beim Tastatur-Zielen (`rushAim.keyboard` oder `kb.pointing`)
+
+## Karriere-Freischaltung (Rush)
+    - `SPECIAL_UNLOCK` / `WEATHER_UNLOCK` in game-data.js: Stufe, ab der ein besonderer Turm bzw. eine Wetterart vorkommt; `unlockedAt(table, stage)`
+    - `rollSpecial(stage)`: noch nicht eingeführter, freigeschalteter Turm kommt sicher (`career.introNow`), sonst Zufall wie bisher (30 % keiner)
+    - `weather.start({ allow, seen, intro })`: nur freigeschaltete Arten des Bioms; nicht eingeführte Art sicher, außer die Partie führt schon einen Turm ein (`intro: false`)
+    - `career.seen`: eingeführte Türme und Wetterarten; `GEAR_PACKS`: so viele erste Booster enthalten sicher einen neuen Einsatz (booster-rewards.js)
