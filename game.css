@@ -743,3 +743,4 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
 #foeIntel .rarity-common img{background:#303b4b}#foeIntel .rarity-rare img{background:#193d70}#foeIntel .rarity-epic img{background:#48266c}#foeIntel .rarity-legendary img{background:#644818}
 #foeIntel span{display:flex;flex-direction:column;font-size:13px;font-weight:600;color:#fff;line-height:1.2;max-width:150px}
 #foeIntel small{font:600 9px "Silkscreen","Pixelify Sans",sans-serif;color:#ff9a8a;text-transform:none}
+@media (hover:hover) and (pointer:fine){#cardGear .airDrop[data-key]::before,#cardStash .airDrop[data-key]::before{left:2px;right:auto}}

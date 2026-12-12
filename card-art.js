@@ -17,7 +17,7 @@ export function cardDetail(id) {
 export const cardIcon = c => c.units ? c.units[0][0] : c.icon || c.build || 'pioneer';
 // Pixel-Symbole für Befehls-, Einsatz- und Haltungskarten (statt Einheitenbildern): 16×16 aus Grundformen, automatisch dunkel umrandet
 const SYMS = {};
-export const SYMBOL = {trapline:'trapline',minefield:'minefield',seamines:'seamines', gather: 'flag', assault: 'up', hold: 'wall', retreat: 'down', scout: 'eye', aim: 'target', reach: 'binoc', rush: 'bolt', armor: 'shield', rapid: 'ammo', smoke: 'cloud', medic: 'cross', heal: 'heart', barrage: 'blast', jam: 'jam', morale: 'star', advance: 'go', napalm: 'fire', bombrun: 'bomb', airdrop: 'chute', tankdrop: 'chuteTank', airassault: 'chuteInf', aadrop: 'chuteAA', airbridge: 'chuteMix' };
+export const SYMBOL = {trapline:'trapline',minefield:'minefield',seamines:'seamines', gather: 'flag', assault: 'up', hold: 'wall', retreat: 'down', scout: 'eye', aim: 'target', reach: 'binoc', rush: 'bolt', armor: 'shield', rapid: 'ammo', smoke: 'cloud', medic: 'cross', heal: 'heart', barrage: 'blast', jam: 'jam', morale: 'star', advance: 'go', napalm: 'fire', bombrun: 'bomb' };
 export function symbol(name) {
   if (SYMS[name] !== undefined) return SYMS[name];
   const G = name === 'rushTank' ? 32 : 16, px = Array.from({ length: G * G }, () => null), set = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < G && y < G) px[y * G + x] = c; };
@@ -70,13 +70,6 @@ export function symbol(name) {
     case 'cards': poly([[2, 5], [8, 3.5], [10.5, 13], [4.5, 14.5]], L); poly([[6, 2.5], [12.5, 2.5], [12.5, 12.5], [6, 12.5]], W); rect(7.5, 4, 3.5, 3.5, B); rect(7.5, 8.5, 3.5, 1, S); rect(7.5, 10.2, 2.5, 1, S); break;
     case 'fire': poly([[8, 0.5], [12.5, 7], [13, 11], [10.5, 15], [5.5, 15], [3, 11], [4, 6.5], [6, 8.5]], O); poly([[8.5, 5.5], [11, 10], [10, 14], [6.5, 14], [5.5, 11], [7, 9]], Y); rect(1, 14.4, 14, 1.2, R); break;
     case 'bomb': poly([[8, 1], [10.5, 4], [10.5, 11], [8, 14], [5.5, 11], [5.5, 4]], D); poly([[5.5, 1], [10.5, 1], [9.5, 3], [6.5, 3]], S); rect(5.5, 6.5, 5, 1.2, Y); line(8, 14, 8, 15.5, O, 1.2); disc(8, 15.2, 0.9, Y); break;
-    case 'chute': case 'chuteTank': case 'chuteInf': case 'chuteAA': case 'chuteMix':
-      each((x, y) => y < 8 && (x - 8) ** 2 / 49 + (y - 8) ** 2 / 36 < 1 && y > 1.5, name === 'chuteAA' ? C : name === 'chuteMix' ? Y : W);
-      for (const x of [3, 8, 13]) line(x, 7.5, 8, 12, S, 0.9);
-      if (name === 'chuteTank' || name === 'chuteAA') { rect(3, 12, 10, 3, N); rect(5, 10, 6, 3, B); line(8, 11, name === 'chuteAA' ? 12 : 14, name === 'chuteAA' ? 9 : 11, S, 1.5); }
-      else if (name === 'chuteInf' || name === 'chuteMix') { rect(3, 11, 4, 4, B); rect(9, 11, 4, 4, name === 'chuteMix' ? Y : O); }
-      else rect(6.5, 11.5, 3, 4, B);
-      break;
     case 'star': { const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 3.2 : 7.6; pts.push([8 + Math.cos(a) * r, 8.4 + Math.sin(a) * r]); } poly(pts, Y); break; }
   }
   const K = '#141824', out = px.slice(); for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) if (name !== 'rushTank' && !px[y * G + x] && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => x + dx >= 0 && y + dy >= 0 && x + dx < G && y + dy < G && px[(y + dy) * G + x + dx] && px[(y + dy) * G + x + dx] !== K)) out[y * G + x] = K;
@@ -86,10 +79,10 @@ export function symbol(name) {
 export const isOrderCard = c => !!(c.stance || c.op || c.buff || c.heal); // Befehle, Einsätze, Haltungen (blauer Rahmen) – sonst Truppen/Stellungen
 
 export function createCardArt(thumb) {
-  const cardImg = c => { const id = Object.keys(CARDS).find(k => CARDS[k] === c), sy = SYMBOL[id]; return sy && !c.units && !c.build ? symbol(sy) : thumb(cardIcon(c)); };
+  const cardImg = c => { if (c.drop) return thumb(c.drop); const id = Object.keys(CARDS).find(k => CARDS[k] === c), sy = SYMBOL[id]; return sy && !c.units && !c.build ? symbol(sy) : thumb(cardIcon(c)); };
   function cardTile(id, attr = '', locked = false, count = null, asDiv = false, recent = false) { const c = CARDS[id], n = c.units ? c.units.reduce((a, [, k]) => a + k, 0) : 0;
     const limit = cardActiveLimit(c);
-    const inner = `${locked ? '<span class="galLockedBadge">Gesperrt</span>' : recent ? '<span class="galNewBadge">Neu</span>' : ''}${count != null && !c.stance ? `<span class="cnt${!count && !locked ? ' new' : ''}">${locked ? '×0' : typeof count === 'string' ? count : count ? '×' + count : 'neu'}</span>` : ''}<span class="ci"><img src="${cardImg(c)}" alt=""><b>${(n > 1 ? n + '× ' : '') + c.name}</b><small>${c.info}</small><span class="rarity-label">${RARITIES[c.rarity]}</span>${limit ? `<span class="cardLimit">Max. ${limit} aktiv</span>` : ''}</span>`, cls = `card rarity-${c.rarity}${locked ? ' locked' : ''}${isOrderCard(c) ? ' order' : ''}`;
+    const inner = `${locked ? '<span class="galLockedBadge">Gesperrt</span>' : recent ? '<span class="galNewBadge">Neu</span>' : ''}${count != null && !c.stance ? `<span class="cnt${!count && !locked ? ' new' : ''}">${locked ? '×0' : typeof count === 'string' ? count : count ? '×' + count : 'neu'}</span>` : ''}<span class="ci"><img src="${cardImg(c)}" alt=""><b>${(n > 1 ? n + '× ' : '') + c.name}</b><small>${c.info}</small><span class="rarity-label">${RARITIES[c.rarity]}</span>${limit ? `<span class="cardLimit">Max. ${limit} aktiv</span>` : ''}</span>`, cls = `card${c.drop ? ' airDrop' : ''} rarity-${c.rarity}${locked ? ' locked' : ''}${isOrderCard(c) ? ' order' : ''}`;
     const tip = ` data-tip="${(cardDetail(id) + (locked ? ' Noch nicht freigeschaltet – gewinne, um diese Karte zu sammeln.' : '')).replace(/"/g, '&quot;')}"`;
     return attr && !asDiv ? `<button class="${cls}" ${attr}${tip}>${inner}</button>` : asDiv ? `<div class="${cls}" ${attr}${tip}>${inner}</div>` : `<div class="${cls}"${tip}>${inner}</div>`; } // Sammlung: div statt button (Safari rechnet Flex-Inhalt in Buttons falsch)
   return { cardImg, cardTile };

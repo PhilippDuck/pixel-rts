@@ -3180,14 +3180,14 @@ let rushHist = [];
 function renderStash() {
   renderGear();
   const el = $('cardStash'), t = cardMode && cards.state() && cards.team(ME), st = (t && t.stash) || []; el.hidden = !st.length; if (el.hidden) return;
-  const key = st.join(','); if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = st.map((id, i) => `<button data-stash="${i}" data-key="⇧${i + 1}" class="rarity-${CARDS[id].rarity} ${isOrderCard(CARDS[id]) ? 'order' : ''}" data-tip="${cardDetail(id).replace(/"/g, '&quot;')}"><img src="${cardImg(CARDS[id])}" alt=""></button>`).join(''); }
+  const key = st.join(','); if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = st.map((id, i) => `<button data-stash="${i}" data-key="⇧${i + 1}" class="${CARDS[id].drop ? 'airDrop ' : ''}rarity-${CARDS[id].rarity} ${isOrderCard(CARDS[id]) ? 'order' : ''}" data-tip="${cardDetail(id).replace(/"/g, '&quot;')}"><img src="${cardImg(CARDS[id])}" alt=""></button>`).join(''); }
   el.style.bottom = `${innerHeight - $('cards').getBoundingClientRect().top + 8}px`;
 }
 // Einsatz-Leiste (rechts, links neben dem Vorrat): feste Einsätze mit Ladeanzeige (dunkler Vorhang); voll = gelber Rahmen, Antippen löst aus
 const GEAR_KEYS = ['X', 'C', 'V'];
 function renderGear() {
   const el = $('cardGear'), t = cardMode && !defenseState() && cards.state() && cards.team(ME), gs = (t && t.gear) || []; el.hidden = !gs.length || eco.over; if (el.hidden) return;
-  const key = gs.map(g => g.id).join(','); if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = gs.map((g, i) => `<button data-gear="${i}" data-key="${GEAR_KEYS[i]}" class="rarity-${CARDS[g.id].rarity}"><img src="${cardImg(CARDS[g.id])}" alt=""><i></i></button>`).join(''); }
+  const key = gs.map(g => g.id).join(','); if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = gs.map((g, i) => `<button data-gear="${i}" data-key="${GEAR_KEYS[i]}" class="${CARDS[g.id].drop ? 'airDrop ' : ''}rarity-${CARDS[g.id].rarity}"><img src="${cardImg(CARDS[g.id])}" alt=""><i></i></button>`).join(''); }
   const sp = GAME_SPEED * (params.speed || 1);
   gs.forEach((g, i) => { const b = el.children[i]; if (!b) return; const ready = cards.gearReady(ME, i), full = g.c >= 1, left = Math.ceil((1 - g.c) * cards.gearTime(g.id) / sp);
     b.classList.toggle('ready', ready); b.classList.toggle('blocked', full && !ready); b.children[1].style.height = `${Math.round((1 - g.c) * 100)}%`;
@@ -3381,10 +3381,44 @@ function miniDraw(type, team, angle, canvas) {
   }
   c2.putImageData(img, 0, 0);
 }
-const thumbs = {};
-function thumb(type) {
-  if (!thumbs[type]) { const cv = document.createElement('canvas'); cv.width = cv.height = MINI; try { miniDraw(type, ME, 0, cv); thumbs[type] = cv.toDataURL(); } catch (_) { thumbs[type] = ''; } }
-  return thumbs[type];
+// Dieselbe Miniatur für Truppenkarten und Luftabwürfe nur einmal rendern.
+const thumbs = new Map();
+function thumb(type) { return miniature(type)?.url || ''; }
+function miniature(type) {
+  const key = ME + ':' + (Array.isArray(type) ? 'drop:' + type.join(',') : type);
+  if (!thumbs.has(key)) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = MINI;
+    try {
+      if (Array.isArray(type)) drawDrop(cv.getContext('2d'), type);
+      else miniDraw(type, ME, 0, cv);
+      thumbs.set(key, { canvas: cv, url: cv.toDataURL() });
+    } catch (_) { return null; }
+  }
+  return thumbs.get(key);
+}
+
+function drawDrop(ctx, units) {
+  ctx.imageSmoothingEnabled = false;
+  // Positionen im 56er Raster: Hintergrund zuerst, Vordergrund zuletzt.
+  const layout = units.length === 1 ? [[0, 0, 0, 56]]
+    : units.length === 2 ? [[1, -3, -4, 42], [0, 16, 16, 42]]
+    : [[1, -2, -4, 37], [2, 27, 14, 32], [0, -1, 20, 40]];
+  for (const [index, x, y, size] of layout) {
+    const model = miniature(units[index]);
+    if (model) ctx.drawImage(model.canvas, x, y, size, size);
+  }
+  // Weißer Fallschirm mit dunkler Kontur, auch auf hellen Karten lesbar.
+  const badge = [
+    '....####....', '..##WWWW##..', '.#WWWWWWWW#.', '#WWWWWWWWWW#',
+    '#WWWWWWWWWW#', '#W###WW###W#', '.#W#.WW.#W#.', '..#W#WW#W#..',
+    '...#WWWW#...', '....#WW#....', '.....##.....'
+  ];
+  badge.forEach((row, y) => [...row].forEach((pixel, x) => {
+    if (pixel === '.') return;
+    ctx.fillStyle = pixel === 'W' ? '#fff' : '#0d1626';
+    ctx.fillRect(MINI - row.length * 2 + x * 2, y * 2, 2, 2);
+  }));
 }
 let portraitFor = null, portraitT = 0;
 function updatePortrait(dt) {
