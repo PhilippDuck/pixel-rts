@@ -457,8 +457,26 @@ const MODELS = {
   transport(t) { const g = new THREE.Group(); part(g, B(0.95, 0.3, 2.2), '#7d8a7a', 0, 0.1); part(g, bow(0.95, 0.3, 0.5), '#7d8a7a', 0, 0.1, 1.35); part(g, B(0.75, 0.04, 1.5), '#4a5148', 0, 0.27, 0.15);
     for (const s of [-1, 1]) part(g, B(0.06, 0.16, 1.6), '#8f9c8b', s * 0.45, 0.33, 0.15); part(g, B(0.8, 0.2, 0.06), TEAM[t].dark, 0, 0.34, 0.95);
     part(g, B(0.55, 0.42, 0.45), '#b9c2cc', 0, 0.46, -0.85); part(g, B(0.6, 0.06, 0.5), TEAM[t].main, 0, 0.7, -0.85); part(g, B(0.04, 0.35, 0.04), '#3a3d42', 0.15, 0.9, -0.95); return { g }; },
-  carrier(t) { const g = new THREE.Group(); part(g, B(1.5, 0.5, 5.6), '#7f8a96', 0, 0.15); part(g, bow(1.5, 0.5, 1.2), '#7f8a96', 0, 0.15, 3.4); part(g, B(1.7, 0.06, 5.9), '#4d535a', 0, 0.43, 0.15); part(g, B(0.06, 0.012, 5), '#e8e0c0', 0, 0.465, 0.15);
-    part(g, B(0.3, 0.6, 1.0), '#a7b0ba', 0.65, 0.75, 0.4); part(g, B(0.34, 0.02, 0.34), TEAM[t].main, -0.4, 0.47, -2.3); return { g }; },
+  // Flugzeugträger: Rumpf mit roter Wasserlinie, Flugdeck mit Markierungen (Mittellinie, Ränder, Fangseile, Katapulte, Aufzüge),
+  // Insel mit Brücke, Schornstein und drehendem Radar (g.userData.spin, siehe yardFx), Flak-Nahbereichsgeschütze, Schlepper an Deck
+  carrier(t) { const g = new THREE.Group(), H = '#7f8a96', DK = '#4a5058', W = '#e8e0c0';
+    part(g, B(1.5, 0.5, 5.6), H, 0, 0.15); part(g, bow(1.5, 0.5, 1.2), H, 0, 0.15, 3.4); part(g, B(1.52, 0.1, 5.62), '#8a3b34', 0, -0.06); // Rumpf, Wasserlinie
+    for (const x of [-0.78, 0.78]) part(g, B(0.08, 0.18, 4.2), '#6f7984', x, 0.32, -0.2); // Seitenwülste unter dem Deckrand
+    part(g, B(1.8, 0.07, 6.0), DK, 0.05, 0.43, 0.2); part(g, B(1.2, 0.07, 1.0), DK, 0, 0.43, 3.55); // Flugdeck mit Bugspitze
+    for (let i = 0; i < 9; i++) part(g, B(0.05, 0.012, 0.32), W, 0, 0.47, -2.5 + i * 0.62); // Mittellinie gestrichelt
+    for (const x of [-0.82, 0.86]) part(g, B(0.03, 0.012, 5.6), W, x, 0.47, 0.2); // Deckränder
+    for (let i = 0; i < 3; i++) part(g, B(1.1, 0.01, 0.025), '#c9ccd1', -0.05, 0.47, -2.2 + i * 0.22); // Fangseile hinten
+    for (const x of [-0.3, 0.25]) part(g, B(0.035, 0.012, 1.6), '#a9b0b8', x, 0.47, 2.6); // Katapulte vorn
+    for (const [x, z] of [[-0.55, -0.9], [-0.55, 1.1]]) { part(g, B(0.42, 0.008, 0.42), '#5d646d', x, 0.47, z); part(g, B(0.44, 0.012, 0.03), '#e8c23a', x, 0.475, z - 0.21); } // Aufzüge
+    part(g, B(0.36, 0.012, 0.36), TEAM[t].main, -0.4, 0.475, -2.75); part(g, B(0.6, 0.012, 0.12), TEAM[t].main, 0.2, 0.475, 3.2); // Teamzeichen
+    // Insel
+    part(g, B(0.34, 0.5, 1.15), '#a7b0ba', 0.68, 0.72, 0.35); part(g, B(0.4, 0.2, 0.62), '#b9c2cc', 0.68, 1.07, 0.55); part(g, B(0.41, 0.06, 0.6), '#24303f', 0.68, 1.1, 0.55); // Brücke mit Fensterband
+    part(g, B(0.26, 0.3, 0.32), '#8d96a0', 0.68, 1.1, 0.0); part(g, B(0.2, 0.04, 0.26), '#2d2f33', 0.68, 1.27, 0.0); part(g, B(0.35, 0.05, 1.16), TEAM[t].main, 0.68, 0.99, 0.35); // Schornstein, Streifen
+    part(g, B(0.05, 0.55, 0.05), '#4a4f56', 0.68, 1.44, 0.6); part(g, B(0.3, 0.03, 0.03), '#4a4f56', 0.68, 1.55, 0.6);
+    const radar = new THREE.Group(); radar.position.set(0.68, 1.75, 0.6); g.add(radar); part(radar, B(0.36, 0.14, 0.04), '#d0d5db', 0, 0, 0.03); part(radar, B(0.05, 0.08, 0.05), '#4a4f56', 0, -0.07, 0);
+    for (const [x, z] of [[0.8, 2.6], [-0.82, -2.5], [0.84, -2.4]]) { part(g, B(0.16, 0.14, 0.16), '#cfd4da', x, 0.53, z); part(g, barrel(0.18, 0.02), '#3a3d42', x, 0.56, z + 0.06); } // Nahbereichsgeschütze
+    for (const [x, z] of [[0.35, -1.5], [0.4, 1.6]]) { part(g, B(0.14, 0.07, 0.2), '#e8c23a', x, 0.5, z); } // Schlepper
+    g.userData.spin = radar; return { g }; },
   drone(t) { const g = new THREE.Group(); g.rotation.order = 'YXZ'; part(g, B(0.16, 0.13, 1.0), '#c9ced6'); part(g, B(1.9, 0.04, 0.2), TEAM[t].main, 0, 0.04, 0.08); part(g, B(0.05, 0.05, 0.05), TEAM[t].dark, 0.95, 0.06, 0.08); part(g, B(0.05, 0.05, 0.05), TEAM[t].dark, -0.95, 0.06, 0.08); const v1 = part(g, B(0.04, 0.22, 0.16), TEAM[t].dark, 0.1, 0.1, -0.44), v2 = part(g, B(0.04, 0.22, 0.16), TEAM[t].dark, -0.1, 0.1, -0.44); if (v1) v1.rotation.z = -0.6; if (v2) v2.rotation.z = 0.6; part(g, B(0.14, 0.1, 0.14), '#24303f', 0, -0.1, 0.28); part(g, B(0.2, 0.06, 0.04), '#5a6270', 0, 0, -0.52); return { g }; },
   fighter(t) { const g = new THREE.Group(); g.rotation.order = 'YXZ'; part(g, B(0.14, 0.13, 1.25), TEAM[t].main); part(g, bow(0.14, 0.13, 0.3), TEAM[t].main, 0, 0, 0.76); part(g, delta(1.0, 0.86, 0.05), TEAM[t].dark, 0, -0.02, -0.3); part(g, delta(0.42, 0.26, 0.03), TEAM[t].dark, 0, 0, 0.42); // Deltaflügel + kleine Entenflügel vorn
     for (const x of [-0.1, 0.1]) { const f = part(g, B(0.03, 0.22, 0.2), TEAM[t].main, x, 0.12, -0.5); if (f) f.rotation.z = x * 2.5; } part(g, B(0.09, 0.07, 0.26), '#cfe8ff', 0, 0.09, 0.3); part(g, B(0.12, 0.1, 0.06), '#2d2f33', 0, 0, -0.64); return { g }; },
@@ -2265,6 +2283,7 @@ function yardWork(b) {
   return Math.max(0, Math.min(1, 1 - (t.nextT - simTime) / (t.waitLen || CARD_EVERY)));
 }
 function yardFx(realDt) {
+  for (const u of units) if (u.alive && u.g.userData.spin) u.g.userData.spin.rotation.y += realDt * 1.8; // Radar auf dem Flugzeugträger
   for (const b of units) { const Y = b.alive && b.type === 'yard' && b.g.userData.yard; if (!Y) continue;
     if (!Y.dir) { Y.dir = true; const dk = yardFace(b.pos.x, b.pos.z); if (dk) { b.heading = yardHeading(dk); b.g.rotation.y = b.heading; } } // auch alte Spielstände: Dock zum Wasser drehen
     if (Y.fitY !== b.pos.y) { Y.fitY = b.pos.y; const top = 0.27, bot = -b.pos.y - 0.45, h = top - bot; for (const p of Y.piers) { p.scale.y = h; p.position.y = (top + bot) / 2; } Y.hull.position.y = -b.pos.y + 0.02; }

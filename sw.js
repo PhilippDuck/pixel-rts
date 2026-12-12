@@ -1,5 +1,5 @@
 // Pixelfront Service Worker: App-Dateien und Three.js offline verfügbar machen
-const CACHE = 'pixel-rts-v349';
+const CACHE = 'pixel-rts-v350';
 const CORE = [
   './orders/ammo.png', './orders/binoc.png', './orders/blast.png', './orders/bolt.png', './orders/bomb.png', './orders/cloud.png', './orders/cross.png', './orders/eye.png', './orders/fire.png', './orders/heart.png', './orders/jam.png', './orders/minefield.png', './orders/seamines.png', './orders/shield.png', './orders/star.png', './orders/target.png', './orders/trapline.png',
   './', './index.html', './game.css', './game.js', './audio.js', './overlay.js', './endboard.js', './card-art.js', './gallery.js', './rush-controls.js', './rush-score.js', './special-towers.js', './weather.js', './weather-fx.js', './game-data.js', './graphics.js', './math.js', './terrain/generator.js', './terrain/urban.js', './terrain/occlusion.js', './terrain/world-plan.js', './terrain/landforms.js', './terrain/config.js', './terrain/biomes.js', './terrain/lab.js', './storage.js', './aircraft.js', './ai.js', './cards.js', './missions/index.js', './missions/conquest.js', './missions/defense.js', './booster.js', './booster-rewards.js', './deck.js', './pathfinding.js', './manifest.json', './brand.png', './wordmark.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png',
