@@ -3228,6 +3228,7 @@ let tut = null; // laufende Einführung (Schritt), von Tests und updateUi gelese
 const { weatherHint, specialTick, PC, tutStart, tutTick, tutPlace, tutEnd, stashKey, rushAutoTick, kb, kbShow, kbReset, rushKey, cardPlayed, cardEffect, handCard, stancePress, rerollKey } = createRushControls({
   get memories() { return memories; }, get players() { return players; }, get jumpTo() { return jumpTo; },
   get $() { return $; },
+  get thumb() { return thumb; },
   get ME() { return ME; },
   get aimAuto() { return aimAuto; },
   get aimCancel() { return aimCancel; },

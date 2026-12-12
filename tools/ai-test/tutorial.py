@@ -14,7 +14,9 @@ async def main():
             log=[await st()]
             await pg.click('#tutOk'); await pg.wait_for_timeout(400); log.append(await st())   # -> Punkte
             await pg.click('#tutOk'); await pg.wait_for_timeout(400); log.append(await st())   # -> Karte wählen
-            await pg.click('#cardHand [data-card="1"]', force=True); await pg.wait_for_timeout(700); log.append(await st())  # -> Balken
+            await pg.click('#cardHand [data-card="1"]', force=True); await pg.wait_for_timeout(700); log.append(await st())  # -> Wer schlägt wen? (Schere-Stein-Papier-Kreis)
+            await pg.screenshot(path='/tmp/tut-rps.png')
+            await pg.click('#tutOk'); await pg.wait_for_timeout(400); log.append(await st())  # -> Balken
             await pg.click('#tutOk'); await pg.wait_for_timeout(400); await pg.click('#tutOk'); await pg.wait_for_timeout(400); log.append(await st())  # -> Haltungen
             await pg.click('#tutOk'); await pg.wait_for_timeout(400); log.append(await st())  # -> Sammelpunkt (Aktion)
             await pg.click('#cardStance [data-stance="gather"]', force=True); await pg.wait_for_timeout(300)

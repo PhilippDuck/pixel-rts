@@ -757,3 +757,11 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
 /* Booster-Aufdecken: großes Kartenart-Band */
 .pk-front .card .ctype{height:clamp(28px,4.2vh,38px);gap:8px;font-size:clamp(13px,3.6vw,17px);letter-spacing:1px}.pk-front .card .ctype svg{width:clamp(16px,2.6vh,22px);height:clamp(16px,2.6vh,22px)}
 .pk-front .card .ci{padding-bottom:clamp(28px,4.2vh,38px)}.pk-front .card.kind-order::after{background-size:16px 16px}
+
+/* Einführung: Schere-Stein-Papier-Kreis */
+#tutP .rps{position:relative;display:block;width:min(220px,64vw);aspect-ratio:1;margin:6px auto 26px}
+#tutP .rps svg{position:absolute;inset:0;width:100%;height:100%}
+#tutP .rpsU{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;width:74px;text-align:center;pointer-events:none}
+#tutP .rpsU img{width:44px;height:44px;image-rendering:pixelated;background:#0f1a2e;border:2px solid var(--edge);border-radius:6px}
+#tutP .rpsU b{font-size:11px;line-height:1.15;margin-top:2px;color:#fff;text-shadow:1px 1px 0 #000}
+#tutP .rpsC{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:11px;font-weight:600;color:var(--accent-hi);text-transform:uppercase;letter-spacing:.5px}

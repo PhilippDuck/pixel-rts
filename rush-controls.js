@@ -10,6 +10,7 @@ export function createRushControls(G) {
     { t: 'Willkommen bei Pixelfront', p: 'Hier baust und steuerst du nichts selbst: Du wählst nur Karten, deine Armee kämpft von allein. Ziel: die <i>Bohrtürme</i> halten. Das Spiel ist pausiert, solange die Einführung erklärt.', at: null },
     { t: 'Punkte und Türme', p: 'Die Balken zeigen eure Punkte. Ein Pfeil zeigt, ob sie gerade steigen oder fallen. Wer weniger Türme hält, verliert laufend Punkte. Bei 0 ist die Partie verloren. Türme an Land und auf dem Wasser zählen gleich viel. Die Farbe zeigt den Besitzer. Grau heißt neutral.', at: '#rushScore' },
     { t: 'Karte wählen', p: 'Das ist deine Hand: immer zwei Einheiten und eine weitere Karte. <i>Tippe jetzt auf eine Karte</i> – die Truppen kommen sofort an deiner Basis heraus.', at: '#cardHand', wait: () => G.rushHist.length > 0 },
+    { t: 'Wer schlägt wen?', p: () => rpsHtml(), at: null },
     { t: 'Der Balken', p: 'Nach jeder Wahl läuft der Balken, bis die nächste Hand kommt. Die nächsten Karten siehst du schon: <i>Antippen merkt eine vor</i> (gelber Rahmen), sie wird gespielt, sobald der Balken voll ist. Lässt du eine offene Hand liegen, sammelst du Punkte.', at: '.cardTrack' },
     { t: 'Neu würfeln', p: 'Gefällt dir keine Karte, kannst du für Punkte eine neue Hand ziehen. Jedes weitere Mal wird teurer. Daneben steht, wie viele Karten noch im <i>Stapel</i> liegen.', at: '#cardReroll' },
     { t: 'Haltungen', p: 'Diese Knöpfe sagen deiner Armee, was sie tun soll: <i>Vorrücken</i> zum nächsten Turm, <i>Sammeln</i> und warten, <i>Angriff</i> auf gegnerische Türme. Weitere Haltungen schaltest du später frei.', at: '#cardStance' },
@@ -20,6 +21,17 @@ export function createRushControls(G) {
     { t: 'Die Einsätze', p: () => 'Befehle wie <i>Präzision</i>, Napalm oder Luftlandung ziehst du nicht als Karte: Sie liegen rechts als <i>Einsatz-Knöpfe</i> bereit und laden sich nach jedem Einsatz von selbst wieder auf. Der dunkle Teil zeigt, wie weit sie noch laden müssen; ein <i>gelber Rahmen</i> heißt bereit. Liegst du bei den Türmen hinten, laden sie schneller. Präzision ist jetzt geladen – <i>' + (PC ? 'tippe sie an oder drück X' : 'tippe sie an') + '</i>, alle deine Einheiten treffen dann eine Weile besser. Einsätze mit Ziel (Napalm …) halten das Spiel an, bis du den Ort angetippt hast.', at: '#cardGear', enter: () => { const g = G.cards.team(G.ME)?.gear?.find(x => x.id === 'aim'); if (g) { g.c = 1; G.renderStash(); } }, wait: () => (G.cards.team(G.ME)?.gear?.find(x => x.id === 'aim')?.c ?? 0) < 1 },
     { t: 'Los geht’s!', p: 'Nach einem Sieg erhältst du Karten für deine Sammlung. Dein Deck kannst du zwischen den Partien bearbeiten. Viel Erfolg!', at: null, last: true },
   ];
+  // Schere-Stein-Papier als Kreis: jede Einheit schlägt die, auf die ihr Pfeil zeigt (Uhrzeigersinn)
+  function rpsHtml() {
+    const U = [['tank', 'Panzer', 50, 8], ['soldier', 'Infanterie', 92, 50], ['aa', 'Flak-Panzer', 50, 92], ['plane', 'Jagdbomber', 8, 50]];
+    // Viertelbögen zwischen den Einheiten (Mittelpunkt 50/50, Radius 42), Spitze am Ende
+    const arc = (a0, a1) => { const p = a => [50 + 42 * Math.cos(a * Math.PI / 180), 50 + 42 * Math.sin(a * Math.PI / 180)], [x0, y0] = p(a0), [x1, y1] = p(a1); return `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)}A42 42 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}" marker-end="url(#rpsHead)"/>`; };
+    const arrows = [[-90, 0], [0, 90], [90, 180], [180, 270]].map(([a, b]) => arc(a + 24, b - 26)).join('');
+    const img = t => { const s = G.thumb?.(t); return s ? `<img src="${s}" alt="">` : ''; };
+    return `<span class="rps"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><marker id="rpsHead" viewBox="0 0 6 6" refX="4" refY="3" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L6 3L0 6z" fill="var(--accent)"/></marker></defs><g fill="none" stroke="var(--accent)" stroke-width="2.4">${arrows}</g></svg>`
+      + U.map(([t, n, x, y]) => `<span class="rpsU" style="left:${x}%;top:${y}%">${img(t)}<b>${n}</b></span>`).join('') + `<span class="rpsC">schlägt</span></span>`
+      + 'Jede Einheit ist stark gegen die, auf die ihr Pfeil zeigt, und schwach gegen die davor. Mischst du deine Armee und spielst passende <i>Konter</i>, gewinnst du die Gefechte. Die Flak trifft nur Flieger.';
+  }
   function tutStart() { G.tut = { i: -1, waitHand: true }; }
   function tutTick() {
     if (!G.tut) return; const t = G.cards.team(G.ME);
