@@ -2676,8 +2676,8 @@ function renderRushRating(result) {
     <div class="ratingFeedback">Stark: ${best.name} · Potenzial: ${worst.name}</div>
     ${awards.length ? `<div class="ratingAwards">${awards.map(a => `<span title="${a[2]}"><b>${a[1]}</b><small>${a[2]}</small></span>`).join('')}</div>` : ''}</details>`;
   const token = ++ratingAnimation;
-  if (!animated) { if (win) uiSfx('ratingStar' + Math.ceil(stars)); return; }
-  const nodes = [...el.querySelectorAll('.ratingStar')], counter = el.querySelector('.ratingScore b'), startAt = performance.now();
+  if (!animated) { if (win) { uiSfx('ratingStar' + Math.ceil(stars)); setTimeout(() => { if (token === ratingAnimation && !$('end').hidden) uiSfx('tada'); }, 420); } return; }
+  const nodes = [...el.querySelectorAll('.ratingStar')], counter = el.querySelector('.ratingScore b'), startAt = performance.now(); let tada = false;
   const schedule = () => light ? setTimeout(() => frame(performance.now()), 100) : requestAnimationFrame(frame);
   function frame(now) {
     if (token !== ratingAnimation) return;
@@ -2690,6 +2690,8 @@ function renderRushRating(result) {
         if (!finish) uiSfx('ratingStar' + (i + 1));
       }
     });
+    // Nach dem letzten Stern ein kurzes Tada (einmal je Endbildschirm)
+    if (!finish && !tada && nodes.filter(n => +n.dataset.fill).every(n => n.classList.contains('landed'))) { tada = true; setTimeout(() => { if (token === ratingAnimation && !$('end').hidden) uiSfx('tada'); }, 420); }
     if (!finish && elapsed < 3500) schedule();
     else end.classList.remove('rush-reveal');
   }
@@ -3113,12 +3115,12 @@ function cardYardSpot(team, hq) {
   return cardBuildWide(team, 'yard', hq, onRoute);
 }
 // Rush-Gebäude (Werft, Flugplatz) nahe dem HQ, aber nie so, dass sie den Landweg aus der Basis versperren (z. B. auf einem schmalen Strand)
-function cardBuildScan(team, type, hq, R = 16, anyZone = false, allowed = () => true, clearForest = false) {
+function cardBuildScan(team, type, hq, R = 16, anyZone = false, allowed = () => true, clearForest = false, lane = true) {
   // hinter das HQ (vom Feind abgewandt) und mit Abstand, damit vorne Platz zum Ausrücken bleibt
   const foe = units.find(u => u.type === 'hq' && u.team !== team), fx = foe ? foe.pos.x - hq.pos.x : 0, fz = foe ? foe.pos.z - hq.pos.z : 0, fn = Math.hypot(fx, fz) || 1;
-  const c = []; for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) { const x = tc(ti(hq.pos.x + dx)), z = tc(ti(hq.pos.z + dz)), d = Math.hypot(dx, dz); if (d < 5 || (anyZone && compOf(tileAt(x, z)) !== compOf(tileAt(hq.pos.x, hq.pos.z)))) continue; if (mapOpts.baseAccess&&mapOpts.type==='front'&&dx*(hq.pos.x<0?1:-1)>=1&&dx*(hq.pos.x<0?1:-1)<=15&&Math.abs(dz)<=4)continue; const bases = anyZone ? [{ type: 'hq', pos: { x, z } }] : undefined; let why = canPlace(team, type, x, z, bases), wood = null;
+  const c = []; for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) { const x = tc(ti(hq.pos.x + dx)), z = tc(ti(hq.pos.z + dz)), d = Math.hypot(dx, dz); if (d < 5 || (anyZone && compOf(tileAt(x, z)) !== compOf(tileAt(hq.pos.x, hq.pos.z)))) continue; if (lane&&mapOpts.baseAccess&&mapOpts.type==='front'&&dx*(hq.pos.x<0?1:-1)>=1&&dx*(hq.pos.x<0?1:-1)<=15&&Math.abs(dz)<=4)continue; const bases = anyZone ? [{ type: 'hq', pos: { x, z } }] : undefined; let why = canPlace(team, type, x, z, bases), wood = null;
     if (why && clearForest && why === 'Im Wald kann nicht gebaut werden') { wood = []; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const n = tileAt(x + di, z + dj); if (n >= 0 && FOREST[n]) { wood.push([n, FOREST[n]]); FOREST[n] = 0; } } why = canPlace(team, type, x, z, bases); for (const [n, v] of wood) FOREST[n] = v; } // probeweise gerodet
-    if (!why && allowed(x, z)) c.push([x, z, d + Math.max(0, (dx * fx + dz * fz) / fn) * 1.5 + (wood ? wood.length * 0.5 : 0), wood]); }
+    if (!why && allowed(x, z)) c.push([x, z, d + Math.max(0, (dx * fx + dz * fz) / fn) * (type === 'yard' ? 0.4 : 1.5) + (wood ? wood.length * 0.5 : 0), wood]); } // Werft: kaum Strafe nach vorn, sonst landet sie unnötig weit hinten an fernen Ufern (Weg frei hält die Erreichbarkeitsprüfung)
   c.sort((a, b) => a[2] - b[2]); if (!c.length) return null;
   const tank = { type: 'tank', def: TYPES.tank }, s0 = findTile(hq.pos.x, hq.pos.z, k => tileOk(tank, k), 6, false); if (!s0) return { p: c[0], ok: false, lost: Infinity };
   const reach = () => { const st = tileAt(s0[0], s0[1]); if (!tileOk(tank, st)) return 0; const seen = new Uint8Array(N * N), q = [st]; seen[st] = 1;
@@ -3132,8 +3134,10 @@ function cardBuildScan(team, type, hq, R = 16, anyZone = false, allowed = () => 
 // Findet sich so kein Platz (z. B. kleine Waldinsel), darf Wald unter dem Gebäude gerodet werden (wie die Schneisen der Panzer).
 function cardBuildWide(team, type, hq, allowed = () => true) {
   let best = null; const far = Math.ceil(Math.hypot(W, D)), take = p => { for (const [n] of p[3] || []) cutForest(n); return p; };
-  for (const [R, any, wood] of [[16, false, false], [40, true, false], [far, true, false], [16, false, true], [40, true, true], [far, true, true]]) {
-    const res = cardBuildScan(team, type, hq, R, any, allowed, wood); if (!res) continue;
+  // Werft: liegt die nächste Küste in der freigehaltenen Ausfahrt vor dem HQ, lieber dort (Erreichbarkeit wird geprüft) als weit weg an einem fernen Ufer
+  const steps = [[16, false, false], ...(type === 'yard' ? [[16, false, false, false], [24, false, false, false]] : []), [40, true, false], [far, true, false], [16, false, true], [40, true, true], [far, true, true]];
+  for (const [R, any, wood, lane = true] of steps) {
+    const res = cardBuildScan(team, type, hq, R, any, allowed, wood, lane); if (!res) continue;
     if (res.ok) return take(res.p); if (!best || res.lost < best.lost) best = res;
   }
   return best ? take(best.p) : null;

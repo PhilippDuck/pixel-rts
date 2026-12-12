@@ -247,6 +247,10 @@ export function createAudio(env) {
       case 'rushHeart': tone(66, 0, .15, 'sine', .13); tone(53, .19, .2, 'sine', .10); break;
       case 'rushWinNear': [523, 659, 784].forEach((f, i) => tone(f, i * .12, .17, 'triangle', .045)); break;
       case 'ratingStar1': case 'ratingStar2': case 'ratingStar3': { const n = +kind.slice(-1), f = [0, 523, 659, 784][n]; tone(f, 0, .18, 'triangle', .075); tone(f * 2, .035, .22, 'triangle', .035); break; }
+      case 'tada': { // Ta-daa: Vorschlag G–G, dann C-Dur-Akkord mit Oktave und leichtem Glitzern
+        tone(784, 0, .07, 'square', .035); tone(784, .09, .07, 'square', .035);
+        for (const f of [523, 659, 784, 1047]) { tone(f, .2, .75, 'triangle', .05); tone(f * 1.005, .2, .75, 'square', .012); }
+        tone(2093, .24, .35, 'triangle', .02); tone(2637, .32, .3, 'triangle', .016); break; }
       case 'rareCard': tone(880, 0, 0.10, 'triangle', 0.055); tone(1320, 0.08, 0.14, 'triangle', 0.045); break;
       case 'epicCard': [440, 659, 880, 1320].forEach((f, k) => tone(f, k * 0.07, 0.19, 'triangle', 0.045)); break;
       case 'charge': tone(220, 0, 0.8, 'sawtooth', 0.04, 880); break;

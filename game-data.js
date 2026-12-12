@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '343';
+export const VERSION = '344';
 // Rush: Fahrzeugtempo im Wald relativ zum freien Gelände.
 export const FOREST_VEHICLE_SPEED = 0.05;
 export const SIGHT = { tank: 7, ifv: 7, soldier: 6, sniper: 12, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, supplypost: 6, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
@@ -24,7 +24,7 @@ export const TYPES = {
   sniper: { name: 'Heckenschütze', rush: true, info: 'Bekämpft ausschließlich Infanterie auf große Distanz. Bevorzugt Wald und Häuserdeckung, bleibt hinter der Front und weicht Fahrzeugen aus', cost: 120, bt: 14, dom: 'ground', hp: 65, speed: 0.8, range: 12, dmg: 100, cd: 6, hits: ['ground'], targetTypes: ['soldier','atinf','sniper'], r: 0.3, top: 0.5, icon: ['  #  ', '#####', '  #  ', '  #  '] },
   tank: { name: 'Panzer', veh: true, info: 'stark gegen Infanterie, schwach gegen Flugzeuge', cost: 120, bt: 14, dom: 'ground', hp: 220, speed: 1.6, range: 7, dmg: 40, cd: 2.8, hits: ['ground', 'sea'], r: 0.55, top: 0.6, icon: [' ### ', '#####', '#####', '#####'] },
   ifv: { name: 'Schützenpanzer', veh: true, rush: true, info: 'Schnellfeuerkanone: stark gegen Infanterie und Panzerjäger, gut gegen leichte Fahrzeuge, schwach gegen Kampfpanzer; kein Truppentransport', cost: 110, bt: 12, dom: 'ground', hp: 150, speed: 1.9, range: 6, dmg: 8, cd: 0.4, hits: ['ground'], r: 0.53, top: 0.6, icon: [' ####', '#####', '#####', '#####'] },
-  aa: { name: 'Flak-Panzer', veh: true, info: 'stark gegen Flugzeuge, schwach gegen Infanterie; Reichweite am Boden 8, gegen Flugzeuge 12; Dauerfeuer, nach 30 s (bei 1×) 5 s Nachladen', cost: 100, bt: 12, dom: 'ground', hp: 120, speed: 1.5, range: 8, rangeAir: 12, sightAir: 12, dmg: 4.2, cd: 0.3, mag: { fire: 15, reload: 2.5 }, hits: ['air', 'ground'], r: 0.55, top: 0.6, icon: ['# # #', ' ### ', '#####', '#####'] },
+  aa: { name: 'Flak-Panzer', veh: true, info: 'reine Flugabwehr: trifft nur Flugzeuge, keine Bodentruppen; Reichweite gegen Flugzeuge 12; Dauerfeuer, nach 30 s (bei 1×) 5 s Nachladen', cost: 100, bt: 12, dom: 'ground', hp: 120, speed: 1.5, range: 8, rangeAir: 12, sightAir: 12, dmg: 4.2, cd: 0.3, mag: { fire: 15, reload: 2.5 }, hits: ['air'], r: 0.55, top: 0.6, icon: ['# # #', ' ### ', '#####', '#####'] },
   arty: { name: 'Artillerie', veh: true, arty: true, info: 'extrem langsam, sehr große Reichweite, sehr hoher Flächenschaden, kaum Leben; feuert nicht auf nahe Ziele. Bombardierungsziel auf erkundeter Karte markieren – Splitter treffen auch eigene Truppen', cost: 260, bt: 24, dom: 'ground', hp: 80, speed: 0.5, range: 24, minRange: 7, dmg: 300, cd: 9, hits: ['ground', 'sea'], r: 0.6, top: 0.7, icon: ['  #  ', ' ####', '#####', '#####'] },
   // nur im Rush (Karten), nicht im Kommando-Baumenü
   sam: { name: 'Raketen-Flak', veh: true, rush: true, info: 'Flugabwehr mit Lenkraketen auf große Entfernung: Bomber und Drohnen trifft sie sicher, wendige Flieger seltener; gegen Bodenziele wehrlos', cost: 180, bt: 16, dom: 'ground', hp: 110, speed: 1.3, range: 13, dmg: 45, cd: 2.6, hits: ['air'], r: 0.55, top: 0.6, icon: ['#   #', ' ### ', '#####', '#####'] },
@@ -151,7 +151,7 @@ export const RUSH_ACTIVE_LIMITS = { carrier: 1, cruiser: 2, bomber: 2, supplypos
 export const CARDS = {
   inf: { rarity: 'common', name: 'Infanterie', units: [['soldier', 3]], info: 'stark gegen Flak-Panzer, schwach gegen Panzer' },
   tank: { rarity: 'common', name: 'Panzer', units: [['tank', 2]], info: 'stark gegen Infanterie, schwach gegen Jagdbomber' },
-  aa: { rarity: 'common', name: 'Flak-Panzer', units: [['aa', 2]], info: 'stark gegen Flugzeuge, schwach gegen Infanterie' },
+  aa: { rarity: 'common', name: 'Flak-Panzer', units: [['aa', 2]], info: 'nur gegen Flugzeuge, wehrlos gegen Bodentruppen' },
   jabo: { rarity: 'common', name: 'Jagdbomber', units: [['plane', 2]], info: 'stark gegen Panzer, schwach gegen Flak' },
   // freischaltbar in der Karriere (Reihenfolge = Reihenfolge, in der auch die KI sie bekommt)
   jet: { rarity: 'rare', name: 'Jets', units: [['fighter', 2]], info: 'jagen nur Flugzeuge, keine Boden- oder Seeziele' },
