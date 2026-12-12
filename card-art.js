@@ -63,12 +63,21 @@ export function symbol(name) {
   return SYMS[name];
 }
 export const isOrderCard = c => !!(c.stance || c.op || c.buff || c.heal); // Befehle, Einsätze, Haltungen (blauer Rahmen) – sonst Truppen/Stellungen
+// Kartenart auf einen Blick: farbiges Band unten mit Pixel-Symbol (Einheit: Helm, Stellung: Bunker, Befehl: Fadenkreuz)
+const KIND_ICON = {
+  unit: '<path d="M4 3h6v1h1v2h1v2H2V6h1V4h1zM1 8h12v2H1z"/>',
+  build: '<path d="M2 5h10v1h1v6H1V6h1zM4 8h2v2H4zm4 0h2v2H8zM5 2h4v3H5z"/>',
+  order: '<path d="M6 1h2v3H6zM6 10h2v3H6zM1 6h3v2H1zM10 6h3v2h-3zM6 6h2v2H6z"/>'
+};
+export const cardKind = c => isOrderCard(c) ? 'order' : c.build ? 'build' : 'unit';
+const KIND_NAME = { unit: 'Einheit', build: 'Stellung', order: 'Befehl' };
+const kindBand = k => `<span class="ctype"><svg viewBox="0 0 14 14" shape-rendering="crispEdges" aria-hidden="true">${KIND_ICON[k]}</svg><i>${KIND_NAME[k]}</i></span>`;
 
 export function createCardArt(thumb) {
   const cardImg = c => { if (c.drop) return thumb(c.drop); const id = Object.keys(CARDS).find(k => CARDS[k] === c), sy = SYMBOL[id]; return sy && !c.units && !c.build ? symbol(sy) : thumb(cardIcon(c)); };
   function cardTile(id, attr = '', locked = false, count = null, asDiv = false, recent = false) { const c = CARDS[id], n = c.units ? c.units.reduce((a, [, k]) => a + k, 0) : 0;
     const limit = cardActiveLimit(c);
-    const inner = `${locked ? '<span class="galLockedBadge">Gesperrt</span>' : recent ? '<span class="galNewBadge">Neu</span>' : ''}${count != null && !c.stance ? `<span class="cnt${!count && !locked ? ' new' : ''}">${locked ? '×0' : typeof count === 'string' ? count : count ? '×' + count : 'neu'}</span>` : ''}<span class="ci"><img src="${cardImg(c)}" alt=""><b>${(n > 1 ? n + '× ' : '') + c.name}</b><small>${c.info}</small><span class="rarity-label">${RARITIES[c.rarity]}</span>${limit ? `<span class="cardLimit">Max. ${limit} aktiv</span>` : ''}</span>`, cls = `card${c.drop ? ' airDrop' : ''} rarity-${c.rarity}${locked ? ' locked' : ''}${isOrderCard(c) ? ' order' : ''}`;
+    const inner = `${locked ? '<span class="galLockedBadge">Gesperrt</span>' : recent ? '<span class="galNewBadge">Neu</span>' : ''}${count != null && !c.stance ? `<span class="cnt${!count && !locked ? ' new' : ''}">${locked ? '×0' : typeof count === 'string' ? count : count ? '×' + count : 'neu'}</span>` : ''}<span class="ci"><img src="${cardImg(c)}" alt=""><b>${(n > 1 ? n + '× ' : '') + c.name}</b><small>${c.info}</small><span class="rarity-label">${RARITIES[c.rarity]}</span>${limit ? `<span class="cardLimit">Max. ${limit} aktiv</span>` : ''}</span>${kindBand(cardKind(c))}`, cls = `card kind-${cardKind(c)}${c.drop ? ' airDrop' : ''} rarity-${c.rarity}${locked ? ' locked' : ''}${isOrderCard(c) ? ' order' : ''}`;
     const tip = ` data-tip="${(cardDetail(id) + (locked ? ' Noch nicht freigeschaltet – gewinne, um diese Karte zu sammeln.' : '')).replace(/"/g, '&quot;')}"`;
     return attr && !asDiv ? `<button class="${cls}" ${attr}${tip}>${inner}</button>` : asDiv ? `<div class="${cls}" ${attr}${tip}>${inner}</div>` : `<div class="${cls}"${tip}>${inner}</div>`; } // Sammlung: div statt button (Safari rechnet Flex-Inhalt in Buttons falsch)
   return { cardImg, cardTile };
