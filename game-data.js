@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '354';
+export const VERSION = '355';
 // Rush: Fahrzeugtempo im Wald relativ zum freien Gelände.
 export const FOREST_VEHICLE_SPEED = 0.05;
 export const SIGHT = { tank: 7, ifv: 7, soldier: 6, sniper: 12, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, supplypost: 6, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
@@ -142,7 +142,7 @@ export const SHOT = {
 
 
 // Pionier: Kosten, Grenzen und Arbeitszeiten (s)
-export const PION = { repair: 0.03, repairR: 3.2, clearT: 4, clearRefund: 0.25, cutT: 3, cutWood: 3, mineCost: 25, mineMax: 12, seaMineMax: 10, seaMineCost: 25, buoyMax: 6, buoyCost: 20, buoyHp: 40, buoyHit: 8, buoyR: 8, mineT: 3, mineDmg: 130, trapCost: 30, trapMax: 20, trapT: 4,
+export const PION = { repair: 0.03, repairR: 3.2, clearT: 4, clearRefund: 0.25, cutT: 3, cutWood: 3, mineCost: 25, mineMax: Infinity, seaMineMax: Infinity, seaMineCost: 25, buoyMax: 6, buoyCost: 20, buoyHp: 40, buoyHit: 8, buoyR: 8, mineT: 3, mineDmg: 130, trapCost: 30, trapMax: 20, trapT: 4,
   bridgeCost: 40, bridgeT: 5, bridgeMax: 8, canalCost: 50, canalT: 8, canalMax: 6, clearance: 1.2, bridgeHp: 400 };
 
 // ---------- Kartenmodus „Frontlinie“ ----------

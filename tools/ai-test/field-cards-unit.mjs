@@ -31,8 +31,8 @@ const longP=fieldPlan('blue','minefield',c,d),shortP=fieldPlan('blue','minefield
 assert.equal(longP.length,5);assert.equal(shortP.length,5);assert.equal(tapP.length,5);assert.equal(new Set(tapP).size,5);
 assert.equal(spread(longP),8);assert(spread(shortP)<=4);assert(tapP.every(k=>Math.hypot(tileXZ(k)[0]-c.x,tileXZ(k)[1]-c.z)<=2.3));
 assert(placeField('blue','minefield',c,d));assert.equal(mines.length,5);assert(mines.every(m=>m.cardPlaced&&!m.sea));
-// Obergrenze kürzt auf den Rest (12 Landminen): 5 + 5 + 2
-assert(placeField('blue','minefield',{x:4.5,z:14.5},{x:12.5,z:14.5}));assert.equal(fieldPlan('blue','minefield',{x:4.5,z:17.5},{x:12.5,z:17.5}).length,2);
+// Keine Obergrenze mehr für Minen (v355): auch die dritte Verlegung bekommt die volle Zahl
+assert(placeField('blue','minefield',{x:4.5,z:14.5},{x:12.5,z:14.5}));assert.equal(fieldPlan('blue','minefield',{x:4.5,z:17.5},{x:12.5,z:17.5}).length,5);
 for(let k=20*N;k<N*N;k++){TH[k]=-1;WD[k]=3;}
 assert(placeField('blue','seamines',{x:5.5,z:22.5},{x:13.5,z:22.5}));assert.equal(mines.filter(m=>m.sea).length,5);
 assert(!placeField('blue','seamines',c,d));assert(!placeField('blue','minefield',{x:5,z:24},{x:9,z:24}));

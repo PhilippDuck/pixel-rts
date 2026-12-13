@@ -5,7 +5,7 @@ import { FOREST_VEHICLE_SPEED } from './game-data.js';
 // zusätzlich so viel wie EMBARK_COST Felder Landweg, damit sie nur übersetzen, wenn Brücke oder Landweg deutlich weiter wären.
 export const SWIM_SPEED = 0.6, BOAT_SPEED = 0.9, EMBARK_COST = 8; // Boot: mindestens 0,9 Felder/s bzw. 60 % des Landtempos
 export const boatSpeed = d => Math.max(BOAT_SPEED, d.speed * SWIM_SPEED);
-export const WATER_COST = 1.6; // Wasserfelder zählen in der Wegwahl mindestens 1,6-fach: lieber Land, nur übersetzen, wo es deutlich abkürzt
+export const WATER_COST = 1.6; // Wasserfelder zählen in der Wegwahl mindestens 1,6-fach (nur noch, wenn es gar keinen Landweg gibt, siehe findPath)
 // Darf diese Einheit schwimmen? Nur echte Einheiten (mit Team) im Kartenmodus; Prüf-Objekte für Bauplätze und Wege bleiben an Land.
 export const canSwim = (u, map) => !!(map.SWIM && u.team && u.def.dom === 'ground' && u.def.speed && !u.noSwim);
 // A*-Wegfindung für Boden-, See- und Lufteinheiten.
@@ -22,7 +22,17 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
     const { TH, BRIDGE, BH } = getMap(), h = k => BRIDGE && BRIDGE[k] ? BH[k] : Math.max(0, TH[k]); // Wasser = Höhe 0: an- und ablegen nur an flachen Ufern, nie an Klippen
     return tileOk(u, b) && (u.def.dom !== 'ground' || Math.abs(h(a) - h(b)) <= 0.5);
   }
+  // Rush: Bodentruppen übersetzen nur, wenn es keinen Landweg (auch über Brücken) zum Ziel gibt. Erst reine Landsuche;
+  // nur wenn sie das Ziel nicht erreicht und das Ziel schwimmend erreichbar wäre, wird mit Wasser gesucht.
   function findPath(u, gx, gz, sx = u.pos.x, sz = u.pos.z, cost = null, radius = 0, accept = null) {
+    if (!canSwim(u, getMap())) return searchPath(u, gx, gz, sx, sz, cost, radius, accept);
+    let land; const ns = u.noSwim; u.noSwim = true; try { land = searchPath(u, gx, gz, sx, sz, cost, radius, accept); } finally { u.noSwim = ns; }
+    if (land && land.reached) return land;
+    if (!radius && !tileOk(u, tileAt(gx, gz))) return land; // Ziel auch schwimmend nicht betretbar (z. B. Gebäude): Landweg so nah wie möglich
+    const wet = searchPath(u, gx, gz, sx, sz, cost, radius, accept);
+    return wet && wet.reached ? wet : land || wet;
+  }
+  function searchPath(u, gx, gz, sx, sz, cost, radius, accept) {
     const map = getMap(), { N, FOREST, ROAD, COVER, CRUSH } = map, swim = canSwim(u, map), wet = k => swim && isWater(map, k), roadVehicle = !!ROAD && u.def.dom === 'ground' && u.def.veh, crush = CRUSH && u.def.dom === 'ground' && u.def.veh, infantryCover = CRUSH && (['soldier','atinf','sniper'].includes(u.type)); // Rush: Fahrzeuge meiden langsame Waldwege, Infanterie nutzt ihn als leichte Deckung
     const start = tileAt(sx, sz), goal = tileAt(gx, gz);
     if (start < 0 || goal < 0) return null;
@@ -40,14 +50,14 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
     const busy = new Set();
     for (const other of getUnits()) if (other !== u && other.alive && other.def.dom === u.def.dom && !(other.path && other.path.length)) busy.add(tileAt(other.pos.x, other.pos.z));
     g[start] = 0; heap.push(heuristic(start), start);
-    let best = radius ? -1 : start, bestHeuristic = heuristic(start), bestGoalCost = Infinity;
+    let hit = false, best = radius ? -1 : start, bestHeuristic = heuristic(start), bestGoalCost = Infinity;
     while (heap.h.length) {
       const [priority, k] = heap.pop();
       if (priority >= bestGoalCost) break;
       if (closed[k]) continue;
       closed[k] = 1;
       if (radius ? distance(k) < radius && tileOk(u, k) && !wet(k) && (!accept || accept(tc(k%N),tc((k/N)|0))) : k === goal) { // Bereichsziel nie im Wasser (im Boot wird nicht geschossen)
-        if (!radius || !infantryCover) { best = k; break; }
+        hit = true; if (!radius || !infantryCover) { best = k; break; }
         const score = g[k] + (coverAt(k) ? 0 : 3);
         if (score < bestGoalCost) { best = k; bestGoalCost = score; }
         if (coverAt(k)) break;
@@ -76,7 +86,7 @@ export function createPathfindingSystem({ getMap, inMap, tileAt, tc, ti, getUnit
     const path = [];
     if (radius && best === start && (Math.hypot(sx - gx, sz - gz) >= radius || (accept && !accept(sx,sz)))) path.push(new Vector2(tc(start % N), tc((start / N) | 0)));
     for (let k = best; k !== start && k >= 0; k = from[k]) path.push(new Vector2(tc(k % N), tc((k / N) | 0)));
-    return path.reverse();
+    path.reverse(); path.reached = hit; return path;
   }
   function goalTiles(list, x, z) {
     const { N, FOREST, COVER, CRUSH } = getMap(), ci = ti(x), cj = ti(z), taken = new Set(), seaTaken = [], out = new Map();

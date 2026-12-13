@@ -42,11 +42,11 @@ JS = r"""() => {
   const swimPath = findPath(tank, rig.pos.x, rig.pos.z, tank.pos.x, tank.pos.z, null, 3);
   check(swimPath?.some(p => isWater(tileAt(p.x, p.y))) && !isWater(tileAt(swimPath.at(-1).x, swimPath.at(-1).y)),
     'Ohne Brücke führt kein Weg übers Wasser zum anderen Ufer.');
-  // Weit entfernte Brücke (18 Felder seitlich): Übersetzen direkt gegenüber ist kürzer
+  // Weit entfernte Brücke (18 Felder seitlich): seit v355 trotzdem über die Brücke, Übersetzen nur ganz ohne Landweg
   const bridgeAt = (z, on) => { for (let x = -2.5; x <= 2.5; x++) { const k = tileAt(x, z); BRIDGE[k] = on ? 1 : 0; BH[k] = BY[k] = on ? 0.6 : 0; } buildVH(); };
   bridgeAt(9.5, true);
   const farPath = findPath(tank, rig.pos.x, rig.pos.z, tank.pos.x, tank.pos.z, null, 3);
-  check(farPath?.some(p => isWater(tileAt(p.x, p.y))) && !farPath.some(p => BRIDGE[tileAt(p.x, p.y)]), 'Bei weit entfernter Brücke wird nicht übergesetzt.');
+  check(farPath && !farPath.some(p => isWater(tileAt(p.x, p.y))) && farPath.some(p => BRIDGE[tileAt(p.x, p.y)]), 'Bei weit entfernter Brücke wird übergesetzt statt die Brücke zu nehmen.');
   // Brücke nahe der direkten Linie: sie wird genommen, nicht das Boot
   bridgeAt(9.5, false); bridgeAt(-6.5, true);
   tick();
