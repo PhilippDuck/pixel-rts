@@ -62,10 +62,10 @@ assert(Object.keys(auto).filter(isGear).length <= GEAR_MAX && auto.napalm === 1,
 
 // KI nutzt geladene Einsätze
 {
-  const c = mk([]); now = 0; c.start(['blue', 'red'], { blue: ['inf', 'tank', 'aa', 'morale'], red: ['inf', 'tank', 'aa'] });
-  const t = c.team('blue'); t.gear[0].c = 1; t.gear[0].fullT = 0; const p0 = t.pts;
+  const c = mk([]); now = 0; c.start(['blue', 'red'], { blue: ['inf', 'tank', 'aa', 'jam'], red: ['inf', 'tank', 'aa'] });
+  const t = c.team('blue'); t.gear[0].c = 1; t.gear[0].fullT = 0;
   for (let s = 0; s < 40; s += 0.5) { now = s; c.tick(0.5, now); }
-  assert(t.pts > p0 + 30 || t.gear[0].c < 1, 'KI hat Moral nicht genutzt');
+  assert(t.gear[0].c < 1, 'KI hat Funkstörung nicht genutzt');
 }
 
 // Konter-Garantie: gegen gesehene Panzer liegt immer eine Panzerjäger- oder Jagdbomberkarte in der Hand

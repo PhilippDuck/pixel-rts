@@ -922,6 +922,7 @@ function kill(u, quiet = false) {
   const observed = !quiet && (allied(u.team, ME) || visibleAt(u.pos));
   u.alive = false; setSelected(u, false); scene.remove(u.g); if (!quiet) spawnWreck(u);
   if (!quiet && !demo && players[u.team]) { const v = TYPES[u.type].cost, l = stT(u.team); l.lostN++; l.lostV += v; if (u.lastBy && players[u.lastBy] && !allied(u.lastBy, u.team)) { const k = stT(u.lastBy); k.killV += v; if (u.def.building) k.killB++; else k.killN++; } }
+  if (cardMode && !u.def.building && !quiet && !demo) cards.noteKill(u.team); // Kampfgeist: Siegpunkte für Abschüsse
   if (!u.def.building && !quiet) { if (controllers[u.team]) { controllers[u.team].state.lost++; controllers[u.team].noteLoss(u); } for (const [cid, c] of Object.entries(controllers)) if (cid !== u.team && !allied(cid, u.team)) c.state.kills++; } if (u.def.building) setBlock(u.pos.x, u.pos.z, footprint(u.type), -1); if (observed) { boom(u.pos.clone().setY(u.pos.y + 0.3), u.def.r * 1.3 + 0.4, u.def.dom === 'ground'); sfxBoom(u.pos, u.def.r * 1.3 + 0.4); }
   if (u.type === 'transport' || u.def.carry) { const lost = cargoOf(u); for (const c of lost) { c.alive = false; setSelected(c, false); scene.remove(c.g); } if (lost.length && u.team === ME) { autoPause(`Transportschiff mit ${lost.length} Einheiten versenkt`, 'lost'); return; } }
   if (HANGAR[u.type]) for (const p of units) if (p.alive && p.home === u) {
@@ -2844,7 +2845,7 @@ function cardTimers(ct) {
   const sc = airRuns.filter(r => r.kind === 'scout' && r.team === ME && r.end > simTime).sort((a,b)=>b.end-a.end)[0]; if (sc) out.push(`<span>Erkunden ${realSec(sc.end - simTime)} s</span>`);
   return out.join('');
 }
-const BUFF_SYM = { acc: 'target', range: 'binoc', speed: 'bolt', armor: 'shield', rapid: 'ammo' }, SYM_IMG = {};
+const BUFF_SYM = { acc: 'target', range: 'binoc', speed: 'bolt', armor: 'shield', rapid: 'ammo', spirit: 'star' }, SYM_IMG = {};
 function symImg(k) { const n = BUFF_SYM[k] || k; if (!(n in SYM_IMG)) { const src = symbol(n); SYM_IMG[n] = null; if (src) { const im = new Image(); im.onload = () => { SYM_IMG[n] = im; }; im.src = src; } } return SYM_IMG[n]; }
 function buffFx(g, us) { // welche Befehls-Symbole gerade über dieser Gruppe stehen
   const out = [], shot = us.some(u => simTime - (u.shotT ?? -99) < 1.2), moving = us.some(u => rushIndicatorState(u, simTime, false).moving);
@@ -2853,7 +2854,7 @@ function buffFx(g, us) { // welche Befehls-Symbole gerade über dieser Gruppe st
   for (const k of ['armor', 'range']) if (cards.buffOn(g.team, k)) out.push(k);
   return out;
 }
-const BUFF_NAMES = { acc: 'Präzision', range: 'Weitsicht', speed: 'Eilmarsch', armor: 'Panzerung', rapid: 'Schnellfeuer', smoke: 'Nebel', regen: 'Sanitäter' };
+const BUFF_NAMES = { acc: 'Präzision', range: 'Weitsicht', speed: 'Eilmarsch', armor: 'Panzerung', rapid: 'Schnellfeuer', smoke: 'Nebel', regen: 'Sanitäter', spirit: 'Kampfgeist' };
 let camUserT = 0; // letzte Kamerabewegung durch den Spieler (Frontkamera pausiert 8 s)
 // Verteidigung im Labor: Engine-Adapter für den reinen Missionszustand.
 let defenseMoveId=null,defenseUiKey='',defenseMessage='',defenseIntroStep=0;

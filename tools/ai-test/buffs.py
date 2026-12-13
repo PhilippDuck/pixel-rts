@@ -16,7 +16,7 @@ JS = r"""(cfg) => { try {
  run(1); const hp0=grp.reduce((a,u)=>a+u.hp,0); cards.team('blue').hand=['barrage','inf','tank']; cards.pick('blue',0,simTime); run(3); R.sperrfeuerSchaden=Math.round(hp0-grp.reduce((a,u)=>a+(u.alive?u.hp:0),0));
  // Funkstörung
  const nt=cards.team('red').nextT; cards.team('blue').hand=['jam','inf','tank']; cards.pick('blue',0,simTime); R.rotVerzoegert=+(cards.team('red').nextT-Math.max(nt,simTime)).toFixed(1);
- const p0=cards.team('blue').pts; cards.team('blue').hand=['morale','inf','tank']; cards.pick('blue',0,simTime); R.moral=Math.round(cards.team('blue').pts-p0);
+ const p0=cards.team('blue').pts; cards.team('blue').hand=['morale','inf','tank']; cards.pick('blue',0,simTime); R.kampfgeist=cards.buffOn('blue','spirit');
  // ganze Partie: KI mit allen Karten gegen zufälliges Blau
  const usedR={}, origPick=cards.pick; let n=0;
  for(let i=0;i<700&&!eco.over;i++){ run(1); const b=cards.team('blue'); if(b.hand.length&&simTime-b.openT>2) cards.pick('blue',Math.floor(Math.random()*3),simTime); }

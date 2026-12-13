@@ -45,7 +45,7 @@ function capture(d,dt,world) {
   const lead=top&&(!ranked[1]||top[1]>ranked[1][1])?top[0]:null;
   d.fight=!!top&&!lead;
   if(lead){
-    const margin=top[1]-(ranked[1]?ranked[1][1]:0),rate=(d.water ? .08 : .2)*Math.min(2,.7+.3*margin);
+    const margin=top[1]-(ranked[1]?ranked[1][1]:0),rate=(d.water ? .08 : .2)*Math.min(2,.7+.3*margin)*(world.captureK?.(lead)??1); // Kampfgeist: schneller einnehmen
     if(d.claim&&!world.allied(d.claim,lead)){d.prog=Math.max(0,d.prog-dt*rate);if(!d.prog)d.owner=d.claim=null;}
     else{d.claim??=lead;d.prog=Math.min(1,d.prog+dt*rate);if(d.prog>=1)d.owner=d.claim;}
   }

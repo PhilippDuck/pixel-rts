@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '355';
+export const VERSION = '356';
 // Rush: Fahrzeugtempo im Wald relativ zum freien Gelände.
 export const FOREST_VEHICLE_SPEED = 0.05;
 export const SIGHT = { tank: 7, ifv: 7, soldier: 6, sniper: 12, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, supplypost: 6, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
@@ -208,7 +208,8 @@ export const CARDS = {
   medic: { rarity: 'rare', name: 'Sanitäter', buff: 'regen', icon: 'outpost', info: '20 s: alle heilen 4 % pro Sekunde' , desc: 'Kurzzeit-Befehl, 20 s: Alle eigenen Einheiten heilen 4 % ihres Lebens pro Sekunde, auch mitten im Kampf.' },
   barrage: { rarity: 'rare', name: 'Sperrfeuer', op: 'barrage', icon: 'arty', info: 'Salve auf die größte gesehene Feindgruppe' , desc: 'Einsatz: Drei Artillerie-Einschläge auf die größte Gruppe gegnerischer Bodentruppen, die du gerade siehst oder zuletzt gesehen hast.' },
   jam: { rarity: 'rare', name: 'Funkstörung', op: 'jam', icon: 'drone', info: 'die nächste Hand des Gegners kommt 10 s später' , desc: 'Einsatz: Die nächste Hand des Gegners kommt 10 s später. Gut, wenn er gerade auf Nachschub angewiesen ist.' },
-  morale: { rarity: 'rare', name: 'Moral', op: 'morale', icon: 'hq', info: '+40 Siegpunkte' , desc: 'Einsatz: Du bekommst sofort 40 Siegpunkte.' },
+  // Kampfgeist (v356, Kennung bleibt 'morale' für alte Spielstände): lohnt sich nur mitten im Gefecht, nicht als Dauerdrücken
+  morale: { rarity: 'rare', name: 'Kampfgeist', buff: 'spirit', icon: 'hq', info: '20 s: Abschüsse bringen Siegpunkte, Türme schneller erobert' , desc: 'Kurzzeit-Befehl, 20 s: Jede zerstörte gegnerische Einheit bringt dir 4 Siegpunkte, und deine Truppen erobern Bohrtürme 50 % schneller. Am besten mitten in einer großen Schlacht oder beim Sturm auf einen Turm.' },
 };
 export const FIELD_CARDS = Object.freeze({trapline:{max:10,spacing:1,length:8},minefield:{max:5,spacing:2,length:8},seamines:{max:5,spacing:2,length:8}});
 export const CARD_START = ['inf', 'tank', 'aa', 'jabo', 'boats', 'gather', 'assault', 'aim']; // Startdeck: Schere-Stein-Papier, Schnellboote für die Bohrinseln, Sammeln/Großangriff/Präzision
@@ -227,4 +228,5 @@ export const GEAR_CD = { napalm: 40, bombrun: 55, smoke: 30, trapline: 35, minef
   aim: 35, reach: 35, rush: 30, armor: 40, rapid: 35, medic: 40 };
 export const isGear = id => !!(CARDS[id] && (CARDS[id].op || CARDS[id].buff || CARDS[id].heal));
 export const BUFF_TIME = 10; // Spielzeit-Sekunden der Kurzzeit-Befehle
+export const SPIRIT_KILL = 4, SPIRIT_CAPTURE = 1.5; // Kampfgeist: Siegpunkte je Abschuss, Eroberungstempo
 export const STANCES = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Großangriff', hold: 'Halten', retreat: 'Rückzug' };

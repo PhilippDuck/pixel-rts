@@ -1,6 +1,6 @@
 // Kartenmodus „Frontlinie“ (Auto-Battler): Der Spieler wählt nur Karten, Einheiten kämpfen selbst.
 // Siegpunkte statt Öl: Wer weniger Bohrtürme hält, verliert laufend Punkte. Alle Zeiten in Spielzeit-Sekunden (1× = halbes Tempo).
-import { TYPES, MULT, CARDS, FIELD_CARDS, RUSH_ACTIVE_LIMITS, SUPPLY, BUFF_TIME, CARGO, SLOT, GEAR_MAX, GEAR_CD, GEAR_START, GEAR_CATCHUP, isGear } from './game-data.js';
+import { TYPES, MULT, CARDS, FIELD_CARDS, RUSH_ACTIVE_LIMITS, SUPPLY, BUFF_TIME, SPIRIT_KILL, SPIRIT_CAPTURE, CARGO, SLOT, GEAR_MAX, GEAR_CD, GEAR_START, GEAR_CATCHUP, isGear } from './game-data.js';
 import {missionRules,restoreMission} from './missions/index.js';
 import {CARD_POINTS,RUSH_ZONE,towerCounts as countTowers,behind as towerDeficit} from './missions/conquest.js';
 export {CARD_POINTS,CARD_DRAIN,CARD_OVERTIME,RUSH_ZONE} from './missions/conquest.js';
@@ -87,7 +87,7 @@ export const RADIO_TEMPO = 0.18; // Funkturm: Wartezeit läuft 18 % schneller (�
 export function createCardMode(api) {
   let S = null;
   const rules=()=>missionRules(S?.mission?.id);
-  const missionWorld=()=>({derricks:api.derricks(),units:api.units(),allied:api.allied,stowed:api.stowed});
+  const missionWorld=()=>({derricks:api.derricks(),units:api.units(),allied:api.allied,stowed:api.stowed,captureK:team=>buffOn(team,'spirit')?SPIRIT_CAPTURE:1});
   const capture=(d,dt)=>rules().capture(d,dt,missionWorld());
   const hqOutcome=(team,localTeam)=>rules().hqOutcome(missionWorld(),team,localTeam);
   const T = team => S.teams[team];
@@ -323,7 +323,6 @@ export function createCardMode(api) {
     } // Ziel-Einsatz: Spieler tippt die Linie, KI wählt selbst
     if (card.op === 'barrage') { const c = cluster(team); if (c) api.strike(team, c.x, c.z, 3.2, 70, 3); return { id, order: true }; }
     if (card.op === 'jam') { for (const [o, ot] of Object.entries(S.teams)) if (!api.allied(o, team)) { if (ot.hand.length) ot.openT = now; ot.nextT = Math.max(ot.nextT, now) + 10; ot.jamT = now + 10; } return { id, order: true }; }
-    if (card.op === 'morale') { t.pts += 40; return { id, order: true }; }
     if (card.op === 'scout') { const d = scoutFlight(team, now); return d ? { id, order: true } : { id, heal: false, n: 0 }; }
     if (card.build && api.human(team)) return { id, aim: 'build', build: card.build }; // Spieler wählt den Bohrturm (bzw. das Ufer) per Tipp
     if (card.build) { const b = buildCard(team, card.build); return b ? { id, n: 1 } : (healAll(team), { id, heal: true }); }
@@ -455,10 +454,14 @@ export function createCardMode(api) {
       case 'trapline': case 'minefield': case 'seamines': return api.autoFieldLine?.(team,card.op)?160:0;
       case 'smoke': return fighting(team) * 0.4;
       case 'jam': return 180;
-      case 'morale': return t.pts < Math.max(...Object.entries(S.teams).filter(([o]) => !api.allied(o, team)).map(([, o]) => o.pts)) ? 260 : 100;
+      case 'spirit': return t.buffs.spirit > api.now() ? 0 : fighting(team) * 0.5 + (contested(team) ? 220 : 0); // nur im Gefecht oder beim Einnehmen
     }
     return 0;
   }
+  // Kampfgeist: Abschuss einer Einheit von `team` bringt jedem Gegner mit aktivem Kampfgeist Siegpunkte
+  function noteKill(team) { if (!S) return; for (const [o, ot] of Object.entries(S.teams)) if (o !== team && !api.allied(o, team) && ot.buffs.spirit > api.now()) ot.pts += SPIRIT_KILL; }
+  // Nimmt das Team gerade einen Turm ein (eigener Fortschritt läuft, noch nicht seiner)?
+  const contested = team => api.derricks().some(d => d.claim && api.allied(d.claim, team) && !(d.owner && api.allied(d.owner, team)) && d.prog > 0);
   function fighting(team) { return army(team).filter(u => api.now() - (u.shotT ?? -99) < 3 || api.now() - (u.hitAt ?? -99) < 3).reduce((a, u) => a + u.def.cost, 0); }
   function towerLead(team) { let m = 0, o = 0; for (const d of api.derricks()) if (d.owner === team) m++; else if (d.owner && !api.allied(d.owner, team)) o++; return m - o; }
   // Frontlogik: jede Seite zieht zum nächsten Bohrturm, der ihr nicht gehört (vom eigenen HQ aus), danach zum gegnerischen HQ
@@ -983,5 +986,5 @@ export function createCardMode(api) {
     }
     S.reservesCards = true;
   }
-  return { capture, hqOutcome, missionLabel:()=>rules().objectiveLabel, healAll, noteDelivery, endForecast, canDeployCard, completeAim, cancelAim, tutorialStash, labGrant, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, useGear, gearReady, gearTime, noteDamage, hurtBy, topThreat, buildCard, autoLine, pileInfo, setMark, save, load, start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, state: () => S, stop() { S = null; }, team: T, army };
+  return { capture, hqOutcome, missionLabel:()=>rules().objectiveLabel, healAll, noteDelivery, endForecast, canDeployCard, completeAim, cancelAim, tutorialStash, labGrant, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, useGear, gearReady, gearTime, noteDamage, hurtBy, topThreat, buildCard, autoLine, pileInfo, setMark, save, load, start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, noteKill, state: () => S, stop() { S = null; }, team: T, army };
 }
