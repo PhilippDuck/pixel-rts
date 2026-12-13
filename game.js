@@ -845,7 +845,7 @@ function visibleAt(pos) {
 // ---------- Wracks ----------
 // Panzer: brennen, bleiben liegen und sperren Fahrzeugen den Weg. Schiffe sinken (im Flachen bleibt das Wrack), Flugzeuge rauchen, stürzen brennend ab.
 // Infanterie kippt um, hinterlässt eine Blutlache und verschwindet nach kurzer Zeit.
-const WRECK_CAP = 30, poolGeo = new THREE.CircleGeometry(0.5, 10);
+const WRECK_CAP = 30, WRECK_FADE = 25, WRECK_SINK = 4, poolGeo = new THREE.CircleGeometry(0.5, 10);
 function spawnWreck(u) {
   const d = u.def; if (d.building || u.state === 'cargo') return;
   const g = u.g; if(d.dom==='air')markAirFog(g,false);g.position.copy(u.pos); scene.add(g); if (u.sandbags) u.sandbags.visible = false;
@@ -860,7 +860,7 @@ function spawnWreck(u) {
   else if (d.dom === 'air') {
     if (u.pos.y > surfAt(u.pos.x, u.pos.z) + 0.6 && u.state !== 'parked') { w.kind = 'crash'; const sp = (d.speed || 6) * 0.7; w.vx = Math.sin(u.heading) * sp; w.vz = Math.cos(u.heading) * sp; w.vy = 0; w.spin = (Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * 2); }
     else w.kind = 'burn';
-  } else { if (d.veh && k >= 0 && !cardMode) { WRECK[k]++; w.blocks = true; } g.rotation.z += (Math.random() - 0.5) * 0.12; if (u.tur) u.tur.rotation.y += (Math.random() - 0.5) * 1.2; } // Kartenmodus: Wracks bleiben als Spur der Schlacht liegen, sperren aber nicht (kein Pionier zum Räumen)
+  } else { if (d.veh && k >= 0 && !cardMode) { WRECK[k]++; w.blocks = true; } g.rotation.z += (Math.random() - 0.5) * 0.12; if (u.tur) u.tur.rotation.y += (Math.random() - 0.5) * 1.2; } // Kartenmodus: Wracks bleiben kurz als Spur der Schlacht liegen, sperren aber nicht (kein Pionier zum Räumen) und versinken nach WRECK_FADE s
   wrecks.push(w);
   const tw = wrecks.filter(x => x.blocks); if (tw.length > WRECK_CAP) removeWreck(tw[0]);
 }
@@ -885,8 +885,13 @@ function updateWrecks(dt) {
       if (w.t > 9 && !w.hidden) { w.hidden = true; w.g.visible = false; }
       if (w.t > 8) w.pool.material.opacity = 0.85 * Math.max(0, 1 - (w.t - 8) / 6);
       if (w.t > 14) removeWreck(w);
-    } else if (w.kind === 'tank') { if (vis) burnFx(w, dt, 22, 50); }
-    else if (w.kind === 'burn') { if (vis) burnFx(w, dt, 25, 45); if (w.t > 50) removeWreck(w); }
+    } else if (w.kind === 'tank') {
+      if (vis) burnFx(w, dt, 22, 50);
+      if (!w.blocks && w.t > WRECK_FADE) { // nicht sperrende Wracks (Rush) versinken langsam im Boden, damit das Schlachtfeld übersichtlich bleibt
+        if (w.y0 == null) w.y0 = w.g.position.y; const e = Math.min(1, (w.t - WRECK_FADE) / WRECK_SINK); w.g.position.y = w.y0 - 1.2 * e * e; if (e >= 1) removeWreck(w);
+      }
+    }
+    else if (w.kind === 'burn') { if (vis) burnFx(w, dt, 25, 45); if (w.t > (cardMode ? WRECK_FADE : 50)) removeWreck(w); }
     else if (w.kind === 'ship') {
       const dur = w.dur ?? (w.shallow ? 5 : 9), e = Math.min(1, w.t / dur), ty = w.depth ?? (w.shallow ? -0.5 : -3.6);
       w.g.position.y = w.pos.y + (ty - w.pos.y) * e; w.g.rotation.z = w.roll * e; w.g.rotation.x = 0.25 * e;
