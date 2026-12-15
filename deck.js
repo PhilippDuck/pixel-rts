@@ -5,7 +5,7 @@ export const deckLimit = stage => stage >= 20 ? 24 : stage >= 10 ? 20 : stage >=
 export const deckCardCap = id => {
   const c = CARDS[id];
   if (!c) return 0;
-  return c.stance || isGear(id) ? 1 : Math.min({common:4,rare:3,epic:2,legendary:1}[c.rarity] || 1, c.op || c.buff || c.heal ? 3 : 4);
+  return c.stance || isGear(id) ? 1 : Math.min(c.max || 4, {common:4,rare:3,epic:2,legendary:1}[c.rarity] || 1, c.op || c.buff || c.heal ? 3 : 4);
 };
 const ids = owned => Object.keys(owned).filter(id => CARDS[id] && !CARDS[id].stance && owned[id]>0);
 const cap = (owned,id) => Math.min(deckCardCap(id), Math.max(0,Math.floor(Number(owned[id])||0)));

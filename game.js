@@ -2676,7 +2676,7 @@ career.pity ??= {}; career.aiPity ??= {}; career.rewardQueue ??= [];
 career.deckSettings ??= { mode: 'simple', priorities: {}, counts: {} };
 career.recentCards ??= []; // Karten aus dem zuletzt übernommenen Booster
 const cardCap = deckCardCap;
-const expand = deck => Object.entries(deck).flatMap(([id, n]) => CARDS[id] ? Array(n).fill(id) : []);
+const expand = deck => Object.entries(deck).flatMap(([id, n]) => CARDS[id] ? Array(Math.min(n, deckCardCap(id))).fill(id) : []); // Kartengrenze gilt auch für ältere KI-Stapel
 const saveCareer = () => { if(labBattleState)return; try { localStorage.setItem(CAREER_KEY, JSON.stringify(career)); } catch {} };
 const playerDeck = () => playableDeck(career.deck, career.deckSettings, career.wins + 1);
 const activeDeckSize = () => playerDeck().filter(id => !CARDS[id].stance).length;

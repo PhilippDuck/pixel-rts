@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '356';
+export const VERSION = '357';
 // Rush: Fahrzeugtempo im Wald relativ zum freien Gelände.
 export const FOREST_VEHICLE_SPEED = 0.05;
 export const SIGHT = { tank: 7, ifv: 7, soldier: 6, sniper: 12, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, supplypost: 6, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
@@ -41,7 +41,7 @@ export const TYPES = {
   transport: { name: 'Transportschiff', info: 'bringt Truppen und Fahrzeuge übers Wasser: 6 Plätze (Trupp 1, Fahrzeug 2), selbst wehrlos', cost: 140, bt: 16, dom: 'sea', hp: 260, speed: 1.5, range: 0, dmg: 0, cd: 1, hits: [], r: 1.2, top: 0.7, icon: ['  ###  ', '#######', ' ##### '] },
   sub: { name: 'U-Boot', info: 'getaucht fast unsichtbar (Gegner sehen es nur auf 2–3 Felder; Flugzeuge, Schnellboote und Sonarbojen decken es auf), Torpedos: stehende Schiffe sinken fast sicher, große Schiffe (Kreuzer, Träger) brauchen zwei Treffer, fahrende Ziele werden oft verfehlt. 4 Torpedos, Nachschub an der Werft; zerbrechlich. Verrät sich beim Schuss. Tauchfahrt: nicht angreifbar außer durch Seeminen, kann aber nicht schießen und ist langsamer. Gegenspieler: Jets, Schnellboote, Sonarbojen und Seeminen', cost: 280, bt: 24, dom: 'sea', hp: 160, speed: 1.0, range: 10, dmg: 120, cd: 7, hits: ['sea'], r: 0.9, top: 0.35, icon: ['  #  ', ' ### ', '#####'] },
   speedboat: { name: 'Schnellboot', info: 'billig und sehr schnell, schwaches MG mit leichter Flugabwehr (Reichweite 5): Späher, nimmt Bohrinseln und Küstenbohrtürme ein, gut gegen Infanterie und Transporter, chancenlos gegen Zerstörer', cost: 70, bt: 8, dom: 'sea', hp: 90, speed: 2.6, range: 6, rangeAir: 5, dmg: 8, cd: 0.5, hits: ['ground', 'sea', 'air'], r: 0.75, top: 0.5, icon: ['  #  ', '#####', ' ### '] },
-  cruiser: { name: 'Kreuzer', info: 'schwere Schiffsgeschütze (Reichweite 15, Splitterschaden) plus Artilleriegeschütz mit sehr großer Reichweite: Bombardierungsziel auf erkundeter Karte markieren, feuert nicht auf nahe Ziele, Splitter treffen auch eigene Einheiten. Langsam und teuer, ohne Flugabwehr', cost: 320, bt: 30, dom: 'sea', hp: 420, speed: 0.95, range: 15, dmg: 55, cd: 3.4, shell: { range: 27, minRange: 9, dmg: 240, cd: 9 }, hits: ['ground', 'sea'], r: 1.9, top: 1.0, icon: ['  ###  ', '#######', '#######', ' ##### '] },
+  cruiser: { name: 'Kreuzer', info: 'schwere Schiffsgeschütze (Reichweite 12, Splitterschaden) plus Artilleriegeschütz mit sehr großer Reichweite: Bombardierungsziel auf erkundeter Karte markieren, feuert nicht auf nahe Ziele, Splitter treffen auch eigene Einheiten. Langsam und teuer, ohne Flugabwehr', cost: 320, bt: 30, dom: 'sea', hp: 420, speed: 0.95, range: 12, dmg: 55, cd: 3.4, shell: { range: 20, minRange: 9, dmg: 240, cd: 9 }, hits: ['ground', 'sea'], r: 1.9, top: 1.0, icon: ['  ###  ', '#######', '#######', ' ##### '] },
   salvage: { name: 'Bergungsschiff', pion: true, info: 'unbewaffnet: räumt Schiffswracks in Küstennähe (Öl zurück), legt Seeminen und räumt gegnerische, repariert Schiffe und Gebäude in der Nähe', cost: 150, bt: 16, dom: 'sea', hp: 220, speed: 1.2, range: 0, dmg: 0, cd: 1, hits: [], r: 1.3, top: 0.9, icon: ['  ##   ', '#######', ' ##### '] },
   // Aufklärungsdrohne: unbewaffnet, fliegt sehr hoch (alt), Flak erreicht sie nur auf kurze Entfernung und trifft selten (high, siehe HIGH_* in game.js)
   drone: { name: 'Aufklärungsdrohne', recon: true, high: true, alt: 11, info: 'unbewaffnet, fliegt sehr hoch und sieht sehr weit (Sicht 16): ideal zum Patrouillieren und Erkunden. Flak erreicht sie nur auf kurze Entfernung und trifft selten. Tank für etwa 3 min, tankt im Hangar; auf Gegner gerichtet beschattet sie das Ziel', fuel: 180, cost: 240, bt: 22, dom: 'air', hp: 140, speed: 2.4, range: 0, dmg: 0, cd: 1, hits: [], r: 0.75, top: 0.3, icon: ['   #   ', '#######', '   #   ', '  ###  '] },
@@ -148,7 +148,7 @@ export const PION = { repair: 0.03, repairR: 3.2, clearT: 4, clearRefund: 0.25, 
 // ---------- Kartenmodus „Frontlinie“ ----------
 // Jede Karte bringt Einheiten an die eigene Basis (Flugzeuge in den Hangar). units = [[Typ, Anzahl]]
 // Gleichzeitig lebende Rush-Einheiten je Team; Nachschubstützpunkt ist eine aktive Stellung.
-export const RUSH_ACTIVE_LIMITS = { carrier: 1, cruiser: 2, bomber: 2, supplypost: 1 };
+export const RUSH_ACTIVE_LIMITS = { carrier: 1, cruiser: 1, bomber: 2, supplypost: 1 };
 export const CARDS = {
   inf: { rarity: 'common', name: 'Infanterie', units: [['soldier', 3]], info: 'stark gegen Flak-Wagen, schwach gegen Panzer' },
   tank: { rarity: 'common', name: 'Panzer', units: [['tank', 2]], info: 'stark gegen Infanterie, schwach gegen Jagdbomber' },
@@ -185,7 +185,7 @@ export const CARDS = {
   boats: { rarity: 'common', name: 'Schnellboote', units: [['speedboat', 2]], info: 'erobern Bohrinseln und Küstenbohrtürme; leichte Flugabwehr' },
   destroyer: { rarity: 'rare', name: 'Zerstörer', units: [['destroyer', 1]], info: 'Kanone und Flugabwehr' },
   sub: { rarity: 'rare', name: 'U-Boot', units: [['sub', 1]], info: 'versenkt Schiffe, taucht von selbst ab' },
-  cruiser: { rarity: 'epic', name: 'Kreuzer', units: [['cruiser', 1]], info: 'rückt zur Front vor und beschießt Gegner mit Kanone und Fernartillerie' },
+  cruiser: { rarity: 'epic', max: 1, name: 'Kreuzer', units: [['cruiser', 1]], info: 'rückt zur Front vor und beschießt Gegner mit Kanone und Fernartillerie' },
   carrier: { rarity: 'legendary', name: 'Flugzeug\u00adträger', units: [['carrier', 1]], info: 'schwimmender Flugplatz nahe der Front: Flieger tanken dort, er hält Abstand zum Feind' },
   // Befehlskarten: Haltung (gilt bis zur nächsten Haltung) bzw. Einsatz (einmalig). Höchstens eine je Hand.
   gather: { rarity: 'common', name: 'Sammeln', stance: 'gather', icon: 'outpost', info: 'Truppen sammeln sich kompakt am Sammelpunkt' , desc: 'Haltung, gilt bis zur nächsten Haltung: Alle Truppen ziehen zum vordersten eigenen Bohrturm und warten dort. Neue Einheiten stoßen dazu; Gegner werden nur kurz in der Nähe verfolgt. Gut, um einen großen Angriff vorzubereiten.' },
