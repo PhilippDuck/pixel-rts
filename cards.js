@@ -498,10 +498,10 @@ export function createCardMode(api) {
   // Ein Eroberungsauftrag bleibt bestehen, bis der Turm gehört oder ein anderes Ziel angeordnet wird.
   function boatCapture(team, u, mark) {
     const R = RUSH_ZONE.water, dist = api.dist;
-    const eligible = d => d.owner !== team && (!mark || dist(d.pos,mark)<6) &&
+    const eligible = d => (d.owner !== team || underAttack(team, d)) && (!mark || dist(d.pos,mark)<6) &&
       (api.rigReachable?.(d,u) ?? d.water);
     const assigned = army(team).filter(v => v!==u && v.type==='speedboat');
-    const score = d => dist(u.pos,d.pos) + 9*assigned.filter(v=>v.captureRig===d).length;
+    const score = d => dist(u.pos,d.pos) + 9*assigned.filter(v=>v.captureRig===d).length - (underAttack(team,d) ? 40 : 0); // bedrohte eigene Türme zuerst
     const candidates = api.derricks().filter(eligible).sort((a,b)=>score(a)-score(b));
     if (u.captureRig && !eligible(u.captureRig)) { u.captureRig=null; u.path=null; }
     if (u.captureRig) candidates.unshift(u.captureRig);
@@ -524,6 +524,8 @@ export function createCardMode(api) {
     if (u.captureRig) u.path=null;
     u.captureRig=null; return false;
   }
+  // Eigener Turm wird gerade eingenommen (Fortschritt sinkt) oder ist umkämpft (Gleichstand im Kreis): verteidigen hat Vorrang
+  const underAttack = (team, d) => d.owner === team && (d.prog < 1 || d.fight);
   // Kreuzer sind schwimmende Artillerie: erreichbare Feuerposition statt Bohrinsel-Eroberung.
   function cruiserMove(team,u,st,obj) {
     u.attack=null;
@@ -859,7 +861,7 @@ export function createCardMode(api) {
     // Luftunterstützung: Flieger kreisen über dem Bohrturm (auch Bohrinsel), an dem gerade die meisten gesehenen Gegner stehen – eigene oder umkämpfte zuerst; sonst über dem Ziel
     const foesSeen = api.seenFoes(team), airAt = (() => { let best = null, bs = 0; for (const d of api.derricks()) { const n = foesSeen.filter(m => !m.building && Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 7).length; if (!n) continue; const sc = n * (d.owner === team || d.claim === team ? 2 : 1) - Math.hypot(d.pos.x - obj.x, d.pos.z - obj.z) / 40; if (sc > bs) { bs = sc; best = d.pos; } } return best || obj; })();
     // Besatzung: je nicht eigenem Turm bleiben die (höchstens 2) nächsten eigenen Bodeneinheiten im Eroberungskreis stehen
-    const holders = new Set(); if (st === 'advance') for (const d of api.derricks()) { if (d.water || d.owner === team) continue;
+    const holders = new Set(); if (st === 'advance') for (const d of api.derricks()) { if (d.water || (d.owner === team && !underAttack(team, d))) continue; // auch an eigenen Türmen bleiben, die gerade eingenommen werden
       army(team).filter(u => u.def.dom === 'ground' && !u.afloat && u.def.speed && !u.def.arty && u.type !== 'medtruck' && u.type !== 'engtank' && u.type !== 'sniper' && !api.stowed(u) && api.dist(u.pos, d.pos) < ZONE_IN).sort((a, b) => api.dist(a.pos, d.pos) - api.dist(b.pos, d.pos)).slice(0, 2).forEach(u => holders.add(u)); }
     const foeHq = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team));
     const go = [], toObj = u => Math.hypot(u.pos.x - obj.x, u.pos.z - obj.z);
