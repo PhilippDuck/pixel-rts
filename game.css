@@ -784,3 +784,9 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
 .shopBuy.elite:not(:disabled){background:#2e1a3e;border-color:#c38cff}
 .shopBuy:disabled{opacity:.55}
 .ceAmount small,.shopCoins small{font-size:12px;font-weight:400;opacity:.85;margin-left:2px}
+/* v360: Preis als eigene Zeile unter dem Text, damit breite Pixelschrift am iPhone nicht aus dem Knopf läuft */
+.shopBuy{flex-direction:column;align-items:stretch;justify-content:space-between;gap:6px;min-width:0;overflow:hidden}
+.shopBuy .sbName{min-width:0;overflow-wrap:anywhere}
+.shopBuy .sbPrice{align-self:flex-end;font-size:15px}
+.shopHead{gap:8px;flex-wrap:wrap}
+.ceAmount{flex:none;white-space:nowrap}.ceText{flex:1;min-width:0;overflow-wrap:anywhere}
