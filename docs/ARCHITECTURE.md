@@ -153,6 +153,7 @@ Im Rush gibt es keine Fähren mehr. Bodeneinheiten mit Team dürfen Wasser befah
     - `SPECIAL_UNLOCK` / `WEATHER_UNLOCK` in game-data.js: Stufe, ab der ein besonderer Turm bzw. eine Wetterart vorkommt; `unlockedAt(table, stage)`
     - `rollSpecial(stage)`: noch nicht eingeführter, freigeschalteter Turm kommt sicher (`career.introNow`), sonst Zufall wie bisher (30 % keiner)
     - `weather.start({ allow, seen, intro })`: nur freigeschaltete Arten des Bioms; nicht eingeführte Art sicher, außer die Partie führt schon einen Turm ein (`intro: false`)
+    - `career.coins`, `career.packs`: Coins für den Booster-Shop und Zahl der erhaltenen Booster (seit v358, Logik in coins.js, Kauf `buyPack`)
     - `career.seen`: eingeführte Türme und Wetterarten; `GEAR_PACKS`: so viele erste Booster enthalten sicher einen neuen Einsatz (booster-rewards.js)
 
 ## Werft (Dock)

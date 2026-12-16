@@ -1,32 +1,38 @@
-// Test der echten Endbildschirm-/Karrierelogik ohne Browser.
+// Test der echten Endbildschirm-/Karrierelogik ohne Browser (seit v358: Coins statt Booster je Sieg, Booster-Shop).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { matchCoins, SHOP, BOOSTER_PRICE, COIN_SVG } from '../../coins.js';
 const s = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
 const grab = (a, b) => s.slice(s.indexOf(a), s.indexOf(b, s.indexOf(a)));
-const run = new Function(`
-const career = { games: 0, wins: 0, deck: {inf: 2}, ai: {inf: 2}, offer: null, rewardQueue: [] };
+const run = new Function('matchCoins', 'SHOP', 'BOOSTER_PRICE', 'COIN_SVG', `
+const career = { games: 0, wins: 0, deck: {inf: 2}, ai: {inf: 2}, offer: null, rewardQueue: [], coins: 0, packs: 0, pity: {} };
 const stats = {win: true}, cardMode = true, simTime=0, fmtT=()=>'', activeDeckSize=()=>2;
 const endReward={innerHTML:'',insertAdjacentHTML(_,html){this.innerHTML+=html;}};
 const other={classList:{add(){},remove(){}}};
 const $=id=>id==='endReward'?endReward:other;
-let newPacks=0, aiPacks=0, lastPack=null;
+let newPacks=0, aiPacks=0, opened=0, lastPack=null, lastCoins=null, rating={stars:2,score:62,title:'Guter Sieg',awards:[1]}, foeLeft=1;
 const packFor=()=>({pack:[{id:'tank',kind:'new'}], serial:++newPacks}), aiBooster=()=>aiPacks++;
-const rushRating=()=>({stars:1}),renderRushRating=()=>{},bonusText=()=>'',packOffer=()=>career.offer, saveCareer=()=>{}, renderFoeCards=()=>{}, symbol=()=>'', cardTile=()=>'<div>Alte Karte</div>';
-${grab('function cardEnd(win)', 'function aiBooster()')}
-${grab('function rewardHtml(showReceived', 'function takeReward(')}
+const rushRating=()=>rating,renderRushRating=()=>{},bonusText=()=>'',packOffer=()=>career.offer, saveCareer=()=>{}, renderFoeCards=()=>{}, symbol=()=>'', cardTile=()=>'<div>Alte Karte</div>';
+const rushFoeLeft=()=>foeLeft, refreshReward=()=>{}, renderRushTitle=()=>{}, takeReward=()=>{opened++;};
+${grab('function cardEnd(win)', '// Restpunkte des stärksten Gegners')}
+${grab('const coinFmt', 'function takeReward(')}
+${grab('function buyPack(id)', '\n}\n')}
+}
 const check=(ok,text)=>{if(!ok)throw Error(text);};
-cardEnd(true);check(career.wins===1&&newPacks===1&&aiPacks===1,'Sieg vergibt Booster');
-check(endReward.innerHTML.includes('Booster öffnen'),'Sieg zeigt Booster');
-const earned=career.offer;
-stats.win=false;cardEnd(false);
-check(career.offer===earned&&newPacks===1&&aiPacks===1&&career.wins===1,'Niederlage ändert Booster/Siege nicht');
-check(endReward.innerHTML.includes('Keine Belohnung')&&!endReward.innerHTML.includes('Booster öffnen'),'Alter offener Booster bei Niederlage sichtbar');
-check(rewardHtml().includes('Booster öffnen'),'Alter Booster bleibt auf Sammlung abrufbar');
-career.offer=null;lastPack=[{id:'tank',label:'neu'}];cardEnd(false);
-check(lastPack===null&&!endReward.innerHTML.includes('Neu in deiner Sammlung'),'Alter geöffneter Booster sichtbar');
-check(career.games===3,'Partien korrekt gezählt');
-stats.win=true;cardEnd(true);check(endReward.innerHTML.includes('Booster öffnen')&&career.wins===2,'Nächster Sieg belohnt korrekt');
+cardEnd(true);check(career.wins===1&&!career.offer&&aiPacks===1&&career.coins===115,'Sieg gibt Coins statt Booster: '+career.coins);
+check(endReward.innerHTML.includes('+115')&&endReward.innerHTML.includes('Booster-Shop')&&endReward.innerHTML.includes('data-shop="standard"'),'Endfenster zeigt Coins und Shop');
+check(!/data-shop="standard" disabled/.test(endReward.innerHTML)&&/data-shop="elite" disabled/.test(endReward.innerHTML),'Booster kaufbar, Elite noch nicht');
+buyPack('standard');check(career.coins===15&&career.packs===1&&opened===1&&career.offer,'Kauf zieht Coins ab und öffnet Booster');
+career.offer=null;
+stats.win=false;rating={stars:0,score:20,title:'Niederlage',awards:[]};foeLeft=.95;cardEnd(false);
+check(career.wins===1&&aiPacks===1&&lastCoins.coins===35&&lastCoins.label==='Klare Niederlage','Klare Niederlage: '+lastCoins.coins);
+rating={stars:0,score:45,title:'Niederlage',awards:[]};foeLeft=.1;cardEnd(false);
+check(lastCoins.coins===60&&lastCoins.label==='Knappe Niederlage','Knappe Niederlage: '+lastCoins.coins);
+check(career.games===3&&career.coins===110,'Partien und Kontostand: '+career.coins);
+buyPack('elite');check(career.coins===110&&opened===1,'Elite ohne genug Coins nicht kaufbar');
+career.offer={pack:[{id:'tank',kind:'new'}]};check(rewardHtml().includes('Booster öffnen')&&!rewardHtml().includes('Booster-Shop'),'Offener Alt-Booster vor dem Shop');
+buyPack('standard');check(career.coins===110,'Kein Kauf, solange ein Booster offen ist');
 return true;
 `);
-assert(run());
-console.log('Sieg, Niederlage mit offenem/angezeigtem Alt-Booster, Sammlung und weiterer Sieg bestanden.');
+assert(run(matchCoins, SHOP, BOOSTER_PRICE, COIN_SVG));
+console.log('Coins nach Sieg/Niederlage, Shop-Anzeige, Kauf und Sperren bestanden.');

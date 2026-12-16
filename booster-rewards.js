@@ -21,7 +21,8 @@ function rewardPick(pool, wins, minRank = 0, stars = 1, random = Math.random) {
 }
 
 // Vier Plätze: eine neue Einheit, zwei bekannte Exemplare und eine flexible Bonuskarte.
-export function packFor(deck,pity,wins,stars=1,random=Math.random) {
+// packNo: laufende Nummer des Boosters (Einsatz-Garantie der ersten Booster), standardmäßig die Siegzahl
+export function packFor(deck,pity,wins,stars=1,random=Math.random,packNo=wins) {
   const fresh=CARD_UNLOCKS.filter(id=>!deck[id]);
   const known=Object.keys(deck).filter(id=>CARDS[id]&&!CARDS[id].stance&&deck[id]>0&&deck[id]<deckCardCap(id));
   const pack=[];
@@ -39,9 +40,9 @@ export function packFor(deck,pity,wins,stars=1,random=Math.random) {
   const guaranteed=add(units,'new',due)||add(units,'new')||add(fresh,'new',due)||add(fresh,'new');
   // Zwei Verstärkungen reservieren, sofern noch Exemplare unter dem Besitzlimit liegen.
   for(let i=0;i<2;i++)if(!add(known,'more',outstanding()))add(known,'more');
-  // Erste Booster (Siege 1–GEAR_PACKS): sicher ein neuer Einsatz, damit die drei Plätze der Einsatz-Leiste schnell gefüllt sind
+  // Erste Booster (Nr. 1–GEAR_PACKS): sicher ein neuer Einsatz, damit die drei Plätze der Einsatz-Leiste schnell gefüllt sind
   const gearNew=()=>fresh.filter(isGear);
-  const gearSlot=wins<=GEAR_PACKS&&!pack.some(p=>isGear(p.id))&&(add(gearNew(),'new',outstanding())||add(gearNew(),'new'));
+  const gearSlot=packNo<=GEAR_PACKS&&!pack.some(p=>isGear(p.id))&&(add(gearNew(),'new',outstanding())||add(gearNew(),'new'));
   // Flexibler Platz: 50 % neue Karte, sonst bekannte Karte; Seltenheitsgarantie hat hier Vorrang.
   const preferNew=random()<.5;
   const flexible=(rank)=>preferNew?(add(fresh,'new',rank)||add(known,'more',rank)):(add(known,'more',rank)||add(fresh,'new',rank));

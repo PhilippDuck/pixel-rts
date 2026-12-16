@@ -1,13 +1,13 @@
-# Karriere im Kartenmodus (Stapel mit Kopien): Booster nach Sieg (1 neue + 3 reguläre Karten, eine reguläre ablehnbar, mit Animation in booster.js), keine Belohnung nach Niederlage, KI-Stapel wächst, Stapel-Durchgänge, Galerie mit Zählern. Vorher: bash build.sh (setzt den Karrierestand im Test-Browser zurück)
+# Karriere im Kartenmodus (Stapel mit Kopien): Coins nach Sieg/Niederlage, Booster im Shop kaufen (seit v358) (1 neue + 3 reguläre Karten, eine reguläre ablehnbar, mit Animation in booster.js), keine Belohnung nach Niederlage, KI-Stapel wächst, Stapel-Durchgänge, Galerie mit Zählern. Vorher: bash build.sh (setzt den Karrierestand im Test-Browser zurück)
 import asyncio, subprocess, time
 from playwright.async_api import async_playwright
 JS = r"""async (cfg) => { try { const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const R={};
- Object.assign(career,{wins:0,games:0,deck:startDeck(),ai:startDeck(),offer:null});
+ Object.assign(career,{wins:0,games:0,deck:startDeck(),ai:startDeck(),offer:null,coins:0,packs:0});
  R.deck0=expand(career.deck).length; R.ai0=aiDeck().length;
- startCards(7); endGame(true); const o=career.offer; R.angebot={karten:o.pack.length, neu:o.pack.filter(p=>p.kind==='new').length, regulaer:o.pack.filter(p=>p.kind==='more').length}; R.knoepfe=document.querySelectorAll('#endReward [data-reward]').length;
+ startCards(7); endGame(true); R.coinsSieg=career.coins; R.shop=!!document.querySelector('#endReward [data-shop="standard"]:not(:disabled)'); R.coinZeile=!!document.querySelector('#endReward .coinEarn'); career.coins=Math.max(career.coins,100); renderReward(); document.querySelector('#endReward [data-shop="standard"]').click(); await wait(50); const o=career.offer; R.coinsNachKauf=career.coins; R.angebot={karten:o.pack.length, neu:o.pack.filter(p=>p.kind==='new').length, regulaer:o.pack.filter(p=>p.kind==='more').length}; R.knoepfe=document.querySelectorAll('#endReward [data-reward]').length;
  // Booster öffnen (Ablauf seit v248/v261): Enter öffnet und deckt auf, Pfeil rechts blättert, in der Übersicht übernimmt Enter alle Karten
- const before={...career.deck}; document.querySelector('#endReward [data-reward="open"]').click(); await wait(300);
+ const before={...career.deck}; await wait(300);
  const key=k=>dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true})); key('Enter'); await wait(1600);
  for(let i=0;i<40&&!document.querySelector('#pack.sum');i++){ key('Enter'); await wait(900); key('ArrowRight'); await wait(700); }
  R.uebersicht=!!document.querySelector('#pack.sum'); key('Enter'); await wait(600);
@@ -17,7 +17,7 @@ JS = r"""async (cfg) => { try { const wait=ms=>new Promise(r=>setTimeout(r,ms));
  // alte Belohnung (fresh/known) wird zum Booster
  career.offer={fresh:['napalm','sam'],known:['tank']}; renderReward(); R.altesAngebot=JSON.stringify(career.offer.pack.map(p=>p.id+':'+p.kind));
  // Niederlage: keine Belohnung
- career.offer=null; startCards(9); endGame(false); R.nachNiederlage=!career.offer;
+ career.offer=null; const c0=career.coins; startCards(9); endGame(false); R.nachNiederlage=!career.offer; R.coinsNiederlage=career.coins-c0;
  // Stapel im Spiel: jede Karte kommt pro Durchgang genau so oft wie im Stapel
  startCards(10); const t=cards.team('blue'); const seen={}; let deals=0; const n=expand(career.deck).length; while(deals<n){ t.discard.push(...t.hand); t.hand=[]; t.queued=false; t.nextT=0; cards.tick(0.001,simTime); for(const id of t.hand) seen[id]=(seen[id]||0)+1; deals++; }
  R.durchgaenge=Object.entries(career.deck).filter(([id])=>!CARDS[id].stance).every(([id,c])=>Math.abs((seen[id]||0)-3*c)<=3);

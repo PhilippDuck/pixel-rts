@@ -765,3 +765,21 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
 #tutP .rpsU img{width:44px;height:44px;image-rendering:pixelated;background:#0f1a2e;border:2px solid var(--edge);border-radius:6px}
 #tutP .rpsU b{font-size:11px;line-height:1.15;margin-top:2px;color:#fff;text-shadow:1px 1px 0 #000}
 #tutP .rpsC{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:11px;font-weight:600;color:var(--accent-hi);text-transform:uppercase;letter-spacing:.5px}
+/* Coins und Booster-Shop (v358) */
+.coinIco{width:16px;height:16px;image-rendering:pixelated;vertical-align:-3px;flex:none}
+.coinEarn{display:flex;align-items:center;gap:10px;padding:8px 12px;background:#141d30;border:2px solid var(--edge);box-shadow:var(--bevel-hi),var(--bevel-lo)}
+.coinEarn.win{border-color:var(--accent-lo)}
+.ceAmount{display:flex;align-items:center;gap:4px;font-size:22px;font-weight:700;color:var(--accent)}.ceAmount .coinIco{width:22px;height:22px}
+.ceText{text-align:left}.ceText b{display:block;font-size:14px}.ceText small{display:block;font-size:12px;opacity:.8}
+.shopBox{display:flex;flex-direction:column;gap:6px;padding:8px 10px;background:var(--panel-bg);border:2px solid var(--edge);box-shadow:var(--bevel-hi),var(--bevel-lo)}
+.shopHead{display:flex;justify-content:space-between;align-items:center;font-size:15px}
+.shopCoins{display:flex;align-items:center;gap:4px;color:var(--accent);font-size:16px}
+.shopTrack{height:8px;background:#0b1220;border:2px solid var(--edge)}.shopTrack i{display:block;height:100%;background:var(--accent)}
+.shopNote{font-size:12px;opacity:.85}
+.shopItems{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:6px}
+.shopBuy{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:52px;padding:8px 10px;text-align:left}
+.shopBuy .sbName b{display:block;font-size:14px}.shopBuy .sbName small{display:block;font-size:11px;opacity:.8}
+.shopBuy .sbPrice{display:flex;align-items:center;gap:3px;font-weight:700;color:var(--accent);white-space:nowrap}
+.shopBuy:not(:disabled){border-color:var(--accent);background:#3a2a08}
+.shopBuy.elite:not(:disabled){background:#2e1a3e;border-color:#c38cff}
+.shopBuy:disabled{opacity:.55}

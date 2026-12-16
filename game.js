@@ -22,6 +22,7 @@ import { createPathfindingSystem, boatSpeed } from './pathfinding.js';
 import { createController } from './ai.js';
 import { openPack } from './booster.js';
 import { packFor, starBonus } from './booster-rewards.js';
+import { matchCoins, SHOP, BOOSTER_PRICE, COIN_SVG } from './coins.js';
 import { deckCardCap, deckStats, resolveDeck, playableDeck, deckLimit, adaptMissionDeck, missionDeckValid } from './deck.js';
 import { GRAPHICS, defaultGraphics, isGraphicsProfile, createFramePacer, advanceSimulation, trackRushIndicators, rushIndicatorState } from './graphics.js';
 import { drawDefenseHand, defenseRerollCost, rerollDefense, extraDefensePick, chooseDefenseCard, commitDefenseCard, skipDefensePick, launchDefense, tickDefense, defenseUnopposedWinner, inDefenseZone, defensePolygon, lockDeployment, registerDeployment, missingDeployments, defenseAllTowers, planDefenseReinforcements, defenseMapOptions, defenseGoals, isDeploymentCard, resetDeployment } from './missions/defense.js';
@@ -2675,6 +2676,8 @@ career.deck ??= startDeck(); career.ai ??= startDeck();
 career.pity ??= {}; career.aiPity ??= {}; career.rewardQueue ??= [];
 career.deckSettings ??= { mode: 'simple', priorities: {}, counts: {} };
 career.recentCards ??= []; // Karten aus dem zuletzt übernommenen Booster
+career.coins ??= 0; // Coins für den Booster-Shop (seit v358 statt Booster je Sieg)
+career.packs ??= career.wins; // gekaufte/erhaltene Booster (Einsatz-Garantie der ersten Booster)
 const cardCap = deckCardCap;
 const expand = deck => Object.entries(deck).flatMap(([id, n]) => CARDS[id] ? Array(Math.min(n, deckCardCap(id))).fill(id) : []); // Kartengrenze gilt auch für ältere KI-Stapel
 const saveCareer = () => { if(labBattleState)return; try { localStorage.setItem(CAREER_KEY, JSON.stringify(career)); } catch {} };
@@ -2782,25 +2785,46 @@ function renderRushRating(result) {
 function cardEnd(win) {
   const result = rushRating(win); renderRushRating(result);
   career.games++; lastPack = null; // Anzeige des letzten Boosters gehört nur zum abgeschlossenen Sieg
-  if (win) { career.wins++; if (packOffer()) career.rewardQueue.push({ wins: career.wins, stars: result.stars }); else career.offer = packFor(career.deck, career.pity, career.wins, result.stars); aiBooster(); } // nur Siege werden belohnt
+  // Coins nach Ergebnis und Leistung statt Booster je Sieg; Booster gibt es im Shop. Die KI wächst weiter mit jedem Sieg des Spielers.
+  lastCoins = matchCoins({ win, stars: result.stars, score: result.score, awards: result.awards?.length || 0, foeLeft: rushFoeLeft() });
+  if (win) lastCoins.label = result.title;
+  career.coins = (career.coins || 0) + lastCoins.coins;
+  if (win) { career.wins++; aiBooster(); }
   saveCareer(); renderReward(); renderFoeCards();
-  if (win && result.stars > 1 && career.rewardQueue.length) $('endRating').querySelector('.ratingDetails').insertAdjacentHTML('beforeend', `<div class="ratingBonus"><b>Bonus für diesen Sieg</b><span>${bonusText(result.stars)}</span></div>`);
   // Rush-Ende: Leistungswertung, Belohnung und nächste Stufe
   $('end').classList.add('rush'); $('endSub').textContent = `Dauer ${fmtT(simTime)}`;
   $('again').innerHTML = `${win ? 'Nächste Stufe' : 'Nochmal'}<small style="display:block;font-size:12px;opacity:.8">Stufe ${career.wins + 1}</small>`; $('again').classList.add('primary'); $('endShare').classList.remove('primary');
 }
+// Restpunkte des stärksten Gegners relativ zum Start (wenig = Gegner fast besiegt = knappe Niederlage)
+function rushFoeLeft() { try { const S = cards.state(), start = cards.startPts() || 1; const left = Object.keys(S.teams || {}).filter(t => !allied(t, ME)).map(t => S.teams[t].pts / start); return left.length ? Math.max(...left) : 1; } catch { return 1; } }
 function aiBooster() { const o = packFor(career.ai, career.aiPity, career.wins); if (!o) return; for (const p of o.pack) career.ai[p.id] = p.kind === 'new' ? 1 : Math.min(cardCap(p.id), (career.ai[p.id] || 0) + 1); }
 // alte Belohnung (Wahl aus „fresh“/„known“) in einen Booster umwandeln
 function packOffer() { const o = career.offer; if (!o) return null; if (Array.isArray(o)) { career.offer = null; return null; } if (!o.pack) { const pack = [...(o.known || []).filter(id => (career.deck[id] || 0) < cardCap(id)).map(id => ({ id, kind: 'more' })), ...(o.fresh ? [{ id: o.fresh[0], kind: 'new' }] : [])]; career.offer = pack.length ? { pack } : null; saveCareer(); } return career.offer; }
 let lastPack = null; // zuletzt geöffneter Booster (für die Anzeige im Endfenster)
+let lastCoins = null; // Coins der zuletzt beendeten Partie (Anzeige im Endfenster)
 const packLabel = p => p.kind === 'new' ? 'neu' : `×${career.deck[p.id] || 0} → ×${(career.deck[p.id] || 0) + 1}`;
+const coinFmt = n => `${COIN_SVG}<b>${Math.round(n).toLocaleString('de-DE')}</b>`;
+// Booster-Shop: Kontostand, Fortschritt zum nächsten Booster und Kaufknöpfe. Ein offener (alter) Booster wird zuerst geöffnet.
+function shopHtml() {
+  const coins = career.coins || 0, full = !packFor(career.deck, { ...career.pity }, Math.max(1, career.wins), 1, Math.random, career.packs + 1);
+  const fill = Math.min(100, 100 * coins / BOOSTER_PRICE);
+  const items = SHOP.map(it => `<button class="shopBuy${it.epic ? ' elite' : ''}" data-shop="${it.id}" ${!full && coins >= it.price ? '' : 'disabled'}><span class="sbName"><b>${it.name}</b><small>${it.desc}</small></span><span class="sbPrice">${COIN_SVG}${it.price}</span></button>`).join('');
+  return `<div class="shopBox" aria-label="Booster-Shop"><div class="shopHead"><b>Booster-Shop</b><span class="shopCoins" aria-label="${coins} Coins">${coinFmt(coins)}</span></div>`
+    + (full ? '<small class="shopNote">Sammlung vollständig – nichts mehr zu kaufen.</small>' : `<div class="shopTrack" role="progressbar" aria-valuemin="0" aria-valuemax="${BOOSTER_PRICE}" aria-valuenow="${Math.min(coins, BOOSTER_PRICE)}"><i style="width:${fill}%"></i></div><small class="shopNote">${coins >= BOOSTER_PRICE ? `Reicht für ${Math.floor(coins / BOOSTER_PRICE)} Booster` : `Noch ${BOOSTER_PRICE - coins} Coins bis zum nächsten Booster`}</small>`)
+    + `<div class="shopItems">${items}</div></div>`;
+}
 function rewardHtml(showReceived = true) {
   const o = packOffer();
-  const button = o ? `<button class="packBtn" data-reward="open"><span class="pbIco"><img src="./brand.png" alt=""></span><span><b>Booster öffnen</b><small>${o.pack.length} Karten${o.pack.some(p => p.kind === 'new') ? ' · ' + o.pack.filter(p=>p.kind==='new').length + ' davon neu' : ''}${career.rewardQueue.length ? ' · ' + career.rewardQueue.length + ' weitere Booster warten' : ''}</small>${(o.stars || 1) > 1 ? '<small class="rewardBonus">' + bonusText(o.stars) + '</small>' : ''}</span></button>` : '';
+  const button = o ? `<button class="packBtn" data-reward="open"><span class="pbIco"><img src="./brand.png" alt=""></span><span><b>Booster öffnen</b><small>${o.pack.length} Karten${o.pack.some(p => p.kind === 'new') ? ' · ' + o.pack.filter(p=>p.kind==='new').length + ' davon neu' : ''}${career.rewardQueue.length ? ' · ' + career.rewardQueue.length + ' weitere Booster warten' : ''}</small>${(o.stars || 1) > 1 ? '<small class="rewardBonus">' + bonusText(o.stars) + '</small>' : ''}</span></button>` : shopHtml();
   const received = showReceived && lastPack ? `<b class="rt">Neu in deiner Sammlung:</b><div class="rgrid rgot">${lastPack.map(p => cardTile(p.id, '', false, p.label, true)).join('')}</div>` : '';
   return button + received;
 }
-function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = (stats.win ? rewardHtml() : '') || `<span class="rt">Keine Belohnung – gewinne, um deine Sammlung auszubauen.</span>`; el.insertAdjacentHTML('beforeend', `<span class="rt rinfo">Stufe ${career.wins + 1} · Deck ${activeDeckSize()} Karten</span>`); }
+// Endfenster: verdiente Coins dieser Partie
+function earnedHtml() {
+  const c = lastCoins; if (!c) return '';
+  return `<div class="coinEarn${stats.win ? ' win' : ''}"><span class="ceAmount">+${c.coins}${COIN_SVG}</span><span class="ceText"><b>${c.label}</b><small>${c.bonus ? `${c.base} Grundbetrag + ${c.bonus} für Auszeichnungen` : stats.win ? 'Coins für den Sieg' : 'Coins für den Einsatz – je knapper, desto mehr'}</small></span></div>`;
+}
+function renderReward() { const el = $('endReward'); el.hidden = !cardMode; if (!cardMode) return; el.innerHTML = earnedHtml() + rewardHtml(); el.insertAdjacentHTML('beforeend', `<span class="rt rinfo">Stufe ${career.wins + 1} · Deck ${activeDeckSize()} Karten</span>`); }
 function takeReward(key) {
   if (key !== 'open') return; const o = packOffer(); if (!o) return;
   openPack({ pack: o.pack.map(p => ({ ...p, rarity: CARDS[p.id].rarity, label: packLabel(p) })), tile: (id, label) => cardTile(id, '', false, label, true), detail: id => cardDetail(id).split('\n').slice(1).join('\n'), packImg: './brand.png', sfx: uiSfx, effects: params.graphics,
@@ -2824,7 +2848,16 @@ function renderFoeCards() {
     + (deck.length ? `<details class="foeDeck"><summary>Ganzes Deck des Gegners (${deck.length} Karten)</summary><span class="rt">Alle Karten, die der Gegner besitzt – auch die, die er diesmal nicht gespielt hat.</span><div class="rgrid">${deck.sort(order).map(([id, n]) => cardTile(id, played[id] ? '' : 'data-unplayed="1"', false, n + '× im Deck', true)).join('')}</div></details>` : '');
 }
 function refreshReward() { renderReward(); if (!$('gallery').hidden) renderGallery(); }
-document.addEventListener('click', e => { const b = e.target.closest?.('[data-reward]'); if (b && !b.disabled) takeReward(b.dataset.reward); });
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-reward]'); if (b && !b.disabled) takeReward(b.dataset.reward); const s = e.target.closest?.('[data-shop]'); if (s && !s.disabled) buyPack(s.dataset.shop); });
+// Booster kaufen: Coins abziehen, Booster zusammenstellen und sofort öffnen. Der Elite-Booster erzwingt die Epik-Garantie.
+function buyPack(id) {
+  const it = SHOP.find(x => x.id === id); if (!it || packOffer() || (career.coins || 0) < it.price) return;
+  const pity = it.epic ? { ...career.pity, epic: Math.max(4, career.pity.epic || 0) } : career.pity;
+  const o = packFor(career.deck, pity, Math.max(1, career.wins), it.stars, Math.random, career.packs + 1); if (!o) return;
+  if (it.epic) career.pity = pity;
+  career.coins -= it.price; career.packs++; career.offer = o; saveCareer(); refreshReward(); renderRushTitle(); takeReward('open');
+}
+
 // Ausführlicher Kartentext für Tooltip (Maus) bzw. langes Drücken (Touch): erste Zeile = Titel, Rest = Erklärung
 const { cardImg, cardTile } = createCardArt(thumb); // Kartengrafik in card-art.js
 // Kartensammlung und Deckbau (gallery.js)
@@ -4636,9 +4669,10 @@ function setContinueAvailable(available, mapName = '') {
 $('titleBrandIcon').src = './wordmark.png';
 // Titel: Rush zeigt die nächste Stufe, die Sammlung den Stand
 // Titel: Symbole in den Modus-Knöpfen, Info-Knöpfe (Tippen zeigt das Infofenster, Maus: Überfahren)
-for (const [id, sym] of [['tNew', 'base'], ['tDeck','cards']]) $(id).insertAdjacentHTML('afterbegin', `<img class="tico" src="${symbol(sym)}" alt="">`);
+for (const [id, sym] of [['tNew', 'base'], ['tDeck','cards'], ['tShop','star']]) $(id).insertAdjacentHTML('afterbegin', `<img class="tico" src="${symbol(sym)}" alt="">`);
+$('tShop').addEventListener('click', () => openCollection()); // Shop steckt oben in der Sammlung
 for (const b of document.querySelectorAll('.tinfo')) b.addEventListener('click', e => { e.stopPropagation(); tipAt(b); });
-function renderRushTitle() { const all = Object.keys(CARDS).length; $('tRushInfo').textContent = `Stufe ${career.wins + 1} · ${all - lockedCards().length} / ${all} Karten${career.offer ? ' · Belohnung wartet' : ''}`; $('tDeckInfo').textContent = `${activeDeckSize()} / ${deckStats({},deckStage()).max} aktive Karten · ${career.deckSettings.mode==='manual'?'Manuell':Object.values(career.deckSettings.priorities||{}).some(p=>p!=='normal')?'Personalisiert':'Automatisch'}${career.deckDraft?' · Entwurf offen':''}${career.offer?' · Booster wartet':''}`; }
+function renderRushTitle() { const all = Object.keys(CARDS).length; $('tRushInfo').textContent = `Stufe ${career.wins + 1} · ${all - lockedCards().length} / ${all} Karten${career.offer ? ' · Belohnung wartet' : ''}`; $('tShopInfo').textContent = `${career.coins || 0} Coins · ${(career.coins || 0) >= BOOSTER_PRICE ? 'Booster kaufbar' : 'Booster ' + BOOSTER_PRICE + ' Coins'}`; $('tDeckInfo').textContent = `${activeDeckSize()} / ${deckStats({},deckStage()).max} aktive Karten · ${career.deckSettings.mode==='manual'?'Manuell':Object.values(career.deckSettings.priorities||{}).some(p=>p!=='normal')?'Personalisiert':'Automatisch'}${career.deckDraft?' · Entwurf offen':''}${career.offer?' · Booster wartet':''}`; }
 // Kamera im Titel folgt dem Gefecht: Schwerpunkt der Einheiten, die gerade schießen
 const demoFocus = new THREE.Vector3();
 function demoCam(dt) {

@@ -26,6 +26,7 @@ Pixelfront (bis v137 „Pixel-RTS“) ist ein Echtzeitstrategiespiel im 3D-Pixel
 | `cards.js` | Kartenmodus (intern „Rush“, `createCardMode`): Hände, Stapel, Kartenwahl der KI, Siegpunkte, Frontlogik der Einheiten |
 | `deck.js` | Kartenbesitz, aktives Deck, Deckgrenzen |
 | `booster.js`, `booster-rewards.js` | Booster-Oberfläche bzw. reine Booster-Zusammenstellung |
+| `coins.js` | Coins je Partie (`matchCoins`) und Shop-Angebote (`SHOP`, `BOOSTER_PRICE`) |
 | `ai.js` | KI-Controller des Kommando-Modus `createController` (Strategie, Basisbau, Operationen, Aufklärung) |
 | `audio.js` | Ton: prozedurales WebAudio, Effekte, Motorgeräusche, Oberflächenklänge (`createAudio`) |
 | `overlay.js` | 2D-Overlay: Symbole, Lebensbalken, Wegpunkte, Auswahlrahmen, KI-Debug (`createOverlay`) |
