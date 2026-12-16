@@ -783,3 +783,4 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
 .shopBuy:not(:disabled){border-color:var(--accent);background:#3a2a08}
 .shopBuy.elite:not(:disabled){background:#2e1a3e;border-color:#c38cff}
 .shopBuy:disabled{opacity:.55}
+.ceAmount small,.shopCoins small{font-size:12px;font-weight:400;opacity:.85;margin-left:2px}
