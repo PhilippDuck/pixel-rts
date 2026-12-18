@@ -27,7 +27,7 @@ JS = r"""async () => { const R = {}; try {
  const q = sel => [...document.querySelectorAll(sel)];
  for (const m of ['manual','simple','manual']) document.querySelector(`#deckMode [data-mode="${m}"]`)?.click();
  q('#galGrid [data-deck-step="1"]').slice(0,3).forEach(b=>b.click()); q('#galGrid [data-deck-step="-1"]').slice(0,3).forEach(b=>b.click());
- document.querySelector('#deckMode [data-mode="simple"]')?.click();
+ document.querySelector('#deckMode [data-mode="simple"]')?.click(); if (!document.getElementById('deckModeWarn').hidden) document.getElementById('deckModeGo').click(); // v365: Hinweis bestätigen
  const sel = document.querySelector('#galGrid select[data-deck-priority]'); if (sel) { sel.value='preferred'; sel.dispatchEvent(new Event('change',{bubbles:true})); }
  for (const id of ['galRarity','galOwned']) { const e=document.getElementById(id); if (e && e.options.length>1) { e.value=e.options[1].value; e.dispatchEvent(new Event('change',{bubbles:true})); } }
  document.getElementById('deckReset')?.click(); document.getElementById('bGalClose')?.click();

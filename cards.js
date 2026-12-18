@@ -858,12 +858,12 @@ export function createCardMode(api) {
     u.path = null; u.holdSet = true;
   }
 
-  // ---------- Turmbefehle (v363): Turm antippen, eine passende Teilgruppe wird „ausgeschrieben“ ----------
+  // ---------- Aufträge an Türmen (v363, bis v365 „Turmbefehle“): Turm antippen, eine passende Teilgruppe wird „ausgeschrieben“ ----------
   // Rolle statt Typ, Bedarf in Kampfkraft (gesehene Abwehr × 1,3), Punktzahl je Kandidat = Eignung × Zustand ÷ Ankunftszeit.
   const ORDER = {
     capture: { dom: 'land', foe: true, name: 'Erobern' },
-    defend: { dom: 'land', foe: false, name: 'Verteidigen', time: 60 },
-    bomb: { dom: 'air', foe: true, name: 'Bomben', time: 45 },
+    defend: { dom: 'land', foe: false, name: 'Besetzen', time: 60 },
+    bomb: { dom: 'air', foe: true, name: 'Luftangriff', time: 45 },
     cover: { dom: 'air', foe: false, name: 'Luftschirm', time: 60 },
     shell: { dom: 'sea', foe: true, name: 'Beschießen', time: 60 },
   };
@@ -966,7 +966,7 @@ export function createCardMode(api) {
       if (o.kind === 'defend' && d.owner !== team && !d.claim) o.kind = 'capture'; // Turm verloren: zurückholen
       const done = o.kind === 'capture' ? d.owner === team && d.prog >= 1 && !d.fight
         : ORDER[o.kind].foe ? d.owner === team || now - o.t0 > ORDER[o.kind].time : d.owner !== team || now - o.t0 > ORDER[o.kind].time;
-      if (done) { if (o.kind === 'capture') api.tell?.(team, 'Turmbefehl erledigt: Turm erobert'); endOrder(team, o); continue; }
+      if (done) { if (o.kind === 'capture') api.tell?.(team, 'Auftrag erledigt: Turm erobert'); endOrder(team, o); continue; }
       const n = army(team).filter(u => u.order === o.id).length;
       if (!o.n || (n < o.n && o.refill > 0)) { if (o.n) o.refill--; if (!recruit(team, o) && !n) endOrder(team, o); }
       else o.n = n;

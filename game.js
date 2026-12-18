@@ -23,7 +23,7 @@ import { createController } from './ai.js';
 import { openPack } from './booster.js';
 import { packFor, starBonus } from './booster-rewards.js';
 import { matchCoins, SHOP, BOOSTER_PRICE, COIN_SVG } from './coins.js';
-import { deckCardCap, deckStats, resolveDeck, playableDeck, deckLimit, adaptMissionDeck, missionDeckValid } from './deck.js';
+import { deckCardCap, deckStats, resolveDeck, playableDeck, deckLimit, adaptMissionDeck, missionDeckValid, initDeckSlots, storeActiveDeck, selectDeck } from './deck.js';
 import { GRAPHICS, defaultGraphics, isGraphicsProfile, createFramePacer, advanceSimulation, trackRushIndicators, rushIndicatorState } from './graphics.js';
 import { drawDefenseHand, defenseRerollCost, rerollDefense, extraDefensePick, chooseDefenseCard, commitDefenseCard, skipDefensePick, launchDefense, tickDefense, defenseUnopposedWinner, inDefenseZone, defensePolygon, lockDeployment, registerDeployment, missingDeployments, defenseAllTowers, planDefenseReinforcements, defenseMapOptions, defenseGoals, isDeploymentCard, resetDeployment } from './missions/defense.js';
 import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP, waitRate, RUSH_ZONE, CARD_CAP, defensiveFlak } from './cards.js';
@@ -2676,12 +2676,13 @@ const startDeck = () => Object.fromEntries(CARD_START.map(id => [id, CARDS[id].u
 career.deck ??= startDeck(); career.ai ??= startDeck();
 career.pity ??= {}; career.aiPity ??= {}; career.rewardQueue ??= [];
 career.deckSettings ??= { mode: 'simple', priorities: {}, counts: {} };
+initDeckSlots(career); // mehrere benannte Decks (v366), das aktive bleibt career.deckSettings
 career.recentCards ??= []; // Karten aus dem zuletzt übernommenen Booster
 career.coins ??= 0; // Sold für den Booster-Shop (seit v358 statt Booster je Sieg, Feldname bleibt „coins“)
 career.packs ??= career.wins; // gekaufte/erhaltene Booster (Einsatz-Garantie der ersten Booster)
 const cardCap = deckCardCap;
 const expand = deck => Object.entries(deck).flatMap(([id, n]) => CARDS[id] ? Array(Math.min(n, deckCardCap(id))).fill(id) : []); // Kartengrenze gilt auch für ältere KI-Stapel
-const saveCareer = () => { if(labBattleState)return; try { localStorage.setItem(CAREER_KEY, JSON.stringify(career)); } catch {} };
+const saveCareer = () => { if(labBattleState)return; storeActiveDeck(career); try { localStorage.setItem(CAREER_KEY, JSON.stringify(career)); } catch {} };
 const playerDeck = () => playableDeck(career.deck, career.deckSettings, career.wins + 1);
 const activeDeckSize = () => playerDeck().filter(id => !CARDS[id].stance).length;
 const aiDeck = () => expand(career.ai); // eigener Stapel der KI: wächst bei jedem Sieg des Spielers nach denselben Regeln (1 neue Karte, 1 Verstärkung)
@@ -3167,7 +3168,7 @@ function startCards(seed, test = null) {
   camUserT = 0; if(defenseState())initDefense();else {renderRushScore(cards.state()); renderCards(true);}
   if(!defenseState())toast(`Stufe ${stage} · ${biomeProfile(mapInfo.biome).name}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}\n${cards.startPts()} Siegpunkte je Seite${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
   if (!test && !career.tutDone) tutStart();
-  else if (!test && !career.orderHint) { career.orderHint = true; saveCareer(); setTimeout(() => toast('Neu: Tippe auf einen Bohrturm für Turmbefehle (Erobern, Bomben, Verteidigen …). Mit Fliegern oder Schiffen kannst du Land, Luft und See eigene Haltungen geben.', 'ready'), 1500); } // Hinweis für Spieler mit fertiger Einführung (v364)
+  else if (!test && !career.orderHint) { career.orderHint = true; saveCareer(); setTimeout(() => toast('Neu: Tippe auf einen Bohrturm für Aufträge (Erobern, Luftangriff, Besetzen …). Mit Fliegern oder Schiffen kannst du Land, Luft und See eigene Haltungen geben.', 'ready'), 1500); } // Hinweis für Spieler mit fertiger Einführung (v364)
   if(test) { $('labBattleTools').hidden=false; $('bMain').textContent='Test verlassen'; $('labBattleStatus').textContent=defenseState()?'Verteidigung: Karte offen, neue Gegner bis Wellenstart verborgen.':isl?'Keine Landverbindung: Transporter aktiv.':'Test läuft – keine Karrierebelohnung.'; $('labGrant').disabled=!!defenseState(); }
 }
 // Rush: Küstenstellung am eigenen Ufer, möglichst nah an der nächsten nicht eigenen Bohrinsel (sonst am Ufer vor dem HQ)
@@ -3274,7 +3275,7 @@ const rushDomArg = () => rushDom === 'all' ? null : rushDom;
 function renderDomBar(t) {
   if (rushDomFor !== cards.state()) { rushDomFor = cards.state(); rushDom = 'all'; rushDomSeen = false; }
   const have = { land: false, air: false, sea: false }; for (const u of cards.army(ME)) have[cards.domOf(u)] = true;
-  if (!rushDomSeen && (have.air || have.sea || Object.keys(t.domStance || {}).length)) { rushDomSeen = true; if (!career.domHint) { career.domHint = true; saveCareer(); toast('Neu: Wähle Land, Luft oder See – die nächste Haltung gilt dann nur für diese Truppen. Türme antippen für Turmbefehle.', 'ready'); } }
+  if (!rushDomSeen && (have.air || have.sea || Object.keys(t.domStance || {}).length)) { rushDomSeen = true; if (!career.domHint) { career.domHint = true; saveCareer(); toast('Neu: Wähle Land, Luft oder See – die nächste Haltung gilt dann nur für diese Truppen. Türme antippen für Aufträge.', 'ready'); } }
   const el = $('cardDom'); el.hidden = !rushDomSeen; if (!rushDomSeen) return '';
   if (rushDom !== 'all' && !have[rushDom] && !t.domStance?.[rushDom]) rushDom = 'all';
   const key = rushDom + '|' + JSON.stringify(have) + '|' + JSON.stringify(t.domStance || {}) + '|' + t.stance;
@@ -3283,7 +3284,7 @@ function renderDomBar(t) {
     return `<button data-dom="${d}" class="${rushDom === d ? 'sel' : ''}${diff ? ' diff' : ''}" ${off ? 'disabled' : ''} aria-pressed="${rushDom === d}" data-tip="${d === 'all' ? 'Haltung gilt für die ganze Armee (setzt eigene Haltungen der Gattungen zurück)' : 'Haltung nur für ' + { land: 'Bodentruppen', air: 'Flieger', sea: 'Schiffe' }[d]}"><b>${DOM_NAME[d]}</b><small>${STANCE_SHORT[own] || ''}</small></button>`; }).join('');
   return key;
 }
-// ---------- Rush: Turmbefehle (Ringmenü am Turm) ----------
+// ---------- Rush: Aufträge an Türmen (Menü am Turm) ----------
 let towerMenuRig = -1, orderFlash = null, towerTapped = false;
 const ORDER_TIP = { capture: 'Bodentruppen nehmen den Turm ein', defend: 'Bodentruppen bleiben am Turm (60 s)', bomb: 'Flieger greifen die Abwehr am Turm an (45 s)', cover: 'Flieger kreisen über dem Turm (60 s)', shell: 'Schiffe beschießen den Turm von der Küste aus (60 s)' };
 function closeTowerMenu() { towerMenuRig = -1; const el = $('towerMenu'); if (el) el.hidden = true; }
@@ -3304,14 +3305,14 @@ function openTowerMenu(d, cx, cy, p) {
 function towerMenuPress(b) {
   const rig = towerMenuRig, kind = b.dataset.kind, act = b.dataset.tm, el = $('towerMenu'); if (rig < 0) return;
   if (act === 'mark') { const m = el._p; cards.setMark(ME, m.sea ? m.st + 'Sea' : m.st, { x: m.x, z: m.z }); uiSfx('move'); renderRushMark(); renderCards(true); }
-  else if (act === 'cancel') { if (command({ t: 'towerCancel', rig, kind })) { uiSfx('move'); toast('Turmbefehl aufgehoben'); } }
+  else if (act === 'cancel') { if (command({ t: 'towerCancel', rig, kind })) { uiSfx('move'); toast('Auftrag aufgehoben'); } }
   else if (!command({ t: 'towerOrder', rig, kind }) && act === 'order') toast('Keine passenden Einheiten erreichen diesen Turm', 'error');
   closeTowerMenu();
 }
 function towerOrderFeedback(rig, r) {
   const d = derricks[rig]; if (!d || !r.n) return;
   orderFlash = { rig, until: performance.now() + 2500 }; marker(d.pos, r.kind === 'defend' || r.kind === 'cover' ? '#7cdc5a' : '#ff5a4a'); uiSfx('move');
-  toast(`${{ capture: 'Erobern', defend: 'Verteidigen', bomb: 'Bomben', cover: 'Luftschirm', shell: 'Beschießen' }[r.kind]}: ${r.n} ${r.n === 1 ? 'Einheit' : 'Einheiten'} unterwegs${r.weak ? ' – eher zu schwach' : ''}`);
+  toast(`${{ capture: 'Erobern', defend: 'Besetzen', bomb: 'Luftangriff', cover: 'Luftschirm', shell: 'Beschießen' }[r.kind]}: ${r.n} ${r.n === 1 ? 'Einheit' : 'Einheiten'} unterwegs${r.weak ? ' – eher zu schwach' : ''}`);
 }
 // Für das Overlay: Zähler am Turm und kurze Linien zu den Ausgewählten
 const towerOrderLabel = d => cardMode && cards.state() ? cards.orderLabel(ME, derricks.indexOf(d)) : null;
@@ -4736,7 +4737,10 @@ $('titleBrandIcon').src = './wordmark.png';
 for (const [id, sym] of [['tNew', 'base'], ['tDeck','cards'], ['tShop','star']]) $(id).insertAdjacentHTML('afterbegin', `<img class="tico" src="${symbol(sym)}" alt="">`);
 $('tShop').addEventListener('click', () => openCollection()); // Shop steckt oben in der Sammlung
 for (const b of document.querySelectorAll('.tinfo')) b.addEventListener('click', e => { e.stopPropagation(); tipAt(b); });
-function renderRushTitle() { const all = Object.keys(CARDS).length; $('tRushInfo').textContent = `Stufe ${career.wins + 1} · ${all - lockedCards().length} / ${all} Karten${career.offer ? ' · Belohnung wartet' : ''}`; $('tShopInfo').textContent = `${career.coins || 0} Sold · ${(career.coins || 0) >= BOOSTER_PRICE ? 'Booster kaufbar' : 'Booster ' + BOOSTER_PRICE + ' Sold'}`; $('tDeckInfo').textContent = `${activeDeckSize()} / ${deckStats({},deckStage()).max} aktive Karten · ${career.deckSettings.mode==='manual'?'Manuell':Object.values(career.deckSettings.priorities||{}).some(p=>p!=='normal')?'Personalisiert':'Automatisch'}${career.deckDraft?' · Entwurf offen':''}${career.offer?' · Booster wartet':''}`; }
+// Deckwahl auf dem Startbildschirm (ab zwei Decks)
+function renderTitleDeck() { const el = $('tDeckSel'), row = $('tDeckRow'); if (!el) return; row.hidden = career.decks.length < 2; el.innerHTML = career.decks.map((d, i) => `<option value="${i}"${i === career.deckActive ? ' selected' : ''}>${d.name}</option>`).join(''); }
+$('tDeckSel').addEventListener('change', e => { if (selectDeck(career, +e.target.value)) { saveCareer(); uiSfx('select'); renderRushTitle(); } });
+function renderRushTitle() { renderTitleDeck(); const all = Object.keys(CARDS).length; $('tRushInfo').textContent = `Stufe ${career.wins + 1} · ${all - lockedCards().length} / ${all} Karten${career.offer ? ' · Belohnung wartet' : ''}`; $('tShopInfo').textContent = `${career.coins || 0} Sold · ${(career.coins || 0) >= BOOSTER_PRICE ? 'Booster kaufbar' : 'Booster ' + BOOSTER_PRICE + ' Sold'}`; $('tDeckInfo').textContent = `${career.decks.length > 1 ? career.decks[career.deckActive].name + ' · ' : ''}${activeDeckSize()} / ${deckStats({},deckStage()).max} aktive Karten · ${career.deckSettings.mode==='manual'?'Manuell':Object.values(career.deckSettings.priorities||{}).some(p=>p!=='normal')?'Personalisiert':'Automatisch'}${career.deckDraft?' · Entwurf offen':''}${career.offer?' · Booster wartet':''}`; }
 // Kamera im Titel folgt dem Gefecht: Schwerpunkt der Einheiten, die gerade schießen
 const demoFocus = new THREE.Vector3();
 function demoCam(dt) {

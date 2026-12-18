@@ -3,7 +3,7 @@
 // ungültige Zwischenstände in career.deckDraft. `G` liefert die Live-Werte aus game.js.
 import { CARDS, CARD_START, CARD_UNLOCKS } from './game-data.js';
 import { isOrderCard } from './card-art.js';
-import { deckStats, resolveDeck } from './deck.js';
+import { deckStats, resolveDeck, DECK_SLOTS, DECK_TEMPLATES, templateSettings, addDeck, renameDeck, deleteDeck, selectDeck } from './deck.js';
 export function createGallery(G) {
   let galTab = 'troops', galRarity = 'all', galOwned = 'all', galView = 'collection', deckDraft = null;
   const galPrefs = {collection:{tab:'troops',rarity:'all',owned:'all'},deck:{tab:'troops',rarity:'all',owned:'all'}};
@@ -40,6 +40,7 @@ export function createGallery(G) {
     const editing=galView==='deck',settings=editing?deckDraft:G.career.deckSettings;
     G.$('gallery').dataset.view=galView;
     G.$('deckControls').hidden=!editing;G.$('galOwned').hidden=editing;
+    if(editing){const ds=G.career.decks;G.$('deckSlot').innerHTML=ds.map((d,i)=>`<option value="${i}"${i===G.career.deckActive?' selected':''}>${d.name}</option>`).join('');G.$('deckNew').disabled=ds.length>=DECK_SLOTS;G.$('deckDelete').disabled=ds.length<=1;}
     G.$('galRarity').value=galRarity;G.$('galOwned').value=galOwned;
     for(const b of document.querySelectorAll('#galView button'))b.setAttribute('aria-selected',b.dataset.view===galView);
     for(const b of document.querySelectorAll('#deckMode button'))b.setAttribute('aria-selected',b.dataset.mode===settings.mode);
@@ -104,7 +105,33 @@ export function createGallery(G) {
   G.$('galRarity').addEventListener('change',e=>{galRarity=e.target.value;G.$('galGrid').scrollTop=0;renderGallery();});
   G.$('galOwned').addEventListener('change',e=>{galOwned=e.target.value;G.$('galGrid').scrollTop=0;renderGallery();});
   G.$('galTabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){galTab=b.dataset.tab;G.$('galGrid').scrollTop=0;renderGallery();}});
-  G.$('bGalClose').addEventListener('click',()=>{G.$('deckModeWarn').hidden=true;G.$('gallery').hidden=true;deckDraft=null;G.renderRushTitle();});
+  // ---------- Mehrere Decks (v366): wählen, neu (Kopie/Vorlage), umbenennen, löschen ----------
+  let slotDlg=null;
+  function openSlotDlg(kind){
+    const d=G.career.decks[G.career.deckActive],dlg=G.$('deckSlotDlg');slotDlg=kind;
+    G.$('deckSlotT').textContent=kind==='new'?'Neues Deck':kind==='rename'?'Deck umbenennen':'Deck löschen?';
+    G.$('deckSlotP').textContent=kind==='new'?`Gib dem Deck einen Namen, z. B. „Luftwaffe“. Höchstens ${DECK_SLOTS} Decks.`:kind==='delete'?`„${d.name}“ wird gelöscht. Deine Karten bleiben in der Sammlung.`:'';
+    G.$('deckSlotP').hidden=kind==='rename';
+    const name=G.$('deckSlotName');name.hidden=kind==='delete';name.value=kind==='rename'?d.name:'';name.placeholder=kind==='new'?'Deck '+(G.career.decks.length+1):'';
+    const tpl=G.$('deckSlotTpl');tpl.hidden=kind!=='new';tpl.innerHTML=Object.entries(DECK_TEMPLATES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+    const ok=G.$('deckSlotOk');ok.textContent=kind==='new'?'Anlegen':kind==='rename'?'Speichern':'Löschen';ok.className=kind==='delete'?'danger':'primary';
+    dlg.hidden=false;(kind==='delete'?G.$('deckSlotCancel'):name).focus();
+  }
+  function slotDone(){G.$('deckSlotDlg').hidden=true;slotDlg=null;deckDraft=G.$('gallery').hidden?null:copySettings();G.saveCareer();G.renderRushTitle();renderGallery();}
+  G.$('deckSlot').addEventListener('change',e=>{if(selectDeck(G.career,+e.target.value)){G.uiSfx?.('select');slotDone();}});
+  G.$('deckNew').addEventListener('click',()=>openSlotDlg('new'));
+  G.$('deckRename').addEventListener('click',()=>openSlotDlg('rename'));
+  G.$('deckDelete').addEventListener('click',()=>openSlotDlg('delete'));
+  G.$('deckSlotCancel').addEventListener('click',()=>{G.$('deckSlotDlg').hidden=true;slotDlg=null;});
+  G.$('deckSlotOk').addEventListener('click',()=>{
+    const c=G.career,name=G.$('deckSlotName').value;
+    if(slotDlg==='new')addDeck(c,name,templateSettings(c.deck,G.$('deckSlotTpl').value,deckDraft||c.deckSettings,deckStage()));
+    else if(slotDlg==='rename')renameDeck(c,c.deckActive,name);
+    else if(slotDlg==='delete')deleteDeck(c,c.deckActive);
+    slotDone();
+  });
+  G.$('deckSlotName').addEventListener('keydown',e=>{if(e.key==='Enter')G.$('deckSlotOk').click();if(e.key==='Escape')G.$('deckSlotCancel').click();});
+  G.$('bGalClose').addEventListener('click',()=>{G.$('deckSlotDlg').hidden=true;G.$('deckModeWarn').hidden=true;G.$('gallery').hidden=true;deckDraft=null;G.renderRushTitle();});
   // laufende Kurzzeit-Befehle mit Restzeit in echten Sekunden (bei der aktuellen Spielgeschwindigkeit), dazu ein laufender Aufklärungsflug
 
   return { openDeck, openCollection, renderGallery, deckStage };

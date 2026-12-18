@@ -91,3 +91,52 @@ export function missionDeckValid(counts,available,max){
   const entries=Object.entries(counts).filter(([,n])=>n>0);
   return entries.length>=3&&entries.reduce((n,[,v])=>n+v,0)<=max&&Object.entries(counts).every(([id,n])=>Number.isInteger(n)&&n>=0&&(n===0||n<=available[id]));
 }
+
+// ---------- Mehrere Decks (v366): benannte Deckplätze, aktives Deck = career.deckSettings ----------
+export const DECK_SLOTS = 5;
+export const cloneDeckSettings = s => ({ mode: s?.mode === 'manual' ? 'manual' : 'simple', priorities: { ...(s?.priorities || {}) }, counts: { ...(s?.counts || {}) } });
+export const cleanDeckName = (name, fallback = 'Deck') => String(name ?? '').replace(/[<>&"]/g, '').trim().replace(/\s+/g, ' ').slice(0, 24) || fallback;
+// Alte Spielstände: das bisherige Deck wird der erste Platz
+export function initDeckSlots(career) {
+  if (!Array.isArray(career.decks) || !career.decks.length) { career.decks = [{ name: 'Mein Deck', settings: cloneDeckSettings(career.deckSettings) }]; career.deckActive = 0; }
+  career.decks = career.decks.slice(0, DECK_SLOTS).map((d, i) => ({ name: cleanDeckName(d?.name, 'Deck ' + (i + 1)), settings: cloneDeckSettings(d?.settings) }));
+  career.deckActive = Math.max(0, Math.min(career.decks.length - 1, Math.floor(Number(career.deckActive) || 0)));
+  career.deckSettings = cloneDeckSettings(career.decks[career.deckActive].settings);
+  return career;
+}
+export function storeActiveDeck(career) { if (career.decks?.[career.deckActive]) career.decks[career.deckActive].settings = cloneDeckSettings(career.deckSettings); }
+export function selectDeck(career, i) {
+  if (!career.decks?.[i]) return false; storeActiveDeck(career);
+  career.deckActive = i; career.deckSettings = cloneDeckSettings(career.decks[i].settings); delete career.deckDraft; return true;
+}
+export function addDeck(career, name, settings) {
+  if (!career.decks || career.decks.length >= DECK_SLOTS) return false; storeActiveDeck(career);
+  career.decks.push({ name: cleanDeckName(name, 'Deck ' + (career.decks.length + 1)), settings: cloneDeckSettings(settings) });
+  return selectDeck(career, career.decks.length - 1);
+}
+export function renameDeck(career, i, name) { if (!career.decks?.[i]) return false; career.decks[i].name = cleanDeckName(name, career.decks[i].name); return true; }
+export function deleteDeck(career, i) {
+  if (!career.decks?.[i] || career.decks.length <= 1) return false; storeActiveDeck(career);
+  career.decks.splice(i, 1); const next = i < career.deckActive ? career.deckActive - 1 : i === career.deckActive ? 0 : career.deckActive;
+  career.deckActive = -1; return selectDeck(career, next);
+}
+// Vorlagen für neue Decks: Prioritäten im einfachen Modus nach Gattung der Einheiten; Befehle bleiben normal
+export const DECK_TEMPLATES = { copy: 'Kopie des aktuellen', balanced: 'Ausgewogen', air: 'Luftlastig', armor: 'Panzerlastig', navy: 'Marine' };
+const ARMOR = new Set(['tank', 'ifv', 'engtank', 'atinf', 'mrls', 'arty']);
+export function templateSettings(owned, kind, current, stage = 1) {
+  if (kind === 'copy') return cloneDeckSettings(current);
+  const priorities = {};
+  if (kind !== 'balanced') for (const id of Object.keys(owned || {})) {
+    const c = CARDS[id]; if (!c?.units) continue;
+    const types = c.units.map(([t]) => t), doms = types.map(t => TYPES[t]?.dom), dom = doms.includes('air') ? 'air' : doms.includes('sea') ? 'sea' : 'ground', armor = types.some(t => ARMOR.has(t));
+    const p = kind === 'air' ? (dom === 'air' ? 'preferred' : dom === 'sea' ? 'rare' : 'normal')
+      : kind === 'armor' ? (dom === 'ground' && armor ? 'preferred' : dom === 'ground' ? 'normal' : 'rare')
+      : kind === 'navy' ? (dom === 'sea' ? 'preferred' : dom === 'air' ? 'rare' : 'normal') : 'normal';
+    if (p !== 'normal') priorities[id] = p;
+  }
+  // Zu wenige Karten? Erst „Selten“ wieder auf normal, dann ganz ohne Vorlage – das neue Deck soll spielbar sein
+  const ok = pr => !deckStats(resolveDeck(owned, { mode: 'simple', priorities: pr }, stage), stage).errors.length;
+  if (ok(priorities)) return { mode: 'simple', priorities, counts: {} };
+  const softer = Object.fromEntries(Object.entries(priorities).filter(([, p]) => p !== 'rare'));
+  return { mode: 'simple', priorities: ok(softer) ? softer : {}, counts: {} };
+}
