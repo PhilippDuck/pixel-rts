@@ -957,3 +957,133 @@ body.mobpult.pultMin #cardHand .card img{width:28px;height:24px}
 body.mobpult.pultMin #cardHand .card b{font-size:10px;line-height:1.1;overflow-wrap:normal;hyphens:auto}
 body.mobpult.pultMin #cardHand .card[data-counter]::after{display:none}
 body.mobpult.pultMin #pultOpen:not([hidden]){display:grid;place-items:center;grid-area:open;width:44px;height:44px;min-height:0;padding:0}
+/* Querformat-Pult (v371): Handy quer bis 500 px Höhe (body.mobpult.querpult). Leiste links mit Haltungen und Einsätzen,
+   unten eine flache Zeile mit Hand, Würfel und Vorrat. Baut auf den mobpult-Regeln oben auf. */
+body.querpult #hud{padding-left:calc(62px + env(safe-area-inset-left))}
+body.querpult #cards{grid-template-columns:minmax(0,1fr) 48px 48px;grid-template-rows:62px;grid-template-areas:"hand rr side";gap:6px;
+  padding:11px calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) 10px;border-radius:0}
+body.querpult #cards::before{content:'';position:fixed;left:0;top:calc(58px + env(safe-area-inset-top));bottom:0;width:calc(62px + env(safe-area-inset-left));
+  background:rgba(14,24,42,.97);border-top:2px solid #3a5480;border-right:2px solid #3a5480;border-radius:0 8px 0 0;box-sizing:border-box;pointer-events:auto}
+body.querpult #cardStance{position:fixed;left:calc(9px + env(safe-area-inset-left));top:calc(68px + env(safe-area-inset-top));flex-direction:column;gap:4px;z-index:2}
+body.querpult #cardSide{grid-area:side;border-left:0;padding-left:0;justify-content:flex-end;position:static}
+body.querpult #cardGear{position:fixed!important;left:calc(9px + env(safe-area-inset-left))!important;top:calc(222px + env(safe-area-inset-top))!important;flex-direction:column;gap:4px;z-index:2}
+body.querpult #cardGear::before{content:'';display:block;height:2px;margin:0 0 4px;background:#22385a}
+body.querpult #cardStash{right:calc(10px + env(safe-area-inset-right))!important;bottom:calc(100% + 10px)!important;flex-direction:row-reverse}
+body.querpult #cardHand{grid-area:hand}
+body.querpult #cardHand .card{height:62px;padding:4px 8px}
+body.querpult #cardHand .card .ci{flex-direction:row;justify-content:flex-start;gap:8px;text-align:left;height:100%}
+body.querpult #cardHand .card img{width:46px;height:38px;flex:none}
+body.querpult #cardHand .card b{font-size:13px;line-height:1.15}
+body.querpult #cardReroll{height:62px}
+body.querpult #cardFront{right:calc(10px + env(safe-area-inset-right))}
+body.querpult #cardBank{left:10px;right:calc(62px + env(safe-area-inset-right))}
+body.querpult #cardHist{left:calc(72px + env(safe-area-inset-left))!important}
+body.querpult:has(#cardBank:not([hidden]):not(.hint)) #cardHist{transform:translateY(-52px)}
+body.querpult #domFan:not([hidden]){position:fixed;left:calc(66px + env(safe-area-inset-left));bottom:auto}
+body.querpult #domFan::after{left:-9px;bottom:auto;top:20px;transform:rotate(135deg)}
+body.querpult.cardmode #rushScore{flex:0 1 300px;gap:3px;padding:3px 6px}
+body.querpult #rushPoints{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+body.querpult #rushTowers{border-top:0;padding-top:0}
+body.querpult #ctl button,body.querpult #ctl .sq{min-width:44px;min-height:44px}
+body.mobpult:has(#domFan:not([hidden])) #cardHist{visibility:hidden}
+/* Endbildschirm (v371): Spalten-Hüllen eL/eM/eR sind normal unsichtbar (display:contents), Reihenfolge wie vorher.
+   Rush im Breitbild: drei Spalten (Ergebnis | Verlauf + Analyse | Belohnung + Gegner), Knopfleiste unten. Rush quer: zwei Spalten, Knöpfe fest unten. */
+#end .eL,#end .eM,#end .eR{display:contents}
+#endAnalysis,#endLegend{display:none}
+body.cardmode:has(#end:not([hidden])) :is(#hud,#cardStash,#cardGear,#cardHist,#foeIntel){visibility:hidden}
+@media (min-width:1100px) and (min-height:600px){
+  #end.rush .ebox{width:min(1680px,100%);max-height:calc(100vh - 40px);height:min(900px,calc(100vh - 40px));box-sizing:border-box;padding:22px 24px;overflow:hidden;
+    grid-template-columns:minmax(320px,400px) minmax(0,1fr) minmax(320px,400px);grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"l m r" "b b b";gap:20px 24px}
+  #end.rush .eL,#end.rush .eM,#end.rush .eR{display:flex;flex-direction:column;gap:14px;min-height:0;overflow-y:auto}
+  #end.rush .eL{grid-area:l;padding-right:4px}#end.rush .eM{grid-area:m;padding:14px 16px;background:#132340;border:2px solid #2c4468;border-radius:8px;text-align:left}#end.rush .eR{grid-area:r}
+  #end.rush #endT{font-size:68px}
+  #end.rush .ratingDetails{background:none;border:0;padding:0}#end.rush .ratingDetails>summary{display:none}
+  #end.rush .ratingDetails .ratingMetrics,#end.rush .ratingDetails .ratingFeedback{display:none}
+  #end.rush .ratingAwards{grid-template-columns:1fr;gap:8px}#end.rush .ratingAwards span{padding:8px 10px;font-size:13px;text-align:left}
+  #end.rush #endGraph{display:block!important;width:100%;height:auto;border:2px solid #2c4468}
+  #end.rush #endLegend:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;font-size:13px}
+  #endLegend b{font:600 11px "Pixelify Sans",sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#8fa6c8;margin-right:6px}
+  #endLegend i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px;border-radius:2px}
+  #end.rush #endAnalysis:not(:empty){display:flex;flex-direction:column;gap:14px}
+  #end.rush #endAnalysis .ratingMetrics{gap:16px 28px}#end.rush #endAnalysis .ratingMetric>div:first-child{font-size:14px}
+  #end.rush #endAnalysis .ratingFeedback{font-size:14px;padding:10px 14px;border-left:4px solid var(--accent);text-align:left}
+  .eaHead{font:600 11px "Pixelify Sans",sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#8fa6c8}
+  #end.rush #endReward,#end.rush #endFoe{margin:0}
+  #end.rush #endFoe[open]{flex:1}
+  #end.rush .ebtns{grid-area:b;flex-wrap:nowrap;justify-content:center;padding-top:16px;border-top:2px solid #2c4468}
+  #end.rush .ebtns button{flex:0 0 auto;min-width:170px;min-height:60px;font-size:17px}
+  #end.rush .ebtns button.primary{min-width:280px;min-height:68px;font-size:21px;order:9}
+  #end.rush-reveal :is(#endAnalysis,#endGraph,#endLegend){opacity:0;visibility:hidden}
+  #end.rush :is(#endAnalysis,#endGraph,#endLegend){transition:opacity .4s ease-out}
+}
+@media (orientation:landscape) and (max-height:500px){
+  #end.rush{padding:6px}
+  #end.rush .ebox{width:100%;height:calc(100vh - 12px);max-height:none;box-sizing:border-box;padding:10px 12px;overflow:hidden;
+    grid-template-columns:minmax(240px,300px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"l r" "l m" "b b";gap:8px 12px}
+  #end.rush .eL{grid-area:l;display:flex;flex-direction:column;gap:6px;min-height:0;overflow-y:auto}
+  #end.rush .eR{grid-area:r;display:flex;flex-direction:column;gap:8px;min-height:0;overflow-y:auto;text-align:left}
+  #end.rush .eR{max-height:52vh}
+  #end.rush .eM{grid-area:m;display:flex;flex-direction:column;min-height:0;overflow-y:auto;padding:8px 10px;background:#132340;border:2px solid #2c4468;border-radius:8px;text-align:left}
+  #end.rush .eM>:not(#endAnalysis){display:none!important}
+  #end.rush #endAnalysis:not(:empty){display:flex;flex-direction:column;gap:8px}
+  #end.rush #endAnalysis .ratingMetric small,#end.rush #endAnalysis .ratingFeedback{display:none}
+  #end.rush .ratingDetails{background:none;border:0;padding:0}#end.rush .ratingDetails>summary{display:none}
+  #end.rush .ratingDetails .ratingMetrics,#end.rush .ratingDetails .ratingFeedback{display:none}
+  #end.rush-reveal #endAnalysis{opacity:0;visibility:hidden}
+  #end.rush #endT{font-size:40px}
+  #end.rush .ratingStars{min-height:0}#end.rush .ratingStar{width:40px;height:40px}#end.rush .ratingStar:nth-child(2){width:48px;height:48px}
+  #end.rush .ebtns{grid-area:b;flex-wrap:nowrap;justify-content:flex-end;padding-top:8px;border-top:2px solid #2c4468}
+  #end.rush .ebtns button{flex:0 1 auto;min-height:46px;padding:4px 14px}
+  #end.rush .ebtns button.primary{order:9;padding:4px 24px}
+}
+/* Sammlung und Deckbau (v371). Shop als Knopf oben (klappt #galReward auf), #deckPane hüllt Deck-Steuerung und Deck-Leiste.
+   Breitbild (#gallery.galWide): Vollbild, Sammlung links, Deck rechts. Handy hochkant: 3 Karten je Zeile, Reiter als Leiste unten. */
+#deckPane{display:contents}#deckSide:empty{display:none}
+#galShopBtn{margin-left:auto;display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 12px;background:#4a360c;border:2px solid var(--accent);border-radius:6px;color:#f4f7fb;font-weight:600;white-space:nowrap}
+#galShopBtn[hidden]{display:none}#gallery #galShopBtn b{color:#ffd34d;font-family:"Silkscreen","Pixelify Sans",monospace;font-size:13px}
+#gallery:not(.shopOpen) #galReward{display:none}
+#gallery.shopOpen #galShopBtn{background:#6a4e12}
+#galGrid .deckAdd{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-height:36px;padding:2px 4px 2px 8px;font-size:12px;background:#132340;border:0;border-top:2px solid #2c4468;border-radius:0 0 5px 5px;color:#a9bad3}
+#galGrid .deckAdd b{width:28px;height:28px;display:grid;place-items:center;background:#2b4a78;border-radius:4px;color:#fff;font-size:16px}
+#galGrid .deckAdd:disabled{opacity:1;cursor:default}#galGrid .deckAdd:disabled b{background:#2f5a2a}
+#galGrid .deckItem.inDeck{border-color:#7cdc5a}#galGrid .deckItem.inDeck .deckAdd span{color:#9ee675}
+#galGrid .deckItem[draggable=true]{cursor:grab}
+@media (min-width:1100px) and (min-height:600px){
+  #gallery.galWide{padding:0;place-items:stretch}
+  #gallery.galWide .galSheet{position:relative;width:100%;height:100%;max-height:none;border-radius:0;padding:0 32px 20px;box-sizing:border-box;display:grid;
+    grid-template-columns:minmax(0,1fr) 460px;grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"head head" "tool pane" "grid pane";gap:14px 28px;background:rgba(10,18,32,.97)}
+  #gallery.galWide .galHeader{grid-area:head;margin:0 -32px;padding:12px 32px;border-bottom:2px solid #3a5480;background:rgba(14,24,42,.97)}
+  #gallery.galWide .galHeader b{font-size:28px}
+  #gallery.galWide #galView{display:none}
+  #gallery.galWide #galReward{position:absolute;right:540px;top:76px;z-index:5;width:460px;margin:0;padding:12px;background:#16253f;border:2px solid var(--accent);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  #gallery.galWide .galToolbar{grid-area:tool}
+  #gallery.galWide #galGrid{grid-area:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}
+  #gallery.galWide #deckPane{grid-area:pane;display:flex;flex-direction:column;gap:12px;min-height:0;padding:16px;background:#132340;border:2px solid #3a5480;border-radius:8px;transition:border-color .15s,box-shadow .15s}
+  #gallery.galWide #deckPane.dropReady{border-color:#5b9dff}
+  #gallery.galWide #deckPane.dropOver{border-color:#7cdc5a;box-shadow:0 0 0 3px rgba(124,220,90,.35)}
+  #gallery.galWide #deckControls{flex:none}
+  #deckSide{display:flex;flex-direction:column;gap:6px;overflow-y:auto;min-height:0;flex:1;padding-right:2px}
+  .sideHead{font:600 11px "Pixelify Sans",sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#8fa6c8;margin-top:6px}
+  .sideRow{display:grid;grid-template-columns:40px minmax(0,1fr);grid-template-rows:auto auto;column-gap:10px;row-gap:5px;align-items:center;padding:6px 8px;background:#1b2b48;border:2px solid #2c4468;border-radius:6px;transition:border-color .3s}
+  .sideRow.flash{border-color:var(--accent)}.sideRow.sideOff{opacity:.6}
+  .sideRow img{grid-row:1/span 2;width:40px;height:40px;image-rendering:pixelated;object-fit:contain}
+  .sideName{display:flex;align-items:baseline;gap:8px;min-width:0}.sideName b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sideName small{font-size:11px;color:#a9bad3;white-space:nowrap}
+  .sidePrio{display:flex;border:1px solid #2c4468;border-radius:4px;overflow:hidden}
+  .sidePrio button{flex:1;min-height:30px;padding:0 2px;font-size:11px;border:0;border-radius:0;background:#16253f;color:#a9bad3;box-shadow:none}
+  .sidePrio button+button{border-left:1px solid #2c4468}
+  .sidePrio button[aria-checked=true]{background:var(--accent);color:#1a1a1a;font-weight:600}
+  .sidePrio button[data-side-prio=off][aria-checked=true]{background:#5a2a2a;color:#ffd5d2}
+  .sideStep{display:flex;align-items:center;gap:6px}.sideStep button{width:34px;height:30px;min-height:0;padding:0}.sideStep b{min-width:22px;text-align:center;font-family:"Silkscreen",monospace}
+  .sideEmpty,.sideHint{font-size:12px;color:#8fa6c8}.sideHint{margin-top:auto;padding-top:6px}
+}
+@media (max-width:699px) and (orientation:portrait){
+  #gallery .galHeader b{font-size:19px}
+  #galShopBtn{min-height:40px;padding:2px 8px;font-size:13px}#galShopBtn span{display:none}#galShopBtn b::after{content:' · Shop';font-family:"Pixelify Sans",sans-serif;color:#f4f7fb}
+  #gallery #galView{order:99;border-top:2px solid #7cdc5a;border-bottom:0;margin:0 -10px -10px;background:rgba(14,24,42,.98)}
+  #gallery #galView button{min-height:52px}
+  #galGrid,#galGrid.deckEditing{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  #galGrid .card small:not(.cnt),#galGrid .rarity-label{display:none}
+  #galGrid .deckItem .card{min-height:104px;padding:8px 4px}
+  #galGrid .deckEditOne{min-height:36px;font-size:11px;padding:2px 4px}
+  #galGrid .deckPriority select{min-height:36px;font-size:11px;padding:2px}
+}

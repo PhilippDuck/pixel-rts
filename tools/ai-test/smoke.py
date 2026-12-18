@@ -26,9 +26,9 @@ JS = r"""async () => { const R = {}; try {
  // Deckbau bedienen: beide Modi, Exemplare +/-, Priorität ändern, Filter, Zurücksetzen
  const q = sel => [...document.querySelectorAll(sel)];
  for (const m of ['manual','simple','manual']) document.querySelector(`#deckMode [data-mode="${m}"]`)?.click();
- q('#galGrid [data-deck-step="1"]').slice(0,3).forEach(b=>b.click()); q('#galGrid [data-deck-step="-1"]').slice(0,3).forEach(b=>b.click());
+ q('#galGrid [data-deck-step="1"],#deckSide [data-deck-step="1"]').slice(0,3).forEach(b=>b.click()); q('#galGrid [data-deck-step="-1"],#deckSide [data-deck-step="-1"]').slice(0,3).forEach(b=>b.click()); // v371: am Breitbild in der Deck-Leiste
  document.querySelector('#deckMode [data-mode="simple"]')?.click(); if (!document.getElementById('deckModeWarn').hidden) document.getElementById('deckModeGo').click(); // v365: Hinweis bestätigen
- const sel = document.querySelector('#galGrid select[data-deck-priority]'); if (sel) { sel.value='preferred'; sel.dispatchEvent(new Event('change',{bubbles:true})); }
+ const sel = document.querySelector('#galGrid select[data-deck-priority]') || document.querySelector('#deckSide [data-side-prio="preferred"]'); if (sel?.tagName === 'SELECT') { sel.value='preferred'; sel.dispatchEvent(new Event('change',{bubbles:true})); } else sel?.click();
  for (const id of ['galRarity','galOwned']) { const e=document.getElementById(id); if (e && e.options.length>1) { e.value=e.options[1].value; e.dispatchEvent(new Event('change',{bubbles:true})); } }
  document.getElementById('deckReset')?.click(); document.getElementById('bGalClose')?.click();
  R.deckbau = { manuell: !!document.querySelector('#deckMode [data-mode="manual"]'), prio: !!sel, aktiv: activeDeckSize() };

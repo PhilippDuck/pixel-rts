@@ -2763,6 +2763,8 @@ function renderRushRating(result) {
     <details class="ratingDetails"><summary>Rundenanalyse${awards.length ? ` · ${awards.length} Auszeichnung${awards.length === 1 ? '' : 'en'}` : ''}</summary><div class="ratingMetrics">${metrics.map(m => `<div class="ratingMetric"><div><b>${m.name}</b><span>${Math.round(m.value)} %</span></div><div class="ratingTrack"><i style="width:${m.value}%;--rating-color:${m.value >= 80 ? '#75cf8a' : m.value >= 50 ? '#e2b84a' : '#ef8175'}"></i></div><small>${m.detail}</small></div>`).join('')}</div>
     <div class="ratingFeedback">Stark: ${best.name} · Potenzial: ${worst.name}</div>
     ${awards.length ? `<div class="ratingAwards">${awards.map(a => `<span title="${a[2]}"><b>${a[1]}</b><small>${a[2]}</small></span>`).join('')}</div>` : ''}</details>`;
+  const mh = el.querySelector('.ratingMetrics')?.outerHTML || '', fb = el.querySelector('.ratingFeedback')?.outerHTML || '';
+  $('endAnalysis').innerHTML = `<b class="eaHead">Rundenanalyse</b>${mh}${fb}`; el.querySelector('.ratingDetails').open = matchMedia('(min-width:1100px) and (min-height:600px), (orientation:landscape) and (max-height:500px)').matches; // Breitbild und quer: Analyse als eigene Spalte, Auszeichnungen links
   const token = ++ratingAnimation;
   if (!animated) { if (win) { uiSfx('ratingStar' + Math.ceil(stars)); setTimeout(() => { if (token === ratingAnimation && !$('end').hidden) uiSfx('tada'); }, 420); } return; }
   const nodes = [...el.querySelectorAll('.ratingStar')], counter = el.querySelector('.ratingScore b'), startAt = performance.now(); let tada = false;
@@ -2873,7 +2875,9 @@ const { openDeck, openCollection, renderGallery, deckStage } = createGallery({
   get renderReward() { return renderReward; },
   get renderRushTitle() { return renderRushTitle; },
   get rewardHtml() { return rewardHtml; },
-  get saveCareer() { return saveCareer; }
+  get saveCareer() { return saveCareer; },
+  get cardImg() { return cardImg; },
+  get uiSfx() { return uiSfx; }
 });
 const realSec = gs => Math.ceil(gs / (GAME_SPEED * params.speed));
 function cardTimers(ct) {
@@ -3274,16 +3278,20 @@ const deskPult = () => DESK_MQ.matches && cardMode && !defenseState();
 // langes Drücken = Gattung wählen über #domFan), Einsätzen und dem Vorrat als ein Knopf (#stashBtn klappt #cardStash auf).
 // Wisch nach unten klappt das Pult ein (body.pultMin, gemerkt in localStorage).
 const MOB_MQ = matchMedia('(max-width:699px) and (orientation:portrait)');
-const mobPult = () => !DESK_MQ.matches && MOB_MQ.matches && cardMode && !defenseState();
+// Querformat (v371): Handy quer bis 500 px Höhe. Gleiches Pult, aber Haltungen und Einsätze als Leiste links (linker Daumen),
+// Hand, Würfel und Vorrat als flache Zeile unten (rechter Daumen). Kein Einklappen.
+const QUER_MQ = matchMedia('(orientation:landscape) and (max-height:500px)');
+const mobPult = () => !DESK_MQ.matches && (MOB_MQ.matches || QUER_MQ.matches) && cardMode && !defenseState();
 let pultMin = false; try { pultMin = localStorage.getItem('pixelfront.pultMin') === '1'; } catch (e) {}
 function setPultMin(on) { pultMin = !!on; try { localStorage.setItem('pixelfront.pultMin', pultMin ? '1' : '0'); } catch (e) {} closeStanceFan(); document.body.classList.remove('stashOpen'); if (cardMode && cards.state()) { renderCards(true); renderStash(); } }
 function placeRushDock(on = deskPult(), mob = !on && mobPult()) {
-  const b = document.body.classList; b.toggle('deskpult', on); b.toggle('mobpult', mob); b.toggle('pultMin', mob && pultMin); if (!mob) { b.remove('stashOpen'); closeStanceFan(); }
-  const side = $('cardSide'), dock = on || mob; $('pultOpen').hidden = !(mob && pultMin);
+  const b = document.body.classList, quer = mob && QUER_MQ.matches; b.toggle('deskpult', on); b.toggle('mobpult', mob); b.toggle('querpult', quer); b.toggle('pultMin', mob && !quer && pultMin); if (!mob) { b.remove('stashOpen'); closeStanceFan(); }
+  const side = $('cardSide'), dock = on || mob; $('pultOpen').hidden = !(mob && !quer && pultMin);
   for (const id of ['cardGear', 'cardStash']) { const el = $(id); if (dock && el.parentNode !== side) side.insertBefore(el, $('stashBtn')); else if (!dock && el.parentNode === side) document.body.insertBefore(el, $('aimBar')); }
 }
 DESK_MQ.addEventListener('change', () => { if (cardMode && cards.state()) renderCards(true); });
 MOB_MQ.addEventListener('change', () => { if (cardMode && cards.state()) { renderCards(true); renderStash(); } });
+QUER_MQ.addEventListener('change', () => { if (cardMode && cards.state()) { renderCards(true); renderStash(); } });
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';
 const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
@@ -3330,7 +3338,9 @@ function openStanceFan(btn) {
   const all = ['land', 'air', 'sea'].filter(d => rushHave[d]).every(d => cards.stanceOf(ME, d) === st);
   const b = (d, lbl, icon, on, off) => `<button data-fdom="${d}" class="${on ? 'on' : ''}" ${off ? 'disabled' : ''}>${icon ? `<i>${icon}</i>` : ''}${lbl}</button>`;
   const f = $('domFan'); f.innerHTML = `<b>${STANCE_SHORT[st]} für …</b><div>${b('all', 'Alle', '', all, false)}${['land', 'air', 'sea'].map(d => b(d, DOM_NAME[d], DOM_ICON[d], !all && rushHave[d] && cards.stanceOf(ME, d) === st, !rushHave[d])).join('')}</div><small>${desc}</small>`;
-  f.hidden = false; const br = btn.getBoundingClientRect(), cr = $('cards').getBoundingClientRect(); f.style.left = `${Math.max(6, Math.min(cr.width - f.offsetWidth - 6, br.left - cr.left - 8))}px`; f.style.setProperty('--arrow', `${br.left - cr.left + br.width / 2 - parseFloat(f.style.left)}px`); uiSfx('select');
+  f.hidden = false; const br = btn.getBoundingClientRect(), cr = $('cards').getBoundingClientRect();
+  if (document.body.classList.contains('querpult')) { f.style.left = ''; f.style.top = `${Math.max(8, Math.min(innerHeight - f.offsetHeight - 8, br.top - 8))}px`; uiSfx('select'); return; }
+  f.style.top = ''; f.style.left = `${Math.max(6, Math.min(cr.width - f.offsetWidth - 6, br.left - cr.left - 8))}px`; f.style.setProperty('--arrow', `${br.left - cr.left + br.width / 2 - parseFloat(f.style.left)}px`); uiSfx('select');
 }
 $('cardStance').addEventListener('pointerdown', e => { if (!document.body.classList.contains('mobpult')) return; const b = e.target.closest('[data-fan]'); if (!b) return; clearTimeout(fanT); fanXY = [e.clientX, e.clientY];
   fanT = setTimeout(() => { fanT = 0; pultSkipClick = true; openStanceFan(b); }, 420); });
@@ -3349,7 +3359,7 @@ document.addEventListener('pointerdown', e => { if (!document.body.classList.con
 document.addEventListener('click', e => { if (pultSkipClick) { pultSkipClick = false; if (e.target.closest?.('#cards')) { e.preventDefault(); e.stopPropagation(); } } }, true);
 // Wisch nach unten auf dem Pult klappt es ein, nach oben (oder der Knopf) wieder auf
 let pultSwipe = null;
-$('cards').addEventListener('pointerdown', e => { if (document.body.classList.contains('mobpult') && e.pointerType !== 'mouse') pultSwipe = [e.clientX, e.clientY]; });
+$('cards').addEventListener('pointerdown', e => { if (document.body.classList.contains('mobpult') && !document.body.classList.contains('querpult') && e.pointerType !== 'mouse') pultSwipe = [e.clientX, e.clientY]; });
 $('cards').addEventListener('pointerup', e => { if (!pultSwipe || fanSt) { pultSwipe = null; return; } const dx = e.clientX - pultSwipe[0], dy = e.clientY - pultSwipe[1]; pultSwipe = null;
   if (Math.abs(dy) > 40 && Math.abs(dx) < 60 && (dy > 0) !== pultMin) { pultSkipClick = true; setTimeout(() => { pultSkipClick = false; }, 60); setPultMin(dy > 0); uiSfx('select'); } });
 $('cards').addEventListener('pointercancel', () => { pultSwipe = null; });

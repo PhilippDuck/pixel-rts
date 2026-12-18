@@ -4,6 +4,7 @@ import { biomeId } from './terrain/biomes.js';
 import { TEAM, colorNames, AI_LEVELS, MAP_NAMES } from './game-data.js';
 export function createEndBoard(G) {
   let endGraphKey = 'army';
+  const WIDE_END = matchMedia('(min-width:1100px) and (min-height:600px)');
   const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   function scoreOf(id) { const s = G.stT(id), win = G.stats.win ? G.allied(id, G.ME) : !G.allied(id, G.ME); return Math.max(0, Math.round(s.killV + 0.5 * s.builtV + 0.3 * s.oilIn - 0.25 * s.lostV + (win ? 1500 : 0))); }
   function teamLabel(id) {
@@ -18,13 +19,18 @@ export function createEndBoard(G) {
   const endRows = () => Object.keys(G.players).filter(id => !G.players[id].neutral).sort((a, b) => scoreOf(b) - scoreOf(a));
   function renderEnd() {
     if (!G.cardMode) { G.$('end').classList.remove('rush'); G.$('again').textContent = 'Neue Karte'; G.$('again').classList.remove('primary'); G.$('endShare').classList.add('primary'); }
+    if (!G.cardMode) G.$('endAnalysis').innerHTML = '';
+    // Rush im Breitbild (v371): Punkteverlauf Du gegen Gegner statt der Kommando-Reiter, Breite nach der Mittelspalte
+    const wideRush = G.cardMode && WIDE_END.matches; if (wideRush) endGraphKey = 'pts'; else if (endGraphKey === 'pts') endGraphKey = 'army';
+    const lg = G.$('endLegend'); lg.hidden = !wideRush; if (wideRush) lg.innerHTML = `<b>Punkteverlauf</b>${endRows().map(id => `<span><i style="background:${TEAM[id].main}"></i>${teamLabel(id)}</span>`).join('')}`;
     G.$('endSub').textContent = `${MAP_NAMES[G.mapInfo.type]} · ${G.W}×${G.D} · Seed ${G.mapOpts.seed} · Dauer ${fmtT(G.simTime)}`;
     const f = v => Math.round(v).toLocaleString('de-DE');
     G.$('endTable').innerHTML = `<thead><tr><th>Spieler</th><th>Punkte</th><th>Gebaut</th><th>Verloren</th><th>Zerstört</th><th>Gebäude zerst.</th><th>${G.OIL} gefördert</th><th>Max. Armee</th></tr></thead><tbody>${endRows().map(id => { const s = G.stT(id);
       return `<tr><td><span class="dot" style="background:${TEAM[id].main}"></span>${teamLabel(id)}</td><td class="pts">${f(scoreOf(id))}</td><td>${s.builtN + s.bldN}</td><td>${s.lostN}</td><td>${s.killN}</td><td>${s.killB}</td><td>${f(s.oilIn)}</td><td>${f(s.peak)}</td></tr>`; }).join('')}</tbody>`;
     for (const b of document.querySelectorAll('.etabs button')) b.setAttribute('aria-pressed', b.dataset.g === endGraphKey);
-    const cv = G.$('endGraph'), cw = Math.max(300, Math.min(720, Math.round(innerWidth - 60))); cv.width = cw; cv.height = cw < 500 ? 200 : 220;
-    drawGraph(cv.getContext('2d'), 0, 0, cv.width, cv.height, endGraphKey);
+    const cv = G.$('endGraph'), mid = G.$('end').querySelector('.eM');
+    const paint = () => { const cw = wideRush ? Math.max(300, Math.round(mid.clientWidth - 4)) : Math.max(300, Math.min(720, Math.round(innerWidth - 60))); cv.width = cw; cv.height = wideRush ? Math.max(220, Math.min(420, Math.round(mid.clientHeight * .48))) : cw < 500 ? 200 : 220; drawGraph(cv.getContext('2d'), 0, 0, cv.width, cv.height, endGraphKey); };
+    paint(); if (wideRush) requestAnimationFrame(paint); // erst nach dem Einblenden steht die Spaltenbreite fest
   }
   function drawGraph(c, X, Y, Wd, Ht, key) {
     const S = G.stats.samples, ids = Object.keys(G.players).filter(id => !G.players[id].neutral), L = 44, B = 22, T = 12, R = 10;
@@ -51,6 +57,7 @@ export function createEndBoard(G) {
     drawGraph(c, 40, y + 10, 1000, 300, endGraphKey);
     return cv;
   }
+  WIDE_END.addEventListener('change', () => { if (!G.$('end').hidden) renderEnd(); });
   G.$('end').addEventListener('click', e => { const b = e.target.closest('.etabs button'); if (b) { endGraphKey = b.dataset.g; renderEnd(); } });
   G.$('endShare').addEventListener('click', async () => {
     const text = `Pixelfront: ${G.stats.win ? 'Sieg' : 'Niederlage'} nach ${fmtT(G.simTime)} mit ${scoreOf(G.ME).toLocaleString('de-DE')} Punkten (${MAP_NAMES[G.mapInfo.type]} ${G.W}×${G.D}, Seed ${G.mapOpts.seed}). Gleiche Karte nachspielen:`, url = replayUrl();
