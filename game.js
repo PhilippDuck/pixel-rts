@@ -2674,6 +2674,7 @@ career.seen ??= [...unlockedAt(SPECIAL_UNLOCK, career.wins), ...unlockedAt(WEATH
 // Stapel = Anzahl je Karte. Start: Einheiten 2×, Befehle/Haltungen 1×. Neue Kopien sind nach Seltenheit begrenzt.
 const startDeck = () => Object.fromEntries(CARD_START.map(id => [id, CARDS[id].units ? 2 : 1]));
 career.deck ??= startDeck(); career.ai ??= startDeck();
+for (const id of ['hold', 'retreat']) { career.deck[id] ||= 1; career.ai[id] ||= 1; } // seit v368 alle drei Haltungen von Anfang an (auch für die KI)
 career.pity ??= {}; career.aiPity ??= {}; career.rewardQueue ??= [];
 career.deckSettings ??= { mode: 'simple', priorities: {}, counts: {} };
 initDeckSlots(career); // mehrere benannte Decks (v366), das aktive bleibt career.deckSettings

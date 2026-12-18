@@ -1,5 +1,5 @@
 // Spielregeln und statische Daten
-export const VERSION = '367';
+export const VERSION = '368';
 // Rush: Fahrzeugtempo im Wald relativ zum freien Gelände.
 export const FOREST_VEHICLE_SPEED = 0.05;
 export const SIGHT = { tank: 7, ifv: 7, soldier: 6, sniper: 12, aa: 7, destroyer: 9, carrier: 7, plane: 10, fighter: 11, bomber: 9, drone: 16, hq: 8, factory: 6, yard: 6, outpost: 9, supplypost: 6, airfield: 7, bunker: 8, cannon: 8, flak: 10, arty: 6, pioneer: 7, transport: 7, speedboat: 10, cruiser: 9, salvage: 7, sub: 10, sam: 12, atinf: 6, mrls: 6, medtruck: 6, lcraft: 9, coastgun: 14, heli: 8, engtank: 7 };
@@ -212,8 +212,8 @@ export const CARDS = {
   morale: { rarity: 'rare', name: 'Kampfgeist', buff: 'spirit', icon: 'hq', info: '20 s: Abschüsse bringen Siegpunkte, Türme schneller erobert' , desc: 'Kurzzeit-Befehl, 20 s: Jede zerstörte gegnerische Einheit bringt dir 4 Siegpunkte, und deine Truppen erobern Bohrtürme 50 % schneller. Am besten mitten in einer großen Schlacht oder beim Sturm auf einen Turm.' },
 };
 export const FIELD_CARDS = Object.freeze({trapline:{max:10,spacing:1,length:8},minefield:{max:5,spacing:2,length:8},seamines:{max:5,spacing:2,length:8}});
-export const CARD_START = ['inf', 'tank', 'aa', 'jabo', 'boats', 'gather', 'assault', 'aim']; // Startdeck: Schere-Stein-Papier, Schnellboote für die Bohrinseln, Sammeln/Großangriff/Präzision
-export const CARD_UNLOCKS = ['atinf', 'ifv', 'sniper', 'napalm', 'sam', 'lcraft', 'medtruck', 'coastgun', 'bombrun', 'heli', 'engtank', 'trapline', 'minefield', 'seamines', 'airdrop', 'tankdrop', 'airassault', 'aadrop', 'airbridge', 'mrls', 'jet', 'rush', 'destroyer', 'arty', 'hold', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'carrier', 'heavy', 'reach', 'bomber', 'smoke', 'retreat', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'supplypost', 'morale', 'heal'];
+export const CARD_START = ['inf', 'tank', 'aa', 'jabo', 'boats', 'gather', 'assault', 'hold', 'retreat', 'aim']; // Startdeck: Schere-Stein-Papier, Schnellboote für die Bohrinseln, Sammeln/Großangriff, alle drei Haltungen (seit v368), Präzision
+export const CARD_UNLOCKS = ['atinf', 'ifv', 'sniper', 'napalm', 'sam', 'lcraft', 'medtruck', 'coastgun', 'bombrun', 'heli', 'engtank', 'trapline', 'minefield', 'seamines', 'airdrop', 'tankdrop', 'airassault', 'aadrop', 'airbridge', 'mrls', 'jet', 'rush', 'destroyer', 'arty', 'armor', 'sub', 'elite', 'barrage', 'bunker', 'scout', 'rapid', 'cruiser', 'carrier', 'heavy', 'reach', 'bomber', 'smoke', 'flakpos', 'medic', 'drone', 'jam', 'cannon', 'supplypost', 'morale', 'heal'];
 // Einsatz-Leiste (v325, v326 auch Kurzzeit-Befehle): Einsätze (op), Kurzzeit-Befehle (buff) und Feldlazarett werden nicht gezogen, sondern stehen als feste Knöpfe bereit und laden sich auf.
 // Im Deck höchstens GEAR_MAX verschiedene Einsätze, je eines. Werte = Ladezeit in Spielzeit-Sekunden (bei 1× doppelt so lang in echter Zeit).
 // Karriere: ab welcher Stufe besondere Türme und Wetter vorkommen. Beim ersten Mal kommen sie sicher (Einführung),
