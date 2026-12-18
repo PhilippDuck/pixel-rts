@@ -3265,7 +3265,16 @@ function cardBuildWide(team, type, hq, allowed = () => true) {
 }
 // Bauplatz oder null ohne Bewertung (Verteidigungsmodus)
 function cardBuildSpot(team, type, hq, R, anyZone, allowed) { return cardBuildScan(team, type, hq, R, anyZone, allowed)?.p ?? null; }
-function stopCards() { resetDefenseUi(); clearRushForecast(); rushAutoKey = null; kb.pointing = false; tutEnd(false); $('aimBar').hidden = true; $('cardStash').hidden = true; $('cardGear').hidden = true; $('foeIntel').innerHTML = ''; rushHist = []; $('cardHist').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; clearAirStrikes(); rushAim = null; cardMode = false; weather.reset(); cards.stop(); document.body.classList.remove('cardmode'); $('cards').hidden = true; }
+function stopCards() { resetDefenseUi(); clearRushForecast(); rushAutoKey = null; kb.pointing = false; tutEnd(false); $('aimBar').hidden = true; $('cardStash').hidden = true; $('cardGear').hidden = true; $('foeIntel').innerHTML = ''; rushHist = []; $('cardHist').hidden = true; if (rushMarkMesh) rushMarkMesh.visible = false; if (rushSeaMesh) rushSeaMesh.visible = false; clearAirStrikes(); rushAim = null; cardMode = false; weather.reset(); cards.stop(); document.body.classList.remove('cardmode'); placeRushDock(false); $('cards').hidden = true; }
+// Desktop-Pult (v369): ab 1100 px Breite mit Maus liegt die Kartenleiste als flaches Pult über die ganze Breite unten.
+// Einsatz-Leiste und Vorrat ziehen dann ins Pult (#cardSide), die Haltungen werden zur Tabelle Land/Luft/See.
+const DESK_MQ = matchMedia('(hover:hover) and (pointer:fine) and (min-width:1100px) and (min-height:600px)');
+const deskPult = () => DESK_MQ.matches && cardMode && !defenseState();
+function placeRushDock(on = deskPult()) {
+  document.body.classList.toggle('deskpult', on); const side = $('cardSide');
+  for (const id of ['cardGear', 'cardStash']) { const el = $(id); if (on && el.parentNode !== side) side.appendChild(el); else if (!on && el.parentNode === side) document.body.insertBefore(el, $('aimBar')); }
+}
+DESK_MQ.addEventListener('change', () => { if (cardMode && cards.state()) renderCards(true); });
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';
 const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
@@ -3291,6 +3300,17 @@ function renderDomBar(t) {
   el.innerHTML = Object.keys(DOM_NAME).map(d => { const own = d === 'all' ? t.stance : cards.stanceOf(ME, d), off = d !== 'all' && !have[d] && !t.domStance?.[d], diff = d !== 'all' && t.domStance?.[d];
     return `<button data-dom="${d}" class="${rushDom === d ? 'sel' : ''}${diff ? ' diff' : ''}" ${off ? 'disabled' : ''} aria-pressed="${rushDom === d}" data-tip="${d === 'all' ? 'Haltung gilt für die ganze Armee (setzt eigene Haltungen der Gattungen zurück)' : 'Haltung nur für ' + { land: 'Bodentruppen', air: 'Flieger', sea: 'Schiffe' }[d]}"><b>${DOM_NAME[d]}</b><small>${STANCE_SHORT[own] || ''}</small></button>`; }).join('');
   return key;
+}
+// Desktop-Pult: Haltung als Tabelle (Zeilen Land/Luft/See, Spalten Haltungen). Spaltenkopf = ganze Armee (Tasten 4–6),
+// Zelle = nur diese Gattung. Gattungen ohne Einheiten sind ausgegraut.
+const DOM_LONG = { land: 'Bodentruppen', air: 'Flieger', sea: 'Schiffe' };
+function stanceMatrix(t) {
+  const sts = cards.stances(ME), doms = ['land', 'air', 'sea'], live = doms.filter(d => rushHave[d]);
+  const head = sts.map((st, i) => { const c = Object.values(CARDS).find(k => k.stance === st), all = live.length ? live.every(d => cards.stanceOf(ME, d) === st) : t.stance === st;
+    return `<button class="stHead${all ? ' on' : ''}" data-stance="${st}" data-key="${4 + i}" data-tip="Ganze Armee: ${(c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört').replace(/"/g, '&quot;')}"><img src="${symbol(SYMBOL[st])}" alt="">${STANCE_SHORT[st]}</button>`; }).join('');
+  const rows = doms.map(d => { const off = !rushHave[d] && !t.domStance?.[d], own = cards.stanceOf(ME, d);
+    return `<span class="stRow${off ? ' off' : ''}"><i>${DOM_ICON[d]}</i>${DOM_NAME[d]}</span>` + sts.map(st => `<button class="stCell${own === st ? ' on' : ''}" data-mstance="${st}" data-mdom="${d}" ${off ? 'disabled' : ''} aria-pressed="${own === st}" aria-label="${DOM_NAME[d]}: ${STANCE_SHORT[st]}" data-tip="${off ? 'Noch keine ' + DOM_LONG[d] : STANCE_SHORT[st] + ' nur für ' + DOM_LONG[d]}">${own === st ? '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.6"/></svg>' : ''}</button>`).join(''); }).join('');
+  return `<span class="stCorner">Haltung</span>${head}${rows}`;
 }
 // ---------- Rush: Aufträge an Türmen (Menü am Turm) ----------
 let towerMenuRig = -1, towerMenuKey = null, orderFlash = null, towerTapped = false;
@@ -3353,14 +3373,17 @@ function smoothCardBar(rate) {
   const w = Math.round(pct * 10) / 10; if (w === cardBarLast) return; cardBarLast = w; (cardBarEl ||= $('cardBar')).style.width = `${w}%`;
 }
 function renderCards(force) {
+  placeRushDock();
   if(defenseState()){ $('cards').hidden=true;renderDefense(force);return; }
   renderCardHist(); renderStash();
   const el = $('cards'); if (!cardMode || !cards.state()) { el.hidden = true; closeTowerMenu(); return; }
   const t = cards.team(ME); el.hidden = eco.over;
   const key = t.hand.join(',') + '|' + (t.counter?.id || '') + '|' + cards.rerollCost(ME) + '|' + !!t.queued + '|' + t.pre + '|' + t.pile.length; // ohne Punktestand: sonst wird die Hand ständig neu gebaut (stört langes Drücken)
+  const desk = document.body.classList.contains('deskpult'); if (desk) rushDom = 'all'; // am Pult wählt die Tabelle die Gattung
   const dk = renderDomBar(t), cur = cards.stanceOf(ME, rushDomArg());
-  const sk = t.stance + '|' + dk + '|' + cards.stances(ME).join(',') + '|' + JSON.stringify(t.marks || {}); renderRushMark();
+  const sk = desk + '|' + t.stance + '|' + dk + '|' + JSON.stringify(rushHave) + '|' + JSON.stringify(t.domStance || {}) + '|' + cards.stances(ME).join(',') + '|' + JSON.stringify(t.marks || {}); renderRushMark();
   if (force || sk !== stanceKey) { stanceKey = sk; // Haltung: feste Knöpfe statt Karten
+    if (desk) $('cardStance').innerHTML = stanceMatrix(t); else
     $('cardStance').innerHTML = cards.stances(ME).map(st => { const c = Object.values(CARDS).find(k => k.stance === st); return `<button data-stance="${st}" data-key="${4 + cards.stances(ME).indexOf(st)}" class="${cur === st ? 'on' : ''}" data-tip="${(rushDom !== 'all' ? 'Nur ' + DOM_NAME[rushDom] + ': ' : '') + (c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört') }"><img src="${symbol(SYMBOL[st])}" alt="">${STANCE_SHORT[st]}${stanceIcons(st)}</button>`; }).join(''); }
   if (force || key !== cardsKey) { cardsKey = key;
     $('cardHand').classList.toggle('queued', !!t.queued);
@@ -3372,6 +3395,7 @@ function renderCards(force) {
   const { wait, bank } = cardBarFrame(t, simTime); // Breite setzt cardBarFrame, hier nur Zustand und Klassen
   cardBarLast = -1; $('cardBar').style.width = `${cardBarFrame(t, simTime).pct}%`; $('cardBar').classList.toggle('wait', wait); $('cardBar').classList.toggle('bank', !!bank);
   $('cardBank').hidden = !bank && !t.queued; $('cardBank').classList.toggle('pre', !!t.queued);
+  $('paused').classList.toggle('auto', !!(rushAutoHeld && params.paused));
   if (rushAim) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = rushAim.kind === 'build' ? `${TYPES[rushAim.build].name}: ${TYPES[rushAim.build].hits.includes('ground') || TYPES[rushAim.build].hits.includes('air') ? 'eigenen Bohrturm antippen' : 'Stelle am eigenen Ufer antippen'}` : AIM_POINT.has(rushAim.kind) ? `${AIM_NAMES[rushAim.kind]}: Landepunkt auf der Karte antippen` : `${AIM_NAMES[rushAim.kind]}: ${rushAim.a ? 'jetzt das Ende der Linie antippen' : 'Anfang der Linie auf der Karte antippen'}`; }
   else if (kb.pointing) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = 'Punkt wählen: Pfeile bewegen (Umschalt = schnell), Enter setzt, Esc bricht ab'; }
   else if (rushAutoHeld && params.paused) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = 'Auto-Pause – wartet auf deine Kartenwahl'; }

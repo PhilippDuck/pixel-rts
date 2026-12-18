@@ -812,3 +812,79 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
 /* v367 Gattungssymbole auf den Haltungsknöpfen */
 #cardStance button{position:relative}#cardStance .stDoms{position:absolute;top:3px;right:4px;display:flex;gap:3px}#cardStance .stDoms i{display:block;width:16px;height:11px;line-height:0}#cardStance .stDoms svg{width:16px;height:11px;image-rendering:pixelated}
 #cardStance button:not(.on) .stDoms{color:var(--accent)}#cardStance button.on .stDoms{color:#1a1a1a}
+/* Desktop-Pult (v369): Kartenleiste als flaches Pult über die ganze Breite unten, Punkte oben mittig.
+   Nur ab 1100 px mit Maus (Klasse deskpult aus placeRushDock in game.js); am Handy bleibt alles wie vorher. */
+#cardSide{display:none}
+@media (hover:hover) and (pointer:fine) and (min-width:1100px) and (min-height:600px){
+  body.deskpult #hud{padding:0;gap:0}
+  body.deskpult #cards{position:relative;max-width:none;width:100%;margin:0;border-radius:0;height:calc(132px + env(safe-area-inset-bottom));padding:8px 14px calc(8px + env(safe-area-inset-bottom));
+    display:grid;grid-template-columns:400px minmax(0,1fr) 118px auto;grid-template-rows:12px minmax(0,1fr) minmax(0,1fr);
+    grid-template-areas:"stance track track side" "stance hand rr side" "stance hand fr side";gap:6px 12px;
+    background:rgba(14,24,42,.96);box-shadow:0 -2px 0 #3a5480,inset 0 2px 0 rgba(255,255,255,.07)}
+  body.deskpult #cardDom{display:none!important}
+  /* Haltung als Tabelle */
+  body.deskpult #cardStance{grid-area:stance;display:grid;grid-template-columns:68px repeat(3,minmax(0,1fr));grid-auto-rows:24px;gap:4px;align-content:center;padding-right:12px;border-right:2px solid #22385a}
+  body.deskpult #cardStance button{height:24px;min-height:0;padding:0 4px;flex-direction:row;gap:4px;font-size:12px;border-radius:4px}
+  body.deskpult #cardStance .stHead{font-weight:600}
+  body.deskpult #cardStance .stHead::before{position:static;flex:none}
+  body.deskpult #cardStance .stHead img{width:14px;height:14px}
+  body.deskpult #cardStance .stHead.on{background:#2b4a78;color:#fff}
+  body.deskpult #cardStance .stCell{background:#16253f;border-color:#2c4468;color:#1a1a1a;box-shadow:none}
+  body.deskpult #cardStance .stCell.on{background:var(--accent);border-color:var(--accent-hi)}
+  body.deskpult #cardStance .stCell:disabled{opacity:.35;cursor:default}
+  #cardStance .stCorner{font:600 10px "Silkscreen","Pixelify Sans",sans-serif;letter-spacing:.06em;color:#8fa6c8;text-transform:uppercase;align-self:center}
+  #cardStance .stRow{display:flex;align-items:center;gap:6px;font-size:13px;color:#dce6f5}
+  #cardStance .stRow i{display:block;width:18px;height:12px;line-height:0;color:var(--primary-hi)}#cardStance .stRow svg{width:18px;height:12px}
+  #cardStance .stRow.off{opacity:.4}
+  /* Hand: Querkarten, Balken darüber */
+  body.deskpult .cardFoot{display:contents}
+  body.deskpult .cardTrack{grid-area:track;height:12px}
+  body.deskpult #cardHand{grid-area:hand;min-height:0;gap:8px}
+  body.deskpult #cardHand .card{min-height:0;height:100%;padding:6px 12px;text-align:left}
+  body.deskpult #cardHand .card .ci{display:grid;grid-template-columns:52px minmax(0,1fr);column-gap:12px;row-gap:2px;align-content:center;justify-items:start;height:100%}
+  body.deskpult #cardHand .card .ci img{grid-row:1/span 3;width:52px;height:52px;align-self:center}
+  body.deskpult #cardHand .card b{font-size:16px}
+  body.deskpult #cardHand .card small{display:block;font-size:12px;opacity:.8;line-height:1.25}
+  body.deskpult #cardHand .card[data-counter]::after{left:auto;right:-2px;top:-2px;bottom:auto;transform:none;border-radius:0 6px 0 4px}
+  body.deskpult #cardHand .cardWait{align-self:center;grid-column:1/-1;text-align:center;color:#8fa6c8}
+  body.deskpult #cardReroll{grid-area:rr;min-height:0;font-size:13px;padding:2px 6px;line-height:1.15}
+  body.deskpult #cardFront{grid-area:fr;min-height:0;min-width:0;width:100%}
+  /* Statuszeile (Auto-Pause, Abwarten, Zielen) als Hinweis über dem Pult */
+  body.deskpult #cardBank{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);padding:5px 14px;white-space:nowrap;background:rgba(16,28,48,.94);border:2px solid #5b8cff;border-radius:4px;font-size:14px;font-weight:600;pointer-events:none;box-shadow:var(--bevel-hi),var(--bevel-lo)}
+  body.deskpult #cardBank.pre{border-color:var(--accent);color:var(--accent)}
+  /* Einsätze und Vorrat im Pult */
+  body.deskpult #cardSide{grid-area:side;display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:330px;padding-left:12px;border-left:2px solid #22385a}
+  body.deskpult #cardSide:not(:has(> :not([hidden])))::after{content:'Einsätze und Vorrat erscheinen hier';font-size:12px;color:#5d7396}
+  body.deskpult #cardGear,body.deskpult #cardStash{position:static!important;right:auto!important;bottom:auto!important;flex-direction:row;align-items:center;gap:6px;z-index:auto}
+  body.deskpult #cardGear::before,body.deskpult #cardStash::before{width:64px;flex:none;font:600 10px "Silkscreen","Pixelify Sans",sans-serif;letter-spacing:.06em;color:#8fa6c8;text-transform:uppercase}
+  body.deskpult #cardGear::before{content:'Einsätze'}
+  body.deskpult #cardStash::before{content:'Vorrat'}
+  body.deskpult #cardGear button{width:54px;height:50px}
+  body.deskpult #cardStash button{width:46px;height:46px}
+  /* Punkte oben mittig, Du und Rot nebeneinander */
+  body.cardmode.deskpult #rushScore{position:absolute;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);width:min(640px,46vw);border-left:0;border-top:4px solid var(--team)}
+  body.cardmode.deskpult #rushPoints{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  body.cardmode.deskpult #rushTowers{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+  body.cardmode.deskpult #paused{font-size:18px;padding:3px 12px}
+  body.deskpult #paused.auto{display:none} /* Auto-Pause steht schon als Hinweis über dem Pult */
+  body.deskpult #ctl{margin-left:auto}
+  body.deskpult #cardHand .card b{overflow-wrap:normal;word-break:normal}
+  body.deskpult #cardStance .stCell.on:disabled{opacity:.45}
+}
+/* Desktop-Pult auf schmaleren Bildschirmen (Laptop): Kartentext nur als Tooltip, kleinere Felder */
+@media (hover:hover) and (pointer:fine) and (min-width:1100px) and (max-width:1499px) and (min-height:600px){
+  body.deskpult #cards{grid-template-columns:316px minmax(0,1fr) 104px auto;gap:6px 10px;padding-left:10px;padding-right:10px}
+  body.deskpult #cardStance{grid-template-columns:58px repeat(3,minmax(0,1fr));padding-right:10px}
+  body.deskpult #cardStance .stHead{font-size:11px;gap:3px}
+  body.deskpult #cardStance .stHead img{display:none}
+  body.deskpult #cardHand .card{padding:6px 8px}
+  body.deskpult #cardHand .card .ci{grid-template-columns:40px minmax(0,1fr);column-gap:8px}
+  body.deskpult #cardHand .card .ci img{width:40px;height:40px}
+  body.deskpult #cardHand .card b{font-size:14px}
+  body.deskpult #cardHand .card small{display:none}
+  body.deskpult #cardReroll{font-size:12px}
+  body.deskpult #cardSide{min-width:0;padding-left:10px}
+  body.deskpult #cardGear::before,body.deskpult #cardStash::before{width:54px;font-size:9px}
+  body.deskpult #cardGear button{width:46px;height:44px}
+  body.deskpult #cardStash button{width:38px;height:38px;padding:2px}
+}
