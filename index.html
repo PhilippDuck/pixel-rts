@@ -45,6 +45,7 @@
     <div id="opts" hidden>
       <button id="tAuto" aria-pressed="false">Auto-Pause</button>
       <button id="tSound" aria-pressed="true">Ton</button>
+      <button id="tLefty" aria-pressed="false" data-tip="Handy: Haltungen und Einsätze auf die rechte Seite">Linkshänder</button>
       <label class="pxs">Lautstärke <input id="tVol" type="range" min="0" max="150" step="10" aria-label="Lautstärke"><span></span></label>
       <label class="pxs graphicsSetting">Grafikprofil <select id="tGraphics" aria-label="Grafikprofil"><option value="save">Akku sparen · 30 FPS</option><option value="balanced">Ausgewogen · 45 FPS</option><option value="quality">Qualität · 60 FPS</option></select></label>
       <label class="pxs">Pixel <input id="tPixel" type="range" min="0" max="4" step="1" aria-label="Pixel-Stärke"><span></span></label>
@@ -73,6 +74,7 @@
       <div class="deckCapacity"><div><b id="deckCapacity"></b><span id="deckUnitCount"></span></div><div class="deckMeter" aria-hidden="true"><i id="deckMeterFill"></i></div></div>
       <div class="deckModeRow"><div id="deckMode" role="tablist" aria-label="Deck bearbeiten"><button role="tab" data-mode="simple">Einfach</button><button role="tab" data-mode="manual">Erweitert</button></div><button id="deckReset" class="deckTextBtn" title="Automatische Zusammenstellung wiederherstellen">↺ Standard</button></div>
       <div id="deckStatus" role="status" aria-live="polite"></div>
+      <div id="deckHints" aria-label="Deck-Analyse"></div>
       <button id="deckRevert" class="deckTextBtn" hidden>Letztes gültiges Deck wiederherstellen</button>
     </div>
   </div>
@@ -101,6 +103,7 @@
 <div id="pconf" hidden></div>
 <div id="wait" hidden aria-label="Warteliste"></div>
 <div id="cardHist" hidden aria-label="Zuletzt gewählt"></div>
+<canvas id="miniMap" hidden aria-label="Minikarte: klicken oder ziehen bewegt die Kamera" width="220" height="220"></canvas>
 <div id="foeIntel" aria-live="polite" aria-label="Gegnerische Karten"></div>
 <div id="cardStash" hidden aria-label="Vorrat: Befehle und Einsätze zum Auslösen"></div>
 <div id="cardGear" hidden aria-label="Einsatz-Leiste: aufladende Einsätze"></div>
@@ -187,6 +190,7 @@ Du baust und steuerst nichts selbst: Alle paar Sekunden wählst du eine von drei
   <div class="tbox" id="settingsBox" hidden>
     <h2 class="logo small">Einstellungen</h2>
     <button id="sSound" aria-pressed="true">Ton</button>
+    <button id="sLefty" aria-pressed="false">Linkshänder<small style="display:block;font-size:12px;opacity:.8">Handy: Bedienung gespiegelt</small></button>
     <label class="pxs">Lautstärke <input id="sVol" type="range" min="0" max="150" step="10" aria-label="Lautstärke"><span></span></label>
     <label class="pxs graphicsSetting">Grafikprofil <select id="sGraphics" aria-label="Grafikprofil"><option value="save">Akku sparen · 30 FPS</option><option value="balanced">Ausgewogen · 45 FPS</option><option value="quality">Qualität · 60 FPS</option></select></label>
     <label class="pxs">Pixel-Look <input id="sPixel" type="range" min="0" max="4" step="1" aria-label="Pixel-Stärke"><span></span></label>

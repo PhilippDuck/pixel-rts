@@ -1087,3 +1087,45 @@ body.cardmode:has(#end:not([hidden])) :is(#hud,#cardStash,#cardGear,#cardHist,#f
   #galGrid .deckEditOne{min-height:36px;font-size:11px;padding:2px 4px}
   #galGrid .deckPriority select{min-height:36px;font-size:11px;padding:2px}
 }
+/* Minikarte (v372, minimap.js): nur am Desktop-Pult, links über dem Pult. Klick/Ziehen bewegt die Kamera. */
+#miniMap{display:none}
+body.deskpult #miniMap:not([hidden]){display:block;position:fixed;top:auto;right:auto;left:calc(10px + env(safe-area-inset-left));bottom:calc(144px + env(safe-area-inset-bottom));width:220px;height:220px;z-index:6;
+  background:rgba(11,19,34,.92);border:2px solid #3a5480;border-radius:6px;box-shadow:var(--bevel-hi),var(--bevel-lo);cursor:crosshair;image-rendering:pixelated;touch-action:none}
+body.deskpult #cardHist{left:calc(244px + env(safe-area-inset-left))!important}
+body.cardmode:has(#end:not([hidden])) #miniMap{visibility:hidden}
+/* Deck-Analyse (v372): Gattungen und fehlende Konter als kleine Hinweise unter dem Deckstatus */
+#deckHints{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}#deckHints:empty{display:none}
+#deckHints .dh{padding:3px 8px;font-size:12px;border-radius:4px;background:#1b2b48;color:#c9d6ea}
+#deckHints .dh.warn{background:#3a2410;color:#ffb84d;border:1px solid #6a4a1c}
+#deckHints .dh.ok{background:#1d3a1a;color:#9ee675}
+/* Aufträge-Menü am Handy-Pult (v372): Blatt von unten über dem Pult statt schwebend am Turm */
+#towerMenu .tmClose{display:none}
+body.mobpult #towerMenu:not([hidden]){left:0!important;right:0!important;top:auto!important;bottom:0!important;max-width:none;min-width:0;width:auto;
+  padding:18px calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));border-radius:12px 12px 0 0;gap:6px;background:#16253f;
+  box-shadow:0 -2px 0 var(--accent),0 -10px 30px rgba(0,0,0,.5);animation:tmUp .16s ease-out both}
+body.mobpult #towerMenu::before{content:'';position:absolute;left:50%;top:7px;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:#3a5480}
+body.mobpult #towerMenu .tmHead{font-size:13px;opacity:1;font-weight:600;color:var(--accent)}
+body.mobpult #towerMenu button{min-height:52px;font-size:14px}body.mobpult #towerMenu button small{font-size:12px}
+body.mobpult #towerMenu .tmClose{display:flex;align-items:center;min-height:44px;margin-top:2px;background:#1d3050;border-color:#3a5480}
+body.querpult #towerMenu:not([hidden]){left:auto!important;right:0!important;width:min(340px,45vw);top:0!important;bottom:0!important;border-radius:12px 0 0 12px;overflow-y:auto;padding-top:14px;box-shadow:-2px 0 0 var(--accent),-10px 0 30px rgba(0,0,0,.5);animation:tmLeft .16s ease-out both}
+body.querpult #towerMenu::before{display:none}
+@keyframes tmUp{from{transform:translateY(40px);opacity:0}}@keyframes tmLeft{from{transform:translateX(40px);opacity:0}}
+@media(prefers-reduced-motion:reduce){body.mobpult #towerMenu{animation:none!important}}
+/* Linkshänder (v372): Handy-Pult gespiegelt – Haltungen rechts, Würfel links; quer die Leiste rechts */
+body.lefty.mobpult:not(.querpult) #cards{grid-template-columns:48px minmax(0,1fr) auto;grid-template-areas:"side side stance" "rr hand hand"}
+body.lefty.mobpult:not(.querpult) #cardSide{flex-direction:row-reverse;padding-left:0;padding-right:8px;border-left:0;border-right:2px solid #22385a}
+body.lefty.mobpult:not(.querpult) #stashBtn:not([hidden]){margin-left:0;margin-right:auto}
+body.lefty.mobpult:not(.querpult) #cardStash{right:auto!important;left:-2px}
+body.lefty.mobpult #cardFront{right:auto;left:calc(10px + env(safe-area-inset-left))}
+body.lefty.mobpult:not(.querpult) #cardBank{left:calc(62px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right))}
+body.lefty.querpult #hud{padding-left:0;padding-right:calc(62px + env(safe-area-inset-right))}
+body.lefty.querpult #cards::before{left:auto;right:0;border-right:0;border-left:2px solid #3a5480;border-radius:8px 0 0 0;width:calc(62px + env(safe-area-inset-right))}
+body.lefty.querpult #cardStance,body.lefty.querpult #cardGear{left:auto!important;right:calc(9px + env(safe-area-inset-right))!important}
+body.lefty.querpult #cards{grid-template-columns:48px 48px minmax(0,1fr);grid-template-areas:"side rr hand"}
+body.lefty.querpult #cardSide{justify-content:flex-start}
+body.lefty.querpult #cardStash{right:auto!important;left:10px}
+body.lefty.querpult #cardBank{left:62px;right:10px}
+body.lefty.querpult #cardHist{left:calc(10px + env(safe-area-inset-left))!important}
+body.lefty.querpult #domFan:not([hidden]){left:auto;right:calc(66px + env(safe-area-inset-right))}
+body.lefty.querpult #domFan::after{left:auto;right:-9px;transform:rotate(-45deg)}
+body.lefty.querpult #towerMenu:not([hidden]){right:auto!important;left:0!important;border-radius:0 12px 12px 0}

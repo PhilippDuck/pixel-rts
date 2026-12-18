@@ -1,7 +1,7 @@
 // Kartensammlung und Deckbau (#gallery): Reiter Sammlung/Mein Deck, Filter nach Kategorie, Seltenheit und Besitz,
 // einfacher Modus (Prioritäten) und erweiterter Modus (Exemplare). Gültige Änderungen sofort in career.deckSettings,
 // ungültige Zwischenstände in career.deckDraft. `G` liefert die Live-Werte aus game.js.
-import { CARDS, CARD_START, CARD_UNLOCKS } from './game-data.js';
+import { CARDS, CARD_START, CARD_UNLOCKS, MULT, TYPES } from './game-data.js';
 import { isOrderCard } from './card-art.js';
 import { deckStats, resolveDeck, DECK_SLOTS, DECK_TEMPLATES, templateSettings, addDeck, renameDeck, deleteDeck, selectDeck } from './deck.js';
 export function createGallery(G) {
@@ -62,6 +62,7 @@ export function createGallery(G) {
     G.$('deckStatus').textContent=stats.errors.length?`${stats.errors.join(' · ')}. Letztes gültiges Deck bleibt aktiv.`:settings.mode==='manual'?'✓ Automatisch gespeichert · Exemplare direkt wählen':'✓ Automatisch gespeichert · Priorität je Karte wählen';
     G.$('deckStatus').classList.toggle('invalid',!!stats.errors.length);
     G.$('deckRevert').hidden=!stats.errors.length;
+    G.$('deckHints').innerHTML=deckOn?deckHints(deck):'';
     G.$('deckReset').hidden=settings.mode==='simple'&&!Object.values(settings.priorities||{}).some(p=>p!=='normal');
     const category=id=>isOrderCard(CARDS[id])?'orders':'troops';
     for(const [tab,el] of [['troops','galTroopCount'],['orders','galOrderCount']]){
@@ -89,6 +90,22 @@ export function createGallery(G) {
     }).join('')||'<div class="galEmpty">Keine Karten für diese Auswahl.</div>';
     grid.scrollTop=scroll;
     renderDeckSide(w,settings,deck);
+  }
+  // Deck-Analyse (v372): Gattungen zählen und je Grundbedrohung prüfen, ob mindestens eine Karte klar dagegen hilft (MULT ≥ 1.5).
+  const THREATS=[['tank','Panzer'],['soldier','Infanterie'],['plane','Flieger'],['destroyer','Schiffe']];
+  function deckHints(deck){
+    const types=[],doms={ground:0,air:0,sea:0};
+    for(const [id,n] of Object.entries(deck)){if(!n)continue;const c=CARDS[id];if(!c)continue;
+      for(const [ty] of c.units||[]){types.push(ty);doms[TYPES[ty]?.dom||'ground']+=n;}
+      if(c.build&&MULT[c.build]){types.push(c.build);doms.ground+=n;}}
+    const counters=THREATS.map(([th,name])=>[name,types.filter(ty=>(MULT[ty]?.[th]||0)>=1.5)]);
+    const chips=[`<span class="dh">Boden ${doms.ground}</span>`,`<span class="dh">Luft ${doms.air}</span>`,`<span class="dh">See ${doms.sea}</span>`];
+    const gaps=counters.filter(([,l])=>!l.length).map(([n])=>n);
+    for(const n of gaps)chips.push(`<span class="dh warn" data-tip="Keine Karte im Deck ist klar stark gegen ${n}.">kein Konter gegen ${n}</span>`);
+    if(!doms.sea)chips.push(`<span class="dh warn" data-tip="Bohrinseln und Küstentürme erobern nur Schiffe.">keine Schiffe für Bohrinseln</span>`);
+    if(!doms.air)chips.push(`<span class="dh warn" data-tip="Ohne Flieger fehlt schnelle Aufklärung und Hilfe gegen Panzer aus der Luft.">keine Flieger</span>`);
+    if(!gaps.length&&doms.sea&&doms.air)chips.push('<span class="dh ok">✓ Konter gegen alle Grundtypen</span>');
+    return chips.join('');
   }
   // Breitbild: Deck-Leiste rechts mit allen Karten im Deck (Einfach: Priorität als Schalter, Erweitert: Exemplare −/+)
   const SIDE_PRIO=[['preferred','Bevorzugt'],['normal','Normal'],['rare','Selten'],['off','Aus']];

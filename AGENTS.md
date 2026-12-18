@@ -34,6 +34,7 @@ Pixelfront (bis v137 „Pixel-RTS“) ist ein Echtzeitstrategiespiel im 3D-Pixel
 | `card-art.js` | Kartengrafik: Pixel-Symbole, Kartentexte, Seltenheiten, Kartenkacheln (`createCardArt`) |
 | `gallery.js` | Kartensammlung und Deckbau (`createGallery`) |
 | `rush-controls.js` | Rush-Bedienung: Einführung, Tastatur, Vorrat, Auto-Pause, Hand/Haltungen antippen, Kartenwirkung (`createRushControls`) |
+| `minimap.js` | Minikarte am Desktop-Pult im Rush: Gelände/Nebel, Türme, Einheiten, Kamerarahmen, Klick setzt Kamera (`createMinimap`) |
 | `rush-score.js` | Rush-Punkteanzeige mit Restzeit-Prognose (`createRushScore`) |
 | `special-towers.js` | Besondere Türme der zweiten Welle: Raketensilo mit Atompilz, Abhörstation, Störsender, Söldnerposten mit neutralem Team (`createSpecialTowers`) |
 | `weather.js` | Wetter im Rush: Sturm, Nebel, (Wüste) Sandsturm und (Grasland) Wirbelsturm mit Vorwarnung, Wirkung auf Flieger, Fahrzeuge, Boote und Sicht (`createWeather`) |

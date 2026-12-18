@@ -15,6 +15,7 @@ import { RARITIES, cardActiveLimit, cardDetail, cardIcon, SYMBOL, symbol, isOrde
 import { createGallery } from './gallery.js';
 import { createRushControls } from './rush-controls.js';
 import { createRushScore } from './rush-score.js';
+import { createMinimap } from './minimap.js';
 import { createSpecialTowers, NEUTRAL } from './special-towers.js';
 import { createWeather, WEATHER } from './weather.js';
 import { createWeatherFx } from './weather-fx.js';
@@ -44,7 +45,7 @@ const human = team => players[team] ? !!(players[team].human ?? team === 'blue')
 const GAME_SPEED = 0.5; // 1× im Spiel entspricht dem früheren ½×
 const ZSCALE = innerWidth < 700 ? 2 : 3; // Bildschirmmaßstab der Zoomstufen, unabhängig von der Pixel-Stärke
 const PX_LEVELS = [0, 2, 3, 4, 5], PX_NAMES = ['Aus', 'Fein', 'Mittel', 'Grob', 'Sehr grob'];
-const params = { graphics: defaultGraphics(navigator, matchMedia('(pointer: coarse)').matches && innerWidth < 1000), pixLvl: ZSCALE === 2 ? 1 : 2, px: ZSCALE, icons: true, paused: false, speed: 2, autoPause: false, rushAuto: true, mode: 'pan' };
+const params = { graphics: defaultGraphics(navigator, matchMedia('(pointer: coarse)').matches && innerWidth < 1000), pixLvl: ZSCALE === 2 ? 1 : 2, px: ZSCALE, icons: true, paused: false, speed: 2, autoPause: false, rushAuto: true, lefty: false, mode: 'pan' };
 const graphics = () => GRAPHICS[params.graphics];
 let graphicsDirty = true, shadowDirty = true, visualInputUntil = 0;
 const markGraphicsDirty = () => { graphicsDirty = true; visualInputUntil = performance.now() + 350; };
@@ -3385,13 +3386,15 @@ function openRushMenu(target, cx, cy, p) {
       : `<button data-tm="order" data-kind="${o.kind}" data-tip="${ORDER_TIP[o.kind]}"><b>${o.name}</b><small>${DOM_NAME[o.dom]} · ${o.free} bereit</small></button>`).join('')
     + (canGather ? `<button data-tm="gather" data-tip="Truppen sammeln sich hier und warten, bis du eine Haltung wählst"><b>Sammeln hier</b><small>${who} · bis zur nächsten Haltung</small></button>` : '')
     + (canAssault ? `<button data-tm="assault" data-tip="Alle ziehen gemeinsam los, Nachzügler werden abgewartet"><b>Großangriff</b><small>${who} · auf das HQ</small></button>` : '')
-    + running.map(g => `<button data-tm="stop" data-dom="${g}"><b>${STANCE_SHORT[cards.stanceOf(ME, g)]} aufheben</b><small>${DOM_NAME[g]} · zurück auf Vorrücken</small></button>`).join('');
+    + running.map(g => `<button data-tm="stop" data-dom="${g}"><b>${STANCE_SHORT[cards.stanceOf(ME, g)]} aufheben</b><small>${DOM_NAME[g]} · zurück auf Vorrücken</small></button>`).join('')
+    + (document.body.classList.contains('mobpult') ? '<button class="tmClose" data-tm="close">Schließen</button>' : ''); // Handy-Pult: Menü als Blatt von unten (v372)
   el.hidden = false; el._p = { x: p.x, z: p.z, sea, dom };
   const r = el.getBoundingClientRect(), x = Math.max(8, Math.min(innerWidth - r.width - 8, cx - r.width / 2)), y = Math.max(8, Math.min(innerHeight - r.height - 8, cy - r.height - 24));
   el.style.left = x + 'px'; el.style.top = y + 'px'; uiSfx('select'); return true;
 }
 function towerMenuPress(b) {
   const rig = towerMenuRig, kind = b.dataset.kind, act = b.dataset.tm, el = $('towerMenu'), m = el._p; if (rig === -1) return;
+  if (act === 'close') { closeTowerMenu(); return; }
   if (act === 'gather' || act === 'assault') { if (command({ t: 'rushStance', st: act, dom: m.dom, mark: { x: m.x, z: m.z, sea: m.sea } })) { marker(m, act === 'assault' ? '#ff5a4a' : '#ffe14d'); uiSfx('move'); } renderRushMark(); renderCards(true); }
   else if (act === 'stop') { if (command({ t: 'rushStance', st: 'advance', dom: cards.team(ME).domStance?.[b.dataset.dom] ? b.dataset.dom : null })) uiSfx('move'); renderRushMark(); renderCards(true); }
   else if (rig < 0) {}
@@ -4003,6 +4006,9 @@ function updateCamera() {
   u.uOffset.value.set(M + (lowW - innerWidth / params.px) / 2 + (rx - sx) / T, M + (lowH - innerHeight / params.px) / 2 + (uy - sy) / T);
   u.uNear.value = cam.near; u.uFar.value = cam.far; u.uTexel.value = T; u.uCamWorld.value.copy(cam.matrixWorld); u.uHalf.value.set(hw, hh); u.uVoid.value.set(SKY.r, SKY.g, SKY.b);
 }
+// Minikarte: Bodenpunkte der Bildschirmecken auf Höhe 0 (oberhalb des Pults)
+function groundFlat(cx, cy) { const o = post.uniforms.uOffset.value; ndc.set((cx / params.px + o.x) / tW * 2 - 1, ((innerHeight - cy) / params.px + o.y) / tH * 2 - 1); ray.setFromCamera(ndc, cam); groundPlane.set(THREE.Object3D.DEFAULT_UP, 0); return ray.ray.intersectPlane(groundPlane, new THREE.Vector3()); }
+function viewCorners() { const bot = $('cards').hidden ? innerHeight : $('cards').getBoundingClientRect().top, ps = [[0, 0], [innerWidth, 0], [innerWidth, bot], [0, bot]].map(([x, y]) => groundFlat(x, y)); return ps.every(Boolean) ? ps.map(p => [p.x, p.z]) : null; }
 function toScreen(v) { tmp.copy(v).project(cam); const o = post.uniforms.uOffset.value; return [((tmp.x + 1) / 2 * tW - o.x) * params.px, innerHeight - ((tmp.y + 1) / 2 * tH - o.y) * params.px]; }
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), groundPlane = new THREE.Plane();
 function groundHit(cx, cy) {
@@ -4851,8 +4857,8 @@ function demoCam(dt) {
   target.lerp(tmp, Math.min(1, dt * 0.5));
 }
 // Einstellungen (dauerhaft in localStorage)
-function loadSettings() { try { const s = JSON.parse(localStorage.getItem('pixelrts-settings') || '{}'); if (isGraphicsProfile(s.graphics)) params.graphics = s.graphics; if (s.sound === false) audio.on = false; if (Number.isFinite(s.vol)) setVolume(s.vol); if (s.autoPause === true) params.autoPause = true; if (s.rushAuto === false) params.rushAuto = false; if (s.pixel === false) params.pixLvl = 0; if (AI_LEVELS[s.ai]) mapOpts.ai = s.ai; if (Number.isInteger(s.pixLvl) && s.pixLvl >= 0 && s.pixLvl < PX_LEVELS.length) params.pixLvl = s.pixLvl; } catch (_) {} syncSettings(); }
-function saveSettings() { try { localStorage.setItem('pixelrts-settings', JSON.stringify({ graphics: params.graphics, sound: audio.on, vol: audio.vol, autoPause: params.autoPause, rushAuto: params.rushAuto, pixLvl: params.pixLvl, ai: mapOpts.ai })); } catch (_) {} syncSettings(); }
+function loadSettings() { try { const s = JSON.parse(localStorage.getItem('pixelrts-settings') || '{}'); params.lefty = s.lefty === true; if (isGraphicsProfile(s.graphics)) params.graphics = s.graphics; if (s.sound === false) audio.on = false; if (Number.isFinite(s.vol)) setVolume(s.vol); if (s.autoPause === true) params.autoPause = true; if (s.rushAuto === false) params.rushAuto = false; if (s.pixel === false) params.pixLvl = 0; if (AI_LEVELS[s.ai]) mapOpts.ai = s.ai; if (Number.isInteger(s.pixLvl) && s.pixLvl >= 0 && s.pixLvl < PX_LEVELS.length) params.pixLvl = s.pixLvl; } catch (_) {} syncSettings(); }
+function saveSettings() { try { localStorage.setItem('pixelrts-settings', JSON.stringify({ graphics: params.graphics, sound: audio.on, vol: audio.vol, autoPause: params.autoPause, rushAuto: params.rushAuto, pixLvl: params.pixLvl, lefty: params.lefty, ai: mapOpts.ai })); } catch (_) {} syncSettings(); }
 // Pointerup statt Click: iOS fasst schnelle Taps auf Kleintext sonst gelegentlich zusammen.
 const devTap = createDevTapCounter(() => { if (mode === 'title') terrainLab.open(); else cycleDevView(); });
 for (const el of document.querySelectorAll('.version')) {
@@ -4864,12 +4870,14 @@ function syncMatchOptions() {
   if (cardMode) stage.textContent = ` · ${labBattleState?'Teststufe':'Stufe'} ${cards.state()?.stage ?? career.wins + 1}`;
   $('tAuto').setAttribute('aria-pressed', cardMode ? params.rushAuto : params.autoPause);
 }
-function syncSettings() { for (const id of ['sGraphics', 'tGraphics']) $(id).value = params.graphics; document.querySelectorAll('[data-version]').forEach(el => { el.textContent = VERSION; }); for (const id of ['sSound', 'tSound', 'tMute']) $(id).setAttribute('aria-pressed', audio.on);
+function syncSettings() { document.body.classList.toggle('lefty', !!params.lefty); for (const id of ['sLefty', 'tLefty']) $(id)?.setAttribute('aria-pressed', !!params.lefty); for (const id of ['sGraphics', 'tGraphics']) $(id).value = params.graphics; document.querySelectorAll('[data-version]').forEach(el => { el.textContent = VERSION; }); for (const id of ['sSound', 'tSound', 'tMute']) $(id).setAttribute('aria-pressed', audio.on);
   $('tMute').innerHTML = `<svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M2 6 H5 L9 2.5 V13.5 L5 10 H2 Z" fill="currentColor"/>${audio.on ? '<path d="M11 5.5 Q13 8 11 10.5 M12.5 3.5 Q16 8 12.5 12.5" stroke="currentColor" stroke-width="1.5" fill="none"/>' : '<path d="M11 5.5 L15 10.5 M15 5.5 L11 10.5" stroke="currentColor" stroke-width="1.6"/>'}</svg>`; $('tMute').setAttribute('aria-label', audio.on ? 'Ton ausschalten' : 'Ton einschalten'); $('sAuto').setAttribute('aria-pressed', params.autoPause); syncMatchOptions(); $('sRushAuto').setAttribute('aria-pressed', params.rushAuto); for (const id of ['sVol', 'tVol']) { const el = $(id), t = `${audio.vol} %`; el.value = audio.vol; el.setAttribute('aria-valuetext', t); el.nextElementSibling.textContent = t; } for (const id of ['sPixel', 'tPixel']) { const el = $(id); el.value = params.pixLvl; el.setAttribute('aria-valuetext', PX_NAMES[params.pixLvl]); el.nextElementSibling.textContent = PX_NAMES[params.pixLvl]; } }
 $('tNew').addEventListener('click', () => { $('titleScr').hidden = true; demo = false; mode = 'map'; openMenu(); });
 $('tContinue').addEventListener('click', continueGame);
 $('tSettings').addEventListener('click', () => { $('mainBox').hidden = true; $('settingsBox').hidden = false; });
 $('sBack').addEventListener('click', () => { $('mainBox').hidden = false; $('settingsBox').hidden = true; });
+// Linkshänder-Modus (v372): spiegelt Handy-Pult hoch und quer (CSS body.lefty)
+for (const id of ['sLefty', 'tLefty']) $(id).addEventListener('click', () => { params.lefty = !params.lefty; saveSettings(); if (cardMode && cards.state()) { renderCards(true); renderStash(); } });
 $('sSound').addEventListener('click', () => { audio.on = !audio.on; if (audio.on) unlockAudio(); else audioSleep(); saveSettings(); });
 $('tMute').addEventListener('click', () => { audio.on = !audio.on; if (audio.on) unlockAudio(); else audioSleep(); saveSettings(); });
 function applyGraphics() {
@@ -4939,6 +4947,13 @@ const { fmtT, readReplayLink, renderEnd } = createEndBoard({
 });
 // ---------- Loop ----------
 const clock = new THREE.Clock(), framePacer = createFramePacer();
+const miniMap = createMinimap({
+  get $() { return $; }, get N() { return N; }, get HALF() { return HALF; }, get TH() { return TH; }, get WD() { return WD; }, get explored() { return explored; },
+  get revealAll() { return revealAll; }, get biome() { return mapInfo.biome; }, get yaw() { return yaw; }, get X0() { return X0; }, get X1() { return X1; }, get Z0() { return Z0; }, get Z1() { return Z1; },
+  get derricks() { return derricks; }, get units() { return units; }, get ME() { return ME; }, get allied() { return allied; }, get stowed() { return stowed; }, get tileAt() { return tileAt; },
+  get viewCorners() { return viewCorners; }, get cardMode() { return cardMode && !defenseState(); }, get over() { return eco.over; }, get mapSeed() { return mapOpts.seed; },
+  get jumpTo() { return jumpTo; }, get camUserT() { return camUserT; }, set camUserT(v) { camUserT = v; }
+});
 let time = 0, uiT = 0, simTime = 0, fogT = 0, placeT = 0, saveT = 0, terrT = 0, audioT = 0;
 let lastShadowAt = -Infinity, focusT = 0, focusCache = null, focusState = null, effectDt = 0, lastView = '';
 // Eingaben und UI-Änderungen machen die ruhende Karte wieder zeichnungsbedürftig.
@@ -4989,6 +5004,7 @@ renderer.setAnimationLoop(() => {
   if (effectDt > 0 || hadMarkers) updateFx(effectDt, dt);
   effectDt = 0;
   if ((audioT += dt) >= g.audioInterval) { audioT = 0; updateAudio(); }
+  miniMap.frame();
   if ((uiT += dt) > 0.3) { uiT = 0; updateUi(); updateBuild(); if (!$('army').hidden && (army.t += 0.3) >= 1.2 && performance.now() - army.touchT > 900) renderArmy(); }
   if (terrainDirty && (terrT += dt) > 0.15) { terrT = 0; terrainDirty = false; buildWorld(); }
   if (placing && (placeT += dt) > 0.5) { placeT = 0; refreshPlaceTiles(); }
