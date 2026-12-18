@@ -84,9 +84,14 @@ export function createGallery(G) {
   G.$('galView').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b&&b.dataset.view!==galView)switchGallery(b.dataset.view);});
   G.$('deckMode').addEventListener('click',e=>{
     const b=e.target.closest('[data-mode]');if(!b||!deckDraft||b.dataset.mode===deckDraft.mode)return;
-    if(b.dataset.mode==='manual')deckDraft.counts=resolveDeck(G.career.deck,deckDraft,deckStage());
-    deckDraft.mode=b.dataset.mode;applyDeckDraft();
+    if(b.dataset.mode==='simple'&&manualDiffers()){G.$('deckModeWarn').hidden=false;G.$('deckModeKeep').focus();return;} // Hinweis: eigene Exemplar-Auswahl fällt weg (v365)
+    setDeckMode(b.dataset.mode);
   });
+  function setDeckMode(mode){if(mode==='manual')deckDraft.counts=resolveDeck(G.career.deck,deckDraft,deckStage());deckDraft.mode=mode;applyDeckDraft();}
+  // Weicht die erweiterte Auswahl von dem ab, was der einfache Modus zusammenstellen würde?
+  function manualDiffers(){const st=deckStage(),a=resolveDeck(G.career.deck,deckDraft,st),b=resolveDeck(G.career.deck,{...deckDraft,mode:'simple'},st);return [...new Set([...Object.keys(a),...Object.keys(b)])].some(id=>(a[id]||0)!==(b[id]||0));}
+  G.$('deckModeKeep').addEventListener('click',()=>{G.$('deckModeWarn').hidden=true;});
+  G.$('deckModeGo').addEventListener('click',()=>{G.$('deckModeWarn').hidden=true;if(deckDraft)setDeckMode('simple');});
   G.$('deckReset').addEventListener('click',()=>{deckDraft={mode:'simple',priorities:{},counts:{}};applyDeckDraft();});
   G.$('deckRevert').addEventListener('click',()=>{deckDraft=cloneDeckSettings(G.career.deckSettings);applyDeckDraft();});
   G.$('galGrid').addEventListener('click',e=>{
@@ -99,7 +104,7 @@ export function createGallery(G) {
   G.$('galRarity').addEventListener('change',e=>{galRarity=e.target.value;G.$('galGrid').scrollTop=0;renderGallery();});
   G.$('galOwned').addEventListener('change',e=>{galOwned=e.target.value;G.$('galGrid').scrollTop=0;renderGallery();});
   G.$('galTabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){galTab=b.dataset.tab;G.$('galGrid').scrollTop=0;renderGallery();}});
-  G.$('bGalClose').addEventListener('click',()=>{G.$('gallery').hidden=true;deckDraft=null;G.renderRushTitle();});
+  G.$('bGalClose').addEventListener('click',()=>{G.$('deckModeWarn').hidden=true;G.$('gallery').hidden=true;deckDraft=null;G.renderRushTitle();});
   // laufende Kurzzeit-Befehle mit Restzeit in echten Sekunden (bei der aktuellen Spielgeschwindigkeit), dazu ein laufender Aufklärungsflug
 
   return { openDeck, openCollection, renderGallery, deckStage };

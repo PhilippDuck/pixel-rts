@@ -797,3 +797,7 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
 #towerMenu{position:fixed;z-index:40;width:auto;min-width:190px;max-width:260px;margin:0;display:flex;flex-direction:column;gap:4px;pointer-events:auto}#towerMenu[hidden]{display:none}
 #towerMenu .tmHead{font-size:11px;opacity:.8;padding:0 2px}#towerMenu button{min-height:44px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;text-align:left;padding:4px 8px;font-size:12px}#towerMenu button small{font-size:10px;opacity:.8}
 #towerMenu .tmRow{display:flex;gap:4px}#towerMenu .tmRow button:first-child{flex:1}#towerMenu .tmRow .sq{width:44px;align-items:center}
+
+/* v365 Hinweis beim Wechsel Erweitert → Einfach */
+#deckModeWarn{position:absolute;inset:0;z-index:2;display:grid;place-items:center;padding:16px;background:rgba(8,12,22,.7)}#deckModeWarn[hidden]{display:none}
+#deckModeWarn .panel{max-width:360px;display:flex;flex-direction:column;gap:8px}#deckModeWarn p{margin:0;font-size:13px;line-height:1.4}#deckModeWarn .row{display:flex;gap:6px}#deckModeWarn .row button{flex:1;min-height:44px}
