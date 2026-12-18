@@ -848,6 +848,37 @@ export function createCardMode(api) {
     }
     u.path = null; u.holdSet = true;
   }
+  // Abstecher beim Vorrücken (v362): Eine Teilgruppe nimmt Türme mit, die von ihrer eigenen Position aus nah liegen,
+  // auch wenn sie in der Front-Reihenfolge (Nähe zum eigenen HQ) erst später drankämen. Der Rest zieht weiter zum Frontziel.
+  const SIDE_R = 18, SIDE_GROUP = 3;
+  const sideFit = u => u.def.dom === 'ground' && !u.afloat && u.def.speed && !u.def.arty && !u.def.shell && !['medtruck', 'engtank', 'sniper', 'aa', 'sam'].includes(u.type) && !api.stowed(u);
+  function sideTowers(team, obj, holders) {
+    const want = d => !d.water && d !== obj.rig && (d.owner !== team || underAttack(team, d));
+    const free = army(team).filter(sideFit);
+    for (const u of free) if (u.side && (!want(u.side) || holders.has(u) || api.dist(u.pos, u.side.pos) > SIDE_R * 1.6)) { u.side = null; u.path = null; }
+    const all = free.filter(u => !holders.has(u)), going = all.filter(u => u.side);
+    let budget = Math.floor(all.length / 2) - going.length; // höchstens die Hälfte biegt ab
+    if (budget <= 0) return;
+    const foes = api.seenFoes(team), towers = api.derricks().filter(want);
+    const near = (u, d) => api.dist(u.pos, d.pos);
+    // Türme nach Nähe zur Armee: der Turm, an dem eine freie Einheit am dichtesten dran ist, zuerst
+    const reach = d => Math.min(...all.filter(u => !u.side).map(u => near(u, d)), 1e9);
+    for (const d of towers.sort((a, b) => reach(a) - reach(b))) {
+      if (budget <= 0) break;
+      const there = all.filter(u => u.side === d || near(u, d) < ZONE_IN).length;
+      const foesAt = foes.filter(m => !m.building && Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 9).length;
+      let need = Math.min(SIDE_GROUP + Math.min(2, foesAt), budget) - there; if (need <= 0) continue;
+      const toMain = u => Math.hypot(u.pos.x - obj.x, u.pos.z - obj.z);
+      const pick = all.filter(u => !u.side && !(u.attack && u.attack.alive) && near(u, d) < SIDE_R && near(u, d) < toMain(u) - 4).sort((a, b) => near(a, d) - near(b, d));
+      for (const u of pick) {
+        if (need <= 0 || budget <= 0) break;
+        const path = api.findPathInRange(u, d.pos.x, d.pos.z, MARCH_RADIUS);
+        if (!path?.reached && near(u, d) >= MARCH_RADIUS) continue; // nur Türme, die die Einheit auch erreicht (anderes Ufer zählt nicht)
+        if (path) { const len = path.reduce((s, q, i) => s + (i ? Math.hypot(q.x - path[i - 1].x, q.y - path[i - 1].y) : Math.hypot(q.x - u.pos.x, q.y - u.pos.z)), 0); if (len > SIDE_R * 1.6) continue; } // kein großer Umweg (z. B. über eine ferne Brücke)
+        u.side = d; u.path = path; need--; budget--;
+      }
+    }
+  }
   function front(team) {
     const t = T(team), st = t.stance, hq = hqOf(team);
     const mk = t.marks && t.marks[st]; // vom Spieler gesetzter Sammel- bzw. Angriffspunkt
@@ -863,6 +894,7 @@ export function createCardMode(api) {
     // Besatzung: je nicht eigenem Turm bleiben die (höchstens 2) nächsten eigenen Bodeneinheiten im Eroberungskreis stehen
     const holders = new Set(); if (st === 'advance') for (const d of api.derricks()) { if (d.water || (d.owner === team && !underAttack(team, d))) continue; // auch an eigenen Türmen bleiben, die gerade eingenommen werden
       army(team).filter(u => u.def.dom === 'ground' && !u.afloat && u.def.speed && !u.def.arty && u.type !== 'medtruck' && u.type !== 'engtank' && u.type !== 'sniper' && !api.stowed(u) && api.dist(u.pos, d.pos) < ZONE_IN).sort((a, b) => api.dist(a.pos, d.pos) - api.dist(b.pos, d.pos)).slice(0, 2).forEach(u => holders.add(u)); }
+    if (st === 'advance') sideTowers(team, obj, holders); else for (const u of army(team)) if (u.side) u.side = null;
     const foeHq = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team));
     const go = [], toObj = u => Math.hypot(u.pos.x - obj.x, u.pos.z - obj.z);
     // Großangriff im Verband: wer weit vor dem Durchschnitt ist, wartet
@@ -897,6 +929,7 @@ export function createCardMode(api) {
       if (u.attack && u.attack.alive) continue;
       if (u.type === 'engtank') { supportVehicleMove(u, ground, visible, obj); continue; }
       u.holdSet = false;
+      if (st === 'advance' && u.side) { const d = u.side, end = u.path?.at(-1); if (api.dist(u.pos, d.pos) >= MARCH_RADIUS && (!end || Math.hypot(end.x - d.pos.x, end.y - d.pos.z) >= MARCH_RADIUS + 1)) u.path = api.findPathInRange(u, d.pos.x, d.pos.z, MARCH_RADIUS); continue; } // Abstecher zum nahen Turm
       if (st === 'assault' && toObj(u) < mid - 6) { if (u.path && u.path.length) u.path = null; continue; }
       if (obj.rig || obj.hq) {
         const radius = obj.hq && api.canHit(u, obj.hq) ? api.attackRange(u, obj.hq) * 0.9 : MARCH_RADIUS;
