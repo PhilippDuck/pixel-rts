@@ -888,3 +888,72 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
   body.deskpult #cardGear button{width:46px;height:44px}
   body.deskpult #cardStash button{width:38px;height:38px;padding:2px}
 }
+/* Handy-Pult (v370): Hochformat bis 699 px (Klasse mobpult aus placeRushDock). Hand unten in der Daumenzone, darüber eine Zeile
+   Haltungen (Symbole) | Einsätze | Vorrat-Knopf, Balken als Linie oben, Front als schwebender Knopf. Querformat und Tablet unverändert. */
+#cardReroll .rrI,#pultGrip,#pultOpen,#stashBtn,#domFan{display:none}
+body.mobpult #hud{padding:0;gap:0}
+body.mobpult #cards{position:relative;width:100%;max-width:none;margin:0;border-radius:0;border-left:0;border-right:0;border-bottom:0;
+  padding:14px calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+  display:grid;grid-template-columns:auto minmax(0,1fr) 48px;grid-template-rows:44px 88px;grid-template-areas:"stance side side" "hand hand rr";gap:8px 6px;
+  background:rgba(14,24,42,.97);box-shadow:0 -2px 0 #3a5480;transition:box-shadow .3s}
+body.mobpult #cards.held{box-shadow:0 -2px 0 var(--accent),0 -8px 18px rgba(255,225,77,.28)}
+body.mobpult #cardDom{display:none!important}
+body.mobpult #pultGrip{display:none}
+body.mobpult.pultMin #pultGrip{display:block;position:absolute;left:50%;top:10px;width:36px;height:3px;margin-left:-18px;border-radius:2px;background:#3a5480;pointer-events:none}
+/* Haltungen: drei Symbolknöpfe, Gattungs-Marker in der Ecke */
+body.mobpult #cardStance{grid-area:stance;display:flex;gap:3px}
+body.mobpult #cardStance button{flex:none;width:44px;height:44px;min-height:0;padding:0;font-size:0;gap:0;-webkit-touch-callout:none;user-select:none}
+body.mobpult #cardStance button img{width:22px;height:22px}
+body.mobpult #cardStance .stDoms{top:auto;bottom:1px;right:1px;gap:1px;padding:1px 2px;border-radius:3px;background:rgba(11,19,34,.85)}
+body.mobpult #cardStance .stDoms i,body.mobpult #cardStance .stDoms svg{width:12px;height:8px}
+body.mobpult #cardStance button.on .stDoms{color:var(--accent)}
+body.mobpult #cardStance button[data-key]::before{display:none}
+/* Einsätze und Vorrat-Knopf in derselben Zeile */
+body.mobpult #cardSide{grid-area:side;display:flex;align-items:center;justify-content:space-between;gap:6px;padding-left:8px;border-left:2px solid #22385a;position:relative;min-width:0}
+body.mobpult #cardGear{position:static!important;right:auto!important;bottom:auto!important;flex-direction:row;gap:3px;z-index:auto}
+body.mobpult #cardGear button{width:44px;height:44px;padding:3px}
+body.mobpult #cardGear button[data-key]::before,body.mobpult #cardStash button[data-key]::before{display:none}
+body.mobpult #stashBtn:not([hidden]){display:grid;place-items:center;position:relative;width:44px;height:44px;min-height:0;padding:4px;margin-left:auto;border:2px solid #5b9dff;border-radius:6px;background:#193d70;box-shadow:var(--bevel-hi),var(--bevel-lo)}
+body.mobpult #stashBtn img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+body.mobpult #stashBtn b{position:absolute;top:-7px;right:-7px;min-width:18px;height:18px;padding:0 3px;box-sizing:border-box;border-radius:9px;background:#5b9dff;color:#06142b;font:600 11px/18px "Silkscreen",monospace;text-align:center}
+body.mobpult.stashOpen #stashBtn{border-color:var(--accent)}
+body.mobpult #cardStash{position:absolute!important;right:-2px!important;bottom:calc(100% + 14px)!important;flex-direction:column-reverse;gap:6px;padding:6px;background:rgba(16,28,48,.98);border:2px solid #5b9dff;border-radius:6px;box-shadow:var(--bevel-hi),var(--bevel-lo),0 6px 16px rgba(0,0,0,.4);z-index:8}
+body.mobpult:not(.stashOpen) #cardStash{display:none!important}
+body.mobpult #cardStash button{width:44px;height:44px}
+/* Hand und Würfel */
+body.mobpult .cardFoot{display:contents}
+body.mobpult .cardTrack{position:absolute;left:0;right:0;top:0;height:6px;border:0;background:#0b1322}
+body.mobpult #cardHand{grid-area:hand;min-height:0}
+body.mobpult #cardHand .card{min-height:0;height:88px}
+body.mobpult #cardReroll{grid-area:rr;min-height:0;height:88px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+body.mobpult #cardReroll .rrI{display:block}
+body.mobpult #cardReroll .rrT,body.mobpult #cardReroll .rrP{display:none}
+body.mobpult #cardReroll small{font:10px "Silkscreen",monospace;opacity:.85}
+/* Front als schwebender Knopf, Statuszeile als Hinweis über dem Pult */
+body.mobpult #cardFront{position:absolute;right:calc(10px + env(safe-area-inset-right));bottom:calc(100% + 10px);width:44px;height:44px;background:rgba(29,48,80,.95)}
+body.mobpult #cardBank{position:absolute;left:calc(10px + env(safe-area-inset-left));right:calc(62px + env(safe-area-inset-right));bottom:calc(100% + 10px);min-height:40px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;
+  padding:4px 10px;text-align:center;font-size:13px;font-weight:600;line-height:1.2;background:rgba(16,28,48,.94);border:2px solid #5b8cff;border-radius:4px;pointer-events:none}
+body.mobpult #cardBank[hidden],body.mobpult #cardBank.hint{display:none} /* „Nächste Karten …“ zeigen die grauen Karten schon */
+body.mobpult #cardBank.pre{border-color:var(--accent);color:var(--accent)}
+body.mobpult:has(#cardBank:not([hidden]):not(.hint)) #cardHist{transform:translateY(-52px)}
+body.mobpult #paused.auto{display:none}
+/* Gattung wählen: Fächer über den Haltungen */
+body.mobpult #domFan:not([hidden]){display:flex;flex-direction:column;gap:6px;position:absolute;bottom:calc(100% - 8px);width:260px;box-sizing:border-box;padding:8px;z-index:9;
+  background:rgba(16,28,48,.98);border:2px solid var(--accent);border-radius:6px;box-shadow:var(--bevel-hi),var(--bevel-lo),0 6px 16px rgba(0,0,0,.45);font-size:13px}
+body.mobpult #domFan b{color:var(--accent)}
+body.mobpult #domFan div{display:flex;gap:4px}
+body.mobpult #domFan button{flex:1 1 0;min-width:0;height:48px;min-height:0;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px}
+body.mobpult #domFan button i{display:block;width:18px;height:12px;line-height:0}body.mobpult #domFan button svg{width:18px;height:12px}
+body.mobpult #domFan button.on{background:var(--accent);color:#1a1a1a;border-color:var(--accent-hi)}
+body.mobpult #domFan button:disabled{opacity:.35}
+body.mobpult #domFan small{font-size:11px;line-height:1.3;color:#a9bad3;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+body.mobpult #domFan::after{content:'';position:absolute;left:calc(var(--arrow,40px) - 7px);bottom:-9px;width:12px;height:12px;background:#16253f;border-right:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:rotate(45deg)}
+/* Eingeklappt: nur Balken, drei Mini-Karten und Aufklapp-Knopf */
+body.mobpult.pultMin #cards{grid-template-columns:minmax(0,1fr) 44px;grid-template-rows:44px;grid-template-areas:"hand open";padding-top:20px}
+body.mobpult.pultMin #cardStance,body.mobpult.pultMin #cardSide,body.mobpult.pultMin #cardReroll{display:none}
+body.mobpult.pultMin #cardHand .card{height:44px;padding:2px 4px}
+body.mobpult.pultMin #cardHand .card .ci{flex-direction:row;gap:4px}
+body.mobpult.pultMin #cardHand .card img{width:28px;height:24px}
+body.mobpult.pultMin #cardHand .card b{font-size:10px;line-height:1.1;overflow-wrap:normal;hyphens:auto}
+body.mobpult.pultMin #cardHand .card[data-counter]::after{display:none}
+body.mobpult.pultMin #pultOpen:not([hidden]){display:grid;place-items:center;grid-area:open;width:44px;height:44px;min-height:0;padding:0}

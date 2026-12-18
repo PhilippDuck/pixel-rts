@@ -3270,11 +3270,20 @@ function stopCards() { resetDefenseUi(); clearRushForecast(); rushAutoKey = null
 // Einsatz-Leiste und Vorrat ziehen dann ins Pult (#cardSide), die Haltungen werden zur Tabelle Land/Luft/See.
 const DESK_MQ = matchMedia('(hover:hover) and (pointer:fine) and (min-width:1100px) and (min-height:600px)');
 const deskPult = () => DESK_MQ.matches && cardMode && !defenseState();
-function placeRushDock(on = deskPult()) {
-  document.body.classList.toggle('deskpult', on); const side = $('cardSide');
-  for (const id of ['cardGear', 'cardStash']) { const el = $(id); if (on && el.parentNode !== side) side.appendChild(el); else if (!on && el.parentNode === side) document.body.insertBefore(el, $('aimBar')); }
+// Handy-Pult (v370): im Hochformat bis 699 px. Hand unten in der Daumenzone, darüber eine Zeile mit Haltungen (nur Symbole,
+// langes Drücken = Gattung wählen über #domFan), Einsätzen und dem Vorrat als ein Knopf (#stashBtn klappt #cardStash auf).
+// Wisch nach unten klappt das Pult ein (body.pultMin, gemerkt in localStorage).
+const MOB_MQ = matchMedia('(max-width:699px) and (orientation:portrait)');
+const mobPult = () => !DESK_MQ.matches && MOB_MQ.matches && cardMode && !defenseState();
+let pultMin = false; try { pultMin = localStorage.getItem('pixelfront.pultMin') === '1'; } catch (e) {}
+function setPultMin(on) { pultMin = !!on; try { localStorage.setItem('pixelfront.pultMin', pultMin ? '1' : '0'); } catch (e) {} closeStanceFan(); document.body.classList.remove('stashOpen'); if (cardMode && cards.state()) { renderCards(true); renderStash(); } }
+function placeRushDock(on = deskPult(), mob = !on && mobPult()) {
+  const b = document.body.classList; b.toggle('deskpult', on); b.toggle('mobpult', mob); b.toggle('pultMin', mob && pultMin); if (!mob) { b.remove('stashOpen'); closeStanceFan(); }
+  const side = $('cardSide'), dock = on || mob; $('pultOpen').hidden = !(mob && pultMin);
+  for (const id of ['cardGear', 'cardStash']) { const el = $(id); if (dock && el.parentNode !== side) side.insertBefore(el, $('stashBtn')); else if (!dock && el.parentNode === side) document.body.insertBefore(el, $('aimBar')); }
 }
 DESK_MQ.addEventListener('change', () => { if (cardMode && cards.state()) renderCards(true); });
+MOB_MQ.addEventListener('change', () => { if (cardMode && cards.state()) { renderCards(true); renderStash(); } });
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';
 const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
@@ -3312,6 +3321,39 @@ function stanceMatrix(t) {
     return `<span class="stRow${off ? ' off' : ''}"><i>${DOM_ICON[d]}</i>${DOM_NAME[d]}</span>` + sts.map(st => `<button class="stCell${own === st ? ' on' : ''}" data-mstance="${st}" data-mdom="${d}" ${off ? 'disabled' : ''} aria-pressed="${own === st}" aria-label="${DOM_NAME[d]}: ${STANCE_SHORT[st]}" data-tip="${off ? 'Noch keine ' + DOM_LONG[d] : STANCE_SHORT[st] + ' nur für ' + DOM_LONG[d]}">${own === st ? '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.6"/></svg>' : ''}</button>`).join(''); }).join('');
   return `<span class="stCorner">Haltung</span>${head}${rows}`;
 }
+// Handy-Pult: langes Drücken auf eine Haltung öffnet den Fächer „<Haltung> für … Alle · Land · Luft · See“.
+let fanSt = null, fanT = 0, fanXY = null, pultSkipClick = false;
+function closeStanceFan() { fanSt = null; clearTimeout(fanT); fanT = 0; const f = $('domFan'); if (f) f.hidden = true; }
+function openStanceFan(btn) {
+  const st = btn.dataset.stance, t = cards.team(ME); if (!st || !t) return; fanSt = st;
+  const c = Object.values(CARDS).find(k => k.stance === st), desc = c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört';
+  const all = ['land', 'air', 'sea'].filter(d => rushHave[d]).every(d => cards.stanceOf(ME, d) === st);
+  const b = (d, lbl, icon, on, off) => `<button data-fdom="${d}" class="${on ? 'on' : ''}" ${off ? 'disabled' : ''}>${icon ? `<i>${icon}</i>` : ''}${lbl}</button>`;
+  const f = $('domFan'); f.innerHTML = `<b>${STANCE_SHORT[st]} für …</b><div>${b('all', 'Alle', '', all, false)}${['land', 'air', 'sea'].map(d => b(d, DOM_NAME[d], DOM_ICON[d], !all && rushHave[d] && cards.stanceOf(ME, d) === st, !rushHave[d])).join('')}</div><small>${desc}</small>`;
+  f.hidden = false; const br = btn.getBoundingClientRect(), cr = $('cards').getBoundingClientRect(); f.style.left = `${Math.max(6, Math.min(cr.width - f.offsetWidth - 6, br.left - cr.left - 8))}px`; f.style.setProperty('--arrow', `${br.left - cr.left + br.width / 2 - parseFloat(f.style.left)}px`); uiSfx('select');
+}
+$('cardStance').addEventListener('pointerdown', e => { if (!document.body.classList.contains('mobpult')) return; const b = e.target.closest('[data-fan]'); if (!b) return; clearTimeout(fanT); fanXY = [e.clientX, e.clientY];
+  fanT = setTimeout(() => { fanT = 0; pultSkipClick = true; openStanceFan(b); }, 420); });
+$('cardStance').addEventListener('pointermove', e => { if (fanT && fanXY && Math.hypot(e.clientX - fanXY[0], e.clientY - fanXY[1]) > 10) { clearTimeout(fanT); fanT = 0; } });
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('cardStance').addEventListener(ev, () => { clearTimeout(fanT); fanT = 0; });
+$('cardStance').addEventListener('contextmenu', e => { if (document.body.classList.contains('mobpult')) e.preventDefault(); });
+$('domFan').addEventListener('click', e => { const b = e.target.closest('[data-fdom]'); if (!b || b.disabled || !fanSt) return; const d = b.dataset.fdom;
+  if (command({ t: 'rushStance', st: fanSt, dom: d === 'all' ? null : d })) uiSfx('move'); closeStanceFan(); renderRushMark(); renderCards(true); });
+// Vorrat am Handy-Pult: ein Knopf, Antippen klappt die Felder nach oben auf
+$('stashBtn').addEventListener('click', () => { document.body.classList.toggle('stashOpen'); closeStanceFan(); uiSfx('select'); });
+$('cardStash').addEventListener('click', () => { if (document.body.classList.contains('mobpult')) setTimeout(() => document.body.classList.remove('stashOpen'), 0); });
+// Antippen außerhalb schließt Fächer und Vorrat; ein Klick direkt nach langem Drücken oder Wischen wird geschluckt
+document.addEventListener('pointerdown', e => { if (!document.body.classList.contains('mobpult')) return;
+  if (fanSt && !e.target.closest?.('#domFan')) closeStanceFan();
+  if (document.body.classList.contains('stashOpen') && !e.target.closest?.('#cardStash,#stashBtn')) document.body.classList.remove('stashOpen'); }, true);
+document.addEventListener('click', e => { if (pultSkipClick) { pultSkipClick = false; if (e.target.closest?.('#cards')) { e.preventDefault(); e.stopPropagation(); } } }, true);
+// Wisch nach unten auf dem Pult klappt es ein, nach oben (oder der Knopf) wieder auf
+let pultSwipe = null;
+$('cards').addEventListener('pointerdown', e => { if (document.body.classList.contains('mobpult') && e.pointerType !== 'mouse') pultSwipe = [e.clientX, e.clientY]; });
+$('cards').addEventListener('pointerup', e => { if (!pultSwipe || fanSt) { pultSwipe = null; return; } const dx = e.clientX - pultSwipe[0], dy = e.clientY - pultSwipe[1]; pultSwipe = null;
+  if (Math.abs(dy) > 40 && Math.abs(dx) < 60 && (dy > 0) !== pultMin) { pultSkipClick = true; setTimeout(() => { pultSkipClick = false; }, 60); setPultMin(dy > 0); uiSfx('select'); } });
+$('cards').addEventListener('pointercancel', () => { pultSwipe = null; });
+$('pultOpen').addEventListener('click', () => setPultMin(false));
 // ---------- Rush: Aufträge an Türmen (Menü am Turm) ----------
 let towerMenuRig = -1, towerMenuKey = null, orderFlash = null, towerTapped = false;
 const ORDER_TIP = { capture: 'Bodentruppen nehmen den Turm ein', defend: 'Bodentruppen bleiben am Turm (60 s)', bomb: 'Flieger greifen die Abwehr am Turm an (45 s)', cover: 'Flieger kreisen über dem Turm (60 s)', shell: 'Schiffe beschießen den Turm von der Küste aus (60 s)' };
@@ -3379,23 +3421,23 @@ function renderCards(force) {
   const el = $('cards'); if (!cardMode || !cards.state()) { el.hidden = true; closeTowerMenu(); return; }
   const t = cards.team(ME); el.hidden = eco.over;
   const key = t.hand.join(',') + '|' + (t.counter?.id || '') + '|' + cards.rerollCost(ME) + '|' + !!t.queued + '|' + t.pre + '|' + t.pile.length; // ohne Punktestand: sonst wird die Hand ständig neu gebaut (stört langes Drücken)
-  const desk = document.body.classList.contains('deskpult'); if (desk) rushDom = 'all'; // am Pult wählt die Tabelle die Gattung
+  const desk = document.body.classList.contains('deskpult'), mob = document.body.classList.contains('mobpult'); if (desk || mob) rushDom = 'all'; // am Pult wählt die Tabelle bzw. das lange Drücken die Gattung
   const dk = renderDomBar(t), cur = cards.stanceOf(ME, rushDomArg());
-  const sk = desk + '|' + t.stance + '|' + dk + '|' + JSON.stringify(rushHave) + '|' + JSON.stringify(t.domStance || {}) + '|' + cards.stances(ME).join(',') + '|' + JSON.stringify(t.marks || {}); renderRushMark();
+  const sk = desk + '|' + mob + '|' + t.stance + '|' + dk + '|' + JSON.stringify(rushHave) + '|' + JSON.stringify(t.domStance || {}) + '|' + cards.stances(ME).join(',') + '|' + JSON.stringify(t.marks || {}); renderRushMark();
   if (force || sk !== stanceKey) { stanceKey = sk; // Haltung: feste Knöpfe statt Karten
     if (desk) $('cardStance').innerHTML = stanceMatrix(t); else
-    $('cardStance').innerHTML = cards.stances(ME).map(st => { const c = Object.values(CARDS).find(k => k.stance === st); return `<button data-stance="${st}" data-key="${4 + cards.stances(ME).indexOf(st)}" class="${cur === st ? 'on' : ''}" data-tip="${(rushDom !== 'all' ? 'Nur ' + DOM_NAME[rushDom] + ': ' : '') + (c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört') }"><img src="${symbol(SYMBOL[st])}" alt="">${STANCE_SHORT[st]}${stanceIcons(st)}</button>`; }).join(''); }
+    $('cardStance').innerHTML = cards.stances(ME).map(st => { const c = Object.values(CARDS).find(k => k.stance === st); return `<button data-stance="${st}" data-key="${4 + cards.stances(ME).indexOf(st)}" class="${cur === st ? 'on' : ''}" aria-label="${STANCE_SHORT[st]}" ${mob ? 'data-fan="1"' : `data-tip="${(rushDom !== 'all' ? 'Nur ' + DOM_NAME[rushDom] + ': ' : '') + (c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört') }"`}><img src="${symbol(SYMBOL[st])}" alt="">${STANCE_SHORT[st]}${stanceIcons(st)}</button>`; }).join(''); }
   if (force || key !== cardsKey) { cardsKey = key;
     $('cardHand').classList.toggle('queued', !!t.queued);
     $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => cardTile(id, `data-card="${i}" data-key="${i + 1}"${t.pre === i ? ' data-pre="1"' : ''}${t.counter?.id === id && t.hand.indexOf(id) === i ? ` data-counter="Konter: ${TYPES[t.counter.vs]?.name || ''}"` : ''}`)).join('')
       : '<div class="cardWait">Nächste Karten kommen …</div>';
-    const cost = cards.rerollCost(ME); $('cardReroll').hidden = !t.hand.length; const pi = cards.pileInfo(ME); $('cardReroll').innerHTML = `Neu würfeln<small>−${cost} Punkte · Stapel ${pi ? pi.pile : 0}</small>`; 
+    const cost = cards.rerollCost(ME); $('cardReroll').hidden = !t.hand.length; const pi = cards.pileInfo(ME); $('cardReroll').innerHTML = `<svg class="rrI" viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="5" y="5" width="2" height="2" fill="currentColor"/><rect x="9" y="9" width="2" height="2" fill="currentColor"/></svg><span class="rrT">Neu würfeln</span><small>−${cost}<span class="rrP"> Punkte · Stapel ${pi ? pi.pile : 0}</span></small>`; $('cardReroll').setAttribute('aria-label', `Neu würfeln, kostet ${cost} Punkte`); 
   }
   $('cardReroll').disabled = !!rushAim || t.pts <= cards.rerollCost(ME) + 1;
   const { wait, bank } = cardBarFrame(t, simTime); // Breite setzt cardBarFrame, hier nur Zustand und Klassen
   cardBarLast = -1; $('cardBar').style.width = `${cardBarFrame(t, simTime).pct}%`; $('cardBar').classList.toggle('wait', wait); $('cardBar').classList.toggle('bank', !!bank);
-  $('cardBank').hidden = !bank && !t.queued; $('cardBank').classList.toggle('pre', !!t.queued);
-  $('paused').classList.toggle('auto', !!(rushAutoHeld && params.paused));
+  $('cardBank').hidden = !bank && !t.queued; $('cardBank').classList.toggle('pre', !!t.queued); $('cardBank').classList.toggle('hint', !!(t.queued && t.pre == null && !rushAim && !kb.pointing && !(rushAutoHeld && params.paused)));
+  $('paused').classList.toggle('auto', !!(rushAutoHeld && params.paused)); $('cards').classList.toggle('held', !!(rushAutoHeld && params.paused));
   if (rushAim) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = rushAim.kind === 'build' ? `${TYPES[rushAim.build].name}: ${TYPES[rushAim.build].hits.includes('ground') || TYPES[rushAim.build].hits.includes('air') ? 'eigenen Bohrturm antippen' : 'Stelle am eigenen Ufer antippen'}` : AIM_POINT.has(rushAim.kind) ? `${AIM_NAMES[rushAim.kind]}: Landepunkt auf der Karte antippen` : `${AIM_NAMES[rushAim.kind]}: ${rushAim.a ? 'jetzt das Ende der Linie antippen' : 'Anfang der Linie auf der Karte antippen'}`; }
   else if (kb.pointing) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = 'Punkt wählen: Pfeile bewegen (Umschalt = schnell), Enter setzt, Esc bricht ab'; }
   else if (rushAutoHeld && params.paused) { $('cardBank').hidden = false; $('cardBank').classList.add('pre'); $('cardBank').textContent = 'Auto-Pause – wartet auf deine Kartenwahl'; }
@@ -3407,9 +3449,11 @@ let rushHist = [];
 // Vorrat (rechts): gesammelte Befehle, Einsätze und Stellungen; Antippen löst sie aus
 function renderStash() {
   renderGear();
-  const el = $('cardStash'), t = cardMode && cards.state() && cards.team(ME), st = (t && t.stash) || []; el.hidden = !st.length; if (el.hidden) return;
+  const el = $('cardStash'), t = cardMode && cards.state() && cards.team(ME), st = (t && t.stash) || []; el.hidden = !st.length; if (el.hidden) { $('stashBtn').hidden = true; document.body.classList.remove('stashOpen'); return; }
   const key = st.join(','); if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = st.map((id, i) => `<button data-stash="${i}" data-key="⇧${i + 1}" class="${CARDS[id].drop ? 'airDrop ' : ''}rarity-${CARDS[id].rarity} ${isOrderCard(CARDS[id]) ? 'order' : ''}" data-tip="${cardDetail(id).replace(/"/g, '&quot;')}"><img src="${cardImg(CARDS[id])}" alt=""></button>`).join(''); }
   el.style.bottom = `${innerHeight - $('cards').getBoundingClientRect().top + 8}px`;
+  const sb = $('stashBtn'), sk = st.join(',') + '|' + st.length; sb.hidden = !document.body.classList.contains('mobpult');
+  if (sb.dataset.k !== sk) { sb.dataset.k = sk; sb.innerHTML = `<img src="${cardImg(CARDS[st[st.length - 1]])}" alt=""><b>${st.length}</b>`; sb.setAttribute('aria-label', `Vorrat öffnen (${st.length})`); }
 }
 // Einsatz-Leiste (rechts, links neben dem Vorrat): feste Einsätze mit Ladeanzeige (dunkler Vorhang); voll = gelber Rahmen, Antippen löst aus
 const GEAR_KEYS = ['X', 'C', 'V'];
