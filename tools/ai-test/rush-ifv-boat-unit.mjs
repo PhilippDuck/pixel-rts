@@ -25,7 +25,7 @@ assert(playableDeck(owned,{priorities:{ifv:'preferred'}},2).includes('ifv'));
 const grab=(a,b)=>game.slice(game.indexOf(a),game.indexOf(b,game.indexOf(a)));
 const check=new Function('TYPES','MULT',`
 const defenseState=()=>null,ME='blue';
-const cardMode=true, cards={state:()=>({teams:{blue:{stance:'advance'}}})};
+const cardMode=true, cards={state:()=>({teams:{blue:{stance:'advance'}}}),unitStance:()=>'advance',objFor:()=>null};
 const hd=(a,b)=>Math.hypot(a.pos.x-b.pos.x,a.pos.z-b.pos.z);
 const stowed=()=>false, seenBy=()=>true, canHit=(a,b)=>a.def.hits.includes(b.def.dom), autoCtl=()=>true;
 const shotClear=(u,f)=>!f.blocked;

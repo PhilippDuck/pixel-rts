@@ -145,6 +145,8 @@ Im Rush gibt es keine Fähren mehr. Bodeneinheiten mit Team dürfen Wasser befah
 
 Vorrücken mit Abstechern (v362, cards.js `sideTowers`): Neben dem Frontziel (`objective`, Nähe zum eigenen HQ) bekommt eine Teilgruppe freier Bodeneinheiten `u.side` = naher Turm (Umkreis `SIDE_R`, Gruppe `SIDE_GROUP`, höchstens die Hälfte der Truppe). Die Besatzungslogik (`holders`) übernimmt dort wie an jedem Turm; `u.side` wird nicht gespeichert.
 
+Gattungen und Turmbefehle (v363, cards.js): Haltung je Gattung `t.domStance` über `t.stance` (Alle); Einheiten fragen `unitStance(u)`, nie `t.stance` direkt. `front()` → `frontPart` je Haltung. Turmbefehle `t.orders` = `{id, rig (Index in derricks), kind, dom, t0, more, refill, n}`, Einheiten tragen `u.order` (nicht gespeichert); Ausschreibung `recruit`, Bewegung `orderMove`, Ablauf `ordersTick`. Oberfläche in game.js: `renderDomBar`, `openTowerMenu`, `towerMenuPress`.
+
 ## Feldkarten (Minenfeld, Seeminen, Panzersperren)
     - `fieldPlan(team, kind, a, b)` liefert die Felder; `FIELD_CARDS[kind]` gibt `max` (Anzahl) und `length` (Linienlänge, länger wird gekürzt)
     - Immer `max` Felder (bzw. Rest bis zur Obergrenze `PION.mineMax`/`seaMineMax`/`trapMax`), gleichmäßig über die gültigen Felder der Linie verteilt; reichen sie nicht, füllen Minen mit Nachbarfeldern nahe der Linie auf (Sperren nicht)

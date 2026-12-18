@@ -790,3 +790,10 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
 .shopBuy .sbPrice{align-self:flex-end;font-size:15px}
 .shopHead{gap:8px;flex-wrap:wrap}
 .ceAmount{flex:none;white-space:nowrap}.ceText{flex:1;min-width:0;overflow-wrap:anywhere}
+
+/* v363 Gattungs-Schalter und Turmmenü (Rush) */
+#cardDom{display:flex;gap:4px}#cardDom[hidden]{display:none}#cardDom button{flex:1 1 0;min-width:0;min-height:40px;padding:2px 1px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:11px;line-height:1.1}
+#cardDom button small{font-size:9px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}#cardDom button.sel{outline:2px solid var(--accent);outline-offset:-2px}#cardDom button.diff small{color:var(--accent);opacity:1}#cardDom button:disabled{opacity:.35}
+#towerMenu{position:fixed;z-index:40;width:auto;min-width:190px;max-width:260px;margin:0;display:flex;flex-direction:column;gap:4px;pointer-events:auto}#towerMenu[hidden]{display:none}
+#towerMenu .tmHead{font-size:11px;opacity:.8;padding:0 2px}#towerMenu button{min-height:44px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;text-align:left;padding:4px 8px;font-size:12px}#towerMenu button small{font-size:10px;opacity:.8}
+#towerMenu .tmRow{display:flex;gap:4px}#towerMenu .tmRow button:first-child{flex:1}#towerMenu .tmRow .sq{width:44px;align-items:center}

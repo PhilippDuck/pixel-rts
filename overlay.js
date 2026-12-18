@@ -129,12 +129,15 @@ export function createOverlay(G, THREE) {
       G.ctx.fillStyle = '#0d1626'; G.ctx.fillRect(x0 - 2, y0 - 2, bw + 4, 6); G.ctx.fillStyle = '#ffd166'; G.ctx.fillRect(x0, y0, Math.round(bw * f), 2);
     }
     if (G.box) { const x = Math.min(G.box.x0, G.box.x1), y = Math.min(G.box.y0, G.box.y1), w = Math.abs(G.box.x1 - G.box.x0), h = Math.abs(G.box.y1 - G.box.y0); G.ctx.fillStyle = 'rgba(255,225,77,.12)'; G.ctx.fillRect(x, y, w, h); G.ctx.strokeStyle = '#ffe14d'; G.ctx.lineWidth = 2; G.ctx.strokeRect(x, y, w, h); }
+    { const ol = G.orderLines?.(); if (ol) { const [tx, ty] = G.toScreen(G.tmp.copy(ol.d.pos).setY(ol.d.pos.y + 1)); G.ctx.strokeStyle = 'rgba(255,225,77,.7)'; G.ctx.lineWidth = 2; G.ctx.setLineDash([5, 4]);
+      for (const u of ol.us) { const [ux, uy] = G.toScreen(G.vp(u).setY(u.pos.y + 0.5)); G.ctx.beginPath(); G.ctx.moveTo(ux, uy); G.ctx.lineTo(tx, ty); G.ctx.stroke(); } G.ctx.setLineDash([]); } } // kurz nach einem Turmbefehl: Linien zu den Ausgewählten
     for (const d of G.derricks) {
       if (!G.visTile[G.tileAt(d.pos.x, d.pos.z)]) continue;
       const [x, y] = G.toScreen(G.tmp.copy(d.pos).setY(d.pos.y + (G.SPECIAL_TOP[d.special] ?? 2.1))); const bw = 12 * Math.max(k, 2), bh = Math.max(k, 2) * 1.5, x0 = Math.round(x - bw / 2), y0 = Math.round(y);
       G.ctx.fillStyle = '#0d1626'; G.ctx.fillRect(x0 - 2, y0 - 2, bw + 4, bh + 4); G.ctx.fillStyle = '#3a4252'; G.ctx.fillRect(x0, y0, bw, bh);
       G.ctx.fillStyle = d.claim ? TEAM[d.claim].main : '#9aa1a8'; G.ctx.fillRect(x0, y0, Math.round(d.prog * bw), bh);
       if (d.special && !d.fight) { G.ctx.font = '600 11px "Silkscreen", "Pixelify Sans", sans-serif'; G.ctx.textAlign = 'center'; G.ctx.lineWidth = 3; G.ctx.strokeStyle = '#0d1626'; const lab = G.specialText?.(d) ?? G.SPECIAL_LABEL[d.special]; G.ctx.strokeText(lab, x, y0 - 6); G.ctx.fillStyle = d.special === 'silo' && lab !== 'Silo' ? '#ffb020' : '#8fe0ff'; G.ctx.fillText(lab, x, y0 - 6); }
+      { const lab = G.towerOrderLabel?.(d); if (lab) { G.ctx.font = '600 11px "Silkscreen", "Pixelify Sans", sans-serif'; G.ctx.textAlign = 'center'; G.ctx.lineWidth = 3; G.ctx.strokeStyle = '#0d1626'; G.ctx.strokeText(lab, x, y0 + bh + 12); G.ctx.fillStyle = '#ffe14d'; G.ctx.fillText(lab, x, y0 + bh + 12); G.ctx.textAlign = 'start'; } } // Turmbefehl: wer ist unterwegs (v363)
       if (d.fight) { G.ctx.font = '600 12px "Silkscreen", "Pixelify Sans", sans-serif'; G.ctx.textAlign = 'center'; G.ctx.lineWidth = 3; G.ctx.strokeStyle = '#0d1626'; G.ctx.strokeText('umkämpft', x, y0 - 8); G.ctx.fillStyle = '#ff8a7a'; G.ctx.fillText('umkämpft', x, y0 - 8); G.ctx.textAlign = 'start'; }
 
     }

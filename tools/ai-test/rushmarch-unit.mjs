@@ -16,7 +16,7 @@ const stowed = u => ['cargo','parked'].includes(u.state);
 const allied = (a,b) => !!a && a === b;
 const seenBy = (u,f) => f.visible === true;
 const buff = (_, k) => k === 'speed' && eilmarsch;
-const defensiveFlak = () => false, cards = { state: () => ({teams:{blue:{stance:'advance'},red:{stance:'advance'}}}) }, baseRangeAgainst = (u,t) => u.def.range, effRange = (u,t) => u.def.range;
+const defensiveFlak = () => false, cards = { state: () => ({teams:{blue:{stance:'advance'},red:{stance:'advance'}}}), unitStance: () => 'advance', objFor: () => null }, baseRangeAgainst = (u,t) => u.def.range, effRange = (u,t) => u.def.range;
 const human = () => true, autoCtl = () => false, canHit = () => false, updateAircraft = u => u.def.dom === 'air', tileOk = () => true, stepOk = () => true;
 const domOf = u => u.afloat ? 'sea' : u.def.dom, isWater = () => false, holdingRush = () => false, defenseState = () => false, rushProtected = () => false, updateWrecks = () => {}, surfAt = () => 0.6, angDiff = (a,b) => a-b, entrenched = () => false;
 ${source.slice(start,end)}

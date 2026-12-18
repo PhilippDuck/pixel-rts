@@ -109,7 +109,7 @@ export function createRushControls(G) {
     G.rushAutoKey = t.openT; G.setPaused(true, 'Auto-Pause'); G.rushAutoHeld = true; G.renderCards(true);
   }
   // ---------- Rush: Tastatur (PC) ----------
-  // 1–3 Karten (während die nächste Hand sichtbar ist: Vormerken), 4–8 Haltungen (von links), Umschalt+1–5 Vorrat, X/C/V Einsatz-Leiste, R neu würfeln, F Frontkamera, Pfeile/Enter/Esc zielen
+  // 1–3 Karten (während die nächste Hand sichtbar ist: Vormerken), 4–8 Haltungen (von links), G Gattung (Alle/Land/Luft/See), Esc schließt das Turmmenü, Umschalt+1–5 Vorrat, X/C/V Einsatz-Leiste, R neu würfeln, F Frontkamera, Pfeile/Enter/Esc zielen
   const kb = { x: 0, y: 0, pointing: false };
   function kbActive() { return G.cardMode && !!G.cards.state() && (!!G.rushAim || kb.pointing); }
   // Fadenkreuz nur zeigen, wenn wirklich mit der Tastatur gezielt wird (Pfeiltaste gedrückt oder Enter-Zeigen), nicht bei jedem Befehl
@@ -118,6 +118,8 @@ export function createRushControls(G) {
   function rushKey(e) {
     if (!G.cardMode || !G.cards.state() || G.eco.over || G.tut || e.ctrlKey || e.altKey || e.metaKey) return false;
     const code = e.code, t = G.cards.team(G.ME);
+    if (G.towerMenuRig >= 0 && code === 'Escape') { G.closeTowerMenu(); return true; }
+    if (code === 'KeyG' && !G.rushAim) { const ds = [...G.$('cardDom').querySelectorAll('[data-dom]:not([disabled])')].map(b => b.dataset.dom); if (ds.length) domPress(ds[(ds.indexOf(G.rushDom) + 1) % ds.length]); return true; } // Gattung wechseln
     if (kbActive()) {
       const st = e.shiftKey ? 48 : 14, mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[code];
       if (mv) { if (G.rushAim) G.rushAim.keyboard = true; kb.x = Math.max(8, Math.min(innerWidth - 8, kb.x + mv[0])); kb.y = Math.max(8, Math.min(innerHeight - 8, kb.y + mv[1])); kbShow(); return true; }
@@ -132,7 +134,7 @@ export function createRushControls(G) {
     if (code === 'KeyR') { if (!G.rushAim) rerollKey(); return true; }
     const gk = ['KeyX', 'KeyC', 'KeyV'].indexOf(code); if (gk >= 0) { if (!G.rushAim) gearKey(gk); return true; } // Einsatz-Leiste
     if (code === 'KeyF') { G.camUserT = 0; G.uiSfx('select'); return true; }
-    if ((code === 'Enter' || code === 'NumpadEnter') && !G.rushAim && ['gather', 'assault'].includes(t.stance)) { kb.pointing = true; kbReset(); kbShow(); G.renderCards(true); return true; }
+    if ((code === 'Enter' || code === 'NumpadEnter') && !G.rushAim && ['gather', 'assault'].includes(G.cards.stanceOf(G.ME, G.rushDom === 'all' ? null : G.rushDom))) { kb.pointing = true; kbReset(); kbShow(); G.renderCards(true); return true; }
     return false;
   }
   G.$('aimAuto').addEventListener('click', () => { G.aimAuto(); G.uiSfx('ready'); });
@@ -154,10 +156,14 @@ export function createRushControls(G) {
     if (t && t.queued) { if (G.cards.preselect(G.ME, i)) G.uiSfx('select'); G.renderCards(true); return; }
     if (G.rushAutoHeld) G.setPaused(false); cardPlayed(G.ME, G.cards.pick(G.ME, i, G.simTime)); G.renderCards(true); }
   G.$('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !G.cardMode) return; handCard(+b.dataset.card); });
-  function stancePress(st) { if(G.defenseState())return; if (!G.cardMode || !G.cards.state()) return; const t = G.cards.team(G.ME);
-    if (t.stance === st && t.marks && (t.marks[st] || t.marks[st + 'Sea'])) { G.cards.setMark(G.ME, st, null); G.cards.setMark(G.ME, st + 'Sea', null); G.uiSfx('move'); } // erneut tippen: Markierung weg, wieder automatisch
-    else if (G.cards.setStance(G.ME, st, G.simTime)) G.uiSfx('move'); G.renderRushMark(); G.renderCards(true); }
+  // Haltung gilt für die im Gattungs-Schalter gewählte Gattung (Alle = ganze Armee), läuft als Befehl
+  function stancePress(st) { if(G.defenseState())return; if (!G.cardMode || !G.cards.state()) return; const t = G.cards.team(G.ME), dom = G.rushDom === 'all' ? null : G.rushDom;
+    if (G.cards.stanceOf(G.ME, dom) === st && t.marks && (t.marks[st] || t.marks[st + 'Sea'])) { G.cards.setMark(G.ME, st, null); G.cards.setMark(G.ME, st + 'Sea', null); G.uiSfx('move'); } // erneut tippen: Markierung weg, wieder automatisch
+    else if (G.command({ t: 'rushStance', st, dom })) G.uiSfx('move'); G.renderRushMark(); G.renderCards(true); }
   G.$('cardStance').addEventListener('click', e => { const b = e.target.closest('[data-stance]'); if (!b || !G.cardMode) return; stancePress(b.dataset.stance); });
+  function domPress(d) { if (!G.cardMode || !G.cards.state()) return; G.rushDom = d; G.uiSfx('select'); G.renderCards(true); }
+  G.$('cardDom').addEventListener('click', e => { const b = e.target.closest('[data-dom]'); if (!b || b.disabled) return; domPress(b.dataset.dom); });
+  G.$('towerMenu').addEventListener('click', e => { const b = e.target.closest('[data-tm]'); if (b) G.towerMenuPress(b); });
   function rerollKey() { if(G.defenseState()){G.command({t:'defenseReroll'});G.renderDefense(true);return;} if (G.rushAim) return; if (G.cards.reroll(G.ME, G.simTime)) G.uiSfx('select'); else G.toast('Zu wenige Punkte', 'error'); G.renderCards(true); }
   G.$('cardReroll').addEventListener('click', rerollKey);
   G.$('cardFront').addEventListener('click', () => { G.camUserT = 0; });

@@ -993,7 +993,7 @@ const baseRangeAgainst = (u, t) => t.def.dom === 'air' ? (u.def.rangeAir ?? u.de
 const effRange = (u, t) => baseRangeAgainst(u, t) * (buff(u.team, 'range') ? 1.3 : 1) * (heightEdge(u, t) > 0 ? 1.25 : 1) * (t.def.high && u.def.dom !== 'air' && u.type !== 'sam' ? HIGH_RANGE : 1); // Jets und Raketen-Flak erreichen hoch fliegende Ziele voll
 // Im Baubereich einer gegnerischen Basis kann man sich nicht eingraben (dort liegt man unter ihrem Feuer)
 const underEnemyBase = u => units.some(b => b.alive && (b.type === 'hq' || (b.type === 'outpost' && b.built >= 1)) && !allied(b.team, u.team) && Math.hypot(b.pos.x - u.pos.x, b.pos.z - u.pos.z) < ZONE);
-const holdingRush = u => cardMode && cards.state()?.teams[u.team]?.stance === 'hold';
+const holdingRush = u => cardMode && cards.unitStance(u) === 'hold';
 const entrenchTime = u => holdingRush(u) ? 2 : ENTRENCH_TIME;
 const entrenched = u => u.def.dom === 'ground' && !u.afloat && !u.def.building && u.def.speed && (!holdingRush(u) || !u.moving) && (u.stillT || 0) >= entrenchTime(u) && !u.noDig;
 const AFLOAT_DAMAGE = 1.6; /* im Boot (Übersetzen): ohne Panzerung und Deckung verwundbarer */
@@ -1001,14 +1001,15 @@ const defenseDamage = u => (buff(u.team, 'armor') ? 0.6 : 1) * (holdingRush(u) &
 // Sammeln lässt nur kurze Gefechte nahe dem Sammelpunkt zu; Halten verfolgt am Boden/auf See niemanden.
 function rushPursuitAllowed(u, target) {
   if (!cardMode) return true;
-  const t = cards.state()?.teams[u.team], st = t?.stance;
+  const t = cards.state()?.teams[u.team], st = cards.unitStance(u);
+  if (u.order) return true; // Turmbefehl: darf sich wehren und Ziele dort bekämpfen
   if (u.type === 'speedboat' && target.def.dom === 'air') return false; // leichte Flak feuert im Vorbeifahren, verfolgt keine Flugzeuge
   if (u.type === 'sniper') return false; // Feuerziel und defensive Bewegung getrennt halten
   if (u.type === 'cruiser') return false; // Feuerziel nie mit dem taktischen Seeweg verwechseln
   if (u.type === 'speedboat' && u.captureRig && u.captureRig.owner !== u.team && (st === 'advance' || st === 'assault')) return false; // schießt weiter, verlässt aber nicht seinen Eroberungsauftrag
   if (st !== 'hold' && st !== 'gather') return true;
   if (u.def.dom === 'air') {
-    const at = t.obj || u.anchor; return !at || Math.hypot(target.pos.x - at.x, target.pos.z - at.z) <= (st === 'hold' ? 12 : 14);
+    const at = cards.objFor(u) || u.anchor; return !at || Math.hypot(target.pos.x - at.x, target.pos.z - at.z) <= (st === 'hold' ? 12 : 14);
   }
   if (st === 'hold') return false;
   return hd(u, target) <= effRange(u, target) || (t.obj && Math.hypot(target.pos.x - t.obj.x, target.pos.z - t.obj.z) < 7 && hd(u, target) <= effRange(u, target) + 2);
@@ -1167,7 +1168,7 @@ function updateUnits(dt, time) {
     const rushGround = cardMode && d.dom === 'ground' && !d.building;
     const holding = holdingRush(u);
     if (u.attack && !rushPursuitAllowed(u, u.attack)) { u.attack = null; if (!holding || !u.holdGoal) u.path = null; u.repath = 0; }
-    const support = rushGround && defensiveFlak(u, cards.state()?.teams[u.team]?.stance);
+    const support = rushGround && defensiveFlak(u, cards.unitStance(u));
     if (support && u.attack) { u.attack = null; u.repath = 0; } // Feuerziel getrennt vom taktischen Marsch
     if (!defenseState() && !holding && !support && autoCtl(u.team) && d.range > 0 && d.dom !== 'air' && !d.building && !(rushGround && (d.arty || d.shell)) && !u.board && !u.retreat && (!u.attack || u.attack.type === 'hq') && (u.wave || !u.path)) {
       let best = null, bs = 1e9, bt = -1; for (const f of foes) if (f.alive && !f.def.building && !stowed(f) && canHit(u, f) && seenBy(u, f) && rushPursuitAllowed(u, f)) {
@@ -1440,7 +1441,7 @@ const MOD_GLYPH = { cover: ['#####', '# # #', '# # #', ' ### ', '  #  '], march:
 function modsOf(u) {
   const m = []; if (!u.alive || u.def.building || stowed(u)) return m;
   if (cardMode && allied(u.team, ME)) {
-    const v = rushIndicatorState(u, simTime, defensiveFlak(u, cards.state()?.teams[u.team]?.stance));
+    const v = rushIndicatorState(u, simTime, defensiveFlak(u, cards.unitStance(u)));
     // Deckung zuerst, damit das Schild nicht seitlich springt, wenn das Marschsymbol hinzukommt.
     if (v.cover) m.push({ k: 'cover', info: true, name: 'Deckung', text: 'Flugabwehr hält sich hinter Panzern oder weicht gefährlichen Bodentruppen aus' });
     if (v.march > 1) m.push({ k: 'march', good: true, name: 'Marschtempo', text: `Sicheres Hinterland: ${Math.round(v.march * 100)} % Bewegungstempo` });
@@ -2273,7 +2274,7 @@ function simStep(dt) {
   simTime += dt; updateUnits(dt, simTime); updateBurn(dt); updateMission(dt, simTime);
   if (cardMode) {
     const teams = cards.state()?.teams;
-    for (const u of units) trackRushIndicators(u, simTime, defensiveFlak(u, teams?.[u.team]?.stance));
+    for (const u of units) trackRushIndicators(u, simTime, defensiveFlak(u, teams?.[u.team] ? cards.unitStance(u) : undefined));
   }
   captureInterp();
 }
@@ -2653,7 +2654,7 @@ function updateStrikes() {
   }
 }
 const hangarFree = f => (HANGAR[f.type] || 0) - units.filter(p => p.alive && p.home === f && !p.def.hover).length; // Hubschrauber stehen neben dem Hangar und belegen keinen Platz
-const cards = createCardMode({ specialOwner, played: (team, r) => cardPlayed(team, r), used: (team, id) => { if (allied(team, ME)) return; if (!CARDS[id].units) foeIntel(id, false); else if (specials.listening(ME)) foeIntel(id, true); }, /* Befehle und Einsätze immer, Truppenkarten nur mit Abhörstation */ units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, canHit, allied, stowed, hangarFree,
+const cards = createCardMode({ specialOwner, played: (team, r) => cardPlayed(team, r), used: (team, id) => { if (allied(team, ME)) return; if (!CARDS[id].units) foeIntel(id, false); else if (specials.listening(ME)) foeIntel(id, true); }, /* Befehle und Einsätze immer, Truppenkarten nur mit Abhörstation */ units: () => units, derricks: () => derricks, spawn, freeSpot, goalTiles, findPath: (u, x, z) => findPath(u, x, z), startTakeoff, tell: (team, msg, sfx) => tell(team, msg, sfx), isWater: (x, z) => { const k = tileAt(x, z); return k >= 0 && TH[k] <= 0; }, canHit, allied, stowed, hangarFree,
   rnd: () => rnd(), human, placeBuilding, supplyBuild: cardSupplyBuild, groundSpot: (x, z, type, radius, comp) => freeSpot(x, z, type, radius, false, k => compOf(k) === comp), hasYard: team => units.some(b => b.alive && b.team === team && b.type === 'yard'),
   rigReachable: (d,u) => { const {comp}=seaRegions(2), id=comp[tileAt(u.pos.x,u.pos.z)]; return id>=0 && rigWaters(d,2).has(id); },
   artilleryTargetSafe, seaSpot: rushSeaSpot, launchSpot: rushLaunchSpot, deepWater: (x, z, ship) => { const { comp } = seaRegions(ship.type === 'carrier' ? 3 : 2), id = comp[tileAt(ship.pos.x, ship.pos.z)], k = tileAt(x, z); return id != null && id >= 0 && k >= 0 && comp[k] === id; },
@@ -3265,6 +3266,58 @@ function stopCards() { resetDefenseUi(); clearRushForecast(); rushAutoKey = null
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
 let cardsKey = '', stanceKey = '';
 const STANCE_SHORT = { advance: 'Vorrücken', gather: 'Sammeln', assault: 'Angriff', hold: 'Halten', retreat: 'Rückzug' };
+// Gattungs-Schalter (v363): Haltung für Alle oder nur Land, Luft, See. Erscheint, sobald man Flieger oder Schiffe hat (bleibt dann stehen).
+const DOM_NAME = { all: 'Alle', land: 'Land', air: 'Luft', sea: 'See' };
+let rushDom = 'all', rushDomSeen = false, rushDomFor = null;
+const rushDomArg = () => rushDom === 'all' ? null : rushDom;
+function renderDomBar(t) {
+  if (rushDomFor !== cards.state()) { rushDomFor = cards.state(); rushDom = 'all'; rushDomSeen = false; }
+  const have = { land: false, air: false, sea: false }; for (const u of cards.army(ME)) have[cards.domOf(u)] = true;
+  if (!rushDomSeen && (have.air || have.sea || Object.keys(t.domStance || {}).length)) { rushDomSeen = true; if (!career.domHint) { career.domHint = true; saveCareer(); toast('Neu: Wähle Land, Luft oder See – die nächste Haltung gilt dann nur für diese Truppen. Türme antippen für Turmbefehle.', 'ready'); } }
+  const el = $('cardDom'); el.hidden = !rushDomSeen; if (!rushDomSeen) return '';
+  if (rushDom !== 'all' && !have[rushDom] && !t.domStance?.[rushDom]) rushDom = 'all';
+  const key = rushDom + '|' + JSON.stringify(have) + '|' + JSON.stringify(t.domStance || {}) + '|' + t.stance;
+  if (el.dataset.k === key) return key; el.dataset.k = key;
+  el.innerHTML = Object.keys(DOM_NAME).map(d => { const own = d === 'all' ? t.stance : cards.stanceOf(ME, d), off = d !== 'all' && !have[d] && !t.domStance?.[d], diff = d !== 'all' && t.domStance?.[d];
+    return `<button data-dom="${d}" class="${rushDom === d ? 'sel' : ''}${diff ? ' diff' : ''}" ${off ? 'disabled' : ''} aria-pressed="${rushDom === d}" data-tip="${d === 'all' ? 'Haltung gilt für die ganze Armee (setzt eigene Haltungen der Gattungen zurück)' : 'Haltung nur für ' + { land: 'Bodentruppen', air: 'Flieger', sea: 'Schiffe' }[d]}"><b>${DOM_NAME[d]}</b><small>${STANCE_SHORT[own] || ''}</small></button>`; }).join('');
+  return key;
+}
+// ---------- Rush: Turmbefehle (Ringmenü am Turm) ----------
+let towerMenuRig = -1, orderFlash = null;
+const ORDER_TIP = { capture: 'Bodentruppen nehmen den Turm ein', defend: 'Bodentruppen bleiben am Turm (60 s)', bomb: 'Flieger greifen die Abwehr am Turm an (45 s)', cover: 'Flieger kreisen über dem Turm (60 s)', shell: 'Schiffe beschießen den Turm von der Küste aus (60 s)' };
+function closeTowerMenu() { towerMenuRig = -1; const el = $('towerMenu'); if (el) el.hidden = true; }
+function openTowerMenu(d, cx, cy, p) {
+  const rig = derricks.indexOf(d); if (rig < 0) return false;
+  if (towerMenuRig === rig) { closeTowerMenu(); return true; } // erneut tippen schließt
+  const opts = cards.orderOptions(ME, rig), t = cards.team(ME), sea = d.water, st = cards.stanceOf(ME, rushDom === 'all' ? (sea ? 'sea' : 'land') : rushDom), mark = ['gather', 'assault'].includes(st);
+  if (!opts.length && !mark) return false;
+  const el = $('towerMenu'); towerMenuRig = rig;
+  el.innerHTML = `<div class="tmHead">${d.owner === ME ? 'Eigener Turm' : d.owner ? 'Gegnerischer Turm' : 'Freier Turm'}</div>` + opts.map(o => o.active != null
+      ? `<div class="tmRow"><button data-tm="more" data-kind="${o.kind}" data-tip="Doppelter Bedarf: mehr Einheiten hinschicken"><b>${o.name}</b><small>${o.active} unterwegs · Mehr schicken</small></button><button class="sq" data-tm="cancel" data-kind="${o.kind}" aria-label="${o.name} abbrechen"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3 L13 13 M13 3 L3 13" stroke="currentColor" stroke-width="2"/></svg></button></div>`
+      : `<button data-tm="order" data-kind="${o.kind}" data-tip="${ORDER_TIP[o.kind]}"><b>${o.name}</b><small>${DOM_NAME[o.dom]} · ${o.free} bereit</small></button>`).join('')
+    + (mark ? `<button data-tm="mark" data-sea="${sea ? 1 : ''}"><b>${st === 'assault' ? 'Angriffsziel' : 'Sammelpunkt'}</b><small>hier setzen</small></button>` : '');
+  el.hidden = false; el._p = { x: p.x, z: p.z, sea, st };
+  const r = el.getBoundingClientRect(), x = Math.max(8, Math.min(innerWidth - r.width - 8, cx - r.width / 2)), y = Math.max(8, Math.min(innerHeight - r.height - 8, cy - r.height - 24));
+  el.style.left = x + 'px'; el.style.top = y + 'px'; uiSfx('select'); return true;
+}
+function towerMenuPress(b) {
+  const rig = towerMenuRig, kind = b.dataset.kind, act = b.dataset.tm, el = $('towerMenu'); if (rig < 0) return;
+  if (act === 'mark') { const m = el._p; cards.setMark(ME, m.sea ? m.st + 'Sea' : m.st, { x: m.x, z: m.z }); uiSfx('move'); renderRushMark(); renderCards(true); }
+  else if (act === 'cancel') { if (command({ t: 'towerCancel', rig, kind })) { uiSfx('move'); toast('Turmbefehl aufgehoben'); } }
+  else if (!command({ t: 'towerOrder', rig, kind }) && act === 'order') toast('Keine passenden Einheiten erreichen diesen Turm', 'error');
+  closeTowerMenu();
+}
+function towerOrderFeedback(rig, r) {
+  const d = derricks[rig]; if (!d || !r.n) return;
+  orderFlash = { rig, until: performance.now() + 2500 }; marker(d.pos, r.kind === 'defend' || r.kind === 'cover' ? '#7cdc5a' : '#ff5a4a'); uiSfx('move');
+  toast(`${{ capture: 'Erobern', defend: 'Verteidigen', bomb: 'Bomben', cover: 'Luftschirm', shell: 'Beschießen' }[r.kind]}: ${r.n} ${r.n === 1 ? 'Einheit' : 'Einheiten'} unterwegs${r.weak ? ' – eher zu schwach' : ''}`);
+}
+// Für das Overlay: Zähler am Turm und kurze Linien zu den Ausgewählten
+const towerOrderLabel = d => cardMode && cards.state() ? cards.orderLabel(ME, derricks.indexOf(d)) : null;
+function orderLines() {
+  if (!orderFlash || performance.now() > orderFlash.until || !cards.state()) return null; const d = derricks[orderFlash.rig]; if (!d) return null;
+  const ids = new Set(cards.ordersAt(ME, orderFlash.rig).map(o => o.id)); return { d, us: cards.army(ME).filter(u => ids.has(u.order)) };
+}
 // Kartenbalken: Anteil bei gegebener Spielzeit. In der Bildschleife mit interpolierter Zeit (simTime + simAcc) aufgerufen,
 // damit er flüssig läuft statt alle 0,3 s zu springen.
 function cardBarFrame(t, at) {
@@ -3282,12 +3335,13 @@ function smoothCardBar(rate) {
 function renderCards(force) {
   if(defenseState()){ $('cards').hidden=true;renderDefense(force);return; }
   renderCardHist(); renderStash();
-  const el = $('cards'); if (!cardMode || !cards.state()) { el.hidden = true; return; }
+  const el = $('cards'); if (!cardMode || !cards.state()) { el.hidden = true; closeTowerMenu(); return; }
   const t = cards.team(ME); el.hidden = eco.over;
   const key = t.hand.join(',') + '|' + (t.counter?.id || '') + '|' + cards.rerollCost(ME) + '|' + !!t.queued + '|' + t.pre + '|' + t.pile.length; // ohne Punktestand: sonst wird die Hand ständig neu gebaut (stört langes Drücken)
-  const sk = t.stance + '|' + cards.stances(ME).join(',') + '|' + JSON.stringify(t.marks || {}); renderRushMark();
+  const dk = renderDomBar(t), cur = cards.stanceOf(ME, rushDomArg());
+  const sk = t.stance + '|' + dk + '|' + cards.stances(ME).join(',') + '|' + JSON.stringify(t.marks || {}); renderRushMark();
   if (force || sk !== stanceKey) { stanceKey = sk; // Haltung: feste Knöpfe statt Karten
-    $('cardStance').innerHTML = cards.stances(ME).map(st => { const c = Object.values(CARDS).find(k => k.stance === st); return `<button data-stance="${st}" data-key="${4 + cards.stances(ME).indexOf(st)}" class="${t.stance === st ? 'on' : ''}" data-tip="${(c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört') + (st === 'gather' || st === 'assault' ? '\nTipp aufs Land: Punkt für die Bodentruppen, Tipp aufs Wasser: Punkt für die Schiffe. Knopf erneut tippen: wieder automatisch.' : '')}"><img src="${symbol(SYMBOL[st])}" alt="">${STANCE_SHORT[st]}${t.marks && (t.marks[st] || t.marks[st + 'Sea']) ? ' •' : ''}</button>`; }).join(''); }
+    $('cardStance').innerHTML = cards.stances(ME).map(st => { const c = Object.values(CARDS).find(k => k.stance === st); return `<button data-stance="${st}" data-key="${4 + cards.stances(ME).indexOf(st)}" class="${cur === st ? 'on' : ''}" data-tip="${(rushDom !== 'all' ? 'Nur ' + DOM_NAME[rushDom] + ': ' : '') + (c ? c.desc || c.info : 'Truppen rücken zum nächsten Bohrturm vor, der nicht euch gehört') + (st === 'gather' || st === 'assault' ? '\nTipp aufs Land: Punkt für die Bodentruppen, Tipp aufs Wasser: Punkt für die Schiffe. Knopf erneut tippen: wieder automatisch.' : '')}"><img src="${symbol(SYMBOL[st])}" alt="">${STANCE_SHORT[st]}${t.marks && (t.marks[st] || t.marks[st + 'Sea']) ? ' •' : ''}</button>`; }).join(''); }
   if (force || key !== cardsKey) { cardsKey = key;
     $('cardHand').classList.toggle('queued', !!t.queued);
     $('cardHand').innerHTML = t.hand.length ? t.hand.map((id, i) => cardTile(id, `data-card="${i}" data-key="${i + 1}"${t.pre === i ? ' data-pre="1"' : ''}${t.counter?.id === id && t.hand.indexOf(id) === i ? ` data-counter="Konter: ${TYPES[t.counter.vs]?.name || ''}"` : ''}`)).join('')
@@ -3371,6 +3425,8 @@ const { weatherHint, specialTick, PC, tutStart, tutTick, tutPlace, tutEnd, stash
   get rushAutoKey() { return rushAutoKey; }, set rushAutoKey(v) { rushAutoKey = v; },
   get rushHist() { return rushHist; }, set rushHist(v) { rushHist = v; },
   get rushTap() { return rushTap; },
+  get rushDom() { return rushDom; }, set rushDom(v) { rushDom = v; },
+  get closeTowerMenu() { return closeTowerMenu; }, get towerMenuRig() { return towerMenuRig; }, get towerMenuPress() { return towerMenuPress; },
   get saveCareer() { return saveCareer; },
   get setContinueAvailable() { return setContinueAvailable; },
   get setPaused() { return setPaused; },
@@ -3393,6 +3449,10 @@ function command(c) { cmdLog.push({ t: simTime, c }); if (cmdLog.length > 200) c
 function applyCommand(team, c) { const f = c && CMD[c.t]; if(defenseState()&&!String(c?.t).startsWith('defense'))return false; if (!f || eco.over) return false; if (c.ids) for (const u of own(team, c.ids)) u.hunt = null; return f(team, c) ?? true; } // neuer Befehl beendet die Verfolgung
 const stopPatrol = list => { for (const u of list) if (u.patrol) { u.patrol = null; u.patReturn = false; } };
 const CMD = {
+  // Rush (v363): Haltung für alle oder eine Gattung (Land, Luft, See); Turmbefehl über die Ausschreibung
+  rushStance(team, { st, dom }) { return cardMode && cards.setStance(team, st, simTime, dom); },
+  towerOrder(team, { rig, kind }) { if (!cardMode) return false; const r = cards.towerOrder(team, rig, kind, simTime); if (r && team === ME) towerOrderFeedback(rig, r); return !!r?.n; },
+  towerCancel(team, { rig, kind }) { return cardMode && cards.cancelOrder(team, rig, kind); },
   defenseChoose(team,{id}){const st=defenseState();return team===ME&&st&&chooseDefenseCard(st,id);},
   defensePlace(team,{x,z}){return team===ME&&placeDefenseCard(x,z);},
   defenseMove(team,{id,x,z}){return team===ME&&moveDefenseUnit(unitById(id),x,z);},
@@ -3857,6 +3917,7 @@ function groundHit(cx, cy) {
 
 // ---------- Overlay (overlay.js) ----------
 const { drawAiDebug, drawOverlay } = createOverlay({
+  get towerOrderLabel() { return towerOrderLabel; }, get orderLines() { return orderLines; },
   get ICON_ZOOM() { return ICON_ZOOM; },
   get ME() { return ME; },
   get MOD_GLYPH() { return MOD_GLYPH; },
@@ -4097,16 +4158,18 @@ function rushTap(cx, cy) {
     }
     renderCards(true); return;
   }
-  const t = cards.team(ME), st = t && t.stance; if (!t || !['gather', 'assault'].includes(st)) return;
+  const d = pickDerrick(cx, cy); if (d && openTowerMenu(d, cx, cy, p)) return; closeTowerMenu();
+  const t = cards.team(ME); if (!t) return;
   const k = tileAt(p.x, p.z); if (k < 0) return; const sea = TH[k] <= 0; // Wasser: eigener Punkt für die Schiffe
+  const st = cards.stanceOf(ME, rushDom === 'all' ? (sea ? 'sea' : 'land') : rushDom); if (!['gather', 'assault'].includes(st)) return;
   cards.setMark(ME, sea ? st + 'Sea' : st, p); uiSfx('move'); renderRushMark(); renderCards(true);
 }
 function flagMesh(buoy) { const g = new THREE.Group(); part(g, B(0.08, 1.6, 0.08), '#3a3d42', 0, 0.8, 0); g.userData.flag = part(g, B(0.7, 0.42, 0.05), '#ffe14d', 0.38, 1.35, 0); part(g, buoy ? new THREE.CylinderGeometry(0.4, 0.45, 0.3, 8) : B(0.9, 0.08, 0.9), buoy ? '#e8ecf0' : '#2d2f33', 0, buoy ? 0.1 : 0.04, 0); scene.add(g); return g; }
 function renderRushMark() {
-  const t = cardMode && cards.state() && cards.team(ME), st = t && t.stance;
-  for (const [key, sea] of [[st, false], [st + 'Sea', true]]) { const mk = t && t.marks && t.marks[key]; let m = sea ? rushSeaMesh : rushMarkMesh;
+  const t = cardMode && cards.state() && cards.team(ME), st = t && cards.stanceOf(ME, 'land'), sst = t && cards.stanceOf(ME, 'sea');
+  for (const [key, sea, kst] of [[st, false, st], [sst + 'Sea', true, sst]]) { const mk = t && t.marks && t.marks[key]; let m = sea ? rushSeaMesh : rushMarkMesh;
     if (!mk) { if (m) m.visible = false; continue; } if (!m) { m = flagMesh(sea); if (sea) rushSeaMesh = m; else rushMarkMesh = m; }
-    if (!m.parent) scene.add(m); m.visible = true; m.position.set(mk.x, sea ? 0 : surfAt(mk.x, mk.z), mk.z); m.userData.flag.material.color.set(st === 'assault' ? '#e8453c' : '#ffe14d'); }
+    if (!m.parent) scene.add(m); m.visible = true; m.position.set(mk.x, sea ? 0 : surfAt(mk.x, mk.z), mk.z); m.userData.flag.material.color.set(kst === 'assault' ? '#e8453c' : '#ffe14d'); }
 }
 function rallyAt(cx, cy) {
   const p = groundHit(cx, cy); if (!p) return;

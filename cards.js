@@ -207,17 +207,26 @@ export function createCardMode(api) {
   // Aufholen: wie viele Türme fehlen im Vergleich zum stärksten Gegner?
   function behind(team){return towerDeficit(S.teams,team,towerCounts(),api.allied);}
   // Neue Haltung gilt sofort: laufende Wege verwerfen, front() verteilt im selben Takt neue Ziele (Gefechte laufen weiter, Fähren und Einsteigende bleiben)
-  function redirect(team) {
-    for (const u of army(team)) {
+  function redirect(team, dom = null) {
+    for (const u of army(team)) { if (dom && domOf(u) !== dom) continue; if (u.order) continue; // Turmbefehle laufen weiter
       u.holdSet = false; u.holdGoal = null; u.captureRig = null; u.cruiserGoal = null;
-      if (u.def.dom !== 'air' && u.type !== 'transport' && !api.stowed(u) && !u.board) { u.path = null; u.supporting = false; if (['hold', 'gather'].includes(T(team).stance)) { u.attack = null; u.hunt = null; } }
+      if (u.def.dom !== 'air' && u.type !== 'transport' && !api.stowed(u) && !u.board) { u.path = null; u.supporting = false; if (['hold', 'gather'].includes(unitStance(u))) { u.attack = null; u.hunt = null; } }
     }
   }
   // Haltung jederzeit wählbar: Vorrücken immer, die anderen, sobald ihre Karte freigeschaltet (im Deck) ist
   function stances(team) { const t = T(team); return ['advance', ...['gather', 'assault', 'hold', 'retreat'].filter(st => t.deck.some(id => CARDS[id].stance === st))]; }
-  function setStance(team, st, now) {
-    const t = T(team); if (!t || t.stance === st || !stances(team).includes(st)) return false;
-    t.stance = st; t.stanceT = now; S.frontT = 0; redirect(team); return true;
+  // Gattungen (v363): Land, Luft, See können eine eigene Haltung haben; ohne eigene gilt die Haltung „Alle“ (t.stance)
+  const DOMS = ['land', 'air', 'sea'];
+  const domOf = u => u.def.dom === 'air' ? 'air' : u.def.dom === 'sea' ? 'sea' : 'land'; // Bodentruppen im Boot bleiben Land
+  function stanceOf(team, dom) { const t = T(team); return t ? (dom && t.domStance?.[dom]) || t.stance : null; }
+  function unitStance(u) { return S?.teams[u.team] ? stanceOf(u.team, domOf(u)) : null; }
+  function objFor(u) { const t = S?.teams[u.team]; return t ? t.objs?.[domOf(u)] || t.obj : null; }
+  function setStance(team, st, now, dom = null) {
+    const t = T(team); if (!t || !stances(team).includes(st)) return false;
+    if (!dom || dom === 'all') { if (t.stance === st && !Object.keys(t.domStance || {}).length) return false; t.stance = st; t.domStance = {}; dom = null; }
+    else { if (!DOMS.includes(dom) || stanceOf(team, dom) === st) return false; t.domStance ||= {}; if (st === t.stance) delete t.domStance[dom]; else t.domStance[dom] = st; }
+    if (st === 'retreat') for (const o of t.orders || []) if (!dom || o.dom === dom) endOrder(team, o); // Rückzug hebt Turmbefehle der Gattung auf
+    t.stanceT = now; S.frontT = 0; redirect(team, dom); return true;
   }
   // KI prüft regelmäßig, welche Haltung zur Lage passt (starke KI öfter)
   function aiStance(team, now) {
@@ -848,13 +857,129 @@ export function createCardMode(api) {
     }
     u.path = null; u.holdSet = true;
   }
+
+  // ---------- Turmbefehle (v363): Turm antippen, eine passende Teilgruppe wird „ausgeschrieben“ ----------
+  // Rolle statt Typ, Bedarf in Kampfkraft (gesehene Abwehr × 1,3), Punktzahl je Kandidat = Eignung × Zustand ÷ Ankunftszeit.
+  const ORDER = {
+    capture: { dom: 'land', foe: true, name: 'Erobern' },
+    defend: { dom: 'land', foe: false, name: 'Verteidigen', time: 60 },
+    bomb: { dom: 'air', foe: true, name: 'Bomben', time: 45 },
+    cover: { dom: 'air', foe: false, name: 'Luftschirm', time: 60 },
+    shell: { dom: 'sea', foe: true, name: 'Beschießen', time: 60 },
+  };
+  const ORDER_NEED = 1.3, ORDER_MIN = 2;
+  const orderTower = o => api.derricks()[o.rig];
+  const ordersAt = (team, i) => (T(team)?.orders || []).filter(o => o.rig === i);
+  // Wer kommt für den Befehl in Frage?
+  function orderRole(team, kind, d, u) {
+    if (!u.alive || api.stowed(u) || u.scoutCard || !u.def.speed || u.hp < u.def.hp * 0.25) return false;
+    switch (kind) {
+      case 'capture': return d.water ? u.type === 'speedboat' : sideFit(u);
+      case 'defend': return sideFit(u) || ((u.type === 'aa' || u.type === 'sam') && airNear(team, d));
+      case 'bomb': return u.def.dom === 'air' && u.type !== 'drone' && u.def.hits.includes('ground');
+      case 'cover': return u.def.dom === 'air' && u.def.hits.includes('air');
+      case 'shell': return u.def.dom === 'sea' && !u.def.carry && u.def.hits.includes('ground');
+    }
+    return false;
+  }
+  const airNear = (team, d) => (api.visibleFoes?.(team) || []).some(f => f.def.dom === 'air' && api.dist(f.pos, d.pos) < 16);
+  // Gesehene Abwehr am Turm (Bodentruppen, Stellungen; beim Luftschirm die Flieger)
+  function towerFoes(team, kind, d) {
+    if (kind === 'cover') return (api.visibleFoes?.(team) || []).filter(f => f.def.dom === 'air' && api.dist(f.pos, d.pos) < 16).map(f => ({ type: f.type }));
+    return api.seenFoes(team).filter(m => (!m.building || TYPES[m.type].range) && Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 9);
+  }
+  // Kampfkraft einer Einheit gegen die Abwehr dort (Schere-Stein-Papier über MULT)
+  function power(u, foes) {
+    const hp = Math.max(0, u.hp) / u.def.hp; if (!foes.length) return u.def.cost * hp;
+    let w = 0, c = 0; for (const f of foes) { const k = TYPES[f.type]?.cost || 100; w += (MULT[u.type]?.[f.type] ?? 1) * k; c += k; }
+    return u.def.cost * hp * Math.min(2.5, w / c);
+  }
+  function orderOptions(team, i) {
+    const d = api.derricks()[i]; if (!d || !S) return [];
+    const kinds = d.owner === team ? (d.water ? ['cover'] : ['defend', 'cover']) : ['capture', 'bomb', ...(d.water || coastal(d) ? ['shell'] : [])];
+    const list = army(team), act = ordersAt(team, i);
+    return kinds.map(kind => { const a = act.find(x => x.kind === kind); return { kind, name: ORDER[kind].name, dom: ORDER[kind].dom, free: list.filter(u => !u.order && orderRole(team, kind, d, u)).length, active: a ? list.filter(u => u.order === a.id).length : null }; })
+      .filter(o => o.free || o.active != null);
+  }
+  function coastal(d) { for (let a = 0; a < 8; a++) { const x = d.pos.x + Math.cos(a * Math.PI / 4) * 6, z = d.pos.z + Math.sin(a * Math.PI / 4) * 6; if (api.isWater?.(x, z)) return true; } return false; }
+  // Befehl geben; schon aktiv → „Mehr schicken“ (doppelter Bedarf)
+  function towerOrder(team, i, kind, now = api.now()) {
+    const t = T(team), d = api.derricks()[i]; if (!t || !d || !ORDER[kind] || !orderOptions(team, i).some(o => o.kind === kind)) return null;
+    t.orders ||= []; let o = t.orders.find(x => x.rig === i && x.kind === kind);
+    if (o) { o.more = Math.min(3, (o.more || 1) * 2); o.t0 = now; o.refill = 1; o.weak = false; }
+    else { o = { id: (S.orderSeq = (S.orderSeq || 0) + 1), rig: i, kind, dom: ORDER[kind].dom, t0: now, more: 1, refill: 1, n: 0 }; t.orders.push(o); }
+    const got = recruit(team, o, true); if (!got) { t.orders = t.orders.filter(x => x !== o); return { kind, n: 0 }; }
+    S.frontT = 0; return { kind, n: army(team).filter(u => u.order === o.id).length, weak: o.weak };
+  }
+  function cancelOrder(team, i, kind) { const t = T(team); const o = (t?.orders || []).find(x => x.rig === i && x.kind === kind); if (!o) return false; endOrder(team, o); return true; }
+  function endOrder(team, o) {
+    const t = T(team); for (const u of army(team)) if (u.order === o.id) { u.order = null; if (u.def.dom !== 'air') { u.path = null; u.holdSet = false; } }
+    t.orders = (t.orders || []).filter(x => x !== o); S.frontT = 0;
+  }
+  // Ausschreibung: die Besten nehmen, bis die Kampfkraft reicht (mindestens 2, höchstens die Hälfte der passenden Truppe, bei „Mehr“ mehr)
+  function recruit(team, o, first = false) {
+    const d = orderTower(o); if (!d) return 0;
+    const foes = towerFoes(team, o.kind, d), now = api.now(), pool = army(team).filter(u => orderRole(team, o.kind, d, u));
+    const mine = pool.filter(u => u.order === o.id), free = pool.filter(u => !u.order);
+    const need = Math.max(1, foes.reduce((a, f) => a + (TYPES[f.type]?.cost || 100), 0)) * ORDER_NEED * (o.more || 1);
+    const cap = Math.max(ORDER_MIN, Math.ceil(pool.length * Math.min(0.9, 0.5 * (o.more || 1)))), want = Math.min(pool.length, Math.max(ORDER_MIN, 1) * (o.more || 1));
+    let have = mine.reduce((a, u) => a + power(u, foes), 0), n = mine.length;
+    const eta = u => api.dist(u.pos, d.pos) / (u.def.speed || 1);
+    const busy = u => (u.attack && u.attack.alive) || now - (u.shotT ?? -99) < 3;
+    const score = u => power(u, foes) / u.def.cost / (eta(u) + 5) * (busy(u) ? 0.5 : 1);
+    for (const u of free.sort((a, b) => score(b) - score(a))) {
+      if (n >= cap || (have >= need && n >= Math.min(want, pool.length))) break;
+      if (!orderPath(u, d, o.kind)) continue; // erreicht den Turm nicht
+      u.order = o.id; u.side = null; have += power(u, foes); n++;
+    }
+    o.n = n; o.weak = have < need * 0.6;
+    if (o.weak && n && !o.told) { o.told = true; api.tell?.(team, `${ORDER[o.kind].name}: Zu wenige passende Truppen – sie warten vor dem Turm`, 'error'); }
+    return n;
+  }
+  // Weg zum Turm (Land: bis in den Eroberungskreis, See: Wasserstelle in Schussweite; Luft: immer)
+  function orderPath(u, d, kind) {
+    if (u.def.dom === 'air') return true;
+    if (u.def.dom === 'sea') { const p = api.seaSpot(d.pos.x, d.pos.z, u, kind === 'capture' ? 4 : 10); if (!p) return false; const path = api.findPath(u, p[0], p[1]); if (!path) return false; u.path = path; u.orderGoal = { x: p[0], z: p[1] }; return true; }
+    const r = kind === 'defend' ? 3 : MARCH_RADIUS, path = api.findPathInRange(u, d.pos.x, d.pos.z, r);
+    if (!path?.reached && api.dist(u.pos, d.pos) >= r) return false; u.path = path; return true;
+  }
+  const orderById = (team, id) => (T(team)?.orders || []).find(o => o.id === id);
+  // Bewegung mit Auftrag; false = Auftrag weg, Einheit folgt wieder der Haltung
+  function orderMove(team, u) {
+    const o = orderById(team, u.order), d = o && orderTower(o); if (!d) return false;
+    if (u.def.dom === 'air') {
+      if (u.state === 'parked' && u.fuel >= u.def.fuel * 0.95 && (u.ammo == null || u.ammo >= (u.def.bombs || 0))) api.startTakeoff(u);
+      else if (u.state === 'fly' && !u.bingo && !u.autoRtb && (o.kind === 'cover' || !u.attack)) { u.anchor.set(d.pos.x, 0, d.pos.z); u.anchorUnit = null; }
+      return true;
+    }
+    u.wave = true; if (u.attack && u.attack.alive) return true; // wehrt sich unterwegs
+    if (u.def.dom === 'sea') { const g = u.orderGoal; if (!(u.path && u.path.length) && (!g || Math.hypot(u.pos.x - g.x, u.pos.z - g.z) > 2.5) && api.dist(u.pos, d.pos) > (o.kind === 'capture' ? RUSH_ZONE.water - 0.5 : 12)) orderPath(u, d, o.kind); return true; }
+    const r = o.kind === 'defend' ? 3 : MARCH_RADIUS, end = u.path?.at(-1);
+    if (api.dist(u.pos, d.pos) >= r && (!end || Math.hypot(end.x - d.pos.x, end.y - d.pos.z) >= r + 1)) u.path = api.findPathInRange(u, d.pos.x, d.pos.z, r);
+    return true;
+  }
+  // Je Fronttakt: Befehle beenden, Ausfälle einmal nachbesetzen, nach dem Laden neu ausschreiben
+  function ordersTick(team) {
+    const t = T(team); if (!t.orders?.length) return; const now = api.now();
+    for (const o of t.orders.slice()) {
+      const d = orderTower(o); if (!d) { endOrder(team, o); continue; }
+      if (o.kind === 'defend' && d.owner !== team && !d.claim) o.kind = 'capture'; // Turm verloren: zurückholen
+      const done = o.kind === 'capture' ? d.owner === team && d.prog >= 1 && !d.fight
+        : ORDER[o.kind].foe ? d.owner === team || now - o.t0 > ORDER[o.kind].time : d.owner !== team || now - o.t0 > ORDER[o.kind].time;
+      if (done) { if (o.kind === 'capture') api.tell?.(team, 'Turmbefehl erledigt: Turm erobert'); endOrder(team, o); continue; }
+      const n = army(team).filter(u => u.order === o.id).length;
+      if (!o.n || (n < o.n && o.refill > 0)) { if (o.n) o.refill--; if (!recruit(team, o) && !n) endOrder(team, o); }
+      else o.n = n;
+    }
+  }
+  function orderLabel(team, i) { const act = ordersAt(team, i); if (!act.length) return null; return act.map(o => `${ORDER[o.kind].name} ${army(team).filter(u => u.order === o.id).length}`).join(' · '); }
   // Abstecher beim Vorrücken (v362): Eine Teilgruppe nimmt Türme mit, die von ihrer eigenen Position aus nah liegen,
   // auch wenn sie in der Front-Reihenfolge (Nähe zum eigenen HQ) erst später drankämen. Der Rest zieht weiter zum Frontziel.
   const SIDE_R = 18, SIDE_GROUP = 3;
   const sideFit = u => u.def.dom === 'ground' && !u.afloat && u.def.speed && !u.def.arty && !u.def.shell && !['medtruck', 'engtank', 'sniper', 'aa', 'sam'].includes(u.type) && !api.stowed(u);
-  function sideTowers(team, obj, holders) {
+  function sideTowers(team, obj, holders, list) {
     const want = d => !d.water && d !== obj.rig && (d.owner !== team || underAttack(team, d));
-    const free = army(team).filter(sideFit);
+    const free = list.filter(u => sideFit(u) && !u.order);
     for (const u of free) if (u.side && (!want(u.side) || holders.has(u) || api.dist(u.pos, u.side.pos) > SIDE_R * 1.6)) { u.side = null; u.path = null; }
     const all = free.filter(u => !holders.has(u)), going = all.filter(u => u.side);
     let budget = Math.floor(all.length / 2) - going.length; // höchstens die Hälfte biegt ab
@@ -879,10 +1004,17 @@ export function createCardMode(api) {
       }
     }
   }
+  // Front je Haltung: Gattungen mit gleicher Haltung laufen gemeinsam (Ziel, Besatzung, Verband)
   function front(team) {
-    const t = T(team), st = t.stance, hq = hqOf(team);
+    const t = T(team), by = new Map(); for (const d of DOMS) { const st = stanceOf(team, d); if (!by.has(st)) by.set(st, []); by.get(st).push(d); }
+    t.objs = {}; for (const [st, doms] of by) { const obj = frontPart(team, st, u => doms.includes(domOf(u))); for (const d of doms) t.objs[d] = obj; }
+    t.obj = t.objs.land || t.objs.sea || t.objs.air || null;
+    ordersTick(team);
+  }
+  function frontPart(team, st, pick) {
+    const t = T(team), hq = hqOf(team), mine = army(team).filter(pick);
     const mk = t.marks && t.marks[st]; // vom Spieler gesetzter Sammel- bzw. Angriffspunkt
-    const obj = t.obj = mk ? markObj(team, mk) : st === 'gather' || st === 'hold' ? rally(team) : st === 'retreat' ? hq && { x: hq.pos.x, z: hq.pos.z } : st === 'assault' ? assaultObj(team) : objective(team); if (!obj) return;
+    const obj = mk ? markObj(team, mk) : st === 'gather' || st === 'hold' ? rally(team) : st === 'retreat' ? hq && { x: hq.pos.x, z: hq.pos.z } : st === 'assault' ? assaultObj(team) : objective(team); if (!obj) return null;
     const stuck = new Set(); // seit v309 keine Fähren mehr: Bodentruppen setzen selbst über (Wegfindung mit Wasser), ferry() bleibt nur für alte Spielstände ungenutzt
     // Lage hat sich geändert (Turm schon genommen, neues Ziel): Wege, die woanders enden, werden sofort neu geplant
     const idle = (u, radius = 8) => {
@@ -893,15 +1025,16 @@ export function createCardMode(api) {
     const foesSeen = api.seenFoes(team), airAt = (() => { let best = null, bs = 0; for (const d of api.derricks()) { const n = foesSeen.filter(m => !m.building && Math.hypot(m.x - d.pos.x, m.z - d.pos.z) < 7).length; if (!n) continue; const sc = n * (d.owner === team || d.claim === team ? 2 : 1) - Math.hypot(d.pos.x - obj.x, d.pos.z - obj.z) / 40; if (sc > bs) { bs = sc; best = d.pos; } } return best || obj; })();
     // Besatzung: je nicht eigenem Turm bleiben die (höchstens 2) nächsten eigenen Bodeneinheiten im Eroberungskreis stehen
     const holders = new Set(); if (st === 'advance') for (const d of api.derricks()) { if (d.water || (d.owner === team && !underAttack(team, d))) continue; // auch an eigenen Türmen bleiben, die gerade eingenommen werden
-      army(team).filter(u => u.def.dom === 'ground' && !u.afloat && u.def.speed && !u.def.arty && u.type !== 'medtruck' && u.type !== 'engtank' && u.type !== 'sniper' && !api.stowed(u) && api.dist(u.pos, d.pos) < ZONE_IN).sort((a, b) => api.dist(a.pos, d.pos) - api.dist(b.pos, d.pos)).slice(0, 2).forEach(u => holders.add(u)); }
-    if (st === 'advance') sideTowers(team, obj, holders); else for (const u of army(team)) if (u.side) u.side = null;
+      mine.filter(u => !u.order && u.def.dom === 'ground' && !u.afloat && u.def.speed && !u.def.arty && u.type !== 'medtruck' && u.type !== 'engtank' && u.type !== 'sniper' && !api.stowed(u) && api.dist(u.pos, d.pos) < ZONE_IN).sort((a, b) => api.dist(a.pos, d.pos) - api.dist(b.pos, d.pos)).slice(0, 2).forEach(u => holders.add(u)); }
+    if (st === 'advance') sideTowers(team, obj, holders, mine); else for (const u of mine) if (u.side) u.side = null;
     const foeHq = api.units().find(u => u.alive && u.type === 'hq' && !api.allied(u.team, team));
     const go = [], toObj = u => Math.hypot(u.pos.x - obj.x, u.pos.z - obj.z);
     // Großangriff im Verband: wer weit vor dem Durchschnitt ist, wartet
-    const ground = army(team).filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u)), visible = api.visibleFoes?.(team) || [], mid = ground.length ? ground.map(toObj).sort((a, b) => a - b)[Math.floor(ground.length / 2)] : 0;
-    for (const u of army(team)) {
+    const ground = mine.filter(u => u.def.dom === 'ground' && u.def.speed && !api.stowed(u)), visible = api.visibleFoes?.(team) || [], mid = ground.length ? ground.map(toObj).sort((a, b) => a - b)[Math.floor(ground.length / 2)] : 0;
+    for (const u of mine) {
       if (SUPPLY[u.type]) u.sup = SUPPLY[u.type].sup; // kein Nachschub im Kartenmodus
       if (u.scoutCard) { if (api.now() > u.scoutCard) api.remove(u); continue; } // Aufklärungsflug der Karte „Erkunden“
+      if (u.order) { if (orderMove(team, u)) continue; u.order = null; } // Turmbefehl hat Vorrang vor Abstecher und Haltung
       if (u.def.dom === 'air') {
         if (st === 'retreat' && u.state === 'fly') { api.returnToBase(u); continue; }
         if (u.state === 'parked' && u.fuel >= u.def.fuel * 0.95 && (u.ammo == null || u.ammo >= (u.def.bombs || 0))) api.startTakeoff(u);
@@ -942,6 +1075,7 @@ export function createCardMode(api) {
       if (toObj(u) > 2.5 && idle(u)) go.push(u);
     }
     if (go.length) { const goals = api.goalTiles(go, obj.x, obj.z); for (const u of go) { const g = goals.get(u); if (g) u.path = api.findPath(u, g[0], g[1]); } }
+    return obj;
   }
   function endForecast(now) {
     if(!S)return null;
@@ -991,12 +1125,13 @@ export function createCardMode(api) {
   }
   // Spielstand: Kartenzustand ohne Verweise auf Einheiten (Ziele werden neu bestimmt)
   function waitCap() { return Math.round(WAIT_CAP * (S?.scale || 1) / 10) * 10; } // Abwarte-Deckel wächst mit der Karte
-  function save() { return S && JSON.parse(JSON.stringify({ ...S, mission:rules().serialize(S.mission), teams: Object.fromEntries(Object.entries(S.teams).map(([k, t]) => [k, { ...t, obj: null, camLead: null }])) })); }
+  function save() { return S && JSON.parse(JSON.stringify({ ...S, mission:rules().serialize(S.mission), teams: Object.fromEntries(Object.entries(S.teams).map(([k, t]) => [k, { ...t, obj: null, objs: null, camLead: null }])) })); }
   function load(d, oldAim = {}) {
     S = JSON.parse(JSON.stringify(d)); S.mission=restoreMission(S.mission); S.frontT = 0;
     for (const [team, t] of Object.entries(S.teams)) {
       t.pile ||= pileOf(t.deck); t.discard ||= []; t.hand ||= []; t.stash ||= [];
       { const old = t.gear || []; t.gear = gearOf(t.deck).map(g => old.find(o => o.id === g.id) || g); const out = id => !t.gear.some(g => g.id === id); t.pile = t.pile.filter(out); t.discard = t.discard.filter(out); if (t.hand.some(id => !out(id))) { t.hand = t.hand.filter(out); t.pre = null; } } // ältere Spielstände: Leiste aus dem Deck neu bestimmen (Ladung bleibt), ihre Karten verlassen den Stapel
+      t.objs = null; for (const o of t.orders || []) o.n = 0; // Turmbefehle: Einheiten werden nach dem Laden neu ausgeschrieben
       t.pendingGear ??= null; if (t.pendingGear != null && !t.pendingAim) t.pendingGear = null;
       if (!t.rating) t.rating = { picked: 0, used: 0, rerolls: 0, requested: 0, delivered: 0, minPts: t.pts, partial: true };
       if (!S.reservesCards) {
@@ -1021,5 +1156,5 @@ export function createCardMode(api) {
     }
     S.reservesCards = true;
   }
-  return { capture, hqOutcome, missionLabel:()=>rules().objectiveLabel, healAll, noteDelivery, endForecast, canDeployCard, completeAim, cancelAim, tutorialStash, labGrant, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, useGear, gearReady, gearTime, noteDamage, hurtBy, topThreat, buildCard, autoLine, pileInfo, setMark, save, load, start, tick, pick, preselect, stances, setStance, reroll, rerollCost, focus, isOrder, buffOn, noteKill, state: () => S, stop() { S = null; }, team: T, army };
+  return { capture, hqOutcome, missionLabel:()=>rules().objectiveLabel, healAll, noteDelivery, endForecast, canDeployCard, completeAim, cancelAim, tutorialStash, labGrant, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, useGear, gearReady, gearTime, noteDamage, hurtBy, topThreat, buildCard, autoLine, pileInfo, setMark, save, load, start, tick, pick, preselect, stances, setStance, stanceOf, unitStance, objFor, domOf, orderOptions, towerOrder, cancelOrder, orderLabel, ordersAt, reroll, rerollCost, focus, isOrder, buffOn, noteKill, state: () => S, stop() { S = null; }, team: T, army };
 }
