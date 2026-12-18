@@ -19,8 +19,7 @@ async def main():
             await pg.click('#tutOk'); await pg.wait_for_timeout(400); log.append(await st())  # -> Balken
             await pg.click('#tutOk'); await pg.wait_for_timeout(400); await pg.click('#tutOk'); await pg.wait_for_timeout(400); log.append(await st())  # -> Haltungen
             await pg.click('#tutOk'); await pg.wait_for_timeout(400); log.append(await st())  # -> Sammelpunkt (Aktion)
-            await pg.click('#cardStance [data-stance="gather"]', force=True); await pg.wait_for_timeout(300)
-            await ev("(()=>{ const hq=units.find(u=>u.team==='blue'&&u.type==='hq'); const k=findTile(hq.pos.x+6,hq.pos.z,k=>TH[k]>0,10,false); groundHit=()=>new THREE.Vector3(k[0],0,k[1]); rushTap(0,0); return 1; })")
+            await ev("(()=>{ const hq=units.find(u=>u.team==='blue'&&u.type==='hq'); const k=findTile(hq.pos.x+6,hq.pos.z,k=>TH[k]>0,10,false); groundHit=()=>new THREE.Vector3(k[0],0,k[1]); rushTap(0,0); document.querySelector('#towerMenu [data-tm=gather]').click(); return 1; })")  # v367: Sammeln hier im Menü
             await pg.wait_for_timeout(700); log.append(await st())  # -> Zurück auf Vorrücken
             await pg.click('#cardStance [data-stance="advance"]', force=True); await pg.wait_for_timeout(700); log.append(await st())
             await ev("(()=>{ const d=derricks.find(d=>!d.water&&d.owner!=='blue'); pickDerrick=()=>d; groundHit=()=>new THREE.Vector3(d.pos.x,0,d.pos.z); rushTap(0,0); closeTowerMenu(); return 1; })")  # -> Turmbefehle (Aktion)

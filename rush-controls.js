@@ -1,5 +1,5 @@
 // Rush-Bedienung: Einführung (Schritte TUT, Spiel pausiert, Element hervorgehoben), Vorrat auslösen, Auto-Pause,
-// Tastatur (1–3 Karten, 4–8 Haltungen, Umschalt+1–5 Vorrat, R, F, Fadenkreuz), Hand/Haltungen/Neu würfeln antippen,
+// Tastatur (1–3 Karten, 4–6 Haltungen, Umschalt+1–5 Vorrat, R, F, Fadenkreuz), Hand/Haltungen/Neu würfeln antippen,
 // Wirkung gespielter Karten (cardPlayed/cardEffect), Einführung wiederholen und Spiel zurücksetzen (Einstellungen).
 // `G` liefert die Live-Werte aus game.js; `tut`, `camUserT`, `rushHist`, `rushAutoHeld`, `rushAutoKey` werden zurückgeschrieben.
 import { store } from './storage.js';
@@ -13,11 +13,11 @@ export function createRushControls(G) {
     { t: 'Wer schlägt wen?', p: () => rpsHtml(), at: null },
     { t: 'Der Balken', p: 'Nach jeder Wahl läuft der Balken, bis die nächste Hand kommt. Die nächsten Karten siehst du schon: <i>Antippen merkt eine vor</i> (gelber Rahmen), sie wird gespielt, sobald der Balken voll ist. Lässt du eine offene Hand liegen, sammelst du Punkte.', at: '.cardTrack' },
     { t: 'Neu würfeln', p: 'Gefällt dir keine Karte, kannst du für Punkte eine neue Hand ziehen. Jedes weitere Mal wird teurer. Daneben steht, wie viele Karten noch im <i>Stapel</i> liegen.', at: '#cardReroll' },
-    { t: 'Haltungen', p: 'Diese Knöpfe sagen deiner Armee, was sie tun soll: <i>Vorrücken</i> zum nächsten Turm, <i>Sammeln</i> und warten, <i>Angriff</i> auf gegnerische Türme. Weitere Haltungen schaltest du später frei.', at: '#cardStance' },
-    { t: 'Sammelpunkt setzen', p: '<i>Tippe auf „Sammeln“ und dann irgendwo aufs Land</i>. Dort steht dann eine Fahne, und deine Truppen sammeln sich da. Ein Tipp aufs Wasser setzt einen eigenen Punkt für Schiffe.', at: '#cardStance', wait: () => { const t = G.cards.team(G.ME); return !!(t && t.marks && (t.marks.gather || t.marks.gatherSea)); } },
-    { t: 'Zurück auf Vorrücken', p: 'Den Haltungsknopf erneut tippen löscht den Punkt wieder. <i>Tippe jetzt auf „Vorrücken“</i>, damit deine Truppen weiterziehen.', at: '#cardStance', wait: () => G.cards.team(G.ME)?.stance === 'advance' },
+    { t: 'Haltungen', p: 'Diese Knöpfe sagen deiner ganzen Armee, was sie tut, wenn du nichts weiter anordnest: <i>Vorrücken</i> zum nächsten Turm, <i>Halten</i> und eingraben, <i>Rückzug</i> zur Basis. Halten und Rückzug schaltest du später frei.', at: '#cardStance' },
+    { t: 'Sammelpunkt setzen', p: () => (PC ? '<i>Klicke jetzt irgendwo aufs Land</i>' : '<i>Tippe jetzt irgendwo aufs Land</i>') + ' und wähle <i>„Sammeln hier“</i>. Dort steht dann eine Fahne, deine Truppen sammeln sich und warten. Auf Wasser gilt der Punkt nur für Schiffe; aufs gegnerische HQ getippt gibt es den <i>Großangriff</i>.', at: null, wait: () => { const t = G.cards.team(G.ME); return !!(t && t.marks && (t.marks.gather || t.marks.gatherSea) && Object.values({ a: t.stance, ...(t.domStance || {}) }).includes('gather')); } },
+    { t: 'Zurück auf Vorrücken', p: 'Eine Haltung beendet das Sammeln wieder. <i>Tippe jetzt auf „Vorrücken“</i>, damit deine Truppen weiterziehen.', at: '#cardStance', wait: () => G.cards.team(G.ME)?.stance === 'advance' },
     { t: 'Aufträge an Türmen', p: () => (PC ? '<i>Klicke jetzt auf einen Bohrturm.</i>' : '<i>Tippe jetzt auf einen Bohrturm.</i>') + ' Ein kleines Menü zeigt, was dort geht: fremde Türme <i>erobern</i>, per <i>Luftangriff</i> angreifen oder von See aus <i>beschießen</i>, eigene <i>besetzen</i> oder mit Fliegern <i>schützen</i>. Es gehen nur so viele Einheiten los, wie gegen die gesehene Abwehr nötig sind – der Rest folgt weiter der Haltung.', at: null, wait: () => G.towerTapped },
-    { t: 'Land, Luft, See', p: () => 'Sobald du Flieger oder Schiffe hast, erscheint über den Haltungen eine Leiste mit <i>Alle · Land · Luft · See</i>. Wähle eine Gattung, dann gilt die nächste Haltung nur für sie – zum Beispiel Flieger <i>Halten</i>, während die Panzer vorrücken. <i>Alle</i> gibt wieder der ganzen Armee dieselbe Haltung.' + (PC ? ' Die Taste <i>G</i> wechselt die Gattung.' : ''), at: '#cardDom' },
+    { t: 'Land, Luft, See', p: () => 'Sobald du Flieger oder Schiffe hast, erscheint über den Haltungen eine Leiste mit <i>Alle · Land · Luft · See</i>. Wähle eine Gattung, dann gilt die nächste Haltung nur für sie – zum Beispiel Flieger <i>Halten</i>, während die Panzer vorrücken. Kleine Symbole (Panzer, Flugzeug, Schiff) auf den Haltungsknöpfen zeigen, wer gerade welche Haltung hat. <i>Alle</i> gibt wieder der ganzen Armee dieselbe Haltung.' + (PC ? ' Die Taste <i>G</i> wechselt die Gattung.' : ''), at: '#cardDom' },
     { t: 'Karten genauer ansehen', p: () => (PC ? 'Fahr mit der Maus über eine Karte oder einen Knopf – dann siehst du, was sie genau kann.' : '<i>Lange drücken</i> auf eine Karte oder einen Knopf zeigt, was sie genau kann.') + ' Hat der Gegner schon Truppen gezeigt, liegt immer eine passende Gegenkarte auf der Hand – erkennbar am grünen Schild <i>„Konter“</i>.', at: '#cardHand' },
     { t: 'Kamera und Pause', p: () => (PC ? 'Mit dem Mausrad zoomst du, mit gedrückter Maustaste verschiebst du die Karte.' : 'Mit zwei Fingern zoomst und drehst du, mit einem wischst du über die Karte.') + ' Die Kamera folgt sonst der Front – der Knopf mit dem Fadenkreuz holt sie zurück. ' + (PC ? 'Die <i>Leertaste</i> pausiert das Spiel.' : '<i>Doppeltippen</i> auf die Karte pausiert.'), at: '#cardFront' },
     { t: 'Die Einsätze', p: () => 'Befehle wie <i>Präzision</i>, Napalm oder Luftlandung ziehst du nicht als Karte: Sie liegen rechts als <i>Einsatz-Knöpfe</i> bereit und laden sich nach jedem Einsatz von selbst wieder auf. Der dunkle Teil zeigt, wie weit sie noch laden müssen; ein <i>gelber Rahmen</i> heißt bereit. Liegst du bei den Türmen hinten, laden sie schneller. Präzision ist jetzt geladen – <i>' + (PC ? 'tippe sie an oder drück X' : 'tippe sie an') + '</i>, alle deine Einheiten treffen dann eine Weile besser. Einsätze mit Ziel (Napalm …) halten das Spiel an, bis du den Ort angetippt hast.', at: '#cardGear', enter: () => { const g = G.cards.team(G.ME)?.gear?.find(x => x.id === 'aim'); if (g) { g.c = 1; G.renderStash(); } }, wait: () => (G.cards.team(G.ME)?.gear?.find(x => x.id === 'aim')?.c ?? 0) < 1 },
@@ -111,7 +111,7 @@ export function createRushControls(G) {
     G.rushAutoKey = t.openT; G.setPaused(true, 'Auto-Pause'); G.rushAutoHeld = true; G.renderCards(true);
   }
   // ---------- Rush: Tastatur (PC) ----------
-  // 1–3 Karten (während die nächste Hand sichtbar ist: Vormerken), 4–8 Haltungen (von links), G Gattung (Alle/Land/Luft/See), Esc schließt das Turmmenü, Umschalt+1–5 Vorrat, X/C/V Einsatz-Leiste, R neu würfeln, F Frontkamera, Pfeile/Enter/Esc zielen
+  // 1–3 Karten (während die nächste Hand sichtbar ist: Vormerken), 4–6 Haltungen (von links), G Gattung (Alle/Land/Luft/See), Esc schließt das Turmmenü, Umschalt+1–5 Vorrat, X/C/V Einsatz-Leiste, R neu würfeln, F Frontkamera, Pfeile/Enter/Esc zielen
   const kb = { x: 0, y: 0, pointing: false };
   function kbActive() { return G.cardMode && !!G.cards.state() && (!!G.rushAim || kb.pointing); }
   // Fadenkreuz nur zeigen, wenn wirklich mit der Tastatur gezielt wird (Pfeiltaste gedrückt oder Enter-Zeigen), nicht bei jedem Befehl
@@ -120,7 +120,7 @@ export function createRushControls(G) {
   function rushKey(e) {
     if (!G.cardMode || !G.cards.state() || G.eco.over || G.tut || e.ctrlKey || e.altKey || e.metaKey) return false;
     const code = e.code, t = G.cards.team(G.ME);
-    if (G.towerMenuRig >= 0 && code === 'Escape') { G.closeTowerMenu(); return true; }
+    if (G.towerMenuRig !== -1 && code === 'Escape') { G.closeTowerMenu(); return true; }
     if (code === 'KeyG' && !G.rushAim) { const ds = [...G.$('cardDom').querySelectorAll('[data-dom]:not([disabled])')].map(b => b.dataset.dom); if (ds.length) domPress(ds[(ds.indexOf(G.rushDom) + 1) % ds.length]); return true; } // Gattung wechseln
     if (kbActive()) {
       const st = e.shiftKey ? 48 : 14, mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[code];
@@ -136,7 +136,7 @@ export function createRushControls(G) {
     if (code === 'KeyR') { if (!G.rushAim) rerollKey(); return true; }
     const gk = ['KeyX', 'KeyC', 'KeyV'].indexOf(code); if (gk >= 0) { if (!G.rushAim) gearKey(gk); return true; } // Einsatz-Leiste
     if (code === 'KeyF') { G.camUserT = 0; G.uiSfx('select'); return true; }
-    if ((code === 'Enter' || code === 'NumpadEnter') && !G.rushAim && ['gather', 'assault'].includes(G.cards.stanceOf(G.ME, G.rushDom === 'all' ? null : G.rushDom))) { kb.pointing = true; kbReset(); kbShow(); G.renderCards(true); return true; }
+    if ((code === 'Enter' || code === 'NumpadEnter') && !G.rushAim && true) { kb.pointing = true; kbReset(); kbShow(); G.renderCards(true); return true; }
     return false;
   }
   G.$('aimAuto').addEventListener('click', () => { G.aimAuto(); G.uiSfx('ready'); });
@@ -159,9 +159,8 @@ export function createRushControls(G) {
     if (G.rushAutoHeld) G.setPaused(false); cardPlayed(G.ME, G.cards.pick(G.ME, i, G.simTime)); G.renderCards(true); }
   G.$('cardHand').addEventListener('click', e => { const b = e.target.closest('[data-card]'); if (!b || !G.cardMode) return; handCard(+b.dataset.card); });
   // Haltung gilt für die im Gattungs-Schalter gewählte Gattung (Alle = ganze Armee), läuft als Befehl
-  function stancePress(st) { if(G.defenseState())return; if (!G.cardMode || !G.cards.state()) return; const t = G.cards.team(G.ME), dom = G.rushDom === 'all' ? null : G.rushDom;
-    if (G.cards.stanceOf(G.ME, dom) === st && t.marks && (t.marks[st] || t.marks[st + 'Sea'])) { G.cards.setMark(G.ME, st, null); G.cards.setMark(G.ME, st + 'Sea', null); G.uiSfx('move'); } // erneut tippen: Markierung weg, wieder automatisch
-    else if (G.command({ t: 'rushStance', st, dom })) G.uiSfx('move'); G.renderRushMark(); G.renderCards(true); }
+  function stancePress(st) { if(G.defenseState())return; if (!G.cardMode || !G.cards.state()) return; const dom = G.rushDom === 'all' ? null : G.rushDom;
+    if (G.command({ t: 'rushStance', st, dom })) G.uiSfx('move'); G.renderRushMark(); G.renderCards(true); }
   G.$('cardStance').addEventListener('click', e => { const b = e.target.closest('[data-stance]'); if (!b || !G.cardMode) return; stancePress(b.dataset.stance); });
   function domPress(d) { if (!G.cardMode || !G.cards.state()) return; G.rushDom = d; G.uiSfx('select'); G.renderCards(true); }
   G.$('cardDom').addEventListener('click', e => { const b = e.target.closest('[data-dom]'); if (!b || b.disabled) return; domPress(b.dataset.dom); });

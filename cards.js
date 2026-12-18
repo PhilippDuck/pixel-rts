@@ -214,7 +214,10 @@ export function createCardMode(api) {
     }
   }
   // Haltung jederzeit wählbar: Vorrücken immer, die anderen, sobald ihre Karte freigeschaltet (im Deck) ist
-  function stances(team) { const t = T(team); return ['advance', ...['gather', 'assault', 'hold', 'retreat'].filter(st => t.deck.some(id => CARDS[id].stance === st))]; }
+  // Alle erlaubten Haltungen (intern, auch für die KI); seit v367 sind Sammeln und Großangriff keine Knöpfe mehr, sondern Aufträge (`stances` = Knöpfe)
+  function allStances(team) { const t = T(team); return ['advance', ...['gather', 'assault', 'hold', 'retreat'].filter(st => t.deck.some(id => CARDS[id].stance === st))]; }
+  const ORDER_STANCES = ['gather', 'assault'];
+  function stances(team) { return allStances(team).filter(st => !ORDER_STANCES.includes(st)); }
   // Gattungen (v363): Land, Luft, See können eine eigene Haltung haben; ohne eigene gilt die Haltung „Alle“ (t.stance)
   const DOMS = ['land', 'air', 'sea'];
   const domOf = u => u.def.dom === 'air' ? 'air' : u.def.dom === 'sea' ? 'sea' : 'land'; // Bodentruppen im Boot bleiben Land
@@ -222,7 +225,7 @@ export function createCardMode(api) {
   function unitStance(u) { return S?.teams[u.team] ? stanceOf(u.team, domOf(u)) : null; }
   function objFor(u) { const t = S?.teams[u.team]; return t ? t.objs?.[domOf(u)] || t.obj : null; }
   function setStance(team, st, now, dom = null) {
-    const t = T(team); if (!t || !stances(team).includes(st)) return false;
+    const t = T(team); if (!t || !allStances(team).includes(st)) return false;
     if (!dom || dom === 'all') { if (t.stance === st && !Object.keys(t.domStance || {}).length) return false; t.stance = st; t.domStance = {}; dom = null; }
     else { if (!DOMS.includes(dom) || stanceOf(team, dom) === st) return false; t.domStance ||= {}; if (st === t.stance) delete t.domStance[dom]; else t.domStance[dom] = st; }
     if (st === 'retreat') for (const o of t.orders || []) if (!dom || o.dom === dom) endOrder(team, o); // Rückzug hebt Turmbefehle der Gattung auf
@@ -233,7 +236,7 @@ export function createCardMode(api) {
     // Lage: Kräfteverhältnis r (eigene Armee gegen gesehene gegnerische), Türme-Vorsprung, Gesundheit. Wer hinten liegt, verliert Punkte und muss raus.
     const t = T(team), seen = api.seenTypes(team), list = army(team), own = list.reduce((a, u) => a + u.def.cost * u.hp / u.def.hp, 0);
     const foe = Object.entries(seen).reduce((a, [k, n]) => a + TYPES[k].cost * n, 0) || 1, r = own / foe, lead = towerLead(team);
-    const hp = list.reduce((a, u) => a + u.hp / u.def.hp, 0) / Math.max(1, list.length), has = st => stances(team).includes(st);
+    const hp = list.reduce((a, u) => a + u.hp / u.def.hp, 0) / Math.max(1, list.length), has = st => allStances(team).includes(st);
     let want = 'advance';
     if (has('retreat') && r < 0.45 && hp < 0.5 && own > 300 && now - (t.retreatT || -99) > 90) { want = 'retreat'; t.retreatT = now; }
     else if (t.stance === 'retreat' && now - t.stanceT < 20) want = 'retreat';
@@ -977,7 +980,7 @@ export function createCardMode(api) {
   // ---------- KI: Gattungs-Haltung und Turmbefehle (v364) ----------
   // Flieger halten sich über eigenen Türmen, wenn der Gegner deutlich mehr Flugabwehr zeigt als man Flieger hat; Schiffe ziehen sich bei klarer Unterzahl zurück auf Halten.
   function aiDomStance(team, now) {
-    const t = T(team); if (!stances(team).includes('hold') || t.stance === 'retreat') return;
+    const t = T(team); if (!allStances(team).includes('hold') || t.stance === 'retreat') return;
     const seen = api.seenFoes(team), list = army(team), n = dom => list.filter(u => domOf(u) === dom).length;
     const flak = seen.filter(m => TYPES[m.type]?.hits?.includes('air') && TYPES[m.type].dom !== 'air').length, air = n('air');
     const wantAir = air && flak >= air + 2 ? 'hold' : t.stance;
@@ -1195,5 +1198,5 @@ export function createCardMode(api) {
     }
     S.reservesCards = true;
   }
-  return { capture, hqOutcome, missionLabel:()=>rules().objectiveLabel, healAll, noteDelivery, endForecast, canDeployCard, completeAim, cancelAim, tutorialStash, labGrant, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, useGear, gearReady, gearTime, noteDamage, hurtBy, topThreat, buildCard, autoLine, pileInfo, setMark, save, load, start, tick, pick, preselect, stances, setStance, stanceOf, unitStance, objFor, domOf, orderOptions, towerOrder, cancelOrder, orderLabel, ordersAt, reroll, rerollCost, focus, isOrder, buffOn, noteKill, state: () => S, stop() { S = null; }, team: T, army };
+  return { capture, hqOutcome, missionLabel:()=>rules().objectiveLabel, healAll, noteDelivery, endForecast, canDeployCard, completeAim, cancelAim, tutorialStash, labGrant, waitCap, startPts: () => S?.startPts || CARD_POINTS, useStash, useGear, gearReady, gearTime, noteDamage, hurtBy, topThreat, buildCard, autoLine, pileInfo, setMark, allStances, save, load, start, tick, pick, preselect, stances, setStance, stanceOf, unitStance, objFor, domOf, orderOptions, towerOrder, cancelOrder, orderLabel, ordersAt, reroll, rerollCost, focus, isOrder, buffOn, noteKill, state: () => S, stop() { S = null; }, team: T, army };
 }

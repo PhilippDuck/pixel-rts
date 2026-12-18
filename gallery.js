@@ -73,7 +73,7 @@ export function createGallery(G) {
       const owned=G.career.deck[id]||0,count=deck[id]||0,c=CARDS[id];
       const tile=G.cardTile(id,'',!owned,owned,false,owned&&recent.has(id));
       if(!owned)return tile;
-      if(c.stance)return `<div class="deckItem stanceItem" data-deck-id="${id}">${tile}<small class="deckNote">Haltung · immer verfügbar</small></div>`;
+      if(c.stance)return `<div class="deckItem stanceItem" data-deck-id="${id}">${tile}<small class="deckNote">${['gather','assault'].includes(c.stance)?'Auftrag':'Haltung'} · immer verfügbar</small></div>`;
       const control=!editing?`<button class="deckEditOne" data-deck-open="${id}" aria-label="${c.name} im Deck bearbeiten"><span>${count?'×'+count+' im Deck':'Nicht im Deck'}</span><span aria-hidden="true">›</span></button>`:
         settings.mode==='manual'?`<div class="deckStepper"><button data-deck-step="-1" data-id="${id}" aria-label="${c.name} entfernen" ${count===0?'disabled':''}>−</button><b>${count}<small> / ${owned}</small></b><button data-deck-step="1" data-id="${id}" aria-label="${c.name} hinzufügen" ${count>=Math.min(owned,G.cardCap(id))?'disabled':''}>+</button></div>`:
         `<div class="deckPriority"><span class="deckNote">${count} im Deck</span>${prioritySelect(id,settings)}</div>`;
