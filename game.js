@@ -44,7 +44,7 @@ const human = team => players[team] ? !!(players[team].human ?? team === 'blue')
 const GAME_SPEED = 0.5; // 1× im Spiel entspricht dem früheren ½×
 const ZSCALE = innerWidth < 700 ? 2 : 3; // Bildschirmmaßstab der Zoomstufen, unabhängig von der Pixel-Stärke
 const PX_LEVELS = [0, 2, 3, 4, 5], PX_NAMES = ['Aus', 'Fein', 'Mittel', 'Grob', 'Sehr grob'];
-const params = { graphics: defaultGraphics(navigator, matchMedia('(pointer: coarse)').matches && innerWidth < 1000), pixLvl: ZSCALE === 2 ? 1 : 2, px: ZSCALE, icons: true, paused: false, speed: 1, autoPause: false, rushAuto: true, mode: 'pan' };
+const params = { graphics: defaultGraphics(navigator, matchMedia('(pointer: coarse)').matches && innerWidth < 1000), pixLvl: ZSCALE === 2 ? 1 : 2, px: ZSCALE, icons: true, paused: false, speed: 2, autoPause: false, rushAuto: true, mode: 'pan' };
 const graphics = () => GRAPHICS[params.graphics];
 let graphicsDirty = true, shadowDirty = true, visualInputUntil = 0;
 const markGraphicsDirty = () => { graphicsDirty = true; visualInputUntil = performance.now() + 350; };
@@ -3119,7 +3119,7 @@ const DEFENSE_INTRO=[
 ];
 function showDefenseIntro(){const [title,body]=DEFENSE_INTRO[defenseIntroStep];$('defenseIntroTitle').textContent=title;$('defenseIntroText').textContent=body;$('defenseIntroNext').textContent=defenseIntroStep===DEFENSE_INTRO.length-1?'Verstanden':'Weiter';$('defenseIntro').hidden=false;renderDefense(true);}
 function closeDefenseIntro(){$('defenseIntro').hidden=true;try{localStorage.setItem('pixelrts-defense-intro-v5','1');}catch{}renderDefense(true);}
-function resetDefenseUi(){if(params.speed>2){params.speed=1;$('bSpeed').textContent='1×';}defenseBases={};$('labDefenseIntro').hidden=true;document.body.classList.remove('defensemode');$('defensePanel').hidden=$('defenseScore').hidden=$('defenseIntro').hidden=true;$('bPause').disabled=false;$('labGrant').disabled=false;defenseMoveId=null;defenseUiKey='';}
+function resetDefenseUi(){if(params.speed>2){params.speed=2;$('bSpeed').textContent='2×';}defenseBases={};$('labDefenseIntro').hidden=true;document.body.classList.remove('defensemode');$('defensePanel').hidden=$('defenseScore').hidden=$('defenseIntro').hidden=true;$('bPause').disabled=false;$('labGrant').disabled=false;defenseMoveId=null;defenseUiKey='';}
 $('defenseIntroNext').addEventListener('click',()=>{if(++defenseIntroStep>=DEFENSE_INTRO.length)closeDefenseIntro();else showDefenseIntro();});
 $('defenseIntroSkip').addEventListener('click',closeDefenseIntro);
 $('labDefenseIntro').addEventListener('click',()=>{if(defenseState()?.phase==='prepare'){$('opts').hidden=true;$('bOpts').setAttribute('aria-expanded','false');defenseIntroStep=0;showDefenseIntro();}});
@@ -3167,6 +3167,7 @@ function startCards(seed, test = null) {
   camUserT = 0; if(defenseState())initDefense();else {renderRushScore(cards.state()); renderCards(true);}
   if(!defenseState())toast(`Stufe ${stage} · ${biomeProfile(mapInfo.biome).name}\nKarte ${W} × ${D} · ${derricks.length} Bohrtürme${bridges.length ? ` · ${bridges.length} Brücke${bridges.length > 1 ? 'n' : ''}` : ''}\n${cards.startPts()} Siegpunkte je Seite${isl ? '\nInseln: Transportschiffe setzen über' : ''}`);
   if (!test && !career.tutDone) tutStart();
+  else if (!test && !career.orderHint) { career.orderHint = true; saveCareer(); setTimeout(() => toast('Neu: Tippe auf einen Bohrturm für Turmbefehle (Erobern, Bomben, Verteidigen …). Mit Fliegern oder Schiffen kannst du Land, Luft und See eigene Haltungen geben.', 'ready'), 1500); } // Hinweis für Spieler mit fertiger Einführung (v364)
   if(test) { $('labBattleTools').hidden=false; $('bMain').textContent='Test verlassen'; $('labBattleStatus').textContent=defenseState()?'Verteidigung: Karte offen, neue Gegner bis Wellenstart verborgen.':isl?'Keine Landverbindung: Transporter aktiv.':'Test läuft – keine Karrierebelohnung.'; $('labGrant').disabled=!!defenseState(); }
 }
 // Rush: Küstenstellung am eigenen Ufer, möglichst nah an der nächsten nicht eigenen Bohrinsel (sonst am Ufer vor dem HQ)
@@ -3283,7 +3284,7 @@ function renderDomBar(t) {
   return key;
 }
 // ---------- Rush: Turmbefehle (Ringmenü am Turm) ----------
-let towerMenuRig = -1, orderFlash = null;
+let towerMenuRig = -1, orderFlash = null, towerTapped = false;
 const ORDER_TIP = { capture: 'Bodentruppen nehmen den Turm ein', defend: 'Bodentruppen bleiben am Turm (60 s)', bomb: 'Flieger greifen die Abwehr am Turm an (45 s)', cover: 'Flieger kreisen über dem Turm (60 s)', shell: 'Schiffe beschießen den Turm von der Küste aus (60 s)' };
 function closeTowerMenu() { towerMenuRig = -1; const el = $('towerMenu'); if (el) el.hidden = true; }
 function openTowerMenu(d, cx, cy, p) {
@@ -3426,7 +3427,7 @@ const { weatherHint, specialTick, PC, tutStart, tutTick, tutPlace, tutEnd, stash
   get rushHist() { return rushHist; }, set rushHist(v) { rushHist = v; },
   get rushTap() { return rushTap; },
   get rushDom() { return rushDom; }, set rushDom(v) { rushDom = v; },
-  get closeTowerMenu() { return closeTowerMenu; }, get towerMenuRig() { return towerMenuRig; }, get towerMenuPress() { return towerMenuPress; },
+  get closeTowerMenu() { return closeTowerMenu; }, get towerMenuRig() { return towerMenuRig; }, get towerMenuPress() { return towerMenuPress; }, get towerTapped() { return towerTapped; },
   get saveCareer() { return saveCareer; },
   get setContinueAvailable() { return setContinueAvailable; },
   get setPaused() { return setPaused; },
@@ -4158,7 +4159,7 @@ function rushTap(cx, cy) {
     }
     renderCards(true); return;
   }
-  const d = pickDerrick(cx, cy); if (d && openTowerMenu(d, cx, cy, p)) return; closeTowerMenu();
+  const d = pickDerrick(cx, cy); if (d) { towerTapped = true; if (openTowerMenu(d, cx, cy, p)) return; toast('Für diesen Turm sind gerade keine passenden Truppen bereit', 'error'); } closeTowerMenu();
   const t = cards.team(ME); if (!t) return;
   const k = tileAt(p.x, p.z); if (k < 0) return; const sea = TH[k] <= 0; // Wasser: eigener Punkt für die Schiffe
   const st = cards.stanceOf(ME, rushDom === 'all' ? (sea ? 'sea' : 'land') : rushDom); if (!['gather', 'assault'].includes(st)) return;

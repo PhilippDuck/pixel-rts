@@ -1,4 +1,4 @@
-# Rush-Einführung in der ersten Partie: Schritte, Hervorhebung, Aktionen (Karte wählen, Sammelpunkt, Vorrücken, Präzision auf der Einsatz-Leiste), Abschluss. Vorher: bash build.sh
+# Rush-Einführung in der ersten Partie: Schritte, Hervorhebung, Aktionen (Karte wählen, Sammelpunkt, Vorrücken, Turm antippen, Präzision auf der Einsatz-Leiste), Abschluss. Vorher: bash build.sh
 import asyncio, subprocess, time
 from playwright.async_api import async_playwright
 async def main():
@@ -23,7 +23,9 @@ async def main():
             await ev("(()=>{ const hq=units.find(u=>u.team==='blue'&&u.type==='hq'); const k=findTile(hq.pos.x+6,hq.pos.z,k=>TH[k]>0,10,false); groundHit=()=>new THREE.Vector3(k[0],0,k[1]); rushTap(0,0); return 1; })")
             await pg.wait_for_timeout(700); log.append(await st())  # -> Zurück auf Vorrücken
             await pg.click('#cardStance [data-stance="advance"]', force=True); await pg.wait_for_timeout(700); log.append(await st())
-            for _ in range(2): await pg.click('#tutOk'); await pg.wait_for_timeout(300)
+            await ev("(()=>{ const d=derricks.find(d=>!d.water&&d.owner!=='blue'); pickDerrick=()=>d; groundHit=()=>new THREE.Vector3(d.pos.x,0,d.pos.z); rushTap(0,0); closeTowerMenu(); return 1; })")  # -> Turmbefehle (Aktion)
+            await pg.wait_for_timeout(700); log.append(await st())  # -> Land, Luft, See
+            for _ in range(3): await pg.click('#tutOk'); await pg.wait_for_timeout(300)
             log.append(await st()); await pg.click('#cardGear [data-gear="0"]', force=True); await pg.wait_for_timeout(700); log.append(await st())
             await pg.click('#tutOk'); await pg.wait_for_timeout(300)
             log.append(await st())

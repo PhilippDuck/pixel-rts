@@ -242,7 +242,7 @@ export function createCardMode(api) {
     else want = r > 1.3 && has('assault') ? 'assault' : 'advance';
     if (t.stance === 'gather' && want === 'gather' && now - t.stanceT > 20) want = 'advance'; // genug gesammelt
     if (want === 'gather' && t.stance !== 'gather') t.gatherT = now;
-    setStance(team, want, now);
+    if (want !== t.stance) setStance(team, want, now); // gleiche Haltung: Gattungs-Haltungen (aiDomStance) bleiben
   }
   function rerollCost(team) { return REROLL * 2 ** T(team).rerolls; }
   function reroll(team, now) {
@@ -973,6 +973,44 @@ export function createCardMode(api) {
     }
   }
   function orderLabel(team, i) { const act = ordersAt(team, i); if (!act.length) return null; return act.map(o => `${ORDER[o.kind].name} ${army(team).filter(u => u.order === o.id).length}`).join(' · '); }
+
+  // ---------- KI: Gattungs-Haltung und Turmbefehle (v364) ----------
+  // Flieger halten sich über eigenen Türmen, wenn der Gegner deutlich mehr Flugabwehr zeigt als man Flieger hat; Schiffe ziehen sich bei klarer Unterzahl zurück auf Halten.
+  function aiDomStance(team, now) {
+    const t = T(team); if (!stances(team).includes('hold') || t.stance === 'retreat') return;
+    const seen = api.seenFoes(team), list = army(team), n = dom => list.filter(u => domOf(u) === dom).length;
+    const flak = seen.filter(m => TYPES[m.type]?.hits?.includes('air') && TYPES[m.type].dom !== 'air').length, air = n('air');
+    const wantAir = air && flak >= air + 2 ? 'hold' : t.stance;
+    const foeSea = seen.filter(m => TYPES[m.type]?.dom === 'sea').reduce((a, m) => a + (TYPES[m.type].cost || 0), 0), sea = list.filter(u => domOf(u) === 'sea').reduce((a, u) => a + u.def.cost, 0);
+    const wantSea = sea && foeSea > sea * 1.8 ? 'hold' : t.stance;
+    if (stanceOf(team, 'air') !== wantAir) setStance(team, wantAir, now, 'air');
+    if (stanceOf(team, 'sea') !== wantSea) setStance(team, wantSea, now, 'sea');
+  }
+  // Turmbefehle der KI: bedrohte eigene Türme verteidigen, schwach bewachte Türme neben der Front nehmen, starke Abwehr bomben, Küstentürme beschießen.
+  // Höchstens 1 (starke KI: 2) Befehle gleichzeitig; es gilt dieselbe Ausschreibung wie beim Spieler.
+  function aiOrders(team, now) {
+    const t = T(team); t.orders ||= []; if (t.stance === 'retreat' || t.orders.length >= (t.skill > 0.6 ? 2 : 1)) return;
+    const ds = api.derricks(), list = army(team), front = t.objs?.land?.rig, cand = [];
+    const free = (kind, d) => list.filter(u => !u.order && orderRole(team, kind, d, u));
+    const nearArmy = d => list.some(u => u.def.dom !== 'air' && api.dist(u.pos, d.pos) < 40);
+    ds.forEach((d, i) => {
+      if (t.orders.some(o => o.rig === i)) return;
+      const foes = towerFoes(team, 'capture', d), def = foes.reduce((a, f) => a + (TYPES[f.type]?.cost || 100), 0);
+      if (d.owner === team) {
+        if (!d.water && underAttack(team, d) && free('defend', d).length >= 2) cand.push([i, 'defend', 100]);
+        if (airNear(team, d) && free('cover', d).length) cand.push([i, 'cover', 80]);
+        return;
+      }
+      if (d === front) { if (def >= 200 && free('bomb', d).length) cand.push([i, 'bomb', 60 + def / 20]); return; } // Frontziel nehmen ohnehin alle; nur Luftunterstützung
+      if (!nearArmy(d)) return;
+      const pool = free('capture', d), power0 = pool.reduce((a, u) => a + power(u, foes), 0);
+      if (pool.length >= 3 && power0 > def * ORDER_NEED * 2) cand.push([i, 'capture', 50 - Math.min(...pool.map(u => api.dist(u.pos, d.pos))) / 4 - def / 40]);
+      if (def >= 200 && free('bomb', d).length) cand.push([i, 'bomb', 40 + def / 20]);
+      if ((d.water || coastal(d)) && free('shell', d).length) cand.push([i, 'shell', 35]);
+    });
+    cand.sort((a, b) => b[2] - a[2]);
+    for (const [i, kind] of cand) { const r = towerOrder(team, i, kind, now); if (r?.n) return; }
+  }
   // Abstecher beim Vorrücken (v362): Eine Teilgruppe nimmt Türme mit, die von ihrer eigenen Position aus nah liegen,
   // auch wenn sie in der Front-Reihenfolge (Nähe zum eigenen HQ) erst später drankämen. Der Rest zieht weiter zum Frontziel.
   const SIDE_R = 18, SIDE_GROUP = 3;
@@ -1095,6 +1133,7 @@ export function createCardMode(api) {
       if (!api.human(team) && now >= (t.stanceAt || 0)) { t.stanceAt = now + 6 - 3 * t.skill; if (now - t.stanceT > 10) aiStance(team, now); }
       if (t.hand.length && !api.human(team) && now - t.openT > (t.aiT ||= (1 + api.rnd() * 3) * (1.3 - t.skill))) { pick(team, aiChoose(team), now); t.aiT = 0; }
       gearTick(team, t, dt, now);
+      if (!api.human(team) && now >= (t.orderAt ?? 8)) { t.orderAt = now + 12 - 8 * t.skill; aiDomStance(team, now); aiOrders(team, now); } // KI: Gattungen und Turmbefehle (v364)
       if (!api.human(team) && now >= (t.useAt || 0)) { t.useAt = now + 2 - t.skill; aiUseStash(team, now); aiUseGear(team, now); }
     }
     const result=rules().tick(dt,S,missionWorld(),now);
