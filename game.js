@@ -3289,7 +3289,7 @@ const mobPult = () => !DESK_MQ.matches && !TAB_MQ.matches && (MOB_MQ.matches || 
 let pultMin = false; try { pultMin = localStorage.getItem('pixelfront.pultMin') === '1'; } catch (e) {}
 function setPultMin(on) { pultMin = !!on; try { localStorage.setItem('pixelfront.pultMin', pultMin ? '1' : '0'); } catch (e) {} closeStanceFan(); document.body.classList.remove('stashOpen'); if (cardMode && cards.state()) { renderCards(true); renderStash(); } }
 function placeRushDock(on = deskPult(), mob = !on && mobPult()) {
-  const b = document.body.classList, quer = mob && QUER_MQ.matches; b.toggle('deskpult', on); b.toggle('touchpult', on && touchPult()); b.toggle('mobpult', mob); b.toggle('querpult', quer); b.toggle('pultMin', mob && !quer && pultMin); if (!mob) { b.remove('stashOpen'); closeStanceFan(); }
+  const b = document.body.classList, quer = mob && QUER_MQ.matches; b.toggle('deskpult', on); b.toggle('touchpult', on && touchPult()); b.toggle('mobpult', mob); b.toggle('querpult', quer); b.toggle('pultMin', mob && !quer && pultMin); if (!mob && !(on && touchPult())) { b.remove('stashOpen'); closeStanceFan(); }
   const side = $('cardSide'), dock = on || mob; $('pultOpen').hidden = !(mob && !quer && pultMin);
   for (const id of ['cardGear', 'cardStash']) { const el = $(id); if (dock && el.parentNode !== side) side.insertBefore(el, $('stashBtn')); else if (!dock && el.parentNode === side) document.body.insertBefore(el, $('aimBar')); }
 }
@@ -3356,7 +3356,7 @@ $('domFan').addEventListener('click', e => { const b = e.target.closest('[data-f
   if (command({ t: 'rushStance', st: fanSt, dom: d === 'all' ? null : d })) uiSfx('move'); closeStanceFan(); renderRushMark(); renderCards(true); });
 // Vorrat am Handy-Pult: ein Knopf, Antippen klappt die Felder nach oben auf
 $('stashBtn').addEventListener('click', () => { document.body.classList.toggle('stashOpen'); closeStanceFan(); uiSfx('select'); });
-$('cardStash').addEventListener('click', () => { if (document.body.classList.contains('mobpult')) setTimeout(() => document.body.classList.remove('stashOpen'), 0); });
+$('cardStash').addEventListener('click', () => { if (document.body.classList.contains('mobpult') || document.body.classList.contains('touchpult')) setTimeout(() => document.body.classList.remove('stashOpen'), 0); });
 // Antippen außerhalb schließt Fächer und Vorrat; ein Klick direkt nach langem Drücken oder Wischen wird geschluckt
 document.addEventListener('pointerdown', e => { if (!document.body.classList.contains('mobpult') && !document.body.classList.contains('touchpult')) return;
   if (fanSt && !e.target.closest?.('#domFan')) closeStanceFan();
@@ -3438,7 +3438,7 @@ function renderCards(force) {
   const el = $('cards'); if (!cardMode || !cards.state()) { el.hidden = true; closeTowerMenu(); return; }
   const t = cards.team(ME); el.hidden = eco.over;
   const key = t.hand.join(',') + '|' + (t.counter?.id || '') + '|' + cards.rerollCost(ME) + '|' + !!t.queued + '|' + t.pre + '|' + t.pile.length; // ohne Punktestand: sonst wird die Hand ständig neu gebaut (stört langes Drücken)
-  const touch = document.body.classList.contains('touchpult'), desk = document.body.classList.contains('deskpult') && !touch, mob = document.body.classList.contains('mobpult') || touch; if (desk || mob) rushDom = 'all'; // am Pult wählt die Tabelle bzw. das lange Drücken die Gattung
+  const touch = document.body.classList.contains('touchpult'), desk = document.body.classList.contains('deskpult') && !touch, mob = document.body.classList.contains('mobpult') || touch; if (desk || (mob && !touch)) rushDom = 'all'; // am Pult wählt die Tabelle bzw. das lange Drücken die Gattung; Tablet (v374): sichtbare Gattungs-Leiste
   const dk = renderDomBar(t), cur = cards.stanceOf(ME, rushDomArg());
   const sk = desk + '|' + mob + '|' + t.stance + '|' + dk + '|' + JSON.stringify(rushHave) + '|' + JSON.stringify(t.domStance || {}) + '|' + cards.stances(ME).join(',') + '|' + JSON.stringify(t.marks || {}); renderRushMark();
   if (force || sk !== stanceKey) { stanceKey = sk; // Haltung: feste Knöpfe statt Karten
@@ -3469,7 +3469,7 @@ function renderStash() {
   const el = $('cardStash'), t = cardMode && cards.state() && cards.team(ME), st = (t && t.stash) || []; el.hidden = !st.length; if (el.hidden) { $('stashBtn').hidden = true; document.body.classList.remove('stashOpen'); return; }
   const key = st.join(','); if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = st.map((id, i) => `<button data-stash="${i}" data-key="⇧${i + 1}" class="${CARDS[id].drop ? 'airDrop ' : ''}rarity-${CARDS[id].rarity} ${isOrderCard(CARDS[id]) ? 'order' : ''}" data-tip="${cardDetail(id).replace(/"/g, '&quot;')}"><img src="${cardImg(CARDS[id])}" alt=""></button>`).join(''); }
   el.style.bottom = `${innerHeight - $('cards').getBoundingClientRect().top + 8}px`;
-  const sb = $('stashBtn'), sk = st.join(',') + '|' + st.length; sb.hidden = !document.body.classList.contains('mobpult');
+  const sb = $('stashBtn'), sk = st.join(',') + '|' + st.length; sb.hidden = !document.body.classList.contains('mobpult') && !document.body.classList.contains('touchpult');
   if (sb.dataset.k !== sk) { sb.dataset.k = sk; sb.innerHTML = `<img src="${cardImg(CARDS[st[st.length - 1]])}" alt=""><b>${st.length}</b>`; sb.setAttribute('aria-label', `Vorrat öffnen (${st.length})`); }
 }
 // Einsatz-Leiste (rechts, links neben dem Vorrat): feste Einsätze mit Ladeanzeige (dunkler Vorhang); voll = gelber Rahmen, Antippen löst aus

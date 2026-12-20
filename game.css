@@ -1129,17 +1129,34 @@ body.lefty.querpult #cardHist{left:calc(10px + env(safe-area-inset-left))!import
 body.lefty.querpult #domFan:not([hidden]){left:auto;right:calc(66px + env(safe-area-inset-right))}
 body.lefty.querpult #domFan::after{left:auto;right:-9px;transform:rotate(-45deg)}
 body.lefty.querpult #towerMenu:not([hidden]){right:auto!important;left:0!important;border-radius:0 12px 12px 0}
-/* Tablet (v373). Quer: Desktop-Pult (body.deskpult.touchpult), Haltungen als drei große Knöpfe statt Tabelle, Gattung per langem Drücken.
-   Hochkant: Handy-Pult mit größeren Karten. */
-body.touchpult #cards{height:calc(150px + env(safe-area-inset-bottom))}
-body.touchpult #cardStance{display:flex;gap:8px;align-items:stretch;align-content:normal;grid-auto-rows:auto}
-body.touchpult #cardStance button{flex:1 1 0;height:auto;min-height:44px;flex-direction:column;gap:4px;font-size:14px;padding:6px 4px;-webkit-touch-callout:none;user-select:none}
-body.touchpult #cardStance button img{width:30px;height:30px}
+/* Tablet quer (v373/v374, body.deskpult.touchpult): eigenes Raster, damit nichts überläuft. Links oben die Gattungs-Leiste
+   (#cardDom, sobald Flieger/Schiffe da sind), darunter drei große Haltungsknöpfe (langes Drücken = Fächer). Mitte Hand, rechts
+   Einsätze ohne Beschriftung und der Vorrat als ein Knopf (klappt nach oben auf). */
+body.touchpult #cards{height:calc(150px + env(safe-area-inset-bottom));overflow:visible;
+  grid-template-columns:minmax(220px,300px) minmax(0,1fr) 96px auto;grid-template-rows:14px 44px minmax(0,1fr);
+  grid-template-areas:"dom track track side" "dom hand rr side" "stance hand fr side";gap:6px 10px}
+body.touchpult #cardDom:not([hidden]){display:flex!important;grid-area:dom;align-self:end;height:44px;padding-right:10px}
+body.touchpult #cardDom button{min-height:44px;font-size:12px}
+body.touchpult #cardStance{grid-area:stance;display:flex;gap:6px;padding-right:10px}
+body.touchpult #cards:has(#cardDom[hidden]) #cardStance{grid-row:1/4}
+body.touchpult #cardStance button{flex:1 1 0;min-width:0;height:auto;min-height:44px;flex-direction:column;gap:2px;font-size:13px;padding:3px 2px;-webkit-touch-callout:none;user-select:none}
+body.touchpult #cardStance button img{width:24px;height:24px}
 body.touchpult #cardStance button[data-key]::before{display:none}
-body.touchpult #cardStance .stDoms{top:4px;right:4px}
-body.touchpult #cardGear button{width:58px;height:54px}
-body.touchpult #cardStash button{width:50px;height:50px}
-body.touchpult #cardReroll,body.touchpult #cardFront{min-height:44px}
+body.touchpult #cardStance .stDoms{top:3px;right:3px}
+body.touchpult #cardHand{min-width:0}body.touchpult #cardHand .card{min-width:0;overflow:hidden;padding:4px 8px}
+body.touchpult #cardHand .card .ci{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center}body.touchpult #cardHand .card .ci img{width:44px;height:36px;grid-row:auto}
+body.touchpult #cardHand .card b{font-size:13px;line-height:1.15;overflow-wrap:normal;word-break:normal;hyphens:manual}body.touchpult #cardHand .card small{display:none}
+body.touchpult #cardReroll{min-height:44px;font-size:12px}body.touchpult #cardReroll .rrP{display:none}
+body.touchpult #cardFront{min-height:44px}
+body.touchpult #cardSide{min-width:0;flex-direction:row;align-items:center;gap:6px;padding-left:10px;position:relative}
+body.touchpult #cardGear::before,body.touchpult #cardStash::before{display:none}
+body.touchpult #cardGear{gap:6px}body.touchpult #cardGear button{width:56px;height:56px}
+body.touchpult #stashBtn:not([hidden]){display:grid;place-items:center;position:relative;width:56px;height:56px;min-height:0;padding:5px;border:2px solid #5b9dff;border-radius:6px;background:#193d70;box-shadow:var(--bevel-hi),var(--bevel-lo)}
+body.touchpult #stashBtn img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+body.touchpult #stashBtn b{position:absolute;top:-7px;right:-7px;min-width:20px;height:20px;padding:0 3px;box-sizing:border-box;border-radius:10px;background:#5b9dff;color:#06142b;font:600 12px/20px "Silkscreen",monospace;text-align:center}
+body.touchpult #cardStash{position:absolute!important;right:0!important;left:auto!important;bottom:calc(100% + 12px)!important;flex-direction:column-reverse;gap:6px;padding:6px;background:rgba(16,28,48,.98);border:2px solid #5b9dff;border-radius:6px;z-index:8}
+body.touchpult:not(.stashOpen) #cardStash{display:none!important}
+body.touchpult #cardStash button{width:52px;height:52px}
 body.touchpult #miniMap:not([hidden]){bottom:calc(162px + env(safe-area-inset-bottom))}
 @media (min-width:700px) and (orientation:portrait){
   body.mobpult #cards{grid-template-rows:52px 112px;gap:10px 8px;padding-left:calc(16px + env(safe-area-inset-left));padding-right:calc(16px + env(safe-area-inset-right))}
