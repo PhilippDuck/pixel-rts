@@ -12,7 +12,7 @@ export function createGallery(G) {
   const copySettings = () => cloneDeckSettings(G.career.deckDraft || G.career.deckSettings);
   const deckStage = () => G.career.wins + 1;
   // Breitbild (v371): Sammlung links, Deck rechts dauerhaft daneben; Shop als Knopf oben. Handy: Shop als Knopf, Reiter als Leiste unten.
-  const WIDE_GAL = matchMedia('(min-width:1100px) and (min-height:600px)'), wide = () => WIDE_GAL.matches;
+  const WIDE_GAL = matchMedia('(min-width:1024px) and (min-height:600px)'), wide = () => WIDE_GAL.matches;
   let shopOpen = false;
   const prioritySelect = (id, settings) => {
     const p=settings.priorities[id]||'normal';

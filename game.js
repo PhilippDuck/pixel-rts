@@ -2765,7 +2765,7 @@ function renderRushRating(result) {
     <div class="ratingFeedback">Stark: ${best.name} · Potenzial: ${worst.name}</div>
     ${awards.length ? `<div class="ratingAwards">${awards.map(a => `<span title="${a[2]}"><b>${a[1]}</b><small>${a[2]}</small></span>`).join('')}</div>` : ''}</details>`;
   const mh = el.querySelector('.ratingMetrics')?.outerHTML || '', fb = el.querySelector('.ratingFeedback')?.outerHTML || '';
-  $('endAnalysis').innerHTML = `<b class="eaHead">Rundenanalyse</b>${mh}${fb}`; el.querySelector('.ratingDetails').open = matchMedia('(min-width:1100px) and (min-height:600px), (orientation:landscape) and (max-height:500px)').matches; // Breitbild und quer: Analyse als eigene Spalte, Auszeichnungen links
+  $('endAnalysis').innerHTML = `<b class="eaHead">Rundenanalyse</b>${mh}${fb}`; el.querySelector('.ratingDetails').open = matchMedia('(min-width:1024px) and (min-height:600px), (orientation:landscape) and (max-height:500px)').matches; // Breitbild und quer: Analyse als eigene Spalte, Auszeichnungen links
   const token = ++ratingAnimation;
   if (!animated) { if (win) { uiSfx('ratingStar' + Math.ceil(stars)); setTimeout(() => { if (token === ratingAnimation && !$('end').hidden) uiSfx('tada'); }, 420); } return; }
   const nodes = [...el.querySelectorAll('.ratingStar')], counter = el.querySelector('.ratingScore b'), startAt = performance.now(); let tada = false;
@@ -3274,23 +3274,27 @@ function stopCards() { resetDefenseUi(); clearRushForecast(); rushAutoKey = null
 // Desktop-Pult (v369): ab 1100 px Breite mit Maus liegt die Kartenleiste als flaches Pult über die ganze Breite unten.
 // Einsatz-Leiste und Vorrat ziehen dann ins Pult (#cardSide), die Haltungen werden zur Tabelle Land/Luft/See.
 const DESK_MQ = matchMedia('(hover:hover) and (pointer:fine) and (min-width:1100px) and (min-height:600px)');
-const deskPult = () => DESK_MQ.matches && cardMode && !defenseState();
+// Tablet quer (v373): Touch ab 1024 px Breite bekommt das Desktop-Pult, aber Haltungen als große Knöpfe mit langem Drücken (body.touchpult)
+const TAB_MQ = matchMedia('(pointer:coarse) and (min-width:1024px) and (min-height:600px) and (orientation:landscape)');
+const deskPult = () => (DESK_MQ.matches || TAB_MQ.matches) && cardMode && !defenseState();
+const touchPult = () => !DESK_MQ.matches && TAB_MQ.matches;
 // Handy-Pult (v370): im Hochformat bis 699 px. Hand unten in der Daumenzone, darüber eine Zeile mit Haltungen (nur Symbole,
 // langes Drücken = Gattung wählen über #domFan), Einsätzen und dem Vorrat als ein Knopf (#stashBtn klappt #cardStash auf).
 // Wisch nach unten klappt das Pult ein (body.pultMin, gemerkt in localStorage).
-const MOB_MQ = matchMedia('(max-width:699px) and (orientation:portrait)');
+const MOB_MQ = matchMedia('(max-width:1099px) and (orientation:portrait)'); // v373: auch Tablet hochkant
 // Querformat (v371): Handy quer bis 500 px Höhe. Gleiches Pult, aber Haltungen und Einsätze als Leiste links (linker Daumen),
 // Hand, Würfel und Vorrat als flache Zeile unten (rechter Daumen). Kein Einklappen.
 const QUER_MQ = matchMedia('(orientation:landscape) and (max-height:500px)');
-const mobPult = () => !DESK_MQ.matches && (MOB_MQ.matches || QUER_MQ.matches) && cardMode && !defenseState();
+const mobPult = () => !DESK_MQ.matches && !TAB_MQ.matches && (MOB_MQ.matches || QUER_MQ.matches) && cardMode && !defenseState();
 let pultMin = false; try { pultMin = localStorage.getItem('pixelfront.pultMin') === '1'; } catch (e) {}
 function setPultMin(on) { pultMin = !!on; try { localStorage.setItem('pixelfront.pultMin', pultMin ? '1' : '0'); } catch (e) {} closeStanceFan(); document.body.classList.remove('stashOpen'); if (cardMode && cards.state()) { renderCards(true); renderStash(); } }
 function placeRushDock(on = deskPult(), mob = !on && mobPult()) {
-  const b = document.body.classList, quer = mob && QUER_MQ.matches; b.toggle('deskpult', on); b.toggle('mobpult', mob); b.toggle('querpult', quer); b.toggle('pultMin', mob && !quer && pultMin); if (!mob) { b.remove('stashOpen'); closeStanceFan(); }
+  const b = document.body.classList, quer = mob && QUER_MQ.matches; b.toggle('deskpult', on); b.toggle('touchpult', on && touchPult()); b.toggle('mobpult', mob); b.toggle('querpult', quer); b.toggle('pultMin', mob && !quer && pultMin); if (!mob) { b.remove('stashOpen'); closeStanceFan(); }
   const side = $('cardSide'), dock = on || mob; $('pultOpen').hidden = !(mob && !quer && pultMin);
   for (const id of ['cardGear', 'cardStash']) { const el = $(id); if (dock && el.parentNode !== side) side.insertBefore(el, $('stashBtn')); else if (!dock && el.parentNode === side) document.body.insertBefore(el, $('aimBar')); }
 }
 DESK_MQ.addEventListener('change', () => { if (cardMode && cards.state()) renderCards(true); });
+TAB_MQ.addEventListener('change', () => { if (cardMode && cards.state()) { renderCards(true); renderStash(); } });
 MOB_MQ.addEventListener('change', () => { if (cardMode && cards.state()) { renderCards(true); renderStash(); } });
 QUER_MQ.addEventListener('change', () => { if (cardMode && cards.state()) { renderCards(true); renderStash(); } });
 // Kartenleiste: 3 Karten, Entscheidungsbalken, Neu würfeln; ohne Hand: Balken bis zur nächsten Hand
@@ -3343,18 +3347,18 @@ function openStanceFan(btn) {
   if (document.body.classList.contains('querpult')) { f.style.left = ''; f.style.top = `${Math.max(8, Math.min(innerHeight - f.offsetHeight - 8, br.top - 8))}px`; uiSfx('select'); return; }
   f.style.top = ''; f.style.left = `${Math.max(6, Math.min(cr.width - f.offsetWidth - 6, br.left - cr.left - 8))}px`; f.style.setProperty('--arrow', `${br.left - cr.left + br.width / 2 - parseFloat(f.style.left)}px`); uiSfx('select');
 }
-$('cardStance').addEventListener('pointerdown', e => { if (!document.body.classList.contains('mobpult')) return; const b = e.target.closest('[data-fan]'); if (!b) return; clearTimeout(fanT); fanXY = [e.clientX, e.clientY];
+$('cardStance').addEventListener('pointerdown', e => { if (!document.body.classList.contains('mobpult') && !document.body.classList.contains('touchpult')) return; const b = e.target.closest('[data-fan]'); if (!b) return; clearTimeout(fanT); fanXY = [e.clientX, e.clientY];
   fanT = setTimeout(() => { fanT = 0; pultSkipClick = true; openStanceFan(b); }, 420); });
 $('cardStance').addEventListener('pointermove', e => { if (fanT && fanXY && Math.hypot(e.clientX - fanXY[0], e.clientY - fanXY[1]) > 10) { clearTimeout(fanT); fanT = 0; } });
 for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) $('cardStance').addEventListener(ev, () => { clearTimeout(fanT); fanT = 0; });
-$('cardStance').addEventListener('contextmenu', e => { if (document.body.classList.contains('mobpult')) e.preventDefault(); });
+$('cardStance').addEventListener('contextmenu', e => { if (document.body.classList.contains('mobpult') || document.body.classList.contains('touchpult')) e.preventDefault(); });
 $('domFan').addEventListener('click', e => { const b = e.target.closest('[data-fdom]'); if (!b || b.disabled || !fanSt) return; const d = b.dataset.fdom;
   if (command({ t: 'rushStance', st: fanSt, dom: d === 'all' ? null : d })) uiSfx('move'); closeStanceFan(); renderRushMark(); renderCards(true); });
 // Vorrat am Handy-Pult: ein Knopf, Antippen klappt die Felder nach oben auf
 $('stashBtn').addEventListener('click', () => { document.body.classList.toggle('stashOpen'); closeStanceFan(); uiSfx('select'); });
 $('cardStash').addEventListener('click', () => { if (document.body.classList.contains('mobpult')) setTimeout(() => document.body.classList.remove('stashOpen'), 0); });
 // Antippen außerhalb schließt Fächer und Vorrat; ein Klick direkt nach langem Drücken oder Wischen wird geschluckt
-document.addEventListener('pointerdown', e => { if (!document.body.classList.contains('mobpult')) return;
+document.addEventListener('pointerdown', e => { if (!document.body.classList.contains('mobpult') && !document.body.classList.contains('touchpult')) return;
   if (fanSt && !e.target.closest?.('#domFan')) closeStanceFan();
   if (document.body.classList.contains('stashOpen') && !e.target.closest?.('#cardStash,#stashBtn')) document.body.classList.remove('stashOpen'); }, true);
 document.addEventListener('click', e => { if (pultSkipClick) { pultSkipClick = false; if (e.target.closest?.('#cards')) { e.preventDefault(); e.stopPropagation(); } } }, true);
@@ -3434,7 +3438,7 @@ function renderCards(force) {
   const el = $('cards'); if (!cardMode || !cards.state()) { el.hidden = true; closeTowerMenu(); return; }
   const t = cards.team(ME); el.hidden = eco.over;
   const key = t.hand.join(',') + '|' + (t.counter?.id || '') + '|' + cards.rerollCost(ME) + '|' + !!t.queued + '|' + t.pre + '|' + t.pile.length; // ohne Punktestand: sonst wird die Hand ständig neu gebaut (stört langes Drücken)
-  const desk = document.body.classList.contains('deskpult'), mob = document.body.classList.contains('mobpult'); if (desk || mob) rushDom = 'all'; // am Pult wählt die Tabelle bzw. das lange Drücken die Gattung
+  const touch = document.body.classList.contains('touchpult'), desk = document.body.classList.contains('deskpult') && !touch, mob = document.body.classList.contains('mobpult') || touch; if (desk || mob) rushDom = 'all'; // am Pult wählt die Tabelle bzw. das lange Drücken die Gattung
   const dk = renderDomBar(t), cur = cards.stanceOf(ME, rushDomArg());
   const sk = desk + '|' + mob + '|' + t.stance + '|' + dk + '|' + JSON.stringify(rushHave) + '|' + JSON.stringify(t.domStance || {}) + '|' + cards.stances(ME).join(',') + '|' + JSON.stringify(t.marks || {}); renderRushMark();
   if (force || sk !== stanceKey) { stanceKey = sk; // Haltung: feste Knöpfe statt Karten

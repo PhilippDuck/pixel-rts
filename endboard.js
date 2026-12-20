@@ -4,7 +4,7 @@ import { biomeId } from './terrain/biomes.js';
 import { TEAM, colorNames, AI_LEVELS, MAP_NAMES } from './game-data.js';
 export function createEndBoard(G) {
   let endGraphKey = 'army';
-  const WIDE_END = matchMedia('(min-width:1100px) and (min-height:600px)');
+  const WIDE_END = matchMedia('(min-width:1024px) and (min-height:600px)');
   const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   function scoreOf(id) { const s = G.stT(id), win = G.stats.win ? G.allied(id, G.ME) : !G.allied(id, G.ME); return Math.max(0, Math.round(s.killV + 0.5 * s.builtV + 0.3 * s.oilIn - 0.25 * s.lostV + (win ? 1500 : 0))); }
   function teamLabel(id) {

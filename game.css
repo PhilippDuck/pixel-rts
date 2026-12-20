@@ -815,7 +815,7 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
 /* Desktop-Pult (v369): Kartenleiste als flaches Pult über die ganze Breite unten, Punkte oben mittig.
    Nur ab 1100 px mit Maus (Klasse deskpult aus placeRushDock in game.js); am Handy bleibt alles wie vorher. */
 #cardSide{display:none}
-@media (hover:hover) and (pointer:fine) and (min-width:1100px) and (min-height:600px){
+@media (min-width:1024px) and (min-height:600px){ /* v373: Klasse deskpult entscheidet (Maus ab 1100 px oder Tablet quer ab 1024 px) */
   body.deskpult #hud{padding:0;gap:0}
   body.deskpult #cards{position:relative;max-width:none;width:100%;margin:0;border-radius:0;height:calc(132px + env(safe-area-inset-bottom));padding:8px 14px calc(8px + env(safe-area-inset-bottom));
     display:grid;grid-template-columns:400px minmax(0,1fr) 118px auto;grid-template-rows:12px minmax(0,1fr) minmax(0,1fr);
@@ -872,7 +872,7 @@ body.cardmode #bMap,#optsRushStage[hidden]{display:none}
   body.deskpult #cardStance .stCell.on:disabled{opacity:.45}
 }
 /* Desktop-Pult auf schmaleren Bildschirmen (Laptop): Kartentext nur als Tooltip, kleinere Felder */
-@media (hover:hover) and (pointer:fine) and (min-width:1100px) and (max-width:1499px) and (min-height:600px){
+@media (min-width:1024px) and (max-width:1499px) and (min-height:600px){
   body.deskpult #cards{grid-template-columns:316px minmax(0,1fr) 104px auto;gap:6px 10px;padding-left:10px;padding-right:10px}
   body.deskpult #cardStance{grid-template-columns:58px repeat(3,minmax(0,1fr));padding-right:10px}
   body.deskpult #cardStance .stHead{font-size:11px;gap:3px}
@@ -938,16 +938,16 @@ body.mobpult #cardBank.pre{border-color:var(--accent);color:var(--accent)}
 body.mobpult:has(#cardBank:not([hidden]):not(.hint)) #cardHist{transform:translateY(-52px)}
 body.mobpult #paused.auto{display:none}
 /* Gattung wählen: Fächer über den Haltungen */
-body.mobpult #domFan:not([hidden]){display:flex;flex-direction:column;gap:6px;position:absolute;bottom:calc(100% - 8px);width:260px;box-sizing:border-box;padding:8px;z-index:9;
+body:is(.mobpult,.touchpult) #domFan:not([hidden]){display:flex;flex-direction:column;gap:6px;position:absolute;bottom:calc(100% - 8px);width:260px;box-sizing:border-box;padding:8px;z-index:9;
   background:rgba(16,28,48,.98);border:2px solid var(--accent);border-radius:6px;box-shadow:var(--bevel-hi),var(--bevel-lo),0 6px 16px rgba(0,0,0,.45);font-size:13px}
-body.mobpult #domFan b{color:var(--accent)}
-body.mobpult #domFan div{display:flex;gap:4px}
-body.mobpult #domFan button{flex:1 1 0;min-width:0;height:48px;min-height:0;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px}
-body.mobpult #domFan button i{display:block;width:18px;height:12px;line-height:0}body.mobpult #domFan button svg{width:18px;height:12px}
-body.mobpult #domFan button.on{background:var(--accent);color:#1a1a1a;border-color:var(--accent-hi)}
-body.mobpult #domFan button:disabled{opacity:.35}
-body.mobpult #domFan small{font-size:11px;line-height:1.3;color:#a9bad3;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-body.mobpult #domFan::after{content:'';position:absolute;left:calc(var(--arrow,40px) - 7px);bottom:-9px;width:12px;height:12px;background:#16253f;border-right:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:rotate(45deg)}
+body:is(.mobpult,.touchpult) #domFan b{color:var(--accent)}
+body:is(.mobpult,.touchpult) #domFan div{display:flex;gap:4px}
+body:is(.mobpult,.touchpult) #domFan button{flex:1 1 0;min-width:0;height:48px;min-height:0;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px}
+body:is(.mobpult,.touchpult) #domFan button i{display:block;width:18px;height:12px;line-height:0}body:is(.mobpult,.touchpult) #domFan button svg{width:18px;height:12px}
+body:is(.mobpult,.touchpult) #domFan button.on{background:var(--accent);color:#1a1a1a;border-color:var(--accent-hi)}
+body:is(.mobpult,.touchpult) #domFan button:disabled{opacity:.35}
+body:is(.mobpult,.touchpult) #domFan small{font-size:11px;line-height:1.3;color:#a9bad3;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+body:is(.mobpult,.touchpult) #domFan::after{content:'';position:absolute;left:calc(var(--arrow,40px) - 7px);bottom:-9px;width:12px;height:12px;background:#16253f;border-right:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:rotate(45deg)}
 /* Eingeklappt: nur Balken, drei Mini-Karten und Aufklapp-Knopf */
 body.mobpult.pultMin #cards{grid-template-columns:minmax(0,1fr) 44px;grid-template-rows:44px;grid-template-areas:"hand open";padding-top:20px}
 body.mobpult.pultMin #cardStance,body.mobpult.pultMin #cardSide,body.mobpult.pultMin #cardReroll{display:none}
@@ -991,7 +991,7 @@ body.mobpult:has(#domFan:not([hidden])) #cardHist{visibility:hidden}
 #end .eL,#end .eM,#end .eR{display:contents}
 #endAnalysis,#endLegend{display:none}
 body.cardmode:has(#end:not([hidden])) :is(#hud,#cardStash,#cardGear,#cardHist,#foeIntel){visibility:hidden}
-@media (min-width:1100px) and (min-height:600px){
+@media (min-width:1024px) and (min-height:600px){
   #end.rush .ebox{width:min(1680px,100%);max-height:calc(100vh - 40px);height:min(900px,calc(100vh - 40px));box-sizing:border-box;padding:22px 24px;overflow:hidden;
     grid-template-columns:minmax(320px,400px) minmax(0,1fr) minmax(320px,400px);grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"l m r" "b b b";gap:20px 24px}
   #end.rush .eL,#end.rush .eM,#end.rush .eR{display:flex;flex-direction:column;gap:14px;min-height:0;overflow-y:auto}
@@ -1048,7 +1048,7 @@ body.cardmode:has(#end:not([hidden])) :is(#hud,#cardStash,#cardGear,#cardHist,#f
 #galGrid .deckAdd:disabled{opacity:1;cursor:default}#galGrid .deckAdd:disabled b{background:#2f5a2a}
 #galGrid .deckItem.inDeck{border-color:#7cdc5a}#galGrid .deckItem.inDeck .deckAdd span{color:#9ee675}
 #galGrid .deckItem[draggable=true]{cursor:grab}
-@media (min-width:1100px) and (min-height:600px){
+@media (min-width:1024px) and (min-height:600px){
   #gallery.galWide{padding:0;place-items:stretch}
   #gallery.galWide .galSheet{position:relative;width:100%;height:100%;max-height:none;border-radius:0;padding:0 32px 20px;box-sizing:border-box;display:grid;
     grid-template-columns:minmax(0,1fr) 460px;grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"head head" "tool pane" "grid pane";gap:14px 28px;background:rgba(10,18,32,.97)}
@@ -1129,3 +1129,30 @@ body.lefty.querpult #cardHist{left:calc(10px + env(safe-area-inset-left))!import
 body.lefty.querpult #domFan:not([hidden]){left:auto;right:calc(66px + env(safe-area-inset-right))}
 body.lefty.querpult #domFan::after{left:auto;right:-9px;transform:rotate(-45deg)}
 body.lefty.querpult #towerMenu:not([hidden]){right:auto!important;left:0!important;border-radius:0 12px 12px 0}
+/* Tablet (v373). Quer: Desktop-Pult (body.deskpult.touchpult), Haltungen als drei große Knöpfe statt Tabelle, Gattung per langem Drücken.
+   Hochkant: Handy-Pult mit größeren Karten. */
+body.touchpult #cards{height:calc(150px + env(safe-area-inset-bottom))}
+body.touchpult #cardStance{display:flex;gap:8px;align-items:stretch;align-content:normal;grid-auto-rows:auto}
+body.touchpult #cardStance button{flex:1 1 0;height:auto;min-height:44px;flex-direction:column;gap:4px;font-size:14px;padding:6px 4px;-webkit-touch-callout:none;user-select:none}
+body.touchpult #cardStance button img{width:30px;height:30px}
+body.touchpult #cardStance button[data-key]::before{display:none}
+body.touchpult #cardStance .stDoms{top:4px;right:4px}
+body.touchpult #cardGear button{width:58px;height:54px}
+body.touchpult #cardStash button{width:50px;height:50px}
+body.touchpult #cardReroll,body.touchpult #cardFront{min-height:44px}
+body.touchpult #miniMap:not([hidden]){bottom:calc(162px + env(safe-area-inset-bottom))}
+@media (min-width:700px) and (orientation:portrait){
+  body.mobpult #cards{grid-template-rows:52px 112px;gap:10px 8px;padding-left:calc(16px + env(safe-area-inset-left));padding-right:calc(16px + env(safe-area-inset-right))}
+  body.mobpult #cardStance{gap:6px}body.mobpult #cardStance button,body.mobpult #cardGear button,body.mobpult #stashBtn:not([hidden]){width:52px;height:52px}
+  body.mobpult #cardHand .card,body.mobpult #cardReroll{height:112px}
+  body.mobpult #cardHand .card img{width:64px;height:48px}body.mobpult #cardHand .card b{font-size:15px}
+  body.mobpult #cards{grid-template-columns:auto minmax(0,1fr) 64px}
+}
+@media (min-width:700px) and (orientation:portrait){#end.rush .ebox{width:min(640px,92vw)}}
+@media (min-width:1024px) and (max-width:1499px) and (min-height:600px){
+  #end.rush .ebox{grid-template-columns:minmax(230px,290px) minmax(0,1fr) minmax(250px,310px);gap:16px 18px;padding:18px}
+  #end.rush #endT{font-size:52px}
+  #end.rush #endAnalysis .ratingMetrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+  #end.rush .ebtns button{min-width:140px}#end.rush .ebtns button.primary{min-width:220px}
+}
+@media (min-width:1024px) and (max-width:1250px) and (min-height:600px){#end.rush #endAnalysis .ratingMetrics{grid-template-columns:1fr}}
