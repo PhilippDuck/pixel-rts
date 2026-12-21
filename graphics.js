@@ -7,6 +7,12 @@ export const GRAPHICS = {
 export function defaultGraphics(nav = {}, coarse = false) {
   return /iPhone|iPad|iPod|Android/i.test(nav.userAgent || '') || (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1) || coarse ? 'save' : 'quality';
 }
+// AR gibt es nur im Browser der Meta Quest. Die Kennung wird zusätzlich geprüft, weil auch Android-Handys AR melden.
+export const isQuest = (nav = {}) => /OculusBrowser/i.test(nav.userAgent || '');
+export async function arSupported(nav = {}) {
+  if (!isQuest(nav) || !nav.xr?.isSessionSupported) return false;
+  try { return !!await nav.xr.isSessionSupported('immersive-ar'); } catch (_) { return false; }
+}
 export const isGraphicsProfile = id => Object.hasOwn(GRAPHICS, id);
 
 // RAF kann schneller als die gewünschte Bildrate laufen. Restzeit mitnehmen, damit

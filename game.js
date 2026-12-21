@@ -25,7 +25,7 @@ import { openPack } from './booster.js';
 import { packFor, starBonus } from './booster-rewards.js';
 import { matchCoins, SHOP, BOOSTER_PRICE, COIN_SVG } from './coins.js';
 import { deckCardCap, deckStats, resolveDeck, playableDeck, deckLimit, adaptMissionDeck, missionDeckValid, initDeckSlots, storeActiveDeck, selectDeck } from './deck.js';
-import { GRAPHICS, defaultGraphics, isGraphicsProfile, createFramePacer, advanceSimulation, trackRushIndicators, rushIndicatorState } from './graphics.js';
+import { GRAPHICS, defaultGraphics, isGraphicsProfile, createFramePacer, advanceSimulation, trackRushIndicators, rushIndicatorState, arSupported, isQuest } from './graphics.js';
 import { drawDefenseHand, defenseRerollCost, rerollDefense, extraDefensePick, chooseDefenseCard, commitDefenseCard, skipDefensePick, launchDefense, tickDefense, defenseUnopposedWinner, inDefenseZone, defensePolygon, lockDeployment, registerDeployment, missingDeployments, defenseAllTowers, planDefenseReinforcements, defenseMapOptions, defenseGoals, isDeploymentCard, resetDeployment } from './missions/defense.js';
 import { createCardMode, CARD_DECIDE, CARD_EVERY, WAIT_GAIN, WAIT_CAP, waitRate, RUSH_ZONE, CARD_CAP, defensiveFlak } from './cards.js';
 
@@ -41,7 +41,8 @@ let demo = false, mode = 'title', labBattleState = null;
 let ME = 'blue';
 let cardMode = false; // Kartenmodus „Frontlinie“ (cards.js): nur Kartenwahl, alle Einheiten automatisch
 const autoCtl = team => !human(team) || demo || cardMode; // Einheiten steuern sich selbst (KI, Demo, Kartenmodus)
-const human = team => players[team] ? !!(players[team].human ?? team === 'blue') : team === ME; // alte Spielstände: blau war der Mensch
+let arOn = false; // AR-Zuschauen (ar.js) läuft: im Rush übernimmt so lange die KI die eigene Kartenwahl
+const human = team => arOn && cardMode && team === ME ? false : players[team] ? !!(players[team].human ?? team === 'blue') : team === ME; // alte Spielstände: blau war der Mensch
 const GAME_SPEED = 0.5; // 1× im Spiel entspricht dem früheren ½×
 const ZSCALE = innerWidth < 700 ? 2 : 3; // Bildschirmmaßstab der Zoomstufen, unabhängig von der Pixel-Stärke
 const PX_LEVELS = [0, 2, 3, 4, 5], PX_NAMES = ['Aus', 'Fein', 'Mittel', 'Grob', 'Sehr grob'];
@@ -59,7 +60,7 @@ const iconFor = u => params.icons && ZOOMS[zi] <= iconZoom(u);
 let zi = Z_DEFAULT, T = 1 / ZOOMS[zi], Tt = T;
 
 // ---------- Renderer ----------
-const renderer = new THREE.WebGLRenderer({ antialias: false });
+const renderer = new THREE.WebGLRenderer({ antialias: isQuest(navigator) });
 renderer.setPixelRatio(Math.min(devicePixelRatio, graphics().dpr));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = !!graphics().shadowSize;
@@ -320,7 +321,7 @@ function buildWorld() {
   let y = -3.42, sc = 1;
   for (const [h, f, col] of [[2.5, 0.86, '#5b5049'], [3, 0.66, '#544a44'], [3.5, 0.42, '#4b433e'], [4, 0.16, '#423b37']]) {
     const g = new THREE.CylinderGeometry(sc / Math.SQRT2, sc * f / Math.SQRT2, h, 4); g.rotateY(Math.PI / 4); g.scale(W - 0.04, 1, D - 0.04);
-    const m = new THREE.Mesh(g, toon(col, { flatShading: true })); m.position.y = y - h / 2; worldGroup.add(m); y -= h; sc *= f * 0.97;
+    const m = new THREE.Mesh(g, toon(col, { flatShading: true })); m.position.y = y - h / 2; m.userData.underside = true; m.visible = !arOn; worldGroup.add(m); y -= h; sc *= f * 0.97;
   }
   const trunks = new THREE.InstancedMesh(trunkG, toon(palette.trunk), Math.max(1, treeSpots.length));
   const crowns = new THREE.InstancedMesh(crownG, toon('#ffffff', { flatShading: true }), Math.max(1, treeSpots.length));
@@ -4382,7 +4383,7 @@ const { clearRushForecast, renderRushScore } = createRushScore({
 });
 function updateUi() {
   if(defenseState()){renderDefense();return;}
-  if (cardMode && cards.state()) { renderRushScore(cards.state()); tutTick(); specialTick(); rushAutoTick(); kbShow(); renderCards(); return; }
+  if (cardMode && cards.state()) { renderRushScore(cards.state()); if (!arOn) { tutTick(); specialTick(); rushAutoTick(); } kbShow(); renderCards(); return; }
   const eb = econ[ME], bal = eb ? Math.round((eb.income - eb.need) * 10) / 10 : eco.income, left = eb && bal < 0 ? Math.floor(eco.oil / -bal) : -1;
   $('oil').innerHTML = `${OIL} ${Math.floor(eco.oil)} <b class="${bal < 0 || eb?.short ? 'neg' : 'pos'}">${bal >= 0 ? '+' : '−'}${Math.abs(bal).toLocaleString('de-DE')}/s${eb?.short ? ' · Mangel' : left >= 0 && left < 600 ? ` · leer in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}</b> ${$('title').getAttribute('aria-expanded') === 'true' ? '▴' : '▾'}`;
   if ($('title').getAttribute('aria-expanded') === 'true') {
@@ -4405,7 +4406,7 @@ const { audio, setVolume, unlockAudio, audioSleep, sfxShot, sfxBoom, sfxThunder,
   units: () => units,
   weather: () => cardMode ? { rain: weatherFx.level(), wind: Math.max(weatherFx.level(), weatherFx.sandLevel() * 1.3, weatherFx.tornadoLevel() * 1.6) } : 0,
   running: () => !params.paused && !eco.over && !menuOpen && !(demo && (!$('settingsBox').hidden || !$('gallery').hidden)),
-  onHidden: () => { if (mode === 'game' && !demo && !eco.over && !params.paused) setPaused(true); },
+  onHidden: () => { if (!arOn && mode === 'game' && !demo && !eco.over && !params.paused) setPaused(true); },
 });
 
 // ---------- Eingabe ----------
@@ -4958,6 +4959,40 @@ const miniMap = createMinimap({
   get viewCorners() { return viewCorners; }, get cardMode() { return cardMode && !defenseState(); }, get over() { return eco.over; }, get mapSeed() { return mapOpts.seed; },
   get jumpTo() { return jumpTo; }, get camUserT() { return camUserT; }, set camUserT(v) { camUserT = v; }
 });
+// ---------- AR-Zuschauen (ar.js, nur Meta Quest) ----------
+let arView = null;
+const arReady = () => !!arView && !menuOpen && !defenseState() && !tut && (demo || (cardMode && !!cards.state() && !eco.over));
+function syncAr() { for (const id of ['tAr', 'bAr']) $(id).hidden = !arReady(); }
+function arGraphics(on) {
+  arOn = on; framePacer.reset(); graphicsDirty = shadowDirty = true;
+  worldGroup.traverse(o => { if (o.userData.underside) o.visible = !on; }); // Miniatur steht auf dem Tisch, ohne Felsunterseite
+  if (on) sun.castShadow = false; else applyGraphics();
+}
+async function startAr() {
+  if (!arReady() || arOn) return;
+  try { await arView.start(); } catch (e) { console.warn('AR', e); for (const id of ['tAr', 'bAr']) $(id).querySelector('small').textContent = 'Start nicht möglich – bitte Freigabe prüfen'; }
+}
+arSupported(navigator).then(ok => ok && import('./ar.js')).then(mod => { if (!mod) return;
+  arView = mod.createArView({
+    THREE, renderer, scene, surfAt, cornerH, tileAt, RELIEF, version: VERSION,
+    get N() { return N; }, get HALF() { return HALF; }, get X0() { return X0; }, get X1() { return X1; }, get Z0() { return Z0; }, get Z1() { return Z1; }, get TH() { return TH; }, get WALL() { return WALL; }, get landVer() { return landVer; },
+    get fogData() { return fogData; }, get fogOn() { return post.uniforms.uFogOn.value > 0.5; }, get derricks() { return derricks; }, teamColor: t => TEAM[t]?.main,
+    mist: () => post.uniforms.uMistOn.value > 0.5 ? { data: mistData, n: MISTN, cell: MIST_CELL, col: post.uniforms.uMistCol.value.toArray() } : null,
+    info: () => { const st = cardMode && cards.state(); return !st ? { title: 'Pixelfront' } : { title: eco.over ? (stats.win ? 'Sieg!' : 'Niederlage') : `Stufe ${st.stage ?? career.wins + 1} · KI spielt für dich`, points: Object.keys(st.teams).slice(0, 2).map(t => ({ pts: Math.max(0, Math.ceil(st.teams[t].pts)), color: TEAM[t].main })) }; },
+    onStart() {
+      $('opts').hidden = true; $('bOpts').setAttribute('aria-expanded', 'false');
+      if (cardMode && cards.state()) {
+        if (rushAim) aimAuto();
+        const t = cards.team(ME); if (t?.queued) { t.discard.push(...t.hand); t.hand = []; t.queued = false; t.pre = null; } // schon sichtbare nächste Hand zurücklegen, sonst spielte die KI sie sofort
+      }
+      arGraphics(true); setPaused(false);
+    },
+    onStop() { arGraphics(false); if (mode === 'game' && !eco.over) { setPaused(true); renderCards(true); saveGame(); } }
+  });
+  syncAr();
+}).catch(e => console.warn('AR', e));
+for (const id of ['tAr', 'bAr']) $(id).addEventListener('click', startAr);
+$('bOpts').addEventListener('click', syncAr);
 let time = 0, uiT = 0, simTime = 0, fogT = 0, placeT = 0, saveT = 0, terrT = 0, audioT = 0;
 let lastShadowAt = -Infinity, focusT = 0, focusCache = null, focusState = null, effectDt = 0, lastView = '';
 // Eingaben und UI-Änderungen machen die ruhende Karte wieder zeichnungsbedürftig.
@@ -4967,7 +5002,7 @@ loadSettings(); applyGraphics(); lobby = defaultRoster(); startDemo();
 if (new URLSearchParams(location.search).get('dev') === '1') terrainLab.open(); else readReplayLink();
 renderer.setAnimationLoop(() => {
   const rawDt = Math.min(clock.getDelta(), 0.1);
-  if (document.hidden) { framePacer.reset(); effectDt = 0; return; }
+  if (document.hidden && !arOn) { framePacer.reset(); effectDt = 0; return; }
   const g = graphics(), now = performance.now();
   const titleCovered = demo && (!$('settingsBox').hidden || !$('gallery').hidden || !$('terrainLab').hidden || !$('missionBriefing').hidden);
   const rate = params.paused || eco.over || menuOpen || titleCovered ? 0 : demo ? g.demoRate : params.speed * GAME_SPEED;
@@ -4982,7 +5017,7 @@ renderer.setAnimationLoop(() => {
   if (view !== lastView) { graphicsDirty = true; lastView = view; }
   const interactive = now < visualInputUntil || T !== Tt || yaw !== yawTarget || graphicsDirty;
   const fps = staticView ? (interactive ? g.fps : g.idleFps) : demo ? g.demoFps : g.fps;
-  const dt = framePacer.tick(rawDt, fps);
+  const dt = framePacer.tick(rawDt, fps, arOn); // in AR gibt die Brille den Takt vor, jedes Bild muss gezeichnet werden
   if (dt == null) return;
   time += dt;
   if (demo && !titleCovered) demoCam(dt);
@@ -5012,16 +5047,17 @@ renderer.setAnimationLoop(() => {
   if ((uiT += dt) > 0.3) { uiT = 0; updateUi(); updateBuild(); if (!$('army').hidden && (army.t += 0.3) >= 1.2 && performance.now() - army.touchT > 900) renderArmy(); }
   if (terrainDirty && (terrT += dt) > 0.15) { terrT = 0; terrainDirty = false; buildWorld(); }
   if (placing && (placeT += dt) > 0.5) { placeT = 0; refreshPlaceTiles(); }
-  const renderNeeded = !staticView || graphicsDirty || interactive || hadMarkers || placing || T !== Tt || yaw !== yawTarget;
+  const renderNeeded = arOn || !staticView || graphicsDirty || interactive || hadMarkers || placing || T !== Tt || yaw !== yawTarget;
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').hidden = true;
   if (!renderNeeded) return; // in ruhender Pause kein GPU-Durchlauf, UI bleibt bedienbar
   graphicsDirty = false;
   renderInterp(simAcc / SIM_DT); smoothCardBar(rate);
   if (placeMat) placeMat.opacity = 0.7 + Math.sin(now / 260) * 0.15; updateGhost(now / 1000);
-  if (!$('cmd').hidden) updatePortrait(dt);
-  { for (const u of units) u.g.visible = !stowed(u) && (u.team === ME || u.shown || knownHQ(u) || demo) && !(!demo && !u.def.building && iconFor(u)); }
+  if (!arOn && !$('cmd').hidden) updatePortrait(dt);
+  { for (const u of units) u.g.visible = !stowed(u) && (u.team === ME || u.shown || knownHQ(u) || demo) && !(!demo && !arOn && !u.def.building && iconFor(u)); }
   if (T !== Tt) { T = Math.exp(Math.log(T) + (Math.log(Tt) - Math.log(T)) * Math.min(1, dt * 14)); if (Math.abs(T / Tt - 1) < 0.004) T = Tt; }
   updateCamera();
+  if (arOn) { arView.frame(dt); return; } // eigener Durchlauf je Auge, ohne Pixel-Shader und 2D-Overlay
   renderer.shadowMap.autoUpdate = false;
   if (g.shadowSize && (shadowDirty || now - lastShadowAt >= g.shadowInterval * 1000)) {
     renderer.shadowMap.needsUpdate = true; shadowDirty = false; lastShadowAt = now;

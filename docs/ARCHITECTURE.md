@@ -165,3 +165,11 @@ Gattungen und Turmbefehle (v363, cards.js): Haltung je Gattung `t.domStance` üb
     - Modell `MODELS.yard`: Teile für die Animation in `g.userData.yard` (Kran, Haken, Rumpf mit Spanten/Beplankung/Deck, Funken, Dockmauern)
     - `yardWork(b)` 0…1 oder null: Kommando `b.queue[0]` (Schiff) mit `prodT`; Rush vorgemerkte Schiffskarte (`t.pre`) bis `t.nextT`. `yardFx` zeigt den Rumpf
     - Schiffe entstehen vor der Dockausfahrt (`rushLaunchSpot`, `produce`)
+
+## AR-Zuschauen (ar.js, nur Meta Quest)
+
+- **Freigabe:** `arSupported` (graphics.js) prüft Browserkennung (`OculusBrowser`) und `isSessionSupported('immersive-ar')`. Erst dann lädt game.js `ar.js` nach; `syncAr` zeigt `#tAr` (Titel, Demo-Gefecht) und `#bAr` (Optionen, laufende Rush-Partie). Nicht während Einführung, Verteidigung oder nach Spielende.
+- **Zustand `arOn`:** Bildtakt kommt von der Brille (jedes Bild wird gezeichnet), Schatten, Symbole, Porträt, 2D-Overlay und Pixel-Shader sind aus, Auto-Pause und Hinweisfenster ruhen. `human(ME)` ist im Rush solange `false`: Die Karten-KI spielt die eigene Seite. Der Roster bleibt unverändert, das Ergebnis zählt normal.
+- **Darstellung:** Die ganze Szene wird über `scene.position/rotation/scale` verkleinert (`pose`). Weltkoordinaten der Spiellogik ändern sich nicht. `stop` stellt alles zurück, danach steht die Partie auf Pause.
+- **Nebel:** Der Post-Shader entfällt in AR. `ar.js` legt dunkle Blöcke auf Unerforschtes (`coverRuns`) und eine Kachelfläche mit Schleier und Wetterschwaden aufs Gelände.
+- **Bewegen:** Trigger oder Kneifen; eine Hand verschiebt, zwei Hände drehen und zoomen (`twoHandPose`).

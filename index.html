@@ -49,6 +49,7 @@
       <label class="pxs">Lautstärke <input id="tVol" type="range" min="0" max="150" step="10" aria-label="Lautstärke"><span></span></label>
       <label class="pxs graphicsSetting">Grafikprofil <select id="tGraphics" aria-label="Grafikprofil"><option value="save">Akku sparen · 30 FPS</option><option value="balanced">Ausgewogen · 45 FPS</option><option value="quality">Qualität · 60 FPS</option></select></label>
       <label class="pxs">Pixel <input id="tPixel" type="range" min="0" max="4" step="1" aria-label="Pixel-Stärke"><span></span></label>
+      <button id="bAr" hidden>In AR zuschauen<small style="display:block;font-size:12px;opacity:.8">KI spielt so lange für dich</small></button>
       <button id="bMap">Neue Karte</button>
       <div id="labBattleTools" hidden>
         <b>Testkampf · ohne Speicherung</b>
@@ -185,6 +186,7 @@ Du baust und steuerst nichts selbst: Alle paar Sekunden wählst du eine von drei
     <label id="tDeckRow" class="tdeck" hidden>Deck <select id="tDeckSel" aria-label="Deck für die nächste Partie"></select></label>
     <button id="tDeck" class="tmode"><span class="tlbl">Meine Karten<small id="tDeckInfo"></small></span></button>
     <button id="tShop" class="tmode"><span class="tlbl">Booster-Shop<small id="tShopInfo"></small></span></button>
+    <button id="tAr" hidden>In AR ansehen<small>Gefecht als Miniatur im Raum</small></button>
     <button id="tSettings">Einstellungen</button>
   </div>
   <div class="tbox" id="settingsBox" hidden>

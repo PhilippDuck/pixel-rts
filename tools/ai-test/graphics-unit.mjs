@@ -31,7 +31,7 @@ const performance={now:()=>now}, document={hidden:false,hasFocus:()=>false};
 let callback, targetRT;
 const renderer={setAnimationLoop(cb){callback=cb;},shadowMap:{autoUpdate:false,needsUpdate:false},setRenderTarget(t){targetRT=t;},render(){if(this.shadowMap.needsUpdate){shadows++;this.shadowMap.needsUpdate=false;}if(targetRT===null)draw++;},setClearColor(){}};
 const framePacer=createFramePacer(), clock={getDelta:()=>rawDt}, SIM_DT=0.05,GAME_SPEED=0.5;
-let params={graphics:'save',paused:false,speed:1}, simAcc=0, mode='game', demo=false, cardMode=false, eco={over:false},menuOpen=false;
+let arOn=false; let params={graphics:'save',paused:false,speed:1}, simAcc=0, mode='game', demo=false, cardMode=false, eco={over:false},menuOpen=false;
 const graphics=()=>GRAPHICS[params.graphics];
 let graphicsDirty=true, shadowDirty=true, visualInputUntil=0, lastView='', effectDt=0, lastShadowAt=-Infinity;
 let time=0,uiT=0,simTime=0,fogT=0,placeT=0,saveT=0,terrT=0,audioT=0,focusT=0,focusCache=null,focusState=null;

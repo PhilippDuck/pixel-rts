@@ -43,6 +43,7 @@ Pixelfront (bis v137 „Pixel-RTS“) ist ein Echtzeitstrategiespiel im 3D-Pixel
 | `aircraft.js` | Flugzustände, Flugzeug-Zielwahl, Jabo-Angriffsflug, Umfliegen von Flugabwehr |
 | `pathfinding.js` | A*-Wegfindung und Gruppen-Zielkacheln |
 | `graphics.js` | Grafikprofile, Bildtakt, Rush-Statussymbole (nur Darstellung) |
+| `ar.js` | AR-Zuschauen auf der Meta Quest (WebXR, `createArView`): Miniatur im Raum, Handgriffe, eigener Kriegsnebel, Anzeigetafel; wird nur im Quest-Browser geladen |
 | `missions/` | Register und reine Missionsregeln (Eroberung, Verteidigung) |
 | `terrain/` | Reiner Kartengenerator (`generator.js`), Biome, Felsen (`landforms.js`), Stadt (`urban.js`), Sichtblocker (`occlusion.js`), Weltplan (`world-plan.js`), Kartenlabor (`config.js`, `lab.js`) |
 | `math.js` | Seeded Zufall, Rauschen, Heap und allgemeine Rechenhilfen |
